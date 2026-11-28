@@ -66,6 +66,7 @@ func TestGitHubUpdateFileRequiresChecksum(t *testing.T) {
 
 // GitHub 模式在正式构建（有 UpdatePublicKey）时必须同时验 latest.json 的签名。
 func TestGitHubManifestSignature(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
 	const sum = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	rel := &GitHubRelease{TagName: "v2.0.3"}
 	rel.Assets = append(rel.Assets,
@@ -110,13 +111,13 @@ func TestGitHubManifestSignature(t *testing.T) {
 		}
 		return nil, fmt.Errorf("unexpected %s", u)
 	}
-	if err := verifyGitHubManifest(rel, UpdateFile{SHA256: sum}, fetch); err != nil {
+	if err := verifyGitHubManifest("2.0.2", rel, UpdateFile{SHA256: sum}, fetch); err != nil {
 		t.Fatalf("合法签名应通过：%v", err)
 	}
-	if err := verifyGitHubManifest(rel, UpdateFile{SHA256: strings.Repeat("b", 64)}, fetch); err == nil {
+	if err := verifyGitHubManifest("2.0.2", rel, UpdateFile{SHA256: strings.Repeat("b", 64)}, fetch); err == nil {
 		t.Fatal("清单与 SHA256SUMS 不一致时应拒绝")
 	}
-	if err := verifyGitHubManifest(rel, UpdateFile{SHA256: sum}, func(string) ([]byte, error) { return []byte("{}"), nil }); err == nil {
+	if err := verifyGitHubManifest("2.0.2", rel, UpdateFile{SHA256: sum}, func(string) ([]byte, error) { return []byte("{}"), nil }); err == nil {
 		t.Fatal("无签名清单应拒绝")
 	}
 }

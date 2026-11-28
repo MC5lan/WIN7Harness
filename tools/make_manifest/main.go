@@ -35,13 +35,17 @@ func main() {
 	notesPath := flag.String("notes", "", "发布说明文件（可选）")
 	pageURL := flag.String("page-url", "", "发布页面 URL（默认指向对应 tag）")
 	repo := flag.String("repo", "MC5lan/WIN7Harness", "GitHub 仓库 owner/name")
+	validDays := flag.Int("valid-days", 180, "清单有效期天数；0 表示不过期")
+	minVersion := flag.String("min-version", "", "允许升级的最低当前版本（空表示不限制）")
+	sequence := flag.Int64("sequence", 0, "单调序号（0 表示按版本号自动生成）")
 	flag.Parse()
 
 	ver := strings.TrimPrefix(strings.TrimSpace(*version), "v")
 	if ver == "" {
 		fail("缺少 -version")
 	}
-	if _, _, _, _, err := core.ParseVersion(ver); err != nil {
+	major, minor, patch, _, err := core.ParseVersion(ver)
+	if err != nil {
 		fail(fmt.Sprintf("版本号不可解析：%v", err))
 	}
 
@@ -65,6 +69,20 @@ func main() {
 		PageURL:     page,
 		PublishedAt: time.Now().UTC().Format(time.RFC3339),
 		Files:       map[string]core.UpdateFile{},
+	}
+	if *validDays > 0 {
+		m.NotAfter = time.Now().AddDate(0, 0, *validDays).UTC().Format(time.RFC3339)
+	}
+	m.MinVersion = strings.TrimSpace(*minVersion)
+	if m.MinVersion != "" {
+		if _, _, _, _, err := core.ParseVersion(m.MinVersion); err != nil {
+			fail(fmt.Sprintf("min-version 不可解析：%v", err))
+		}
+	}
+	m.Sequence = *sequence
+	if m.Sequence <= 0 {
+		// 版本号天然单调：2.0.3 -> 2000003，足够做重放保护。
+		m.Sequence = int64(major)*1_000_000 + int64(minor)*1_000 + int64(patch)
 	}
 
 	for _, arch := range []string{"amd64", "386"} {
@@ -114,7 +132,8 @@ func main() {
 		fail(fmt.Sprintf("写入清单失败：%v", err))
 	}
 
-	fmt.Printf("已生成 %s\n  version=%s files=%d signature=%d chars\n", *out, ver, len(m.Files), len(m.Signature))
+	fmt.Printf("已生成 %s\n  version=%s sequence=%d not_after=%s files=%d signature=%d chars signature_v2=%d chars\n",
+		*out, ver, m.Sequence, m.NotAfter, len(m.Files), len(m.Signature), len(m.SignatureV2))
 	for _, arch := range []string{"amd64", "386"} {
 		fmt.Printf("  %-5s %d bytes  sha256=%s\n", arch, m.Files[arch].Size, m.Files[arch].SHA256)
 	}

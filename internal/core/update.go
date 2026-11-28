@@ -39,10 +39,18 @@ type UpdateManifest struct {
 	Notes       string                `json:"notes,omitempty"`
 	PageURL     string                `json:"page_url,omitempty"`
 	PublishedAt string                `json:"published_at,omitempty"`
-	Files       map[string]UpdateFile `json:"files"`
-	// Signature 是 Ed25519 对 canonicalManifestPayload 的签名（base64）。
-	// 发布构建会通过 -X 注入 core.UpdatePublicKey；校验失败直接拒绝更新。
+	// TUF-lite 元数据：过期时间、最低可升级版本、单调序号。
+	// 老客户端不认识这些字段，会忽略；正式发布同时签 v1/v2 两份签名。
+	NotAfter   string `json:"not_after,omitempty"`   // RFC3339
+	MinVersion string `json:"min_version,omitempty"` // 当前版本低于它时拒绝升级
+	Sequence   int64  `json:"sequence,omitempty"`    // 单调递增，防重放
+	Files      map[string]UpdateFile `json:"files"`
+	// Signature 是 Ed25519 对 canonicalManifestPayload（v1，仅老字段）的签名，
+	// 保证 v2.0.3 及更老客户端仍能验签。
 	Signature string `json:"signature,omitempty"`
+	// SignatureV2 是对包含 TUF-lite 字段的 v2 payload 的签名。
+	// 新客户端优先验它；旧客户端只认 Signature。
+	SignatureV2 string `json:"signature_v2,omitempty"`
 }
 
 // UpdatePublicKey 是发布公钥（base64，32 字节 Ed25519）。
@@ -80,7 +88,36 @@ func canonicalManifestPayload(m *UpdateManifest) ([]byte, error) {
 	})
 }
 
+// canonicalManifestPayloadV2 在 v1 字段之外加入 TUF-lite 元数据。
+// 老客户端仍用 v1 payload 验 Signature；新客户端用 v2 payload 验 SignatureV2。
+func canonicalManifestPayloadV2(m *UpdateManifest) ([]byte, error) {
+	if m == nil {
+		return nil, errors.New("更新清单为空")
+	}
+	type payload struct {
+		Version     string                `json:"version"`
+		Notes       string                `json:"notes,omitempty"`
+		PageURL     string                `json:"page_url,omitempty"`
+		PublishedAt string                `json:"published_at,omitempty"`
+		NotAfter    string                `json:"not_after,omitempty"`
+		MinVersion  string                `json:"min_version,omitempty"`
+		Sequence    int64                 `json:"sequence,omitempty"`
+		Files       map[string]UpdateFile `json:"files"`
+	}
+	return json.Marshal(payload{
+		Version:     m.Version,
+		Notes:       m.Notes,
+		PageURL:     m.PageURL,
+		PublishedAt: m.PublishedAt,
+		NotAfter:    m.NotAfter,
+		MinVersion:  m.MinVersion,
+		Sequence:    m.Sequence,
+		Files:       m.Files,
+	})
+}
+
 // SignUpdateManifest 用发布私钥给清单签名。发布工具 cmd/updatesign 使用。
+// 同时生成 v1（老客户端）与 v2（含 TUF-lite 字段）两份签名。
 func SignUpdateManifest(m *UpdateManifest, priv ed25519.PrivateKey) error {
 	if len(priv) != ed25519.PrivateKeySize {
 		return errors.New("Ed25519 私钥长度不正确")
@@ -90,29 +127,48 @@ func SignUpdateManifest(m *UpdateManifest, priv ed25519.PrivateKey) error {
 		return err
 	}
 	m.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(priv, payload))
+	payload2, err := canonicalManifestPayloadV2(m)
+	if err != nil {
+		return err
+	}
+	m.SignatureV2 = base64.StdEncoding.EncodeToString(ed25519.Sign(priv, payload2))
 	return nil
 }
 
 // VerifyUpdateManifest 用公钥验证清单签名。
+// 有 signature_v2 时优先验 v2（包含 TUF-lite 字段）；否则按 v1 校验，
+// 但清单若包含 TUF-lite 字段却没有 signature_v2，直接拒绝。
 func VerifyUpdateManifest(m *UpdateManifest, pubKey string) error {
 	pubKey = strings.TrimSpace(pubKey)
 	if pubKey == "" {
 		return errors.New("没有配置更新公钥")
 	}
-	if m == nil || strings.TrimSpace(m.Signature) == "" {
-		return errors.New("更新清单没有 signature 字段")
+	if m == nil {
+		return errors.New("更新清单为空")
 	}
 	pub, err := base64.StdEncoding.DecodeString(pubKey)
 	if err != nil || len(pub) != ed25519.PublicKeySize {
 		return errors.New("更新公钥不是合法的 Ed25519 base64（应为 32 字节）")
 	}
-	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(m.Signature))
-	if err != nil || len(sig) != ed25519.SignatureSize {
-		return errors.New("更新清单 signature 不是合法的 Ed25519 base64（应为 64 字节）")
+
+	sigText := strings.TrimSpace(m.SignatureV2)
+	payload, err := canonicalManifestPayloadV2(m)
+	if sigText == "" {
+		if m.NotAfter != "" || m.MinVersion != "" || m.Sequence != 0 {
+			return errors.New("更新清单包含扩展字段但没有 signature_v2")
+		}
+		sigText = strings.TrimSpace(m.Signature)
+		payload, err = canonicalManifestPayload(m)
 	}
-	payload, err := canonicalManifestPayload(m)
 	if err != nil {
 		return err
+	}
+	if sigText == "" {
+		return errors.New("更新清单没有 signature/signature_v2 字段")
+	}
+	sig, err := base64.StdEncoding.DecodeString(sigText)
+	if err != nil || len(sig) != ed25519.SignatureSize {
+		return errors.New("更新清单签名不是合法的 Ed25519 base64（应为 64 字节）")
 	}
 	if !ed25519.Verify(ed25519.PublicKey(pub), payload, sig) {
 		return errors.New("更新清单签名不匹配（可能被篡改或清单已过期）")
@@ -132,6 +188,19 @@ func ParseUpdateManifest(b []byte) (*UpdateManifest, error) {
 	}
 	if _, _, _, _, err := ParseVersion(m.Version); err != nil {
 		return nil, fmt.Errorf("清单版本号不可解析：%q", m.Version)
+	}
+	if strings.TrimSpace(m.NotAfter) != "" {
+		if _, err := time.Parse(time.RFC3339, strings.TrimSpace(m.NotAfter)); err != nil {
+			return nil, fmt.Errorf("清单 not_after 不是 RFC3339 时间：%q", m.NotAfter)
+		}
+	}
+	if strings.TrimSpace(m.MinVersion) != "" {
+		if _, _, _, _, err := ParseVersion(m.MinVersion); err != nil {
+			return nil, fmt.Errorf("清单 min_version 不可解析：%q", m.MinVersion)
+		}
+	}
+	if m.Sequence < 0 {
+		return nil, errors.New("清单 sequence 不能为负数")
 	}
 	return &m, nil
 }
@@ -293,7 +362,94 @@ func CheckUpdate(currentVersion, manifestURL string, fetch UpdateFetcher) (*Upda
 	if err != nil {
 		return nil, false, err
 	}
-	return m, cmp > 0, nil
+	if cmp <= 0 {
+		return m, false, nil
+	}
+	if err := checkUpdatePolicy(m, currentVersion); err != nil {
+		return nil, false, err
+	}
+	return m, true, nil
+}
+
+type updateState struct {
+	Sequence int64  `json:"sequence"`
+	Version  string `json:"version"`
+}
+
+func updateStatePath() string { return filepath.Join(LocalDataDir(), "update-state.json") }
+
+func loadUpdateState() (updateState, error) {
+	b, err := os.ReadFile(updateStatePath())
+	if os.IsNotExist(err) {
+		return updateState{}, nil
+	}
+	if err != nil {
+		return updateState{}, err
+	}
+	if strings.TrimSpace(string(b)) == "" {
+		return updateState{}, nil
+	}
+	var st updateState
+	if err := json.Unmarshal(b, &st); err != nil {
+		return updateState{}, fmt.Errorf("更新状态损坏：%w", err)
+	}
+	return st, nil
+}
+
+func saveUpdateState(st updateState) error {
+	p := updateStatePath()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	b, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	return WriteFileAtomic(p, b, 0o644)
+}
+
+// checkUpdatePolicy 执行 TUF-lite 策略：过期时间、最低可升级版本、单调序号。
+// 只在确认"这是一个更新版本"之后调用，避免旧清单干扰已升级用户。
+func checkUpdatePolicy(m *UpdateManifest, currentVersion string) error {
+	if m == nil {
+		return errors.New("更新清单为空")
+	}
+	if na := strings.TrimSpace(m.NotAfter); na != "" {
+		t, err := time.Parse(time.RFC3339, na)
+		if err != nil {
+			return fmt.Errorf("更新清单 not_after 不可解析：%w", err)
+		}
+		if time.Now().After(t) {
+			return fmt.Errorf("更新清单已过期（not_after=%s），拒绝升级", na)
+		}
+	}
+	if mv := strings.TrimSpace(m.MinVersion); mv != "" {
+		cmp, err := CompareVersion(currentVersion, mv)
+		if err != nil {
+			return err
+		}
+		if cmp < 0 {
+			return fmt.Errorf("当前版本 %s 低于最低升级版本 %s，请先手动升级到该版本", currentVersion, mv)
+		}
+	}
+	if m.Sequence > 0 {
+		st, err := loadUpdateState()
+		if err != nil {
+			return fmt.Errorf("读取更新状态失败：%w", err)
+		}
+		if m.Sequence < st.Sequence {
+			return fmt.Errorf("更新清单序号回退（%d < %d），可能被重放", m.Sequence, st.Sequence)
+		}
+		if m.Sequence == st.Sequence && st.Version != "" && m.Version != st.Version {
+			return fmt.Errorf("更新清单序号相同但版本不同（%s vs %s），拒绝", m.Version, st.Version)
+		}
+		if m.Sequence > st.Sequence {
+			if err := saveUpdateState(updateState{Sequence: m.Sequence, Version: m.Version}); err != nil {
+				return fmt.Errorf("记录更新序号失败：%w", err)
+			}
+		}
+	}
+	return nil
 }
 
 // FileFor 取对应架构的下载项。

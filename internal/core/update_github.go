@@ -189,7 +189,7 @@ func githubAssetURL(rel *GitHubRelease, name string) string {
 // verifyGitHubManifest 在 GitHub 更新模式下额外校验 latest.json 的 Ed25519 签名。
 // 只靠 SHA256SUMS 时，GitHub 账号/Release 权限被攻陷即可同时替换 exe 和校验和；
 // 正式构建（注入了 UpdatePublicKey）必须同时验签，缺失/不匹配一律拒绝。
-func verifyGitHubManifest(rel *GitHubRelease, sums UpdateFile, fetch UpdateFetcher) error {
+func verifyGitHubManifest(current string, rel *GitHubRelease, sums UpdateFile, fetch UpdateFetcher) error {
 	if strings.TrimSpace(UpdatePublicKey) == "" {
 		updateKeyWarnOnce.Do(func() {
 			Logf("update: 未配置 UpdatePublicKey，GitHub 更新仅校验 SHA256SUMS（仅开发构建）")
@@ -227,7 +227,7 @@ func verifyGitHubManifest(rel *GitHubRelease, sums UpdateFile, fetch UpdateFetch
 	if !strings.EqualFold(mf.SHA256, sums.SHA256) {
 		return errors.New("latest.json 与 SHA256SUMS.txt 的校验和不一致")
 	}
-	return nil
+	return checkUpdatePolicy(m, current)
 }
 
 // UpdateCheck 是两种更新源共用的检查结果，界面只认这一种结构。
@@ -274,7 +274,7 @@ func CheckUpdateAny(current, source, repo, manifestURL string, fetch UpdateFetch
 	if err != nil {
 		return nil, false, err
 	}
-	if err := verifyGitHubManifest(rel, f, fetch); err != nil {
+	if err := verifyGitHubManifest(current, rel, f, fetch); err != nil {
 		return nil, false, err
 	}
 	return &UpdateCheck{

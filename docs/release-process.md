@@ -54,6 +54,10 @@ tag 必须与 `const Version` 完全一致，否则 workflow 第一步就会失�
 6. 打包完整 zip，生成 `SHA256SUMS.txt`
 7. 上传 zip / `latest.json` / `SHA256SUMS.txt` 到 Release
 
+`latest.json` 默认带 180 天有效期 `not_after`、按版本号生成的 `sequence`，并同时签
+v1 `signature` 与 v2 `signature_v2`：旧客户端用 v1，新客户端验 v2 并执行过期/最低版本/重放检查。
+需要限制最低可升级版本时，在 workflow 的 `make_manifest` 命令加 `-min-version`。
+
 缺少 `UPDATE_PUBKEY` 或 `UPDATE_PRIVATE_KEY` 时构建会**故意失败**，
 不要通过删除 `REQUIRE_SIGNED` 或跳过签名来绕过。
 
