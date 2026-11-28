@@ -414,10 +414,11 @@ func checkUpdatePolicy(m *UpdateManifest, currentVersion string) error {
 	if m == nil {
 		return errors.New("更新清单为空")
 	}
-	// v2.1+ 客户端只接受带 signature_v2 的清单。旧客户端（v2.0.x）没有这段
-	// 代码，仍用 v1 完成第一次升级；删除字段降级只对旧客户端成立，不能成为
-	// 新客户端的回退路径。
-	if strings.TrimSpace(m.SignatureV2) == "" {
+	// 正式构建（注入了公钥）的 v2.1+ 客户端只接受带 signature_v2 的清单。
+	// 旧客户端（v2.0.x）没有这段代码，仍用 v1 完成第一次升级；删除字段降级
+	// 只对旧客户端成立，不能成为新客户端的回退路径。开发构建没有公钥，
+	// 跳过签名要求（由 internal/core/update_sign_test.go 覆盖签名路径）。
+	if strings.TrimSpace(UpdatePublicKey) != "" && strings.TrimSpace(m.SignatureV2) == "" {
 		return errors.New("当前客户端要求更新清单带 signature_v2；v1-only 清单可能被删除保护字段后降级/重放")
 	}
 	if na := strings.TrimSpace(m.NotAfter); na != "" {

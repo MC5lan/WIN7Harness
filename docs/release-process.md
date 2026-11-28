@@ -55,9 +55,10 @@ tag 必须与 `const Version` 完全一致，否则 workflow 第一步就会失�
 7. 上传 zip / `latest.json` / `SHA256SUMS.txt` 到 Release
 
 `latest.json` 默认带 180 天有效期 `not_after`、按版本号生成的 `sequence`，并同时签
-v1 `signature` 与 v2 `signature_v2`。v2.1+ 客户端把 `signature_v2` 当作必需项，
-v1-only 清单一律拒绝；v1 签名只供 v2.0.x 及更老客户端完成第一次升级使用。
-需要限制最低可升级版本时，在 workflow 的 `make_manifest` 命令加 `-min-version`。
+v1 `signature` 与 v2 `signature_v2`。正式构建（注入公钥）的 v2.1+ 客户端把
+`signature_v2` 当作必需项，v1-only 清单一律拒绝；v1 签名只供 v2.0.x 及更老客户端
+完成第一次升级使用。需要限制最低可升级版本时，在 workflow 的 `make_manifest`
+命令加 `-min-version`。
 
 缺少 `UPDATE_PUBKEY` 或 `UPDATE_PRIVATE_KEY` 时构建会**故意失败**，
 不要通过删除 `REQUIRE_SIGNED` 或跳过签名来绕过。
