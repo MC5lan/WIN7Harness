@@ -81,7 +81,7 @@ func main() {
 	}
 	m.Sequence = *sequence
 	if m.Sequence <= 0 {
-		// 版本号天然单调：2.0.3 -> 2000003，足够做重放保护。
+		// 版本号天然单调：2.1.0 -> 2001000，足够做重放保护。
 		m.Sequence = int64(major)*1_000_000 + int64(minor)*1_000 + int64(patch)
 	}
 
