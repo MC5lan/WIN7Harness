@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func signedTestManifest(t *testing.T) (*UpdateManifest, ed25519.PrivateKey, string) {
@@ -70,6 +71,7 @@ func TestUpdateManifestTamperRejected(t *testing.T) {
 func TestUpdateManifestMissingSignatureRejectedWhenKeySet(t *testing.T) {
 	m, _, pub := signedTestManifest(t)
 	m.Signature = ""
+	m.SignatureV2 = ""
 	old := UpdatePublicKey
 	UpdatePublicKey = pub
 	defer func() { UpdatePublicKey = old }()
@@ -91,4 +93,135 @@ func TestSignUpdateManifestRejectsShortKey(t *testing.T) {
 	if err := SignUpdateManifest(m, ed25519.PrivateKey{1, 2, 3}); err == nil {
 		t.Fatal("短私钥应失败")
 	}
+}
+
+func resignManifest(t *testing.T, m *UpdateManifest, priv ed25519.PrivateKey) {
+	t.Helper()
+	m.Signature = ""
+	m.SignatureV2 = ""
+	if err := SignUpdateManifest(m, priv); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkSignedManifest(t *testing.T, m *UpdateManifest, pub, current string) error {
+	t.Helper()
+	body, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := UpdatePublicKey
+	UpdatePublicKey = pub
+	defer func() { UpdatePublicKey = old }()
+	_, _, err = CheckUpdate(current, "http://example.com/latest.json", func(string) ([]byte, error) {
+		return body, nil
+	})
+	return err
+}
+
+func TestSignUpdateManifestSignsBothVersions(t *testing.T) {
+	m, _, pub := signedTestManifest(t)
+	if m.Signature == "" || m.SignatureV2 == "" {
+		t.Fatal("应同时生成 v1/v2 签名")
+	}
+	pubKey, _ := base64.StdEncoding.DecodeString(pub)
+	v1, _ := canonicalManifestPayload(m)
+	sig, _ := base64.StdEncoding.DecodeString(m.Signature)
+	if !ed25519.Verify(ed25519.PublicKey(pubKey), v1, sig) {
+		t.Fatal("v1 签名应能被老 canonical payload 验证")
+	}
+	v2, _ := canonicalManifestPayloadV2(m)
+	sig2, _ := base64.StdEncoding.DecodeString(m.SignatureV2)
+	if !ed25519.Verify(ed25519.PublicKey(pubKey), v2, sig2) {
+		t.Fatal("v2 签名应能被扩展 canonical payload 验证")
+	}
+}
+
+func TestUpdateManifestNotAfter(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	m, priv, _ := signedTestManifest(t)
+	m.NotAfter = time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	resignManifest(t, m, priv)
+	if err := checkSignedManifest(t, m, mustPub(t, priv), "1.35.0"); err == nil || !strings.Contains(err.Error(), "过期") {
+		t.Fatalf("过期清单应拒绝：%v", err)
+	}
+
+	m.NotAfter = time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	resignManifest(t, m, priv)
+	if err := checkSignedManifest(t, m, mustPub(t, priv), "1.35.0"); err != nil {
+		t.Fatalf("未过期清单应通过：%v", err)
+	}
+}
+
+func TestUpdateManifestMinVersion(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	m, priv, _ := signedTestManifest(t)
+	m.Version = "1.37.0"
+	m.MinVersion = "1.36.0"
+	resignManifest(t, m, priv)
+	pub := mustPub(t, priv)
+	if err := checkSignedManifest(t, m, pub, "1.35.0"); err == nil || !strings.Contains(err.Error(), "最低升级版本") {
+		t.Fatalf("低于 min_version 应拒绝：%v", err)
+	}
+	if err := checkSignedManifest(t, m, pub, "1.36.0"); err != nil {
+		t.Fatalf("达到 min_version 应通过：%v", err)
+	}
+}
+
+func TestUpdateManifestSequenceReplay(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	m, priv, _ := signedTestManifest(t)
+	m.Version = "1.37.0"
+	m.Sequence = 100
+	resignManifest(t, m, priv)
+	pub := mustPub(t, priv)
+	if err := checkSignedManifest(t, m, pub, "1.36.0"); err != nil {
+		t.Fatalf("首次清单应通过：%v", err)
+	}
+	if err := checkSignedManifest(t, m, pub, "1.36.0"); err != nil {
+		t.Fatalf("同序号同版本重复检查应幂等：%v", err)
+	}
+
+	old := *m
+	old.Version = "1.38.0"
+	old.Sequence = 99
+	resignManifest(t, &old, priv)
+	if err := checkSignedManifest(t, &old, pub, "1.36.0"); err == nil || !strings.Contains(err.Error(), "序号回退") {
+		t.Fatalf("序号回退应拒绝：%v", err)
+	}
+
+	newer := *m
+	newer.Version = "1.38.0"
+	newer.Sequence = 101
+	resignManifest(t, &newer, priv)
+	if err := checkSignedManifest(t, &newer, pub, "1.36.0"); err != nil {
+		t.Fatalf("递增序号应通过：%v", err)
+	}
+}
+
+func TestVerifyUpdateManifestRequiresV2ForNewFields(t *testing.T) {
+	m, _, pub := signedTestManifest(t)
+	m.NotAfter = time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	m.SignatureV2 = ""
+	if err := VerifyUpdateManifest(m, pub); err == nil {
+		t.Fatal("扩展字段没有 signature_v2 应拒绝")
+	}
+}
+
+func TestParseUpdateManifestRejectsBadTUF(t *testing.T) {
+	cases := []string{
+		`{"version":"1.2.3","not_after":"not-a-time"}`,
+		`{"version":"1.2.3","min_version":"bad"}`,
+		`{"version":"1.2.3","sequence":-1}`,
+	}
+	for _, body := range cases {
+		if _, err := ParseUpdateManifest([]byte(body)); err == nil {
+			t.Fatalf("坏清单应拒绝：%s", body)
+		}
+	}
+}
+
+func mustPub(t *testing.T, priv ed25519.PrivateKey) string {
+	t.Helper()
+	return base64.StdEncoding.EncodeToString(priv.Public().(ed25519.PublicKey))
 }

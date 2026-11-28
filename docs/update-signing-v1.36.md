@@ -41,6 +41,29 @@
 `signature` 本身不参与签名。JSON 序列化由 Go 的 `encoding/json` 完成，
 map key 自动排序，因此发布端与客户端字节一致。
 
+### TUF-lite 扩展（v2.1+）
+
+v2.1 起清单增加三个可选字段：
+
+```json
+{
+  "not_after": "2027-05-27T17:53:48Z",
+  "min_version": "2.0.0",
+  "sequence": 2000004,
+  "signature_v2": "base64(Ed25519(v2 canonical payload))"
+}
+```
+
+- `not_after`：过期时间；过期清单拒绝升级。
+- `min_version`：当前版本低于它时拒绝升级，提示先手动升级。
+- `sequence`：单调递增；客户端持久化见过的最高序号，拒绝回退/同序号不同版本。
+- `signature_v2` 覆盖包含上述字段的 v2 payload；`signature` 仍覆盖老 v1 payload，
+  保证 v2.0.3 及更老客户端可以继续验签。新客户端优先验 `signature_v2`；
+  清单有新字段却没有 `signature_v2` 会直接拒绝。
+
+发布工具默认生成 180 天有效期，并按版本号自动生成 `sequence`
+（`2.0.4 -> 2000004`）；可用 `-valid-days`、`-min-version`、`-sequence` 覆盖。
+
 ### 生成密钥
 
 ```bash
