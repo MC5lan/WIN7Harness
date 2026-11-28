@@ -212,6 +212,13 @@ func (a *App) paintChat(c *ui.Canvas) {
 	topW := a.chatW
 
 	a.paintChatHeader(c, u, mx, topW, topH, H)
+	if a.starting {
+		msg := "正在加载会话与模型…"
+		tw := c.MeasureFace(msg, ui.FsLg, 400, ui.FaceUI)
+		y := topH + (H-topH)/2 - 10
+		c.TextFace(mx+(cw-tw)/2, y, msg, ui.FsLg, 400, th.TextMute, ui.FaceUI)
+		return
+	}
 	a.paintChatBody(c, u, mx, cw, topH, H)
 }
 

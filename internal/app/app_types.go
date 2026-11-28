@@ -91,6 +91,9 @@ type App struct {
 	ui *UI
 
 	cfg *core.Config
+	// starting 表示窗口已显示、会话索引/当前会话/引擎还在后台初始化。
+	// 期间发送按钮和聊天区给“正在加载”提示，避免误报“没有可用模型”。
+	starting bool
 	// lastCfgPublish 控制配置快照的发布频率：UI 线程每秒把 a.cfg 的
 	// 深拷贝发布到 core.current，工具 goroutine 只读快照，不再和设置页并发读写。
 	lastCfgPublish time.Time

@@ -356,7 +356,9 @@ func readConvByID(id string) (*Conv, error) {
 // v1.31.1 起启动不再逐条完整解析所有会话：先用流式索引拿到标题/条数/预览，
 // 只把当前要显示的最近会话读入内存；其余空壳在后台补全前 N 条，更老的等
 // 用户点开再读。这样历史库很大时窗口也能先出来，不会“启动先卡几秒”。
-func (a *App) loadAllConvs() {
+// loadConvList 只做 IO：读会话索引并解码当前要显示的最近会话。
+// 不碰 App 字段，可以在后台线程调用；UI 侧由 applyConvList 应用结果。
+func loadConvList() []*Conv {
 	dir := core.SessionsDir()
 	briefs, err := core.SessionIndex(dir, 5000)
 	if err != nil {
@@ -375,13 +377,8 @@ func (a *App) loadAllConvs() {
 	}
 	sortConvs(list)
 	if len(list) == 0 {
-		list = []*Conv{{ID: newConvID(), Title: "新对话", At: time.Now(), Msgs: []Message{}, Loaded: true}}
-		a.convs = list
-		a.active = 0
-		core.Logf("已装载 0 个会话，已创建新会话")
-		return
+		return []*Conv{{ID: newConvID(), Title: "新对话", At: time.Now(), Msgs: []Message{}, Loaded: true}}
 	}
-
 	// 只同步读当前要显示的最近会话；失败时保留索引空壳，后续点开再重试。
 	if cv, rerr := readConvByID(list[0].ID); rerr != nil {
 		core.Logf("当前会话 %s 读取失败: %v", list[0].ID, rerr)
@@ -391,10 +388,14 @@ func (a *App) loadAllConvs() {
 		cv.Preview = convLastPreview(cv)
 		list[0] = cv
 	}
+	core.Logf("已装载 %d 个会话（当前会话已读入，其余后台补全）", len(list))
+	return list
+}
+
+// applyConvList 在 UI 线程应用会话列表，并后台补全最近 24 条正文。
+func (a *App) applyConvList(list []*Conv) {
 	a.convs = list
 	a.active = 0
-
-	// 后台补全最近 24 条，搜索/切换时不用再等磁盘；更老的保持空壳。
 	ids := make([]string, 0, 24)
 	for _, cv := range list[1:] {
 		if len(ids) >= 24 {
@@ -405,7 +406,6 @@ func (a *App) loadAllConvs() {
 	if len(ids) > 0 {
 		core.SafeGo("app/store.go:hydrate", func() { a.hydrateConvs(ids) })
 	}
-	core.Logf("已装载 %d 个会话（当前会话已读入，其余后台补全）", len(list))
 }
 
 // deriveTitle 用首条用户消息生成会话标题。
