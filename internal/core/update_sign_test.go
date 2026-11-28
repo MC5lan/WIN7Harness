@@ -221,6 +221,33 @@ func TestParseUpdateManifestRejectsBadTUF(t *testing.T) {
 	}
 }
 
+// 新客户端（v2.1+）只接受带 signature_v2 的清单；v1 仅用于更老客户端兼容。
+func TestV1OnlyRejected(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	m, priv, _ := signedTestManifest(t)
+	m.Version = "2.1.0"
+	resignManifest(t, m, priv)
+	m.SignatureV2 = ""
+	if err := checkSignedManifest(t, m, mustPub(t, priv), "2.0.3"); err == nil || !strings.Contains(err.Error(), "signature_v2") {
+		t.Fatalf("v1-only 清单应拒绝：%v", err)
+	}
+}
+
+// 本地已经见过 v2 序号后，同样不能退回 v1-only 清单。
+func TestV1OnlyRejectedAfterSequenceStored(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	if err := saveUpdateState(updateState{Sequence: 100, Version: "2.0.4"}); err != nil {
+		t.Fatal(err)
+	}
+	m, priv, _ := signedTestManifest(t)
+	m.Version = "2.1.0"
+	resignManifest(t, m, priv)
+	m.SignatureV2 = ""
+	if err := checkSignedManifest(t, m, mustPub(t, priv), "2.0.3"); err == nil || !strings.Contains(err.Error(), "signature_v2") {
+		t.Fatalf("已有序号后应拒绝 v1-only：%v", err)
+	}
+}
+
 func mustPub(t *testing.T, priv ed25519.PrivateKey) string {
 	t.Helper()
 	return base64.StdEncoding.EncodeToString(priv.Public().(ed25519.PublicKey))
