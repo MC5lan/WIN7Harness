@@ -414,6 +414,12 @@ func checkUpdatePolicy(m *UpdateManifest, currentVersion string) error {
 	if m == nil {
 		return errors.New("更新清单为空")
 	}
+	// v2.1+ 客户端只接受带 signature_v2 的清单。旧客户端（v2.0.x）没有这段
+	// 代码，仍用 v1 完成第一次升级；删除字段降级只对旧客户端成立，不能成为
+	// 新客户端的回退路径。
+	if strings.TrimSpace(m.SignatureV2) == "" {
+		return errors.New("当前客户端要求更新清单带 signature_v2；v1-only 清单可能被删除保护字段后降级/重放")
+	}
 	if na := strings.TrimSpace(m.NotAfter); na != "" {
 		t, err := time.Parse(time.RFC3339, na)
 		if err != nil {
@@ -432,11 +438,11 @@ func checkUpdatePolicy(m *UpdateManifest, currentVersion string) error {
 			return fmt.Errorf("当前版本 %s 低于最低升级版本 %s，请先手动升级到该版本", currentVersion, mv)
 		}
 	}
+	st, err := loadUpdateState()
+	if err != nil {
+		return fmt.Errorf("读取更新状态失败：%w", err)
+	}
 	if m.Sequence > 0 {
-		st, err := loadUpdateState()
-		if err != nil {
-			return fmt.Errorf("读取更新状态失败：%w", err)
-		}
 		if m.Sequence < st.Sequence {
 			return fmt.Errorf("更新清单序号回退（%d < %d），可能被重放", m.Sequence, st.Sequence)
 		}
