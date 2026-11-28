@@ -74,6 +74,7 @@ func New(cfg *core.Config, w *ui.Window) *App {
 		a.runMode = "所有用户"
 	}
 	a.inputSel = -1
+	a.starting = true
 	// 会话落盘队列要在任何 load/save 之前就绪：New 里马上会 loadAllConvs，
 	// 引导页/退出路径也可能立刻触发保存。
 	a.saver = newConvSaveQueue()
@@ -87,11 +88,8 @@ func New(cfg *core.Config, w *ui.Window) *App {
 		a.inspWUser = int32(cfg.InspW)
 	}
 	// 会话先于页面就绪：引导页完成后直接落回上次的对话。
-	a.loadAllConvs()
-	// 无论是否已完成引导都载入当前会话的消息。以前只在 onboarded=true 时载入，
-	// 引导页下 a.msgs 为空，退出时的 saveConv 会把最新一条会话写成空壳
-	// （配置损坏回退默认时尤其容易触发，等于静默丢历史）。
-	a.loadConv()
+	// 注意：这里不再同步 loadAllConvs/loadConv；窗口先显示，真正的会话索引、
+	// 当前会话解码与引擎重建由 Attach 后的 startupInit 在后台完成。
 	if !cfg.Onboarded {
 		a.page = PageOnboard
 	} else {
@@ -99,29 +97,45 @@ func New(cfg *core.Config, w *ui.Window) *App {
 	}
 	// 上一次的轮次没有正常收尾 = 崩溃或断电，给出续做提示。
 	a.jr = core.NewJournal(core.SessionsDir())
-	a.loadRecovery()
 	// 上次异常退出时把线索直接放进对话里，别让人去翻日志。
-	if w := core.StartupWarning(); w != "" {
-		a.noteStartupWarning(w)
-		core.SetStartupWarning("")
-	}
-	a.rebuildEngine()
-	a.initV127()
-	a.initV128()
-	a.initV129()
+	// startupInit 在会话加载完成后处理 StartupWarning，避免被 loadConv 覆盖。
 	// 页面数据（技能/记忆/崩溃报告/网卡/git 身份）改由后台刷新：
 	// 绘制线程永不为了一个页签去 ReadDir 或起 git 子进程。
 	a.startPageDataLoop()
 	// 工具全文仓库只保留有限数量，启动时后台清理一次。
 	core.SafeGo("app:prune-artifacts", func() { core.PruneArtifacts(30*24*time.Hour, 800) })
-	// 首次启动投放一个示例技能，用户 /skills 就能看到模板；已有技能时不打扰。
-	skills.EnsureSample(cfg.WorkDir)
 	a.uiDataDrop()
-	// 会话中心索引在后台预热：用户点开"会话中心"时不用等第一次解析。
-	core.SafeGo("app/pages_kit.go:preloadSessions", func() { a.triggerSessionIndex() })
-	// MCP 服务在后台连接，失败不影响主界面
-	a.bootMCP(false)
 	return a
+}
+
+// startupInit 在窗口已经显示后执行重活：会话索引、当前会话解码、引擎重建、
+// 远程/定时/任务队列初始化。IO 在后台线程，UI 变更通过 queueUI 回到主线程。
+func (a *App) startupInit() {
+	if !a.starting {
+		return
+	}
+	list := loadConvList()
+	if a.cfg != nil {
+		skills.EnsureSample(a.cfg.WorkDir)
+	}
+	a.queueUI(func() {
+		a.applyConvList(list)
+		a.loadConv()
+		a.loadRecovery()
+		if w := core.StartupWarning(); w != "" {
+			a.noteStartupWarning(w)
+			core.SetStartupWarning("")
+		}
+		a.initV127()
+		a.initV128()
+		a.initV129()
+		// 会话中心索引/MCP 在窗口和当前会话就绪后再预热，避免和启动索引抢 IO。
+		core.SafeGo("app/pages_kit.go:preloadSessions", func() { a.triggerSessionIndex() })
+		a.bootMCP(false)
+		a.starting = false
+		a.ver++
+		a.Redraw()
+	})
 }
 
 // rebuildEngine 按当前配置重建模型客户端与引擎。
@@ -189,6 +203,9 @@ func (a *App) Attach(w *ui.Window) {
 		w.EnableSnip(a.onSnipCapture)
 	}
 	a.startWatchdog()
+	if a.starting {
+		core.SafeGo("app:startupInit", func() { a.startupInit() })
+	}
 }
 
 // confirm 由引擎 goroutine 调用，阻塞直到用户响应。
@@ -681,6 +698,10 @@ func (a *App) send() {
 		return
 	}
 	if (text == "" && len(imgs) == 0) || a.streaming {
+		return
+	}
+	if a.starting {
+		a.toast("正在加载会话与模型，请稍候…", false)
 		return
 	}
 	if a.eng == nil {
