@@ -60,9 +60,9 @@ v2.1 起清单增加三个可选字段：
 - `signature_v2` 是 v2.1+ 客户端的**必需签名**，覆盖包含上述字段的 v2 payload。
 - `signature`（v1）只用于 v2.0.x 及更老客户端的兼容；那些客户端不认识 v2 字段，
   只验 v1，因此仍能完成第一次升级。
-- **v2.1+ 客户端一律要求 `signature_v2`**：v1-only 清单一律拒绝，避免攻击者删除
-  `not_after`/`min_version`/`sequence`/`signature_v2` 把校验降级回 v1。
-- v1-only 不是新客户端的回退路径，只在旧客户端代码里存在。
+- **正式构建（注入公钥）的 v2.1+ 客户端一律要求 `signature_v2`**：v1-only 清单一律拒绝，
+  避免攻击者删除 `not_after`/`min_version`/`sequence`/`signature_v2` 把校验降级回 v1。
+- v1-only 不是新客户端的回退路径，只在旧客户端代码里存在；开发构建没有公钥时跳过签名要求。
 
 发布工具默认生成 180 天有效期，并按版本号自动生成 `sequence`
 （`2.0.4 -> 2000004`）；可用 `-valid-days`、`-min-version`、`-sequence` 覆盖。
