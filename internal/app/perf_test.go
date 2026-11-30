@@ -26,6 +26,20 @@ func TestWheelNotchesAccumulatesHighResolution(t *testing.T) {
 	}
 }
 
+func TestObservePaintRecordsWheelLatency(t *testing.T) {
+	p := newPerfState()
+	p.on = true
+	p.wheelAt = time.Now().Add(-12 * time.Millisecond)
+	a := &App{perf: p}
+	a.observePaint(time.Millisecond)
+	if p.wheelPaints != 1 {
+		t.Fatalf("wheelPaints = %d", p.wheelPaints)
+	}
+	if p.wheelPaintMax < 10*time.Millisecond || p.wheelPaintMax > 100*time.Millisecond {
+		t.Fatalf("wheelPaintMax = %s", p.wheelPaintMax)
+	}
+}
+
 func TestSnapshotConvIsDeepCopy(t *testing.T) {
 	now := time.Now()
 	orig := &Conv{

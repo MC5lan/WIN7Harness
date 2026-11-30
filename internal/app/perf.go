@@ -36,6 +36,12 @@ type perfState struct {
 	nativeDialog atomic.Int32
 
 	wheelAcc float32
+	// wheelAt 是最近一次滚轮事件的时间；下一帧 Paint 用它计算
+	// “滚轮输入 → 画面更新”的端到端延迟，而不是只算 MouseWheel 函数耗时。
+	wheelAt       time.Time
+	wheelPaintSum time.Duration
+	wheelPaintMax time.Duration
+	wheelPaints   int
 
 	frames    int
 	paintSum  time.Duration
@@ -165,6 +171,15 @@ func (a *App) observePaint(d time.Duration) {
 	if p == nil || !p.on {
 		return
 	}
+	if !p.wheelAt.IsZero() {
+		wd := time.Since(p.wheelAt)
+		p.wheelPaintSum += wd
+		p.wheelPaints++
+		if wd > p.wheelPaintMax {
+			p.wheelPaintMax = wd
+		}
+		p.wheelAt = time.Time{}
+	}
 	p.frames++
 	p.paintSum += d
 	if d > p.paintMax {
@@ -229,14 +244,16 @@ func (a *App) flushPerf(now time.Time) {
 	if p.wheels > 0 {
 		wp = p.wheelSum / time.Duration(p.wheels)
 	}
-	core.Logf("[perf] page=%s frames=%d paint(avg=%s max=%s) timer(avg=%s max=%s) wheel(n=%d avg=%s max=%s)",
+	core.Logf("[perf] page=%s frames=%d paint(avg=%s max=%s) timer(avg=%s max=%s) wheel(n=%d avg=%s max=%s) wheelpaint(n=%d avg=%s max=%s)",
 		a.pageName(), p.frames,
 		avg(p.paintSum, p.frames).Round(time.Microsecond), p.paintMax.Round(time.Microsecond),
 		avg(p.timerSum, p.frames).Round(time.Microsecond), p.timerMax.Round(time.Microsecond),
-		p.wheels, wp.Round(time.Microsecond), p.wheelMax.Round(time.Microsecond))
+		p.wheels, wp.Round(time.Microsecond), p.wheelMax.Round(time.Microsecond),
+		p.wheelPaints, avg(p.wheelPaintSum, p.wheelPaints).Round(time.Microsecond), p.wheelPaintMax.Round(time.Microsecond))
 	p.frames, p.paintSum, p.paintMax = 0, 0, 0
 	p.timerSum, p.timerMax = 0, 0
 	p.wheels, p.wheelSum, p.wheelMax = 0, 0, 0
+	p.wheelPaints, p.wheelPaintSum, p.wheelPaintMax = 0, 0, 0
 	p.lastFlush = now
 }
 

@@ -280,6 +280,8 @@ func (a *App) dispatchClick(id string) {
 func (a *App) MouseWheel(x, y int32, delta int32) {
 	a.beat()
 	if a.perf != nil && a.perf.on {
+		// 记录输入时刻；observePaint 用它算“滚轮 → 下一帧”的端到端延迟。
+		a.perf.wheelAt = time.Now()
 		t0 := time.Now()
 		defer func() { a.observeWheel(time.Since(t0)) }()
 	}
