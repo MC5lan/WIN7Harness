@@ -148,8 +148,13 @@ func bgInit() {
 	bgStore.Unlock()
 }
 
-// StartBackground 启动一个后台任务并返回其 ID。
+// StartBackground 启动一个后台任务并返回其 ID（默认不启用沙箱）。
 func StartBackground(cmdline, cwd string, ttl time.Duration) (*bgTask, error) {
+	return StartBackgroundSandboxed(cmdline, cwd, ttl, "")
+}
+
+// StartBackgroundSandboxed 与 StartBackground 相同，但可指定 off/restricted/low。
+func StartBackgroundSandboxed(cmdline, cwd string, ttl time.Duration, sandboxMode string) (*bgTask, error) {
 	bgInit()
 	bgStore.Lock()
 	active := 0
@@ -194,7 +199,7 @@ func StartBackground(cmdline, cwd string, ttl time.Duration) (*bgTask, error) {
 		ttl = bgMaxTTL
 	}
 
-	p, err := startBgProc(cmdline, cwd, t.append)
+	p, err := startBgProc(cmdline, cwd, t.append, sandboxMode)
 	if err != nil {
 		t.finish(-1)
 		return t, err
@@ -468,7 +473,7 @@ func startBackgroundCommand(ctx *Context, cmdline, cwd string, ttl time.Duration
 	if ctx.Progress != nil {
 		ctx.Progress("$ " + cmdline + "  （后台）")
 	}
-	t, err := StartBackground(cmdline, cwd, ttl)
+	t, err := StartBackgroundSandboxed(cmdline, cwd, ttl, ctx.SandboxMode)
 	if err != nil {
 		return Result{}, err
 	}

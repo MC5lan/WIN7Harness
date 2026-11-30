@@ -561,7 +561,8 @@ func (a *App) deleteConv(i int) {
 	cv := a.convs[i]
 	if cv.ID != "" {
 		plain, gz, bak := convPaths(cv.ID)
-		for _, p := range []string{plain, gz, bak} {
+		paths := []string{plain, gz, bak, agent.NewTurnLog(core.SessionsDir(), cv.ID).Path}
+		for _, p := range paths {
 			if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 				core.Logf("删除会话文件失败: %v", err)
 			}

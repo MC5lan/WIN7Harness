@@ -237,6 +237,16 @@ func (a *App) slashContext(rest string) bool {
 	if totalNow > 0 {
 		fmt.Fprintf(&b, "- 与上一轮相比稳定前缀：%d / %d 字符（%.0f%%）\n", prefixNow, totalNow, float64(prefixNow)*100/float64(totalNow))
 	}
+	if hash, breaks := a.eng.PromptPrefixInfo(); hash != "" {
+		short := hash
+		if len(short) > 12 {
+			short = short[:12]
+		}
+		fmt.Fprintf(&b, "- 稳定段签名：%s（本会话变化 %d 次；变化可能来自用户指令/项目文档/技能/记忆）\n", short, breaks)
+	}
+	if bias, samples := a.eng.TokenCalibration(); samples > 0 {
+		fmt.Fprintf(&b, "- token 估算校准：×%.2f（%d 次真实 usage 样本）\n", bias, samples)
+	}
 	fmt.Fprintf(&b, "- 本会话自动压缩 %d 次\n", a.eng.CompactCount())
 	b.WriteString("\n**系统提示分段**\n")
 	fmt.Fprintf(&b, "| 段 | 字符 | 约 token | 信任 | 稳定 | 截断 |\n|---|---:|---:|---|---|---|\n")

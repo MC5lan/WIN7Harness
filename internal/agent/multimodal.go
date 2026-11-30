@@ -80,6 +80,8 @@ func (e *Engine) SendWithImages(userText string, images []string) {
 	e.Messages = append(e.Messages, msg)
 	e.mu.Unlock()
 
+	// 详细日志在消息入队后立即开始；这样崩溃时至少能恢复用户原始任务。
+	e.beginTurnLog(msg)
 	e.runAsync(ctx)
 }
 
@@ -87,6 +89,13 @@ func (e *Engine) SendWithImages(userText string, images []string) {
 // Send 与 Retry 共用一份，避免两处收尾逻辑走偏。
 func (e *Engine) runAsync(ctx context.Context) {
 	core.SafeGo("agent/multimodal.go:86", func() {
+		crashed := false
+		// 正常结束（含用户停止/模型报错）就删日志；panic 时保留，供下次启动恢复。
+		defer func() {
+			if !crashed {
+				e.finishTurnLog()
+			}
+		}()
 		defer func() {
 			e.mu.Lock()
 			e.running = false
@@ -97,6 +106,7 @@ func (e *Engine) runAsync(ctx context.Context) {
 		// 这里兜住：记录 + 落异常报告 + 给界面一个可读的错误，进程继续可用。
 		defer func() {
 			if r := recover(); r != nil {
+				crashed = true
 				stack := string(debug.Stack())
 				core.Logf("引擎 goroutine 崩溃: %v\n%s", r, stack)
 				core.WriteCrashReport("engine-panic", fmt.Sprintf("%v\n\n%s", r, stack))

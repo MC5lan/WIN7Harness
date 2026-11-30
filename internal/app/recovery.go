@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"win7harness/internal/agent"
 	"win7harness/internal/core"
 )
 
@@ -73,6 +74,20 @@ func (a *App) loadRecovery() {
 	if err != nil || len(list) == 0 {
 		return
 	}
+	// turn_end 已落盘但摘要日志没来得及删（崩溃窗口）：不算中断，顺手清掉。
+	kept := list[:0]
+	for _, e := range list {
+		if data, derr := agent.LoadTurnLog(core.SessionsDir(), e.ConvID); derr == nil && data.Complete {
+			_ = data.Remove()
+			_ = a.journal().Finish(e.ConvID)
+			continue
+		}
+		kept = append(kept, e)
+	}
+	list = kept
+	if len(list) == 0 {
+		return
+	}
 	a.pendingRec = list
 	// 只提示属于当前会话的那条；其它会话留到用户切过去时再说，
 	// 否则一打开界面就被"你另一个对话中断了"刷屏。
@@ -116,9 +131,23 @@ func (a *App) resumeLast() {
 			return
 		}
 	}
-	if a.streaming {
+	if a.streaming || (a.eng != nil && a.eng.Running()) {
 		a.sysNote("正在执行，稍后再试。")
 		return
+	}
+	// 有详细轮次日志时，先把它回放成引擎历史：已完成的工具结果直接复用，
+	// 缺失结果的工具补“未知”占位。这样模型继续时不会重新执行已成功的写操作。
+	if data, derr := agent.LoadTurnLog(core.SessionsDir(), pick.ConvID); derr == nil && data != nil {
+		if data.Complete {
+			_ = data.Remove()
+			_ = a.journal().Finish(pick.ConvID)
+			a.sysNote("上次任务已正常收尾，没有需要恢复的轮次。")
+			return
+		}
+		if hist, ok := agent.BuildResumeHistory(a.eng.History(), data); ok {
+			a.eng.LoadHistory(hist)
+		}
+		_ = data.Remove()
 	}
 	a.journalBegin("【恢复中断的任务】")
 	a.msgs = append(a.msgs, Message{

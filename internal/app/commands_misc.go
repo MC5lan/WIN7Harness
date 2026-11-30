@@ -148,6 +148,50 @@ func (a *App) slashPerm(rest string) bool {
 	return true
 }
 
+// slashSandbox 处理 /sandbox：切换子进程受限令牌模式。
+func (a *App) slashSandbox(rest string) bool {
+	mode := strings.ToLower(strings.TrimSpace(rest))
+	if mode == "" {
+		cur := "off"
+		if a.cfg != nil && a.cfg.SandboxMode != "" {
+			cur = a.cfg.SandboxMode
+		}
+		a.sysNote("子进程沙箱：**" + cur + "**\n\n" +
+			"- `off`：默认，不改变子进程令牌。\n" +
+			"- `restricted`：去掉管理员令牌中的高权限项，仍可写工作区。\n" +
+			"- `low`：restricted + Low Integrity；不能写普通中完整性工作区，适合只读命令。\n\n" +
+			"切换：`/sandbox off|restricted|low`。Win7 真机上建议先跑 selftest/构建验证兼容性。")
+		return true
+	}
+	switch mode {
+	case "off", "restricted", "low":
+	default:
+		a.sysNote("用法：`/sandbox` 查看，`/sandbox off|restricted|low` 切换")
+		return true
+	}
+	if a.streaming || (a.eng != nil && a.eng.Running()) {
+		a.toast("生成中不能切换沙箱，先停止或等本轮结束", true)
+		return true
+	}
+	if a.cfg == nil {
+		return true
+	}
+	a.cfg.SandboxMode = mode
+	if err := a.cfg.Save(); err != nil {
+		a.toast("保存沙箱设置失败："+err.Error(), true)
+		return true
+	}
+	if a.eng != nil {
+		a.eng.SandboxMode = mode
+	}
+	extra := ""
+	if mode == "low" {
+		extra = "\n注意：Low IL 子进程通常无法写工作区/GOCACHE；构建或测试失败时改回 `restricted` 或 `off`。"
+	}
+	a.sysNote("子进程沙箱已切换为 **" + mode + "**。" + extra)
+	return true
+}
+
 // slashWorkDir 处理 /dir 及别名。
 func (a *App) slashWorkDir(rest string) bool {
 	a.cmdWorkDir(rest)

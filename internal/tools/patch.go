@@ -109,7 +109,7 @@ func runApplyPatch(ctx *Context, args map[string]interface{}) (Result, error) {
 		return Result{}, err
 	}
 
-	previews, writes, changed, err := buildPatchWrites(ctx, patches)
+	previews, writes, changed, err := buildPatchWrites(ctx, patches, !dry)
 	if err != nil {
 		return Result{}, err
 	}
@@ -226,7 +226,8 @@ func confirmPatchSelection(ctx *Context, dry bool, patches []filePatch) ([]fileP
 }
 
 // buildPatchWrites 校验路径与内容，生成待写文件与预览。
-func buildPatchWrites(ctx *Context, patches []filePatch) ([]string, []patchWrite, int, error) {
+// checkStale 为 true（非 dry_run）时，更新已有文件前先做“读后是否被外部改过”检查。
+func buildPatchWrites(ctx *Context, patches []filePatch, checkStale bool) ([]string, []patchWrite, int, error) {
 	var previews []string
 	var writes []patchWrite
 	changed := 0
@@ -275,6 +276,11 @@ func buildPatchWrites(ctx *Context, patches []filePatch) ([]string, []patchWrite
 			continue
 		}
 
+		if checkStale {
+			if err := guardStale(ctx, p, "应用补丁"); err != nil {
+				return nil, nil, 0, err
+			}
+		}
 		oldText, meta, rerr := readTextFile(p)
 		if rerr != nil {
 			if errors.Is(rerr, errBinaryText) {
@@ -282,6 +288,9 @@ func buildPatchWrites(ctx *Context, patches []filePatch) ([]string, []patchWrite
 			}
 			return nil, nil, 0, fmt.Errorf("读取失败 %s: %v", p, rerr)
 		}
+		// 预览/应用都算一次读取：dry_run 之后若文件再被外部改动，
+		// 正式应用时仍能凭这条基线发现。
+		noteRead(ctx, p)
 		newText, aerr := applyHunks(oldText, fp.hunks)
 		if aerr != nil {
 			return nil, nil, 0, fmt.Errorf("%s: %v", fp.path, aerr)
@@ -334,6 +343,14 @@ func commitPatchWrites(ctx *Context, dry bool, catalog hunkCatalogT, previews []
 		}
 	}
 
+	// 逐段审阅/差异确认可能停留很久；真正写盘前统一再查一次，
+	// 避免确认期间外部改动被补丁静默覆盖。
+	for _, w := range writes {
+		if err := guardStale(ctx, w.path, "应用补丁"); err != nil {
+			return Result{}, err
+		}
+	}
+
 	var done []string
 	// 补丁是"全有或全无"的语义：写到一半失败必须把已写的退回去，
 	// 否则代码会停在改了一半的状态——比没改更糟。
@@ -344,7 +361,10 @@ func commitPatchWrites(ctx *Context, dry bool, catalog hunkCatalogT, previews []
 		for i := len(done) - 1; i >= 0; i-- {
 			if ok, err := core.RestoreLatestFor(done[i]); err != nil || !ok {
 				failed = append(failed, done[i])
+				continue
 			}
+			// 回滚成功后基线回到旧内容；清掉跟踪记录，避免下一次写被刚回滚的状态误伤。
+			forgetRead(ctx, done[i])
 		}
 		return failed
 	}
@@ -366,6 +386,7 @@ func commitPatchWrites(ctx *Context, dry bool, catalog hunkCatalogT, previews []
 			core.DiscardLastSnapshot()
 			return Result{}, writeErr(fmt.Errorf("写入 %s 失败：%v", filepath.Base(w.path), err))
 		}
+		noteRead(ctx, w.path)
 		done = append(done, w.path)
 	}
 

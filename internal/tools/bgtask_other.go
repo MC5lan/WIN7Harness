@@ -20,7 +20,8 @@ func (w sinkWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func startBgProc(cmdline, cwd string, sink func([]byte)) (*bgProc, error) {
+func startBgProc(cmdline, cwd string, sink func([]byte), sandboxMode string) (*bgProc, error) {
+	_ = sandboxMode
 	cmd := exec.Command("/bin/sh", "-c", cmdline)
 	if cwd != "" {
 		cmd.Dir = cwd

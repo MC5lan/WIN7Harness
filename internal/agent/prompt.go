@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"runtime"
 	"strings"
@@ -168,6 +170,23 @@ func buildPromptPlan(workDir string, opt PromptOptions) PromptPlan {
 	}
 	plan.text = strings.TrimSpace(b.String())
 	return plan
+}
+
+// stablePromptHash 计算稳定段（Stable=true，S0-S6）的签名。
+// 动态段（日期/工作区概览/任务状态）不参与，避免每天第一次打开会话就报“前缀变化”。
+func stablePromptHash(plan PromptPlan) string {
+	var b strings.Builder
+	for _, s := range plan.Sections {
+		if !s.Stable {
+			continue
+		}
+		b.WriteString(s.ID)
+		b.WriteByte(0)
+		b.WriteString(s.body)
+		b.WriteByte(0)
+	}
+	sum := sha256.Sum256([]byte(b.String()))
+	return hex.EncodeToString(sum[:8])
 }
 
 func userInstructionBlock(s string) string {

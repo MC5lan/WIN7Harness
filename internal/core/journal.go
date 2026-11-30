@@ -260,7 +260,8 @@ func RecoveryPrompt(e JournalEntry) string {
 		b.WriteString("。\n")
 	}
 	b.WriteString("请先核对当前代码与文件的真实状态（读文件、看改动），确认哪些已经完成、哪些还差，")
-	b.WriteString("再从中断处继续，不要重复已经成功的修改。完成后按常规跑一次验证。")
+	b.WriteString("再从中断处继续，不要重复已经成功的修改。历史里已完成的工具结果应直接复用；")
+	b.WriteString("标为“结果未知”的工具调用不要假定它已执行或未执行，先检查现状再决定是否重试。完成后按常规跑一次验证。")
 	return b.String()
 }
 

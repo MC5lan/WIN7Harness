@@ -33,10 +33,16 @@ func (w sinkWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func startBgProc(cmdline, cwd string, sink func([]byte)) (*bgProc, error) {
+func startBgProc(cmdline, cwd string, sink func([]byte), sandboxMode string) (*bgProc, error) {
 	cmd := shellCommand(cmdline)
 	if cwd != "" {
 		cmd.Dir = cwd
+	}
+	cleanup, serr := applySandbox(cmd, sandboxMode)
+	if serr != nil {
+		core.Logf("tools: 后台任务沙箱 %q 启用失败，回退为普通子进程：%v", sandboxMode, serr)
+	} else if cleanup != nil {
+		defer cleanup()
 	}
 	cmd.Env = append(os.Environ(),
 		"PYTHONIOENCODING=utf-8",

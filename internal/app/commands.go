@@ -68,6 +68,7 @@ const slashHelp = "" +
 	"- `/crash` 查看异常报告与日志路径\n" +
 	"- `/memory` 查看内存档位；`/memory on` 低内存模式（256MB 友好），`/memory off` 回到标准\n" +
 	"- `/perm` 审批策略：`/perm auto|ask|plan` 切模式，`/perm add allow run_command:git *` 加规则，`/perm del N` 删规则，`/perm test 工具 目标` 预演判定\n" +
+	"- `/sandbox` 子进程沙箱：`/sandbox off|restricted|low`（默认 off；low 不能写普通工作区）\n" +
 	"- `/agents` 列出自定义子代理（`.harness/agents/*.md`），写好后用 `task agent=名字` 指定\n" +
 	"- `/netdiag [地址]` 分层诊断连通性：DNS → TCP → TLS → HTTP，直接告诉你卡在哪一层\n" +
 	"\n**多模态**\n" +
@@ -174,6 +175,8 @@ func (a *App) handleSlash(text string) bool {
 		return a.slashFork(rest)
 	case "/perm", "/permissions", "/policy":
 		return a.slashPerm(rest)
+	case "/sandbox":
+		return a.slashSandbox(rest)
 	case "/agents", "/subagents":
 		return a.slashAgents(rest)
 	case "/netdiag", "/diag-net":
