@@ -108,7 +108,15 @@ jobs:
           WIN7HARNESS_HOME: ${{ runner.temp }}\win7h-selftest
         run: |
           New-Item -ItemType Directory -Force -Path "$env:WIN7HARNESS_HOME\workspace" | Out-Null
-          .\dist\selftest_run.exe "$env:WIN7HARNESS_HOME\workspace"
+          .\dist\selftest_run.exe -out "$env:WIN7HARNESS_HOME\reports" "$env:WIN7HARNESS_HOME\workspace"
+
+      - name: 上传自检报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selftest-report
+          path: ${{ runner.temp }}/win7h-selftest/reports/**
+          if-no-files-found: ignore
 
   test:
     name: test (${{ matrix.os }})

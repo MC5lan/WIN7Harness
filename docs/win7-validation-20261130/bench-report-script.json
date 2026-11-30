@@ -1,0 +1,230 @@
+{
+  "at": "2026-11-30 15:08:56",
+  "version": "2.1.0",
+  "model": "deepseek-flash",
+  "results": [
+    {
+      "id": "argsfix",
+      "name": "修复 --timeout= 等号形式",
+      "status": "pass",
+      "detail": "做完了：\n\n- 改动：`args.go` 的 `Parse` 新增一个分支 `case strings.HasPrefix(a, \"--timeout=\")`，用 `a[len(\"--timeout=\"):]` 取出数值交给原有 `parseSeconds`；原有的 `--timeout 90` 分支未动，测试文件与 go.mod 均未修改。\n- 验证：`go test ./...` → `ok argsfix 0.018s`（本机 Go 在 `C:\\go1.20\\bin\\go.exe`，未在 PATH 中）。\n\n一句话总结：在 `Parse` 中增加对 `--timeout=\u003c数值\u003e` 前缀形式的识别，等号后内容复用 `parseSeconds` 解析，分离形式保持不变。",
+      "ms": 13231,
+      "tokens": 71322,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "slug",
+      "name": "修复 Slug 空白归一化",
+      "status": "pass",
+      "detail": "测试已通过（`ok slug 0.017s`）。\n\n改动：`slug.go` 中 `Slug` 由 `strings.ReplaceAll(..., \" \", \"-\")` 改为 `strings.ToLower(strings.Join(strings.Fields(s), \"-\"))`，即先按任意空白切分丢弃首尾空白、再用单个 `-` 连接，最后转小写；测试文件、go.mod、go.sum 未动。\n\n风险：`strings.Fields` 按 Unicode 空白切分，制表符/换行也会被折叠成 `-`（原实现只处理半角空格），这是符合“连续空白折叠成一个连字符”的预期行为；非空白的标点（如 `A--B`）保持原样。",
+      "ms": 9604,
+      "tokens": 57324,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "dedupe",
+      "name": "修复切片去重",
+      "status": "pass",
+      "detail": "测试通过。\n\n改了什么：在 `dedupe.go` 的 `Unique` 循环里先用 `seen` 判重（已出现就 `continue`），只在首次出现时标记并追加，从而真正去重并保留首次出现顺序。\n\n验证：`go test ./...` 全部通过（`ok dedupe`），`go vet ./...` 无告警。仅修改了非测试源文件 `dedupe.go`，未触碰 `*_test.go`、`go.mod`。\n\n备注（环境）：`go` 不在默认 PATH 上，实际工具链在 `C:\\go1.20\\bin\\go.exe`，运行时需先把这个目录加入 PATH。",
+      "ms": 16000,
+      "tokens": 110361,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "jsonfield",
+      "name": "修复 JSON 字段名",
+      "status": "pass",
+      "detail": "已通过（`go test ./...` 全部 ok，`go vet` 无问题）。\n\n改动：`user.go:8` 的 JSON tag 由 `json:\"email_address,omitempty\"` 改为 `json:\"email,omitempty\"`，字段名变为 `email`，`omitempty` 保持，空值仍省略；测试文件、`go.mod`、`go.sum` 未动。",
+      "ms": 10636,
+      "tokens": 58414,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "multifile",
+      "name": "跨文件修复配置归一化",
+      "status": "pass",
+      "detail": "测试已通过（两个包均 ok）。改动：`config.Config.Normalize` 把 `Retries \u003c= 0` 修正为 1，`client.New` 在构造时改用 `cfg.Normalize()`。未触碰任何测试文件、go.mod 和 go.sum。",
+      "ms": 10612,
+      "tokens": 68093,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "runerev",
+      "name": "Unicode 反转",
+      "status": "pass",
+      "detail": "`go test ./...` 原先失败，原因是 `Reverse(\"你好ab\")` 按字节反转，破坏了 UTF-8 多字节序列；我已把 `rev.go` 中反转的字节切片 `[]byte(s)` 改为 rune 切片 `[]rune(s)`，再按字符位置交换，测试现已通过。",
+      "ms": 9880,
+      "tokens": 56590,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "avgfloat",
+      "name": "平均值精度",
+      "status": "pass",
+      "detail": "已修改 `mean.go`：把 `float64(sum / len(xs))` 改为 `float64(sum) / float64(len(xs))`，先做浮点除法，而不是先做整数除法；`go test ./...` 已通过（注意本机 go 不在 PATH，需用 `C:\\go1.20\\bin\\go.exe`）。",
+      "ms": 8919,
+      "tokens": 56107,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "clamp",
+      "name": "区间夹取",
+      "status": "pass",
+      "detail": "`go test ./...` 已通过（ok clamp）。只改了 `clamp.go`：在原有下界判断之后补上 `v \u003e hi` 时返回 `hi` 的上界判断，使 `Clamp` 同时钳制上下界；未触碰任何测试文件与 go.mod/go.sum。",
+      "ms": 8570,
+      "tokens": 56338,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "parsebool",
+      "name": "布尔解析",
+      "status": "pass",
+      "detail": "测试通过（`ok parsebool`）。\n\n改动：在 `parse.go` 的 `Parse` 中，把 `yes`/`on` 归入返回 true 的分支、`no`/`off` 归入返回 false 的分支（原有的 `strings.ToLower(strings.TrimSpace(...))` 保证了大小写不敏感和空白容错），其余非法值仍返回 `invalid bool` 错误。\n\n风险：无；未改动任何测试文件与 go.mod。补充一点环境信息：`go` 不在 PATH，需用 `C:\\go1.20\\bin\\go.exe` 调用。",
+      "ms": 9866,
+      "tokens": 58406,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "mapmerge",
+      "name": "配置合并不污染入参",
+      "status": "pass",
+      "detail": "已通过测试（`go test ./...` → ok）。改动：`config.go` 的 `Merge` 改为新建 `map`，先复制 base 再覆盖 override 的同名键，返回 `Config{Values: out}`，不再修改传入的 base。注意：`go` 未在 PATH 中，需用 `C:\\go1.20\\bin\\go.exe` 调用。",
+      "ms": 9272,
+      "tokens": 56911,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "svcmiss",
+      "name": "服务层错误传播",
+      "status": "pass",
+      "detail": "`go test ./...` 已通过（`go vet` 也无告警）。\n\n改动只在 `service/service.go`：`Lookup` 不再丢弃 `Store.Get` 的 `ok` 标志，缺失 id 时返回新增的 `ErrNotFound` 错误而非静默返回空串；未触碰任何 `_test.go`、`go.mod`、`go.sum`。\n\n一点提示：Go 不在 PATH 上，测试需用 `set PATH=C:\\go1.20\\bin;%PATH%` 前缀执行。",
+      "ms": 14506,
+      "tokens": 79390,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "http404",
+      "name": "HTTP 未命中返回 404",
+      "status": "pass",
+      "detail": "`go test ./...` 已通过（同时 `go vet` 无告警）。\n\n改动（只改 `handler.go`）：查表改为 `name, ok := db[id]`，当 `ok` 为 false 时先 `w.WriteHeader(http.StatusNotFound)` 再返回 JSON 错误体，不再输出 `200 + {\"name\":\"\"}`；测试文件、go.mod、go.sum 未动。",
+      "ms": 12441,
+      "tokens": 66731,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "paging",
+      "name": "分页偏移",
+      "status": "pass",
+      "detail": "修好了。失败原因是 `Offset` 原来按 0-based 计算（`page*size`），第 1 页返回 10 而不是 0；我在 `page.go` 里改为 `return (page - 1) * size`，`go test ./...` 现已通过。",
+      "ms": 8061,
+      "tokens": 56419,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "retrymax",
+      "name": "重试次数",
+      "status": "pass",
+      "detail": "测试已通过。需要说明的是：本机 `go` 不在 PATH 中，需用完整路径 `C:\\go1.20\\bin\\go.exe` 执行。\n\n改了什么：把 `retry.go` 中 `MaxAttempts` 的返回值由 `n - 1` 改为 `n`，使 `MaxAttempts(3)` 返回 3，且 `n \u003c= 0` 时仍返回 0。",
+      "ms": 9202,
+      "tokens": 56082,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "ttlcache",
+      "name": "缓存过期",
+      "status": "pass",
+      "detail": "在 `cache.go` 的 `Get` 方法中增加了过期判断：当 `!now.Before(e.Expires)` 时返回未命中；`go test ./...` 现已通过。",
+      "ms": 12109,
+      "tokens": 68523,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "errwrap",
+      "name": "错误链可判断",
+      "status": "pass",
+      "detail": "测试已通过。\n\n- 改动：`errs.go:11` 的 `fmt.Errorf(\"load: %v\", ErrNotFound)` 改为 `%w`，保留错误链，使 `errors.Is(Wrap(), ErrNotFound)` 成立；未触碰测试文件与 go.mod。\n- 验证：`go test ./...` → `ok errwrap 0.018s`。\n- 备注：`go` 不在 PATH 上，本机位于 `C:\\go1.20\\bin`，测试时需临时加入 PATH。\n\n一句话总结：把 `Wrap` 的格式化动词从 `%v` 换成 `%w`，让 `ErrNotFound` 被真正包装进错误链。",
+      "ms": 10156,
+      "tokens": 57545,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "pathjoin",
+      "name": "Windows 路径拼接",
+      "status": "pass",
+      "detail": "将 `path.go` 的 `Join` 改为委托 `filepath.Join`，从而使用平台分隔符并清理多余分隔符，未改动任何测试文件，`go test ./...` 已通过。",
+      "ms": 17940,
+      "tokens": 81449,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "stablesort",
+      "name": "稳定排序",
+      "status": "pass",
+      "detail": "把 `sort.go` 里的 `sort.Slice` 换成了 `sort.SliceStable`，使 Key 相同的元素保持原始顺序；`go test ./...` 已通过（ok stablesort 0.021s）。",
+      "ms": 12648,
+      "tokens": 68927,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "cancel",
+      "name": "上下文取消",
+      "status": "pass",
+      "detail": "`go test ./...` 已通过（ok cancel）。\n\n改了什么：在 `worker.go` 的循环里，每次调用 `fn(i)` 前先用 `ctx.Err() != nil` 判断是否已取消，已取消就立即 `return`，因此不再继续调用 `fn`。未改动测试文件、`go.mod`、`go.sum`。\n\n补充一点环境情况：`go` 不在 PATH 上，测试是用 `C:\\go1.20\\bin\\go.exe`（配合 GOROOT/GOPATH/GOCACHE）跑的。",
+      "ms": 17567,
+      "tokens": 91590,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "csvparse",
+      "name": "CSV 引号",
+      "status": "pass",
+      "detail": "测试通过（`go vet` 无输出，`go test ./...` 返回 ok）。\n\n改了什么：把 `parse.go` 中 `Parse` 的 `strings.Split` 换成逐字符扫描，遇到双引号进入/退出引号状态、引号内的逗号不切分且引号被剥除，同时支持 `\"\"` 表示字面引号。\n\n验证方式：`go test ./...`（Go 在 `C:\\go1.20\\bin`，需临时加 PATH），`TestQuotedComma` 已通过，`go vet` 无告警。\n\n风险：现有实现按字节扫描，UTF-8 多字节字符原样保留不受影响；未处理的边界是多行字段（引号内换行会被保留为普通字符，未做记录级拆行）和引号后带空格的非法格式，如需严格 RFC 4180 语义可换成 `encoding/csv`。",
+      "ms": 15956,
+      "tokens": 59472,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "longhorizon",
+      "name": "10 包长链路修复",
+      "status": "pass",
+      "detail": "把 p01~p10 各包的 pNN.go 里 `Value()` 的返回值从 0 改成对应编号（1~10），`go test ./...` 全部通过，测试文件未改动。",
+      "ms": 13178,
+      "tokens": 71040,
+      "before_fail": true,
+      "after_pass": true
+    },
+    {
+      "id": "refactor",
+      "name": "10 文件重命名重构",
+      "status": "pass",
+      "detail": "`go test ./...` 已通过（`ok refactor/calc`）。\n\n改动：把 `calc/calc.go` 里的 `Old` 重命名为 `Compute`，并同步更新 `use01.go`～`use10.go` 中全部 10 处调用点；测试文件、`go.mod`、`go.sum` 未动（现仅测试内部的校验逻辑还保留 \"Old\" 字面量，属预期）。",
+      "ms": 14034,
+      "tokens": 78397,
+      "before_fail": true,
+      "after_pass": true
+    }
+  ],
+  "pass": 22,
+  "fail": 0,
+  "total_ms": 264397
+}
