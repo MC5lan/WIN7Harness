@@ -1,0 +1,58 @@
+name: bench
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 每周一 02:00（北京时间）跑一次；需要仓库配置 BENCH_BASE_URL / BENCH_API_KEY。
+    - cron: "0 18 * * 0"
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    name: agent bench (22 tasks)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.20.14"
+          cache: true
+
+      - name: 检查 bench 凭据
+        id: creds
+        shell: pwsh
+        env:
+          BENCH_BASE_URL: ${{ secrets.BENCH_BASE_URL }}
+          BENCH_API_KEY: ${{ secrets.BENCH_API_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:BENCH_BASE_URL) -or [string]::IsNullOrWhiteSpace($env:BENCH_API_KEY)) {
+            Write-Host "::notice title=bench skipped::BENCH_BASE_URL / BENCH_API_KEY 未配置，跳过模型任务"
+            Add-Content -Path $env:GITHUB_OUTPUT -Value "run=false" -Encoding utf8
+          } else {
+            Add-Content -Path $env:GITHUB_OUTPUT -Value "run=true" -Encoding utf8
+          }
+
+      - name: 跑 bench 并对照基线
+        if: steps.creds.outputs.run == 'true'
+        shell: pwsh
+        env:
+          BENCH_BASE_URL: ${{ secrets.BENCH_BASE_URL }}
+          BENCH_API_KEY: ${{ secrets.BENCH_API_KEY }}
+          BENCH_MODEL: ${{ vars.BENCH_MODEL || 'deepseek-flash' }}
+        run: |
+          go run ./cmd/bench `
+            -base-url $env:BENCH_BASE_URL `
+            -model $env:BENCH_MODEL `
+            -baseline docs/bench-baseline-v2.1.0-win7.json `
+            -gate `
+            -out bench-out
+
+      - name: 上传报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-report
+          path: bench-out/**
+          if-no-files-found: ignore
