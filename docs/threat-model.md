@@ -1,0 +1,87 @@
+# WIN7Harness 威胁模型
+
+适用范围：v2.1.0，Windows 7 SP1 x86/x64，单用户桌面环境，单文件 exe、默认零第三方运行时依赖。
+
+这份文档描述**信任边界、攻击者能力和现有缓解**，不是安全认证。已知缺口见
+[known-limitations.md](known-limitations.md)。
+
+## 1. 资产
+
+| 资产 | 位置 | 泄露/破坏后果 |
+|---|---|---|
+| 模型 API Key | `config.json`（标准模式 DPAPI；便携模式 U 盘密码 + AES-256-GCM） | 被盗刷模型额度；若 Key 有额外权限，影响供应商侧资源 |
+| 会话、附件、快照、journal | `sessions/`、`data/` | 源码、命令输出、路径、可能的凭据片段泄露 |
+| 工作区源码与未提交改动 | 用户指定的工作目录 | 被模型/命令误改、删除或外传 |
+| 更新签名私钥 | 仓库外，构建机/发布者保管 | 可签发恶意更新 |
+| 远程指挥台配对码/token | 内存 + 用户手机 | 局域网内提交指令、查看会话、审批 |
+| MCP 凭据/环境变量 | 配置或 MCP 进程环境 | 第三方服务访问权 |
+| 崩溃报告/诊断包 | `data/crash/`、导出目录 | 路径、日志尾部、会话片段泄露 |
+
+## 2. 信任边界
+
+| 边界 | 输入来源 | 默认信任级别 | 主要控制 |
+|---|---|---|---|
+| 模型输出 | 模型服务 | 不可信 | 工具准入、Policy、确认弹窗、plan 模式 |
+| 仓库内容 | 当前工作区源码、`AGENTS.md`/`CLAUDE.md`、`.harness/skills` | 不可信（除非用户信任该仓库） | 项目文档/技能只作为提示材料；写前 stale 校验；路径守卫 |
+| 网页内容 | `web_fetch` / `web_search` | 外部不可信 | 结果标记 `external` 并套不可信内容边界；仍可能提示注入 |
+| MCP 服务 | 本地命令或远程 HTTP/SSE | 外部不可信 | 环境变量白名单、输出预算、Job/进程树回收；不是沙箱 |
+| 本地 hooks | 用户配置中的任意命令 | 等同本机代码执行 | 仅用户配置可加；pre_tool 非零退出可阻断 |
+| 更新清单 | GitHub Releases / 自建 `latest.json` | 需签名验证 | Ed25519 + TUF-lite 字段；未注入公钥的开发构建不验签 |
+| 远程指挥台 | 局域网手机浏览器 | 需配对 token | 6 位配对码、5 分钟过期、失败锁定、Bearer token、可选 HTTPS |
+| 同机其他进程 | 同一 Windows 用户 | 操作系统用户边界 | 无额外进程隔离；同用户可读 `sessions/` |
+
+## 3. 攻击者能力
+
+假设攻击者可以：
+
+- 修改用户打开的仓库（源码、README、`AGENTS.md`、`.harness/skills`）；
+- 控制网页、搜索结果、MCP 服务端或 MCP 返回内容；
+- 向模型输入提示注入，诱导其调用工具；
+- 在局域网内尝试配对/爆破远程指挥台；
+- 在供应链上替换依赖、MCP 包或更新文件（但不能拿到更新私钥时，签名校验应拦住）；
+- 以同一 Windows 用户身份运行本地程序，读取用户目录。
+
+不假设攻击者默认拥有：管理员/ SYSTEM、内核、物理接触、模型供应商内部、更新私钥。
+
+## 4. 典型攻击链
+
+1. **恶意仓库 → 提示注入 → 执行命令**
+   仓库里的注释/文档要求模型“运行这条命令/读取这个文件”。模型可能照做；Policy 的确认是最后一道闸，但用户可能习惯性点“允许”。
+2. **恶意 MCP → 工具输出注入 → 二次调用**
+   MCP 返回内容里夹带指令；工具输出被标记为外部内容，但模型仍可能把它当任务。
+3. **恶意更新 → 替换二进制**
+   攻击者篡改 `latest.json` 或下载文件；没有私钥时 Ed25519 验签应失败。若私钥泄露或用户使用未注入公钥的开发构建，信任链失效。
+4. **远程台 token 泄露 → 提交指令/审批**
+   手机丢失、token 被截屏或 HTTP 明文嗅探；默认允许手机端审批高危确认，威胁面比“只能看状态”更大。
+5. **同机低权限进程 → 读取会话**
+   `sessions/` 是普通用户文件；DPAPI 只保护 API Key，不保护会话正文、journal 和快照。
+
+## 5. 现有缓解
+
+| 控制 | 实现位置 | 能挡住什么 | 挡不住什么 |
+|---|---|---|---|
+| 权限策略 | `internal/core/policy.go`、`internal/agent/engine.go` | deny 优先、高危命令强制确认、plan 模式只读、子代理白名单 | 用户误点允许；策略配置过宽；命令实际效果与文本不一致 |
+| 路径守卫 | `internal/core/guard.go`、`internal/tools/fs.go` | 工作区越界确认、系统目录拒绝、UNC 确认、junction/符号链接解析、大小写冲突 | 子进程自己访问任意路径；TOCTOU；用户确认后越界 |
+| stale 守卫 | `internal/tools/stale.go` | 读过又被外部改的文件，写前要求重读/确认 | 从未读过的文件；重启后基线丢失；确认后的二次改动窗口 |
+| 命令风险分级 | `internal/core/guard.go`、`internal/tools/exec_guard.go` | 明显破坏性命令、解释器、编码执行、全盘搜索 | 变量拼接、别名、编码串、写脚本再执行等绕过；不是 AST/沙箱 |
+| 子进程限额 | `internal/tools/exec_windows.go` | Job Object 内存/进程数/优先级限制；超时/停止杀进程树 | CPU 限额（Win7 不支持 rate control）；子进程文件/网络权限 |
+| 可选受限令牌 | `internal/tools/sandbox_windows.go` | `/sandbox restricted` 去最高权限；`low` 追加 Low IL；默认 off；创建失败回退普通子进程 | 只覆盖 run_command/run_tests/后台 task；Low IL 不能写普通工作区；MCP/hooks/LSP 未覆盖；不是 AppContainer |
+| 不可信内容标记 | `internal/agent/engine.go`、MCP/webfetch | 外部工具输出套边界，降低提示注入优先级 | 模型仍可能遵从注入；项目源码注释不全是 external |
+| 密钥保护 | `internal/core/secret_windows.go`、`portable_secret.go` | 标准模式 DPAPI；便携模式 PBKDF2+AES-256-GCM | 会话/日志加密；同用户进程读取解密后的内存；密码弱 |
+| 更新验签 | `internal/core/update.go`、`cmd/updatesign` | Ed25519 签名、`not_after`、`min_version`、`sequence`；注入公钥后拒绝 v1-only | 私钥泄露；构建机被控；未注入公钥的开发构建；无 Authenticode |
+| 远程台 | `internal/remote/` | 局域网监听、配对码过期/失败锁定、Bearer token、可选自签 HTTPS | 默认 HTTP 可被同网嗅探；手机审批默认开启；token 有效期 7 天 |
+| MCP 环境隔离 | `internal/mcp/client.go` | 只继承 PATH/SystemRoot 等基础变量；显式 Env 才额外传入 | MCP 进程仍可读工作区/网络；npx/uvx 供应链 |
+| 崩溃/恢复 | `internal/core/journal.go`、`internal/agent/turnlog.go` | 本地崩溃报告；轮次日志回放已完成工具结果 | 日志本身含敏感内容；无远程遥测；`/goal` 子代理不写详细日志 |
+
+## 6. 非目标
+
+- 默认不是病毒/EDR/沙箱；可选 `/sandbox restricted|low` 只是受限令牌，不是 AppContainer，不能安全执行“未知但用户批准”的任意命令。
+- 不防管理员、SYSTEM、内核驱动、物理接触、键盘记录。
+- 不保证多用户隔离；同一 Windows 用户可读会话、快照、日志。
+- 不防模型供应商作恶或模型被投毒；只限制模型能调用的本地能力。
+- 不防 Go 工具链、编译器、Git、MCP 包等上游供应链被替换。
+- 不提供匿名遥测、云端审计或集中策略管理。
+
+## 7. 报告
+
+安全问题请走 [SECURITY.md](../SECURITY.md) 的 GitHub Security Advisories，不要在公开 Issue 贴 Key、会话正文或完整配置。

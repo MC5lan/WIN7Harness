@@ -232,6 +232,38 @@ dist/
   ...
 ```
 
+## 能力基线（bench）
+
+`internal/bench` 内置 22 个端到端修复任务，衡量“模型 + 工具 + 提示词”的综合能力，不是工具链单测。
+
+```powershell
+# 先看任务清单
+go run ./cmd/bench -list-tasks
+
+# 跑全部任务并和公开基线比较；低于基线会以非零退出码失败
+go run ./cmd/bench -baseline docs/bench-baseline-v2.1.0-win7.json -gate
+
+# 模型/提示词/工具改动后，用真实结果更新基线（慎用，需写明模型）
+go run ./cmd/bench -write-baseline docs/bench-baseline-v2.1.0-win7.json
+```
+
+当前公开基线来自 2026-11-30 在 Win7 Ultimate SP1 x64 VM 上的真实重跑：**22/22（deepseek-flash，258.2s）**；v1.34.0 的历史记录仍保留在 `docs/bench-baseline-v1.34.0.json`。CI 的 `bench` workflow 每周跑一次并要求不低于该基线。报告会写到 `bench-out/<时间>/report.{md,json}`，可直接作为发版附件。
+
+## Win7 真机验证
+
+CI 只跑 windows-2022；Win7 兼容性需要在真实 Win7 SP1 x86/x64 上验证：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 `
+  -Exe dist\WIN7Harness-amd64.exe `
+  -Selftest dist\selftest_run.exe `
+  -OutDir D:\win7-validation\amd64
+```
+
+脚本会校验真实 OS/SP/架构、产品 exe 哈希、77 项 selftest，可选跑 22 项 bench，输出 `win7-validation.json/md`。`win7_verified:true` 只会在真实 Win7 SP1 + 产品 exe + 自检通过时出现。定时任务和判定口径见 [docs/win7-validation.md](docs/win7-validation.md)。
+
+已验证：2026-11-30 在 Win7 Ultimate SP1 x64 VM 上 selftest **75 PASS / 0 FAIL / 2 SKIP**，bench **22/22（deepseek-flash）**，`win7_verified:true`；386 产物也在同一 VM 的 WoW64 下通过 selftest，原生 x86 仍待跑。证据见 [docs/win7-validation-20261130.md](docs/win7-validation-20261130.md)。
+
 ## 目录结构
 
 ```text
@@ -260,8 +292,14 @@ scripts/              安装器回归、UI 回归、生命周期检查
 | [Canvas 渲染与故障排查](docs/canvas-render.md) | 自绘渲染与常见问题 |
 | [Win32 API 注意事项](docs/win32-api-notes.md) | Win7 上的 API 使用边界 |
 | [更新日志](CHANGELOG.md) | v1.7.0 → v2.1.0 的版本演进 |
+| [威胁模型](docs/threat-model.md) | 资产、信任边界、攻击者能力与现有缓解 |
+| [已知限制](docs/known-limitations.md) | 沙箱、远程台、MCP、更新、UI、评测等当前缺口 |
+| [Win7 真机验证](docs/win7-validation.md) | selftest + 可选 bench 的 Win7 SP1 实机/VM 验证与定时任务 |
+| [Win7 验证证据](docs/win7-validation-20261130.md) | 2026-11-30 Win7 SP1 x64 VM 实测报告 |
+| [UI 性能测量](docs/ui-performance.md) | 400 条长会话的绘制/滚动测量与门禁 |
 | [贡献指南](CONTRIBUTING.md) | 红线、构建、验证与 PR 规范 |
 | [依赖审计](docs/deps-audit.md) | 直接/间接依赖、许可证与裁剪结论 |
+| [Bench 基线](docs/bench-baseline-v2.1.0-win7.json) | 2026-11-30 Win7 x64 VM 真实重跑的 22/22 基线，供 `-baseline -gate` 使用 |
 | [发布流程](docs/release-process.md) | 改版本、打 tag、签名与验证 `/update` |
 | [安全策略](SECURITY.md) | 漏洞报告渠道与数据处理说明 |
 
@@ -269,6 +307,7 @@ scripts/              安装器回归、UI 回归、生命周期检查
 
 - API Key 标准模式用 Windows DPAPI，便携模式用 U 盘密码 + AES-256-GCM 加密。
 - 支持包 `config.redacted.json` 会清空 Key / 密文；分享前仍建议自己检查。
+- 可选 `/sandbox restricted|low` 给 `run_command`/`run_tests`/后台任务加受限令牌；默认关，`low` 不能写普通工作区。它不是容器级沙箱。
 - 更新清单支持 Ed25519 签名，下载文件校验 SHA256。
 - 程序不内置遥测；只有你配置的模型端点、更新检查和远程 MCP 会联网。
 - 发现安全问题请通过 [GitHub Security Advisories](https://github.com/MC5lan/WIN7Harness/security/advisories/new) 私下报告，不要公开贴 Key 或会话内容。
