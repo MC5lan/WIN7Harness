@@ -1,7 +1,9 @@
 ﻿param(
   [string]$Exe = (Join-Path $PSScriptRoot '..\dist\WIN7Harness-amd64.exe'),
   [string]$OutDir = '',
-  [double]$DPI = 1.0
+  [double]$DPI = 1.0,
+  [double]$MaxPaintMs = 0,
+  [double]$MaxWheelMs = 0
 )
 
 # WIN7 Harness UI regression (PowerShell 5.1 / Win7 compatible, no Python).
@@ -124,6 +126,21 @@ function LogText([string]$path) {
   } finally { $fs.Dispose() }
 }
 
+# Go time.Duration.String() -> milliseconds (ns/us/µs/ms/s). Best effort.
+function DurationMs([string]$s) {
+  if (!$s) { return 0.0 }
+  if ($s -match '^([0-9.]+)(.+)$') {
+    $v = [double]$Matches[1]
+    $u = $Matches[2]
+    if ($u -eq 'ns') { return $v / 1000000.0 }
+    if ($u -eq 'ms') { return $v }
+    if ($u -eq 's') { return $v * 1000.0 }
+    # us / µs / other sub-millisecond suffix
+    return $v / 1000.0
+  }
+  return 0.0
+}
+
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 if ($OutDir -eq '') {
   $OutDir = Join-Path $env:TEMP ("win7h-ui-reg-" + $stamp + "-" + $DPI.ToString('0.00'))
@@ -199,6 +216,14 @@ try {
   WheelAt -h $hwnd -x 640 -y 360 -notches 10
   Start-Sleep -Milliseconds 700
   Shot $hwnd '01-chat-scrolled.png'
+  # Perf workload: keep wheeling for >5s so flushPerf emits a window that
+  # actually contains wheel samples. Sleeping alone would not trigger paint.
+  $perfUntil = (Get-Date).AddSeconds(6)
+  while ((Get-Date) -lt $perfUntil) {
+    WheelAt -h $hwnd -x 640 -y 360 -notches 6
+    Start-Sleep -Milliseconds 150
+  }
+  Start-Sleep -Seconds 1
 
   $cr = New-Object W7+RECT
   [void][W7]::GetClientRect($hwnd, [ref]$cr)
@@ -303,6 +328,45 @@ try {
   Check 'kit-back-button' ($log -match '\[page\] chat') ''
 
   $log = LogText (Join-Path $TestHome 'harness.log')
+  # Parse the app's 5s [perf] aggregates for the chat page.
+  $perfLines = @([regex]::Matches($log, '\[perf\] page=chat frames=(\d+) paint\(avg=([^ ]+) max=([^ ]+)\) timer\(avg=[^ ]+ max=[^ ]+\) wheel\(n=(\d+) avg=([^ ]+) max=([^ ]+)\)(?: wheelpaint\(n=(\d+) avg=([^ ]+) max=([^ ]+)\))?'))
+  $paintAvgMax = 0.0
+  $paintMax = 0.0
+  $wheelMax = 0.0
+  $wheelPaintMax = 0.0
+  $perfFrames = 0
+  foreach ($m in $perfLines) {
+    $perfFrames += [int]$m.Groups[1].Value
+    $pa = DurationMs $m.Groups[2].Value
+    $pm = DurationMs $m.Groups[3].Value
+    $wm = DurationMs $m.Groups[6].Value
+    if ($pa -gt $paintAvgMax) { $paintAvgMax = $pa }
+    if ($pm -gt $paintMax) { $paintMax = $pm }
+    if ($wm -gt $wheelMax) { $wheelMax = $wm }
+    if ($m.Groups[9].Success) {
+      $wpm = DurationMs $m.Groups[9].Value
+      if ($wpm -gt $wheelPaintMax) { $wheelPaintMax = $wpm }
+    }
+  }
+  $perf = [pscustomobject]@{
+    chat_lines = $perfLines.Count
+    frames = $perfFrames
+    paint_avg_max_ms = [Math]::Round($paintAvgMax, 2)
+    paint_max_ms = [Math]::Round($paintMax, 2)
+    wheel_handler_max_ms = [Math]::Round($wheelMax, 2)
+    wheel_paint_max_ms = [Math]::Round($wheelPaintMax, 2)
+  }
+  Check 'perf-recorded' ($perfLines.Count -gt 0) ("lines=" + $perfLines.Count)
+  if ($MaxPaintMs -gt 0) {
+    Check 'chat-paint-budget' ($paintMax -le $MaxPaintMs) ("max=" + $perf.paint_max_ms + "ms limit=" + $MaxPaintMs + "ms")
+  }
+  if ($MaxWheelMs -gt 0) {
+    $scrollMax = $wheelPaintMax
+    if ($scrollMax -le 0) { $scrollMax = $wheelMax }
+    Check 'chat-wheel-budget' ($scrollMax -le $MaxWheelMs) ("max=" + [Math]::Round($scrollMax, 2) + "ms limit=" + $MaxWheelMs + "ms")
+  }
+
+  $log = LogText (Join-Path $TestHome 'harness.log')
   Check 'no-ui-stall' (-not ($log -match 'ui-stall:')) ''
   Check 'no-panic' (-not ($log -match 'PANIC')) ''
   $proc = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
@@ -318,8 +382,17 @@ try {
 }
 
 $fail = @($script:checks | Where-Object { !$_.ok }).Count
-$summary = [pscustomobject]@{ dpi = $DPI; exe = $Exe; out = $OutDir; pass = ($script:checks.Count - $fail); fail = $fail; checks = $script:checks }
+$summary = [pscustomobject]@{
+  dpi = $DPI
+  exe = $Exe
+  out = $OutDir
+  pass = ($script:checks.Count - $fail)
+  fail = $fail
+  perf = $perf
+  checks = $script:checks
+}
 [IO.File]::WriteAllText((Join-Path $OutDir 'report.json'), ($summary | ConvertTo-Json -Depth 6), $utf8)
+Write-Host ("PERF chat frames={0} paint(avg_max={1}ms max={2}ms) wheel_paint(max={3}ms) wheel_handler(max={4}ms) lines={5}" -f $perf.frames, $perf.paint_avg_max_ms, $perf.paint_max_ms, $perf.wheel_paint_max_ms, $perf.wheel_handler_max_ms, $perf.chat_lines)
 Write-Host ("RESULT dpi={0} pass={1} fail={2} out={3}" -f $DPI, ($script:checks.Count - $fail), $fail, $OutDir)
 if ($fail -gt 0) { exit 1 }
 exit 0
