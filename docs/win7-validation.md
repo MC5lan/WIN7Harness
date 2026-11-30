@@ -130,7 +130,7 @@ x86 机器/VM 用 `WIN7Harness-386.exe` 和 `GOARCH=386` 构建的 `selftest_run
 
 ## 已验证
 
-- **2026-11-30，Win7 Ultimate SP1 x64 VM（VirtualBox）**：`win7_sp1=true`、`app_ok=true`、selftest **75 PASS / 0 FAIL / 2 SKIP**、bench **22/22（deepseek-flash；首轮 258.2s，合并脚本复跑 264.4s，`-baseline -gate`）**、`win7_verified=true`。同一 VM 的 WoW64 也跑过 386 产物的 selftest，结果相同；x86 原生仍未跑。证据见 [win7-validation-20261130.md](win7-validation-20261130.md)。
+- **2026-11-30，Win7 Ultimate SP1 x64 VM（VirtualBox）**：2.2.0 发布前复验 `win7_sp1=true`、`app_ok=true`、selftest **75 PASS / 0 FAIL / 2 SKIP**、bench **22/22（deepseek-flash，295.2s，`-baseline -gate`）**、`win7_verified=true`。2.1.0 首轮/合并脚本复跑也为 22/22（258.2s / 264.4s）。同一 VM 的 WoW64 也跑过 386 产物（2.1.0）的 selftest，结果相同；x86 原生仍未跑。证据见 [win7-validation-20261130.md](win7-validation-20261130.md)。
 - 386 原生 Win7 与 WoW64 上的 bench 仍未覆盖。
 
 ## 不覆盖

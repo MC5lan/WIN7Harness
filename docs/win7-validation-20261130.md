@@ -9,9 +9,9 @@
 | 配置 | 4 vCPU / 4GB RAM / 128MB VRAM |
 | Guest Additions | 7.0.20 r163906 |
 | 构建工具链 | Go 1.20.14 windows/amd64 |
-| 产品版本 | 2.1.0 |
-| exe SHA-256 | `f5194efa76370473554c059eb5775316f66bce9415452cef4ac33ccc2ef7d483` |
-| bench.exe SHA-256 | `4fc0b766a8b62a33efa58ffd69eaa5ecaf8df57a31cfdb0d5bbd5fc0b2706611` |
+| 产品版本 | 2.2.0（发布前复验；2.1.0 首轮证据仍保留） |
+| exe SHA-256 | `ecc9ee52ddf8afcdbb391baa171b6e87fb3ee01bd284b323503c1eb1aeb930a7` |
+| bench.exe SHA-256 | `4d91388772ead074cf0790c14b4c6693424d1df8b13ba326d25e0ff53d5df01e` |
 | bench 模型 | `deepseek-flash`（DeepSeek 公共端点） |
 | 运行方式 | `scripts/win7_validation.ps1`，Guest Additions `guestcontrol` 执行 |
 
@@ -21,9 +21,11 @@
 win7_sp1: true
 app_ok: true
 selftest: PASS=75 FAIL=0 SKIP=2 TOTAL=77
-bench: 22/22 PASS（-baseline -gate；首轮 258.2s，合并脚本复跑 264.4s，deepseek-flash）
+bench: 22/22 PASS（-baseline -gate，295.2s，deepseek-flash）
 win7_verified: true
 ```
+
+这是 **2.2.0 发布前复验**（Go 1.20.14 amd64）。2.1.0 首轮/合并脚本复跑也通过了 22/22（258.2s / 264.4s）；旧的 2.1.0 报告仍保留在证据目录。
 
 同一台 Win7 x64 上还跑了一次 **386 产物（WoW64）**：
 
@@ -34,7 +36,7 @@ selftest: PASS=75 FAIL=0 SKIP=2 TOTAL=77
 win7_verified: true
 ```
 
-注意：386 是在 x64 的 WoW64 下运行，不等于原生 32 位 Win7；x86 原生仍需单独验证。
+注意：386 是在 x64 的 WoW64 下运行，不等于原生 32 位 Win7；该 386 结果对应 2.1.0，尚未跑 2.2.0/bench。x86 原生仍需单独验证。
 
 跳过的 2 项：
 
@@ -43,6 +45,11 @@ win7_verified: true
 
 ## 证据
 
+- [win7-validation-2.2.0.md](win7-validation-20261130/win7-validation-2.2.0.md)
+- [win7-validation-2.2.0.json](win7-validation-20261130/win7-validation-2.2.0.json)
+- [bench-report-2.2.0.md](win7-validation-20261130/bench-report-2.2.0.md)
+- [bench-report-2.2.0.json](win7-validation-20261130/bench-report-2.2.0.json)
+- [bench-2.2.0.log](win7-validation-20261130/bench-2.2.0.log)
 - [win7-validation-bench.md](win7-validation-20261130/win7-validation-bench.md)
 - [win7-validation-bench.json](win7-validation-20261130/win7-validation-bench.json)
 - [bench-report-script.md](win7-validation-20261130/bench-report-script.md)
@@ -67,7 +74,7 @@ win7_verified: true
 ## 未覆盖
 
 - **x86 原生 Win7 尚未跑**：本次是 x64 客户机；x86 exe 需要 32 位 Win7 真机/VM 单独验证。
-- **bench 只在单一模型/端点跑了两次**：固定 `deepseek-flash` / 单一公共端点，未覆盖其他模型、限流/断网重试或长时间稳定性；386 原生与 WoW64 未跑 bench。
+- **bench 只在单一模型/端点跑了三次**：固定 `deepseek-flash` / 单一公共端点，未覆盖其他模型、限流/断网重试或长时间稳定性；386 原生与 WoW64 未跑 bench。
 - **sandbox `restricted/low` 未在 Win7 客户机验证**：API 是 Win7 可用的，但本次验证只覆盖产品 selftest 与普通 bench。
 - UI 视觉/输入法/混合 DPI 仍需 `ui_regression.ps1` + 人工验收。
 

@@ -6,13 +6,13 @@
 > `docs/使用说明.txt` 整理；v1.33.0 之后主要依据使用说明的版本章节归纳。
 > 没有对应文档的版本（v1.12.0–v1.15.0、v1.18.0）不臆造内容，只标注缺口。
 
-## [未发布]
+## [2.2.0] - 2026-11-30
 - **数据安全**：`read_file` 记录文件大小、mtime 与 SHA-256；`write_file` / `edit_file` / `apply_patch` 写前发现文件在读取后被外部修改时，会要求重新读取或由用户确认，避免静默覆盖他人改动。无确认通道（子代理/无人值守）时 fail-closed。
 - **恢复**：新增每轮 append-only JSONL 日志，记录 user/assistant/tool 调用与结果；崩溃后 `/resume` 回放已完成的工具结果，对没有结果的调用补“结果未知”占位，避免模型重复执行已成功的写操作。正常收尾自动删除日志。
 - **上下文**：压缩摘要增加本地确定性事实（用户目标、涉及文件、命令、失败、待办），不受模型改写影响；稳定段增加签名/变化计数，token 估算用真实 `prompt_tokens` 平滑校准。/context 可看到三项状态。
 - **评测**：`cmd/bench` 支持 `-baseline` / `-gate` / `-write-baseline`，按任务 ID 对比公开基线并拦截回归；新增每周 CI bench workflow，报告 JSON/Markdown 作为 artifact 保存。公开基线已更新为 2026-11-30 Win7 SP1 x64 VM 真实重跑 **22/22（deepseek-flash，258.2s）**。
 - **安全文档**：新增 `docs/threat-model.md` 与 `docs/known-limitations.md`，明确沙箱缺失、命令风险启发式、远程台默认审批、MCP/hooks 信任边界与更新链限制；SECURITY.md 与 README 已链接。
-- **Win7 验证**：新增 `scripts/win7_validation.ps1`，在真实 Win7 SP1 x86/x64 上校验 OS/SP、产品 exe SHA-256、77 项 selftest 与可选 22 项 bench，输出 JSON/Markdown 报告；`selftest_run` 增加 `-out` 报告目录。脚本支持 `-Repo`（脚本不在仓库根时）和 `-Go`（Win7 上 Go 不在 PATH），并避开 PowerShell 把 bench stderr 当终止错误。2026-11-30 已在 Win7 Ultimate SP1 x64 VM 实测：x64 与 386(WoW64) 均 75 PASS / 0 FAIL / 2 SKIP；x64 另跑 bench **22/22**（两次），`win7_verified:true`。
+- **Win7 验证**：新增 `scripts/win7_validation.ps1`，在真实 Win7 SP1 x86/x64 上校验 OS/SP、产品 exe SHA-256、77 项 selftest 与可选 22 项 bench，输出 JSON/Markdown 报告；`selftest_run` 增加 `-out` 报告目录。脚本支持 `-Repo`（脚本不在仓库根时）和 `-Go`（Win7 上 Go 不在 PATH），并避开 PowerShell 把 bench stderr 当终止错误。2026-11-30 已在 Win7 Ultimate SP1 x64 VM 实测：x64 与 386(WoW64) 均 75 PASS / 0 FAIL / 2 SKIP；x64 另跑 bench **22/22**（2.1.0 两次、2.2.0 发布前一次），`win7_verified:true`。
 - **Win7 网络**：修正 TLS 根证书合并顺序（内置 Mozilla 根优先、系统根追加），避免 Win7 旧系统根抢先参与链构建导致 HTTPS 连接被关闭；DeepSeek 端点在 Win7 VM 上恢复可用。
 - **UI 性能**：`scripts/ui_regression.ps1` 增加 400 条长会话的滚轮压力负载与 `[perf]` 解析，输出 `report.json.perf`（frames/paint/wheel），支持 `-MaxPaintMs`/`-MaxWheelMs` 门禁。
 - **沙箱（可选）**：新增 `/sandbox restricted|low`；`restricted` 用受限令牌去掉最高权限，`low` 追加 Low Integrity；只覆盖 `run_command`/`run_tests`/后台 task，默认 off，令牌创建失败回退普通子进程。
