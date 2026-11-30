@@ -68,10 +68,40 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o WIN7Harness-amd64.exe ./cmd/
 CGO_ENABLED=0 GOOS=windows GOARCH=386   go build -o WIN7Harness-386.exe   ./cmd/win7harness
 ```
 
+## Benchmark baseline
+
+`internal/bench` contains 22 end-to-end repair tasks that measure the model + tools + prompts together.
+
+```bash
+go run ./cmd/bench -list-tasks
+go run ./cmd/bench -baseline docs/bench-baseline-v2.1.0-win7.json -gate
+```
+
+The public baseline is 22/22 from a real Win7 SP1 x64 VM run on 2026-11-30 (deepseek-flash, 258.2s); the v1.34.0 historical baseline remains in `docs/bench-baseline-v1.34.0.json`. Runs below the baseline fail the gate; the weekly `bench` workflow uploads JSON/Markdown reports as artifacts.
+
+## Win7 validation
+
+CI runs on windows-2022, so Win7 compatibility is validated on a real Win7 SP1 x86/x64 machine/VM:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 `
+  -Exe dist\WIN7Harness-amd64.exe `
+  -Selftest dist\selftest_run.exe `
+  -OutDir D:\win7-validation\amd64
+```
+
+It records the real OS/SP/architecture, app SHA-256, selftest results and optional bench results. `win7_verified:true` is only emitted on a real Win7 SP1 run with the product exe present. See [docs/win7-validation.md](docs/win7-validation.md).
+
+Verified 2026-11-30 on a Win7 Ultimate SP1 x64 VM: **75 PASS / 0 FAIL / 2 SKIP** plus bench **22/22** (deepseek-flash), `win7_verified:true`; the 386 build also passed selftest under WoW64, while native x86 remains pending. Evidence: [docs/win7-validation-20261130.md](docs/win7-validation-20261130.md).
+
 ## Documentation
 
 - [CHANGELOG.md](CHANGELOG.md) — release history
 - [docs/](docs/) — design notes, Win32 API notes, stress-test methodology and results
+- [docs/threat-model.md](docs/threat-model.md) — assets, trust boundaries and non-goals
+- [docs/known-limitations.md](docs/known-limitations.md) — current security and capability limits
+- [docs/win7-validation.md](docs/win7-validation.md) — real Win7 SP1 validation and scheduling
+- [docs/ui-performance.md](docs/ui-performance.md) — large-transcript paint/scroll measurement
 - [COMMERCIAL.md](COMMERCIAL.md) — commercial support
 
 Chinese remains the primary language of this project; translated docs may lag behind.

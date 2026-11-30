@@ -10,6 +10,11 @@ https://github.com/MC5lan/WIN7Harness/security/advisories/new
 
 如果该入口不可用，再开一个不包含敏感细节的 Issue，说明“需要私下联系”。
 
+## 威胁模型与已知限制
+
+- [威胁模型](docs/threat-model.md)：资产、信任边界、攻击者能力、现有缓解与非目标。
+- [已知限制](docs/known-limitations.md)：沙箱、远程台、MCP、更新、UI、评测等当前缺口。
+
 ## 本项目会处理的数据
 
 - 模型 API Key（标准模式 DPAPI，便携模式 U 盘密码 + AES-256-GCM）
