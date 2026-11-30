@@ -177,6 +177,12 @@ func (a *App) rebuildEngine() {
 	}
 	a.eng = e
 	a.eng.Model = model
+	// 轮次详细日志：主 Agent 每轮写 <sessions>/<conv>.turn.jsonl，
+	// 崩溃后由 /resume 回放；子代理不写。
+	a.eng.TurnLogDir = core.SessionsDir()
+	if cv := a.currentConv(); cv != nil {
+		a.eng.SetSessionID(cv.ID)
+	}
 	// 路由与子任务预算每次都从配置同步：改了设置不用重启就生效
 	a.applyRouter()
 
@@ -828,6 +834,7 @@ func (a *App) loadConv() {
 		appImgs.Clear()
 		if a.eng != nil {
 			a.eng.Reset()
+			a.eng.SetSessionID(conv.ID)
 			if len(conv.EngineMsgs) > 0 {
 				// 新格式：恢复结构化轨迹（含工具调用/结果），重启后模型仍知道改过什么。
 				a.eng.LoadHistory(conv.EngineMsgs)

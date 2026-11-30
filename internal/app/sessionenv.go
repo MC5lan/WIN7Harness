@@ -81,6 +81,7 @@ func (a *App) restoreHistory() {
 		return
 	}
 	a.eng.Reset()
+	a.eng.SetSessionID(cv.ID)
 	if len(cv.EngineMsgs) > 0 {
 		a.eng.LoadHistory(cv.EngineMsgs)
 		return

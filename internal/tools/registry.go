@@ -53,6 +53,11 @@ type Context struct {
 	// LoadTool 由引擎注入：core profile 下按需把扩展工具加入下一轮工具定义。
 	// 返回 false 表示当前模式/白名单不允许加载。
 	LoadTool func(name string) bool
+	// Reads 跟踪本会话读过/写过的文件，写前做 stale 校验；nil 表示不启用。
+	// 由 Engine 注入并在会话重置时清空，子代理各自独立。
+	Reads *ReadTracker
+	// SandboxMode 子进程沙箱：off / restricted / low；空等于 off。
+	SandboxMode string
 }
 
 // Result 工具执行结果。

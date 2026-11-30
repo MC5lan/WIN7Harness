@@ -166,6 +166,9 @@ func runReadFile(ctx *Context, args map[string]interface{}) (Result, error) {
 		}
 		return Result{}, err
 	}
+	// 记录完整文件的读取基线（不是 offset/limit 切片）：
+	// 后续 write/edit/patch 用它判断“模型读到之后文件是否被外部改过”。
+	noteRead(ctx, p)
 	// 展示层统一用 LF：模型不需要看到 \r，edit_file 的 old_string 也就能直接用 \n。
 	text = normalizeForMatch(text)
 	lines := strings.Split(text, "\n")
@@ -286,6 +289,9 @@ func runWriteFile(ctx *Context, args map[string]interface{}) (Result, error) {
 	if other, ok := core.CaseInsensitiveCollision(p); ok {
 		return Result{}, fmt.Errorf("目标与已有文件仅大小写不同：%s 已存在；请改用原大小写，避免 Windows 上覆盖", other)
 	}
+	if err := guardStale(ctx, p, "覆盖写入"); err != nil {
+		return Result{}, err
+	}
 	existed := false
 	oldText := ""
 	meta := defaultTextMeta(p)
@@ -317,6 +323,10 @@ func runWriteFile(ctx *Context, args map[string]interface{}) (Result, error) {
 				return Result{}, fmt.Errorf("用户取消了写入: %s", p)
 			}
 		}
+	}
+	// 差异确认可能停留很久；写盘前再查一次，堵住“读完之后又被外部改”的窗口。
+	if err := guardStale(ctx, p, "覆盖写入"); err != nil {
+		return Result{}, err
 	}
 	// 新建 .txt/.md/.log 时 EOL 留空，表示跟随写入内容：
 	// 模型给 LF 就写 LF，给 CRLF 就写 CRLF，不强行改成 Windows 风格。
@@ -350,6 +360,8 @@ func runWriteFile(ctx *Context, args map[string]interface{}) (Result, error) {
 	if existed && strings.TrimSpace(oldText) != "" {
 		detail = clipForTool(core.UnifiedDiff(normalizeForMatch(oldText), normalizeForMatch(content), p, 2), 12000)
 	}
+	// 写成功后刷新基线：同一会话里连续写同一文件不应再被自己刚写的内容判 stale。
+	noteRead(ctx, p)
 	return Result{
 		Output: fmt.Sprintf("已%s %s（%d 字节，%d 行，%s）", verb, p, len(data), lines, meta.label()),
 		Detail: detail,
@@ -371,6 +383,9 @@ func runEditFile(ctx *Context, args map[string]interface{}) (Result, error) {
 	}
 	if core.IsForbiddenPath(p) {
 		return Result{}, fmt.Errorf("拒绝修改系统保护目录: %s", p)
+	}
+	if err := guardStale(ctx, p, "修改"); err != nil {
+		return Result{}, err
 	}
 	text, meta, err := readTextFile(p)
 	if err != nil {
@@ -398,6 +413,10 @@ func runEditFile(ctx *Context, args map[string]interface{}) (Result, error) {
 	if !confirmDiff(ctx, p, normText, updated, "修改") {
 		return Result{}, fmt.Errorf("用户取消了修改: %s", p)
 	}
+	// 差异确认期间外部还可能改文件；写前再查一次。
+	if err := guardStale(ctx, p, "修改"); err != nil {
+		return Result{}, err
+	}
 	data, err := encodeText(updated, meta)
 	if err != nil {
 		return Result{}, err
@@ -410,6 +429,7 @@ func runEditFile(ctx *Context, args map[string]interface{}) (Result, error) {
 		core.DiscardLastSnapshot()
 		return Result{}, fmt.Errorf("写入失败（原文件未改动）：%v", err)
 	}
+	noteRead(ctx, p)
 	return Result{
 		Output: fmt.Sprintf("已修改 %s（%d 字节 → %d 字节，保留 %s）", p, len(text), len(updated), meta.label()),
 		Detail: clipForTool(core.UnifiedDiff(normText, updated, p, 2), 12000),
@@ -760,7 +780,15 @@ func runDelete(ctx *Context, args map[string]interface{}) (Result, error) {
 		// 不能靠 /undo 兜底用户没授权的删除）。
 		return Result{}, fmt.Errorf("删除文件需要用户确认，但当前没有确认通道（子代理/无人值守）：%s", p)
 	}
-	if ctx.Confirm != nil && !ctx.Confirm("删除文件", "即将删除：\n"+p) {
+	// 删除也带上 stale 提示：文件读完之后被外部改过时，删除会丢掉这些改动。
+	// 不额外弹第二个框，直接把风险写进现有的删除确认。
+	deleteDetail := "即将删除：\n" + p
+	if ctx.Reads != nil {
+		if changed, detail := ctx.Reads.changed(p); changed {
+			deleteDetail += "\n\n注意：文件在读取后已变化（" + detail + "）。删除会丢弃这些外部修改。"
+		}
+	}
+	if !ctx.Confirm("删除文件", deleteDetail) {
 		return Result{}, fmt.Errorf("用户取消了删除操作")
 	}
 	st, err := os.Stat(p)
@@ -787,6 +815,8 @@ func runDelete(ctx *Context, args map[string]interface{}) (Result, error) {
 			return Result{}, err
 		}
 	}
+	// 文件已不存在；清掉跟踪记录，避免之后重建同名文件时被旧基线误判。
+	forgetRead(ctx, p)
 	return Result{Output: "已删除 " + p}, nil
 }
 

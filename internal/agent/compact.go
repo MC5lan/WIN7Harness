@@ -84,9 +84,10 @@ func messageSize(m *llm.Message) int {
 // compactIfNeeded 在上下文接近预算时自动压缩，返回是否发生压缩。
 func (e *Engine) compactIfNeeded(ctx context.Context) bool {
 	e.mu.Lock()
-	size := estimateMessagesTokens(e.Messages)
+	raw := estimateMessagesTokens(e.Messages)
 	n := len(e.Messages)
 	e.mu.Unlock()
+	size := e.calibratedTokens(raw)
 	if size < e.contextTokenLimit() || n < 2 {
 		return false
 	}
@@ -167,11 +168,16 @@ func (e *Engine) Compact(ctx context.Context) (string, error) {
 	}
 
 	e.emit(Event{Kind: "status", Text: "正在压缩上下文…"})
+	facts := compactionFactsBlock(old)
+	userContent := "请压缩以下历史对话：\n\n" + clip(transcript.String(), compactTranscriptChars(e.contextWindow()))
+	if facts != "" {
+		userContent += "\n\n以下是本地从消息中提取的确定性事实（必须保留，不要改写路径/命令/待办）：\n" + facts
+	}
 	prompt := []llm.Message{
 		{Role: "system", Content: "你是对话压缩器。把给定的历史对话压缩成结构化要点，供后续继续工作使用。" +
 			"只输出要点本身，不要寒暄。必须保留：用户目标与约束、已确认的关键事实（文件路径、命令、版本、结论）、" +
 			"已完成的改动、尚未完成的待办、失败过的尝试与其原因。丢弃寒暄与重复内容。中文输出，不超过 600 字。"},
-		{Role: "user", Content: "请压缩以下历史对话：\n\n" + clip(transcript.String(), compactTranscriptChars(e.contextWindow()))},
+		{Role: "user", Content: userContent},
 	}
 
 	var sb strings.Builder
@@ -183,9 +189,10 @@ func (e *Engine) Compact(ctx context.Context) (string, error) {
 	e.addUsageFor(usedModel, usage)
 	sum := strings.TrimSpace(sb.String())
 	if err != nil || sum == "" {
-		// 摘要失败时退化为规则摘要，不能因为压缩把对话搞丢
+		// 摘要失败时退化为规则摘要，不能因为压缩把对话搞丢；
+		// 只要确定性事实还在，也比整段丢失强。
 		sum = CompactSummary(old)
-		if sum == "" {
+		if sum == "" && facts == "" {
 			if err != nil {
 				return "", err
 			}
@@ -193,7 +200,17 @@ func (e *Engine) Compact(ctx context.Context) (string, error) {
 		}
 	}
 	// 按字符截断，不能按字节：中文一个字符占 3 字节，按字节切会把最后一个字劈成乱码。
-	sum = clip(sum, compactModel)
+	// 先给确定性事实留出空间，避免模型摘要过长把文件路径/待办挤掉。
+	if facts != "" {
+		room := compactModel - len([]rune(facts)) - 2
+		if room < 1000 {
+			room = 1000
+		}
+		sum = clip(sum, room)
+		sum = strings.TrimSpace(sum) + "\n\n### 本地提取的确定性事实（未经模型改写，优先以此为准）\n" + facts
+	} else {
+		sum = clip(sum, compactModel)
+	}
 
 	kept := make([]llm.Message, 0, len(hist)-split+2)
 	kept = append(kept, llm.Message{

@@ -142,6 +142,7 @@ func NewEngineFor(cfg *core.Config, p core.Provider, model, workDir string, opt 
 		workDir = cfg.WorkDir
 	}
 	e := agent.New(client, used, workDir)
+	e.SandboxMode = cfg.SandboxMode
 	e.Temp = cfg.Temperature
 	e.MaxTok = cfg.MaxTokens
 	e.PriceIn = cfg.PriceIn

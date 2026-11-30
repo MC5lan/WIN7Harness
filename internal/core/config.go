@@ -253,6 +253,9 @@ type Config struct {
 	PermRules []string `json:"perm_rules,omitempty"`
 	// PermDirs 允许写入的额外目录（工作区之外）。
 	PermDirs []string `json:"perm_dirs,omitempty"`
+	// SandboxMode 子进程沙箱：off（默认）/ restricted（禁用最大权限）/ low（restricted + Low IL）。
+	// low 会让子进程无法写普通中完整性目录，适合只读命令；需要写工作区时用 restricted 或 off。
+	SandboxMode string `json:"sandbox_mode,omitempty"`
 }
 
 // Clone 返回配置的深拷贝。配置一旦发布到 current，就不再原地修改：
@@ -426,6 +429,7 @@ func DefaultConfig() *Config {
 		VerifyMode:   "auto",
 		ToolProfile:  "auto",
 		PromptCache:  "auto",
+		SandboxMode:  "off",
 		UpdateSource: UpdateSourceGitHub,
 		UpdateRepo:   DefaultUpdateRepo,
 		KeyBindings:  DefaultKeyBindings(),
@@ -696,6 +700,12 @@ func (c *Config) Normalize() {
 		c.PromptCache = strings.ToLower(strings.TrimSpace(c.PromptCache))
 	default:
 		c.PromptCache = "auto"
+	}
+	switch strings.ToLower(strings.TrimSpace(c.SandboxMode)) {
+	case "restricted", "low":
+		c.SandboxMode = strings.ToLower(strings.TrimSpace(c.SandboxMode))
+	default:
+		c.SandboxMode = "off"
 	}
 	if c.SubAgentTimeoutSec < 0 {
 		c.SubAgentTimeoutSec = 0

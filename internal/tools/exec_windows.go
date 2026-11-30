@@ -190,9 +190,24 @@ func shellCommand(cmdline string) *exec.Cmd {
 // runShell 用 cmd.exe 执行命令行，进程挂到 Job Object 上，超时或外部取消杀整棵进程树。
 // extraEnv 追加到进程环境（而不是拼进命令行）。
 func runShell(cmdline, cwd string, timeout time.Duration, extraEnv []string, cancelCh ...<-chan struct{}) (string, int, error) {
+	return runShellMode(cmdline, cwd, timeout, extraEnv, "", cancelCh...)
+}
+
+// runShellSandboxed 与 runShell 相同，但可指定 off/restricted/low。
+func runShellSandboxed(cmdline, cwd string, timeout time.Duration, extraEnv []string, sandboxMode string, cancelCh ...<-chan struct{}) (string, int, error) {
+	return runShellMode(cmdline, cwd, timeout, extraEnv, sandboxMode, cancelCh...)
+}
+
+func runShellMode(cmdline, cwd string, timeout time.Duration, extraEnv []string, sandboxMode string, cancelCh ...<-chan struct{}) (string, int, error) {
 	cmd := shellCommand(cmdline)
 	if cwd != "" {
 		cmd.Dir = cwd
+	}
+	cleanup, serr := applySandbox(cmd, sandboxMode)
+	if serr != nil {
+		core.Logf("tools: 沙箱 %q 启用失败，回退为普通子进程：%v", sandboxMode, serr)
+	} else if cleanup != nil {
+		defer cleanup()
 	}
 	baseEnv := append(os.Environ(),
 		"PYTHONIOENCODING=utf-8",

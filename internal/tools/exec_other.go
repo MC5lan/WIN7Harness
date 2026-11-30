@@ -13,6 +13,12 @@ import (
 )
 
 // runShell 非 Windows 平台的等价实现，仅用于开发期交叉验证。
+// runShellSandboxed 在非 Windows 平台忽略 sandboxMode。
+func runShellSandboxed(cmdline, cwd string, timeout time.Duration, extraEnv []string, sandboxMode string, cancelCh ...<-chan struct{}) (string, int, error) {
+	_ = sandboxMode
+	return runShell(cmdline, cwd, timeout, extraEnv, cancelCh...)
+}
+
 func runShell(cmdline, cwd string, timeout time.Duration, extraEnv []string, cancelCh ...<-chan struct{}) (string, int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()

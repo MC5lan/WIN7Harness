@@ -67,6 +67,8 @@ type Engine struct {
 	SubTaskMaxChars int
 	// Policy 权限与审批策略；nil 表示不额外限制（保持旧行为）。
 	Policy *core.Policy
+	// SandboxMode 子进程沙箱：off / restricted / low；由配置注入。
+	SandboxMode string
 	// toolAllow 自定义子代理的工具白名单；nil 表示不限制。
 	toolAllow map[string]bool
 	// SystemExtra 追加到系统提示末尾的额外职责说明（自定义子代理用）。
@@ -99,6 +101,10 @@ type Engine struct {
 	tokIn   int
 	tokOut  int
 	turns   int
+	// tokenBias 是“真实 prompt_tokens / 本地估算”的平滑比例；
+	// 0 表示尚未校准（按 1.0 处理）。只用于压缩/裁剪预算，不改变成本账本。
+	tokenBias    float64
+	tokenSamples int
 	// 提示缓存命中量（跨轮），用于成本看板算"缓存省了多少"。
 	tokCached int
 	tokCacheW int
@@ -148,6 +154,17 @@ type Engine struct {
 	// fail 记录连续失败，用于拦住"同一调用反复重试"。
 	fail failureTracker
 
+	// reads 跟踪本会话读过/写过的文件，供工具写前做 stale 校验。
+	// 每个 Engine 独立；Reset/切换会话时清空，不跨会话误伤。
+	reads *tools.ReadTracker
+
+	// TurnLogDir 为轮次详细日志目录（通常 <data>/sessions）；空表示关闭。
+	// 由 App 注入，子代理不写日志。sessionID/turnLog 由 turnMu 保护。
+	TurnLogDir string
+	turnMu     sync.Mutex
+	sessionID  string
+	turnLog    *TurnLog
+
 	// 耗时与 token 归因（见 stats.go）
 	toolMu         sync.Mutex
 	toolStats      map[string]*ToolStat
@@ -169,11 +186,13 @@ type Engine struct {
 	activeBody   string
 
 	// promptStats 是最近一次 buildContext 的分段统计，供 /context 与界面查看。
-	promptMu    sync.Mutex
-	promptStats []PromptSection
-	promptTotal int
-	lastPrompt  string
-	prefixChars int
+	promptMu         sync.Mutex
+	promptStats      []PromptSection
+	promptTotal      int
+	lastPrompt       string
+	prefixChars      int
+	promptPrefixHash string
+	prefixBreaks     int
 
 	// 上下文占用缓存：侧栏每帧都会读，不能每帧遍历全部历史做 token 估算。
 	ctxMu     sync.Mutex
@@ -191,6 +210,7 @@ func New(c *llm.Client, model, workDir string) *Engine {
 		WorkDir: workDir,
 		Temp:    0.3,
 		MaxTok:  4096,
+		reads:   tools.NewReadTracker(),
 	}
 }
 
@@ -228,6 +248,13 @@ func (e *Engine) Reset() {
 	e.Messages = nil
 	e.mu.Unlock()
 	e.fail.reset()
+	if e.reads != nil {
+		e.reads.Reset()
+	}
+	// 只放弃内存里的句柄，不删日志：崩溃恢复需要文件留在磁盘上。
+	e.turnMu.Lock()
+	e.turnLog = nil
+	e.turnMu.Unlock()
 	e.verifyMu.Lock()
 	e.wroteThisTurn = false
 	e.lastHitRate = 0
@@ -243,6 +270,8 @@ func (e *Engine) Reset() {
 	e.promptTotal = 0
 	e.lastPrompt = ""
 	e.prefixChars = 0
+	e.promptPrefixHash = ""
+	e.prefixBreaks = 0
 	e.promptMu.Unlock()
 	e.toolsMu.Lock()
 	e.toolsKey, e.toolsCache, e.extraTools = "", nil, nil
@@ -256,6 +285,7 @@ func (e *Engine) Reset() {
 	e.fastTokIn, e.fastTokOut, e.fastTurns = 0, 0, 0
 	e.subTokIn, e.subTokOut, e.subTurns = 0, 0, 0
 	e.subFastTokIn, e.subFastTokOut = 0, 0
+	e.tokenBias, e.tokenSamples = 0, 0
 	e.usageMu.Unlock()
 	e.toolMu.Lock()
 	e.toolStats = nil
@@ -282,12 +312,14 @@ func (e *Engine) Retry() bool {
 		e.mu.Unlock()
 		return false
 	}
+	user := e.Messages[idx]
 	e.Messages = e.Messages[:idx+1]
 	e.resetWriteFlag()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.running = true
 	e.cancel = cancel
 	e.mu.Unlock()
+	e.beginTurnLog(user)
 	e.runAsync(ctx)
 	return true
 }
@@ -424,6 +456,8 @@ func (e *Engine) loop(ctx context.Context) {
 
 		// 归因统计：这一段是"模型在想"，跟工具耗时分开记
 		e.recordModel(time.Since(chatStart), usage.CompletionTokens)
+		// 用真实 prompt_tokens 校准本地估算；压缩阈值/裁剪预算用它更接近网关计数。
+		e.calibratePromptTokens(msgs, usage)
 		if err != nil {
 			// 出错的那次调用也产生了真实 token（尤其 reasoning-only 会烧掉
 			// 一整轮推理预算），必须计入成本与预算，否则账单系统性偏低。
@@ -442,11 +476,11 @@ func (e *Engine) loop(ctx context.Context) {
 			// 把已生成正文保留下来，避免用户丢失；reasoning-only 不写回历史：
 			// 它已经通过事件显示在界面上，回灌只会让下一轮继续“只思考不回答”。
 			if content.Len() > 0 {
+				m := llm.Message{Role: "assistant", Content: content.String()}
 				e.mu.Lock()
-				e.Messages = append(e.Messages, llm.Message{
-					Role: "assistant", Content: content.String(),
-				})
+				e.Messages = append(e.Messages, m)
 				e.mu.Unlock()
+				e.logAssistant(m)
 			}
 			return
 		}
@@ -457,11 +491,13 @@ func (e *Engine) loop(ctx context.Context) {
 		if finishReason == "length" {
 			e.addUsage(usage)
 			if content.Len() > 0 {
-				e.mu.Lock()
-				e.Messages = append(e.Messages, llm.Message{
+				m := llm.Message{
 					Role: "assistant", Content: content.String(), Reasoning: reasoning.String(),
-				})
+				}
+				e.mu.Lock()
+				e.Messages = append(e.Messages, m)
 				e.mu.Unlock()
+				e.logAssistant(m)
 			}
 			msg := "模型输出被截断（finish_reason=length），本轮工具调用已丢弃，未写入任何文件。请调大“最大输出 token”、缩小改动范围，或让模型分多次修改后重试。"
 			if len(calls) > 0 {
@@ -489,6 +525,7 @@ func (e *Engine) loop(ctx context.Context) {
 		e.mu.Lock()
 		e.Messages = append(e.Messages, assistant)
 		e.mu.Unlock()
+		e.logAssistant(assistant)
 
 		e.addUsage(usage)
 		if len(calls) == 0 {
@@ -496,9 +533,11 @@ func (e *Engine) loop(ctx context.Context) {
 			// 失败就把失败摘要回灌成一条新消息，让它在同一轮里继续修，
 			// 而不是把"改完了但编译不过"直接交给用户。
 			if report, ran := e.autoVerify(ctx, &verifyTries); ran && report != "" {
+				m := llm.Message{Role: "user", Content: report}
 				e.mu.Lock()
-				e.Messages = append(e.Messages, llm.Message{Role: "user", Content: report})
+				e.Messages = append(e.Messages, m)
 				e.mu.Unlock()
+				e.logMessage(m)
 				continue
 			}
 			// 计划模式下，模型给出的改动方案单独发一个 plan 事件，并在有审批闸门时
@@ -527,6 +566,7 @@ func (e *Engine) loop(ctx context.Context) {
 						e.mu.Lock()
 						e.Messages = append(e.Messages, llm.Message{Role: "user", Content: feedback})
 						e.mu.Unlock()
+						e.logMessage(llm.Message{Role: "user", Content: feedback})
 						// 继续循环：下一轮调用会把反馈送进模型，由它决定实施/改方案/停手。
 						continue
 					}
@@ -544,6 +584,7 @@ func (e *Engine) loop(ctx context.Context) {
 			if ctx.Err() != nil {
 				e.emit(Event{Kind: "status", Text: "已停止"})
 			}
+			e.logToolCall(c.id, c.name, c.args)
 			e.emit(Event{Kind: "tool_start", ID: c.id, Name: c.name, Args: c.args})
 		}
 		outs, details, durs := e.execBatch(ctx, calls)
@@ -559,6 +600,7 @@ func (e *Engine) loop(ctx context.Context) {
 				Content:    out,
 			})
 			e.mu.Unlock()
+			e.logToolResult(c.id, c.name, out, strings.HasPrefix(out, "错误："))
 		}
 		e.flushPendingImages()
 	}
@@ -691,6 +733,8 @@ func (e *Engine) execToolRaw(name, rawArgs string) (out, detail string) {
 		SkillLoaded:     e.SkillLoaded,
 		MarkSkillLoaded: e.MarkSkillLoaded,
 		LoadTool:        e.LoadTool,
+		Reads:           e.reads,
+		SandboxMode:     e.SandboxMode,
 	}
 	if e.depth == 0 {
 		ctx.Spawn = e.spawnSub
@@ -931,12 +975,21 @@ func (e *Engine) buildPromptPlanWith(minimal bool) PromptPlan {
 	}
 	plan := buildPromptPlan(e.WorkDir, opt)
 	text := plan.Text()
+	hash := stablePromptHash(plan)
 	e.promptMu.Lock()
 	prefix := llm.StableTextPrefix(e.lastPrompt, text)
 	e.promptStats = append([]PromptSection(nil), plan.Sections...)
 	e.promptTotal = len([]rune(text))
 	e.prefixChars = len([]rune(text[:prefix]))
 	e.lastPrompt = text
+	// 只对正常计划统计稳定前缀签名；minimal 计划会故意砍掉项目/技能/记忆，
+	// 不能把它当成“缓存前缀被破坏”。
+	if !minimal {
+		if e.promptPrefixHash != "" && e.promptPrefixHash != hash {
+			e.prefixBreaks++
+		}
+		e.promptPrefixHash = hash
+	}
 	e.promptMu.Unlock()
 	return plan
 }
@@ -947,6 +1000,15 @@ func (e *Engine) PromptPrefixStats() (prefix, total int) {
 	e.promptMu.Lock()
 	defer e.promptMu.Unlock()
 	return e.prefixChars, e.promptTotal
+}
+
+// PromptPrefixInfo 返回稳定段（S0-S6）的签名与本会话变化次数。
+// 变化不一定是 bug（用户改指令/项目文档/技能），但缓存命中率下降时，
+// 先看这里能区分“输入真的变了”与“前缀组装不稳定”。
+func (e *Engine) PromptPrefixInfo() (hash string, breaks int) {
+	e.promptMu.Lock()
+	defer e.promptMu.Unlock()
+	return e.promptPrefixHash, e.prefixBreaks
 }
 
 // buildContext 组装上下文：系统提示 + 历史消息（按 token 预算裁剪）。
@@ -960,7 +1022,7 @@ func (e *Engine) buildContext() []llm.Message {
 	// 先按完整资料组装；如果系统提示 + 工具定义已经超过压缩预算，
 	// 临时裁掉项目文档/技能索引/记忆，优先保证安全规则和当前任务能发出。
 	toolTokens := e.ToolDefsTokens()
-	if estimateTokens(plan.Text())+toolTokens > e.contextTokenLimit() {
+	if e.calibratedTokens(estimateTokens(plan.Text())+toolTokens) > e.contextTokenLimit() {
 		plan = e.buildPromptPlanWith(true)
 		toolTokens = e.ToolDefsTokens()
 	}
@@ -970,10 +1032,10 @@ func (e *Engine) buildContext() []llm.Message {
 	// 预算按 token 算，而不是按字符。系统提示本身也计入，避免“系统提示已经超窗、
 	// 却还硬塞最后两条消息”的旧问题。
 	budget := e.contextTokenLimit()
-	total := estimateTokens(sys.Content) + toolTokens + 2
+	total := e.calibratedTokens(estimateTokens(sys.Content) + toolTokens + 2)
 	start := len(hist)
 	for i := len(hist) - 1; i >= 0; i-- {
-		l := estimateMessageTokens(&hist[i])
+		l := e.calibratedTokens(estimateMessageTokens(&hist[i]))
 		if total+l > budget && start <= len(hist)-2 {
 			break
 		}

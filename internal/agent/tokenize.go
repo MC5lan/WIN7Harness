@@ -80,3 +80,55 @@ func EstimateMessageTokens(m *llm.Message) int { return estimateMessageTokens(m)
 
 // EstimateMessagesTokens 是给 app 层会话持久化裁剪用的导出版本。
 func EstimateMessagesTokens(msgs []llm.Message) int { return estimateMessagesTokens(msgs) }
+
+// calibratedTokens 把本地估算按真实 prompt_tokens 的平滑比例校正。
+// 只在压缩/裁剪预算里使用；UI 展示的“估算 token”仍保留原始估算，便于对照。
+func (e *Engine) calibratedTokens(n int) int {
+	if n <= 0 {
+		return n
+	}
+	e.usageMu.Lock()
+	bias := e.tokenBias
+	e.usageMu.Unlock()
+	if bias <= 0 {
+		return n
+	}
+	return int(float64(n)*bias + 0.5)
+}
+
+// calibratePromptTokens 用一次真实请求的 prompt_tokens 校准估算器。
+// 采样比例限制在 0.5~2.0，避免网关把缓存/工具定义算进出口时把预算带偏。
+func (e *Engine) calibratePromptTokens(msgs []llm.Message, usage llm.Usage) {
+	if usage.PromptTokens <= 0 {
+		return
+	}
+	est := estimateMessagesTokens(msgs) + e.ToolDefsTokens()
+	if est <= 0 {
+		return
+	}
+	sample := float64(usage.PromptTokens) / float64(est)
+	if sample < 0.5 {
+		sample = 0.5
+	}
+	if sample > 2.0 {
+		sample = 2.0
+	}
+	e.usageMu.Lock()
+	if e.tokenBias <= 0 {
+		e.tokenBias = sample
+	} else {
+		e.tokenBias = 0.7*e.tokenBias + 0.3*sample
+	}
+	e.tokenSamples++
+	e.usageMu.Unlock()
+}
+
+// TokenCalibration 返回当前估算校正比例与样本数；1.0/0 表示尚未校准。
+func (e *Engine) TokenCalibration() (bias float64, samples int) {
+	e.usageMu.Lock()
+	defer e.usageMu.Unlock()
+	if e.tokenBias <= 0 {
+		return 1, e.tokenSamples
+	}
+	return e.tokenBias, e.tokenSamples
+}
