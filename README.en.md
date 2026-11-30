@@ -16,7 +16,7 @@
 
 **A local AI coding agent that runs on Windows 7 SP1.** Pure Go, single EXE, no runtime dependencies. The UI is drawn with Win32 GDI / Canvas — no WebView2, .NET, Electron, or browser runtime.
 
-> This repository is the **v2.1.0** snapshot. Chinese (`README.md`) is the primary documentation language; this English file is a convenience translation. Licensed under [Apache 2.0](LICENSE).
+> This repository is the **v2.2.0** snapshot. Chinese (`README.md`) is the primary documentation language; this English file is a convenience translation. Licensed under [Apache 2.0](LICENSE).
 
 ## Screenshots
 
@@ -92,7 +92,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 `
 
 It records the real OS/SP/architecture, app SHA-256, selftest results and optional bench results. `win7_verified:true` is only emitted on a real Win7 SP1 run with the product exe present. See [docs/win7-validation.md](docs/win7-validation.md).
 
-Verified 2026-11-30 on a Win7 Ultimate SP1 x64 VM: **75 PASS / 0 FAIL / 2 SKIP** plus bench **22/22** (deepseek-flash), `win7_verified:true`; the 386 build also passed selftest under WoW64, while native x86 remains pending. Evidence: [docs/win7-validation-20261130.md](docs/win7-validation-20261130.md).
+Verified 2026-11-30 on a Win7 Ultimate SP1 x64 VM: 2.2.0 pre-release validation passed **75 PASS / 0 FAIL / 2 SKIP** plus bench **22/22** (deepseek-flash, 295.2s), `win7_verified:true`; the 2.1.0 runs also passed 22/22. The 386 build (2.1.0) also passed selftest under WoW64, while native x86 remains pending. Evidence: [docs/win7-validation-20261130.md](docs/win7-validation-20261130.md).
 
 ## Documentation
 

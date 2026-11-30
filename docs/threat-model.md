@@ -1,6 +1,6 @@
 # WIN7Harness 威胁模型
 
-适用范围：v2.1.0，Windows 7 SP1 x86/x64，单用户桌面环境，单文件 exe、默认零第三方运行时依赖。
+适用范围：v2.2.0，Windows 7 SP1 x86/x64，单用户桌面环境，单文件 exe、默认零第三方运行时依赖。
 
 这份文档描述**信任边界、攻击者能力和现有缓解**，不是安全认证。已知缺口见
 [known-limitations.md](known-limitations.md)。

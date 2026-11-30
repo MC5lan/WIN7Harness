@@ -1,0 +1,31 @@
+{
+  "at": "20261130-160418",
+  "os": "Windows 7 Ultimate 6.1.7601.65536 (build 7601, SP1, AMD64)",
+  "is_win7": true,
+  "service_pack": 1,
+  "win7_sp1": true,
+  "arch": "AMD64",
+  "app": "C:\\win7val\\WIN7Harness-amd64.exe",
+  "app_sha256": "ecc9ee52ddf8afcdbb391baa171b6e87fb3ee01bd284b323503c1eb1aeb930a7",
+  "app_ok": true,
+  "version": "2.2.0",
+  "selftest": {
+    "ran": true,
+    "exit": 0,
+    "pass": 75,
+    "fail": 0,
+    "skip": 2,
+    "total": 77,
+    "log": "C:\\win7val\\out-220\\selftest.log"
+  },
+  "bench": {
+    "ran": true,
+    "exit": 0,
+    "log": "C:\\win7val\\out-220\\bench.log"
+  },
+  "selftest_ok": true,
+  "bench_ok": true,
+  "win7_verified": true,
+  "smoke_ok": true,
+  "report_dir": "C:\\win7val\\out-220"
+}
