@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -22,21 +23,52 @@ func main() {
 	taskFlag := flag.String("task", "", "只跑指定任务 ID（默认全部）")
 	timeout := flag.Duration("timeout", 10*time.Minute, "单任务超时")
 	outDir := flag.String("out", "bench-out", "报告输出目录")
-	modelFlag := flag.String("model", "", "覆盖模型")
+	modelFlag := flag.String("model", os.Getenv("BENCH_MODEL"), "覆盖模型")
 	goBin := flag.String("go", "go", "go 可执行文件")
+	baseURLFlag := flag.String("base-url", os.Getenv("BENCH_BASE_URL"), "覆盖模型服务地址（默认读配置）")
+	apiKeyFlag := flag.String("api-key", os.Getenv("BENCH_API_KEY"), "覆盖 API Key（默认读配置）")
+	baselineFlag := flag.String("baseline", "", "基线报告 JSON；配合 -gate 做回归门禁")
+	maxDrop := flag.Int("max-drop", 0, "允许的通过数下降（默认 0）")
+	gateFlag := flag.Bool("gate", false, "低于基线时以非零退出码失败")
+	writeBaseline := flag.String("write-baseline", "", "把本次报告写成新的基线 JSON")
+	dumpTasks := flag.Bool("dump-tasks", false, "只输出任务清单 JSON，不调用模型")
+	listTasks := flag.Bool("list-tasks", false, "只输出任务 ID（每行一个），不调用模型")
 	flag.Parse()
 	if strings.TrimSpace(*goBin) != "" {
 		_ = os.Setenv("W7H_GO", *goBin)
 	}
+	if *listTasks {
+		for _, t := range bench.Tasks() {
+			fmt.Println(t.ID)
+		}
+		return
+	}
+	if *dumpTasks {
+		data, _ := json.MarshalIndent(bench.Tasks(), "", "  ")
+		fmt.Println(string(data))
+		return
+	}
 
 	cfg := core.Load()
 	model := strings.TrimSpace(*modelFlag)
-	if model == "" {
-		model = cfg.Model
-	}
 	p := cfg.Provider()
+	if strings.TrimSpace(*baseURLFlag) != "" {
+		p.BaseURL = strings.TrimSpace(*baseURLFlag)
+	}
+	if strings.TrimSpace(*apiKeyFlag) != "" {
+		p.APIKey = strings.TrimSpace(*apiKeyFlag)
+	}
+	if model == "" {
+		model = strings.TrimSpace(p.Model)
+	}
+	if model == "" {
+		model = strings.TrimSpace(cfg.Model)
+	}
 	if strings.TrimSpace(p.BaseURL) == "" {
 		fatal("尚未配置模型服务地址，请先在设置里配置提供方")
+	}
+	if *gateFlag && strings.TrimSpace(*baselineFlag) == "" {
+		fatal("-gate 需要同时提供 -baseline")
 	}
 
 	agentFn := func(ctx context.Context, dir, prompt string) (string, int, error) {
@@ -91,6 +123,8 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	rep := bench.RunAll(ctx, tasks, agentFn, *timeout)
+	rep.Version = core.Version
+	rep.Model = model
 	fmt.Println(rep.Markdown())
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
 		fatal("创建报告目录失败：%v", err)
@@ -102,11 +136,41 @@ func main() {
 	if err := os.WriteFile(filepath.Join(base, "report.md"), []byte(rep.Markdown()), 0o644); err != nil {
 		fatal("写报告失败：%v", err)
 	}
-	if err := os.WriteFile(filepath.Join(base, "report.json"), []byte(rep.JSON()), 0o644); err != nil {
+	jsonText := rep.JSON()
+	if err := os.WriteFile(filepath.Join(base, "report.json"), []byte(jsonText), 0o644); err != nil {
 		fatal("写 JSON 失败：%v", err)
 	}
 	fmt.Println("报告：", base)
-	if rep.Fail > 0 {
+
+	if *writeBaseline != "" {
+		if rep.Fail > 0 {
+			fatal("本次有 %d 个失败任务，拒绝覆盖基线；请先修好或确认这是有意的新基线", rep.Fail)
+		}
+		if dir := filepath.Dir(*writeBaseline); dir != "" && dir != "." {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				fatal("创建基线目录失败：%v", err)
+			}
+		}
+		if err := os.WriteFile(*writeBaseline, []byte(jsonText), 0o644); err != nil {
+			fatal("写基线失败：%v", err)
+		}
+		fmt.Println("基线已更新：", *writeBaseline)
+	}
+
+	if *baselineFlag != "" {
+		baseRep, err := bench.LoadReport(*baselineFlag)
+		if err != nil {
+			fatal("读取基线失败：%v", err)
+		}
+		cmp := bench.Compare(baseRep, rep)
+		fmt.Println(cmp.Markdown())
+		// 只跑单个任务时，基线里其它任务必然“缺失”；此时只展示差异，不做门禁。
+		if *gateFlag && strings.TrimSpace(*taskFlag) == "" && !cmp.OK(*maxDrop) {
+			os.Exit(1)
+		}
+	}
+
+	if !*gateFlag && rep.Fail > 0 {
 		os.Exit(1)
 	}
 }

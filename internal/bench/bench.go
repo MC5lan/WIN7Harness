@@ -88,6 +88,9 @@ type Result struct {
 // Report 是一次 bench 的汇总。
 type Report struct {
 	At      string   `json:"at"`
+	Version string   `json:"version,omitempty"`
+	Model   string   `json:"model,omitempty"`
+	Note    string   `json:"note,omitempty"`
 	Results []Result `json:"results"`
 	Pass    int      `json:"pass"`
 	Fail    int      `json:"fail"`
@@ -318,7 +321,17 @@ func sameHashes(a, b map[string]string) bool {
 func (r Report) Markdown() string {
 	var b strings.Builder
 	b.WriteString("# Agent Bench 报告\n\n")
-	fmt.Fprintf(&b, "- 时间：%s\n- 通过：%d / %d\n- 总耗时：%.1fs\n\n", r.At, r.Pass, len(r.Results), float64(r.TotalMs)/1000)
+	fmt.Fprintf(&b, "- 时间：%s\n- 通过：%d / %d\n- 总耗时：%.1fs\n", r.At, r.Pass, len(r.Results), float64(r.TotalMs)/1000)
+	if r.Version != "" {
+		fmt.Fprintf(&b, "- 版本：%s\n", r.Version)
+	}
+	if r.Model != "" {
+		fmt.Fprintf(&b, "- 模型：%s\n", r.Model)
+	}
+	if r.Note != "" {
+		fmt.Fprintf(&b, "- 备注：%s\n", r.Note)
+	}
+	b.WriteString("\n")
 	b.WriteString("| 任务 | 结果 | 耗时 | token | 说明 |\n| --- | --- | --- | --- | --- |\n")
 	for _, x := range r.Results {
 		fmt.Fprintf(&b, "| %s | %s | %.1fs | %d | %s |\n", x.ID, x.Status, float64(x.Ms)/1000, x.Tokens, oneLine(x.Detail))

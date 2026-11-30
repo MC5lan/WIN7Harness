@@ -1,0 +1,33 @@
+{
+  "at": "2026-11-19 16:16:38",
+  "version": "1.34.0",
+  "model": "deepseek-flash",
+  "note": "由 docs/bench-baseline-v1.34.0.md 的 22/22 记录生成；正式发版前应用真实模型重跑并覆盖。",
+  "results": [
+    {"id": "argsfix", "name": "修复 --timeout= 等号形式", "status": "pass"},
+    {"id": "slug", "name": "修复 Slug 空白归一化", "status": "pass"},
+    {"id": "dedupe", "name": "修复切片去重", "status": "pass"},
+    {"id": "jsonfield", "name": "修复 JSON 字段名", "status": "pass"},
+    {"id": "multifile", "name": "跨文件修复配置归一化", "status": "pass"},
+    {"id": "runerev", "name": "Unicode 反转", "status": "pass"},
+    {"id": "avgfloat", "name": "平均值精度", "status": "pass"},
+    {"id": "clamp", "name": "区间夹取", "status": "pass"},
+    {"id": "parsebool", "name": "布尔解析", "status": "pass"},
+    {"id": "mapmerge", "name": "配置合并不污染入参", "status": "pass"},
+    {"id": "svcmiss", "name": "服务层错误传递", "status": "pass"},
+    {"id": "http404", "name": "HTTP 未命中返回 404", "status": "pass"},
+    {"id": "paging", "name": "分页偏移", "status": "pass"},
+    {"id": "retrymax", "name": "重试次数", "status": "pass"},
+    {"id": "ttlcache", "name": "缓存过期", "status": "pass"},
+    {"id": "errwrap", "name": "错误链可判断", "status": "pass"},
+    {"id": "pathjoin", "name": "Windows 路径拼接", "status": "pass"},
+    {"id": "stablesort", "name": "稳定排序", "status": "pass"},
+    {"id": "cancel", "name": "上下文取消", "status": "pass"},
+    {"id": "csvparse", "name": "CSV 引号", "status": "pass"},
+    {"id": "longhorizon", "name": "10 包长链路修复", "status": "pass"},
+    {"id": "refactor", "name": "10 文件重命名重构", "status": "pass"}
+  ],
+  "pass": 22,
+  "fail": 0,
+  "total_ms": 949100
+}
