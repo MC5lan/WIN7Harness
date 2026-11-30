@@ -1,0 +1,141 @@
+# Win7 真机验证
+
+Windows 7 SP1 x86/x64 是产品承诺的核心，但 GitHub Actions 的 `windows-2022` runner 不是 Win7，
+也不能假设 Win7 能稳定运行新版 self-hosted runner。因此这里采用**真机/VM 本地执行 + 报告归档**：
+
+- CI 继续跑 windows-2022 + 386 单测；
+- 一台 Win7 SP1 真机或 VM 定时跑 `scripts/win7_validation.ps1`；
+- 报告 JSON/Markdown 落在本机目录，按需复制到共享盘/发布附件。
+
+## 覆盖范围
+
+`scripts/win7_validation.ps1` 会做：
+
+1. 读取真实 OS 版本、build、Service Pack、CPU 架构；
+2. 校验产品 exe 是否存在并计算 SHA-256；
+3. 跑 `selftest_run.exe`（默认 77 项），解析 PASS/FAIL/SKIP/TOTAL；
+4. 可选跑 `cmd/bench` 的 22 个任务，并对照 `docs/bench-baseline-v2.1.0-win7.json`；
+5. 输出 `win7-validation.json` / `win7-validation.md` 和完整 stdout/stderr 日志。
+
+`win7_verified:true` 只在**真实 Win7 SP1 + 产品 exe 存在 + selftest 通过 +（可选）bench 通过**时出现。
+在 Windows 10/11 上跑 `-AllowNonWin7` 只会得到 `smoke_ok:true`，不能当 Win7 证据。
+
+## 准备
+
+在 Win7 机器上准备：
+
+- Windows 7 SP1（build 7601），x86 或 x64；
+- PowerShell 5.1（WMF 5.1）推荐；脚本避开 `ConvertTo-Json`/`Get-FileHash`，但老 PS 2.0 未做完整回归；
+- 如果要 `-Build`：Go 1.20.14（Win7 最后支持版本）；
+- 产品 exe：`dist\WIN7Harness-amd64.exe` 或 `dist\WIN7Harness-386.exe`；
+- `selftest_run.exe`：可从源码构建：
+  ```bat
+  go build -trimpath -o dist\selftest_run.exe .\cmd\selftest_run
+  ```
+- 可选 `bench.exe`：
+  ```bat
+  go build -trimpath -o dist\bench.exe .\cmd\bench
+  ```
+
+## 运行
+
+在仓库根目录：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 `
+  -Exe dist\WIN7Harness-amd64.exe `
+  -Selftest dist\selftest_run.exe `
+  -OutDir D:\win7-validation\amd64
+```
+
+如果机器只有源码和 Go：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 `
+  -Build -Exe dist\WIN7Harness-amd64.exe -OutDir D:\win7-validation\amd64
+```
+
+如果脚本被单独复制到 Win7 的 `C:\win7val`，用 `-Repo` 指向仓库根，脚本才能找到 `dist\version.txt` 和 `docs\bench-baseline-v2.1.0-win7.json`：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\win7val\win7_validation.ps1 `
+  -Repo C:\win7val `
+  -Exe C:\win7val\WIN7Harness-amd64.exe `
+  -Selftest C:\win7val\selftest_run.exe `
+  -OutDir C:\win7val\out
+```
+
+`-Build` 只构建 `selftest_run.exe` 和（带 `-Bench` 时）`bench.exe`，不构建 GUI exe。
+
+带模型跑 bench（Key 只放环境变量，不放到命令行）：
+
+```powershell
+$env:BENCH_BASE_URL = "https://your-endpoint/v1"
+$env:BENCH_API_KEY  = "..."
+$env:BENCH_MODEL    = "deepseek-flash"
+powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 `
+  -Build -Bench -Go C:\go1.20\bin\go.exe `
+  -Exe dist\WIN7Harness-amd64.exe -OutDir D:\win7-validation\amd64
+```
+
+报告示例：
+
+```text
+D:\win7-validation\amd64\
+  win7-validation.md
+  win7-validation.json
+  selftest.log
+  selftest\selftest-*.md
+  selftest\selftest-*.json
+  bench.log
+  bench\<时间>\report.{md,json}
+```
+
+## 定时执行
+
+Win7 自带 `schtasks.exe`，不需要新版 Task Scheduler 模块。先手工确认上面的命令能跑通，再注册每日任务：
+
+```bat
+schtasks /Create /SC DAILY /ST 03:00 /TN "WIN7Harness Validation" ^
+  /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\WIN7Harness\scripts\win7_validation.ps1 -Exe D:\WIN7Harness\dist\WIN7Harness-amd64.exe -Selftest D:\WIN7Harness\dist\selftest_run.exe -OutDir D:\win7-validation\amd64" ^
+  /F
+```
+
+注意：
+
+- 定时任务的环境变量与交互式桌面不同。`-Build` 依赖 Go 在 PATH；建议预构建 exe，任务里只传绝对路径，不加 `-Build`。
+- Win7 任务计划程序默认“只在用户登录时运行”；需要开机即跑时，在任务属性里改成“不管用户是否登录都运行”，并妥善保存凭据。
+- 报告不会自动上传。可用共享盘、`robocopy` 或发布流程手工收集；不要为了上传引入新的常驻服务。
+
+x86 机器/VM 用 `WIN7Harness-386.exe` 和 `GOARCH=386` 构建的 `selftest_run.exe`，单独产出一份报告。
+
+## 判定口径
+
+| 字段 | 含义 |
+|---|---|
+| `win7_sp1` | 真实 OS 是否为 6.1 + SP1 |
+| `app_ok` | 产品 exe 存在 |
+| `selftest_ok` | `selftest_run` 退出码 0 |
+| `bench_ok` | 未跑 bench，或 bench 退出码 0 |
+| `win7_verified` | `win7_sp1 && app_ok && selftest_ok && bench_ok`，可作为发版证据 |
+| `smoke_ok` | 自检/bench 本身通过；在非 Win7 上只用于冒烟 |
+| `app_sha256` | 被验证的确切二进制，避免“报告和产物不是同一份” |
+
+发版前建议的顺序：
+
+1. `scripts\installer_regression.ps1`（安装/卸载/便携/覆盖升级）
+2. `scripts\ui_regression.ps1`（UI 截图/布局，按需）
+3. `scripts\win7_validation.ps1`（selftest + 可选 bench）
+4. 把 `win7-validation.json/md`、`selftest` 报告、`bench` 报告作为发版附件归档
+
+## 已验证
+
+- **2026-11-30，Win7 Ultimate SP1 x64 VM（VirtualBox）**：`win7_sp1=true`、`app_ok=true`、selftest **75 PASS / 0 FAIL / 2 SKIP**、bench **22/22（deepseek-flash；首轮 258.2s，合并脚本复跑 264.4s，`-baseline -gate`）**、`win7_verified=true`。同一 VM 的 WoW64 也跑过 386 产物的 selftest，结果相同；x86 原生仍未跑。证据见 [win7-validation-20261130.md](win7-validation-20261130.md)。
+- 386 原生 Win7 与 WoW64 上的 bench 仍未覆盖。
+
+## 不覆盖
+
+- 真实用户操作的 UI 视觉/输入法/高 DPI 细节（用 `ui_regression.ps1` 和人工验收）；
+- 安装包签名/Authenticode（当前无）；
+- 恶意仓库/提示注入的沙箱隔离（见 [threat-model.md](threat-model.md)）；
+- 7×24 无人值守的崩溃遥测（当前没有遥测）。
