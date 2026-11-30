@@ -172,12 +172,15 @@ func (c *Client) init() {
 	if c.tr == nil {
 		// 兜底分支（NewTLSConfig 理论上不会失败）：仍然给一个完整 TLS 配置，
 		// 否则就是“裸 TLS + 无下限 + 无内置根”的客户端——
-		// 与本设计的兜底意图直接相反。
-		pool, perr := x509.SystemCertPool()
-		if perr != nil || pool == nil {
-			pool = x509.NewCertPool()
-		}
+		// 与本设计的兜底意图直接相反。顺序与 NewTLSConfig 一致：内置根优先。
+		pool := x509.NewCertPool()
 		_ = addPEM(pool, bundledRoots)
+		_ = addPEM(pool, systemCertsPEM())
+		if len(pool.Subjects()) == 0 {
+			if sys, perr := x509.SystemCertPool(); perr == nil && sys != nil {
+				pool = sys
+			}
+		}
 		c.tr = newTransport(&tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12})
 	}
 	c.http = &http.Client{Transport: c.tr}

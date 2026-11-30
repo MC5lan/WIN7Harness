@@ -11,9 +11,10 @@ import (
 	"win7harness/internal/core"
 )
 
-// MergedCABundle 合并：当前系统根证书 + 内置 Mozilla 兜底 + 用户补充证书。
+// MergedCABundle 合并：内置 Mozilla 兜底 + 当前系统根证书 + 用户补充证书。
 // 子进程（git/node/python/curl）各有各的 CA 文件，导出同一份能避免
 // “浏览器能访问、git 报 unknown authority”这类企业代理问题。
+// 内置根先写入，避免 Win7 系统库中的旧同名根影响链构建。
 func MergedCABundle(extraFile string) ([]byte, error) {
 	var out bytes.Buffer
 	seen := map[[32]byte]bool{}
@@ -35,8 +36,8 @@ func MergedCABundle(extraFile string) ([]byte, error) {
 			_ = pem.Encode(&out, block)
 		}
 	}
-	add(systemCertsPEM())
 	add(bundledRoots)
+	add(systemCertsPEM())
 	if f := trimSpace(extraFile); f != "" {
 		data, err := os.ReadFile(f)
 		if err != nil {

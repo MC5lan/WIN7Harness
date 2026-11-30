@@ -11,7 +11,8 @@ import (
 
 // 内置公共根证书兜底（22 张，均取自 Mozilla CA 集合且当前有效）。
 // Win7 已停止更新根证书，缺 KB4474419 或根证书过期时会报
-// "x509: certificate signed by unknown authority"，此时用系统池 + 内置池合并校验。
+// "x509: certificate signed by unknown authority"，此时用内置池 + 系统池合并校验。
+// 合并顺序以内置池为先，避免 Win7 系统库里的旧同名根抢占链构建。
 //
 //go:embed ca_bundle.pem
 var bundledRoots []byte
@@ -24,7 +25,7 @@ type TLSOptions struct {
 	Insecure bool
 }
 
-// NewTLSConfig 构建客户端 TLS 配置：系统根证书池 + 内置兜底 + 用户补充证书。
+// NewTLSConfig 构建客户端 TLS 配置：内置兜底优先 + 系统根补充 + 用户补充证书。
 func NewTLSConfig(opt TLSOptions) (*tls.Config, error) {
 	if opt.Insecure {
 		return &tls.Config{
@@ -33,14 +34,18 @@ func NewTLSConfig(opt TLSOptions) (*tls.Config, error) {
 		}, nil
 	}
 
-	pool, err := x509.SystemCertPool()
-	if err != nil || pool == nil {
-		pool = x509.NewCertPool()
-	}
-	// 合并而不是替换：系统池里的新根也要保留。
-	if n := addPEM(pool, bundledRoots); n == 0 {
-		// 内置池理论上不会失败，真失败时至少还能靠系统池。
-		_ = n
+	// 顺序很重要：先把内置 Mozilla 根放进去，再追加系统根。
+	// Win7 的系统库可能含同名的旧 TrustAsia/DigiCert 交叉根；系统根优先时
+	// 链构建可能先选中过期/不匹配的旧根，表现为 TLS 连接被关闭。
+	// 内置根优先，系统根只作为补充（企业内网 CA 仍然保留）。
+	pool := x509.NewCertPool()
+	n := addPEM(pool, bundledRoots)
+	n += addPEM(pool, systemCertsPEM())
+	if n == 0 {
+		// 极端兜底：内置/系统 PEM 都读不到时，仍尝试 SystemCertPool。
+		if sys, err := x509.SystemCertPool(); err == nil && sys != nil {
+			pool = sys
+		}
 	}
 
 	if f := strings.TrimSpace(opt.ExtraCAFile); f != "" {
