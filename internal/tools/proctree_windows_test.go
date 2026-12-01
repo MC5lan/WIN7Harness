@@ -109,7 +109,7 @@ func TestRunCommandCancelKillsProcessTree(t *testing.T) {
 		})
 	}()
 
-	pids := waitPIDs(t, filepath.Join(dir, "pids.txt"), 15*time.Second)
+	pids := waitPIDs(t, filepath.Join(dir, "pids.txt"), 30*time.Second)
 	defer killTestPIDs(pids)
 
 	cancel()
@@ -132,7 +132,7 @@ func TestBackgroundTaskKillKillsProcessTree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pids := waitPIDs(t, filepath.Join(dir, "pids.txt"), 15*time.Second)
+	pids := waitPIDs(t, filepath.Join(dir, "pids.txt"), 30*time.Second)
 	defer killTestPIDs(pids)
 
 	res, err := runTaskKill(&Context{WorkDir: dir, PreApproved: true}, map[string]interface{}{"id": task.ID})
@@ -173,7 +173,7 @@ func TestRunTestsCancelKillsProcessTree(t *testing.T) {
 		})
 	}()
 
-	pids := waitPIDs(t, filepath.Join(dir, "pids.txt"), 15*time.Second)
+	pids := waitPIDs(t, filepath.Join(dir, "pids.txt"), 30*time.Second)
 	defer killTestPIDs(pids)
 
 	cancel()

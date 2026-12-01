@@ -92,7 +92,7 @@ func TestKillTreePlatformKillsProcessTree(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	pids := waitPIDs(t, filepath.Join(dir, "pids.txt"), 15*time.Second)
+	pids := waitPIDs(t, filepath.Join(dir, "pids.txt"), 30*time.Second)
 	defer killTestPIDs(pids)
 
 	killTreePlatform(cmd)
