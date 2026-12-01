@@ -19,7 +19,8 @@ param(
     [string]$Rsrc = "",
     [string]$InnoDir = "",
     [switch]$Test,
-    [switch]$SkipInstaller
+    [switch]$SkipInstaller,
+    [switch]$WebView2
 )
 
 $ErrorActionPreference = "Stop"
@@ -130,6 +131,12 @@ foreach ($doc in @("LICENSE", "NOTICE", "COMMERCIAL.md", "THIRD_PARTY_NOTICES.md
 }
 
 [IO.File]::WriteAllText((Join-Path $Dist "version.txt"), "$Version`r`n", [Text.Encoding]::ASCII)
+
+if ($WebView2) {
+    Write-Host "      staging WebView2 Fixed 109 runtime"
+    & (Join-Path $root "scripts\stage_webview2.ps1") -Dist $Dist
+    if ($LASTEXITCODE -ne 0) { throw "WebView2 runtime staging failed" }
+}
 
 $readmeSrc = Join-Path $root "docs\使用说明.txt"
 if (Test-Path $readmeSrc) {
