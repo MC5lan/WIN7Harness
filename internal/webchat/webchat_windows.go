@@ -1,0 +1,315 @@
+//go:build windows
+
+// Package webchat is the experimental WebView2 front end for WIN7 Harness.
+//
+// It deliberately uses the existing agent/engine layer rather than the GDI
+// app package: the GDI app is tightly coupled to Canvas input and painting.
+// This package is a small controller that can be migrated into a shared
+// service layer once the WebView2 UI reaches feature parity.
+package webchat
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	webview2 "github.com/jchv/go-webview2"
+
+	"win7harness/internal/agent"
+	"win7harness/internal/bootstrap"
+	"win7harness/internal/core"
+	"win7harness/internal/win32"
+)
+
+const (
+	runtimeVersion = "109.0.1518.78"
+	appTitle       = "WIN7 Harness"
+)
+
+// Options configures the WebView2 host.
+type Options struct {
+	// RuntimeDir overrides the Fixed Version runtime directory.
+	RuntimeDir string
+	// Debug enables WebView2 developer tools and default context menus.
+	// Keep it false in normal runs.
+	Debug bool
+}
+
+// Run creates the WebView2 window and blocks until it closes.
+func Run(cfg *core.Config, opt Options) int {
+	runtimeDir := strings.TrimSpace(opt.RuntimeDir)
+	if runtimeDir == "" {
+		var err error
+		runtimeDir, err = resolveRuntime()
+		if err != nil {
+			core.Logf("webchat: runtime not found: %v", err)
+			win32.MsgBox(0, "WebView2 Fixed Version 109 运行时未找到。\n\n"+err.Error()+
+				"\n\n请先运行 scripts\\fetch_webview2.ps1，或把 WebView2\\"+runtimeVersion+
+				" 放到程序目录。", appTitle, win32.MB_ICONERROR|win32.MB_OK)
+			return 1
+		}
+	}
+	core.Logf("webchat: runtime=%s", runtimeDir)
+
+	dataPath := filepath.Join(core.DataDir(), "webview2")
+	if err := os.MkdirAll(dataPath, 0o755); err != nil {
+		dataPath = filepath.Join(os.TempDir(), "win7harness-webview2")
+		_ = os.MkdirAll(dataPath, 0o755)
+	}
+	core.Logf("webchat: data=%s", dataPath)
+
+	w := webview2.NewWithOptions(webview2.WebViewOptions{
+		Debug:                   opt.Debug,
+		AutoFocus:               true,
+		DataPath:                dataPath,
+		BrowserExecutableFolder: runtimeDir,
+		WindowOptions: webview2.WindowOptions{
+			Title:  appTitle,
+			Width:  1280,
+			Height: 860,
+			Center: true,
+		},
+	})
+	if w == nil {
+		core.Logf("webchat: NewWithOptions returned nil")
+		win32.MsgBox(0, "WebView2 窗口创建失败。\n\n运行时："+runtimeDir, appTitle, win32.MB_ICONERROR|win32.MB_OK)
+		return 1
+	}
+	defer w.Destroy()
+
+	b := &Backend{
+		cfg:        cfg,
+		w:          w,
+		runtimeDir: runtimeDir,
+		workDir:    workDir(cfg),
+	}
+	b.bind()
+	w.SetHtml(indexHTML)
+	b.initEngine()
+	w.Run()
+	return 0
+}
+
+// Backend bridges the WebView page and the agent engine.
+type Backend struct {
+	cfg        *core.Config
+	w          webview2.WebView
+	runtimeDir string
+	workDir    string
+
+	eng   *agent.Engine
+	model string
+	note  string
+
+	confirmMu sync.Mutex
+	confirmCh chan bool
+}
+
+func (b *Backend) bind() {
+	_ = b.w.Bind("state", b.state)
+	_ = b.w.Bind("send", b.send)
+	_ = b.w.Bind("stop", b.stop)
+	_ = b.w.Bind("confirmResult", b.confirmResult)
+}
+
+func (b *Backend) initEngine() {
+	p := b.cfg.Provider()
+	model := strings.TrimSpace(b.cfg.Model)
+	if model == "" {
+		model = strings.TrimSpace(p.Model)
+	}
+	model = core.NormalizeModelID(p.BaseURL, model)
+	if strings.TrimSpace(p.BaseURL) == "" || strings.TrimSpace(p.APIKey) == "" {
+		b.note = "尚未配置模型端点和 API Key。请先在设置里配置，再重新启动 WebView2 界面。"
+		return
+	}
+	e, used, warn, err := bootstrap.NewEngineFor(b.cfg, p, model, b.workDir, bootstrap.Options{
+		Emit:    b.emit,
+		Confirm: b.confirm,
+	})
+	if err != nil {
+		b.note = "模型客户端初始化失败：" + err.Error()
+		return
+	}
+	e.TurnLogDir = core.SessionsDir()
+	e.SetSessionID("web-" + time.Now().Format("20060102-150405"))
+	b.eng = e
+	b.model = used
+	b.note = warn
+}
+
+func (b *Backend) state() map[string]interface{} {
+	running := b.eng != nil && b.eng.Running()
+	note := b.note
+	if b.eng == nil && note == "" {
+		note = "尚未配置模型。"
+	}
+	return map[string]interface{}{
+		"ready":      b.eng != nil,
+		"running":    running,
+		"model":      b.model,
+		"workdir":    b.workDir,
+		"provider":   b.cfg.Provider().Name,
+		"note":       note,
+		"runtime":    b.runtimeDir,
+		"version":    core.Version,
+		"go":         runtime.GOOS + "/" + runtime.GOARCH,
+		"session_id": "",
+	}
+}
+
+func (b *Backend) send(text string) (map[string]interface{}, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil, errors.New("消息不能为空")
+	}
+	if b.eng == nil {
+		return nil, errors.New("模型尚未配置")
+	}
+	if b.eng.Running() {
+		return nil, errors.New("正在生成，请先停止或等待完成")
+	}
+	core.Logf("webchat: send prompt (%d chars)", len([]rune(text)))
+	b.eng.Send(text)
+	return map[string]interface{}{"ok": true}, nil
+}
+
+func (b *Backend) stop() error {
+	if b.eng != nil {
+		b.eng.Stop()
+	}
+	return nil
+}
+
+func (b *Backend) confirmResult(ok bool) error {
+	b.confirmMu.Lock()
+	ch := b.confirmCh
+	b.confirmCh = nil
+	b.confirmMu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- ok:
+		default:
+		}
+	}
+	return nil
+}
+
+// confirm is called by the engine from its worker goroutine. It blocks until
+// the page answers; the UI is asked through the WebView message loop.
+func (b *Backend) confirm(title, detail string) bool {
+	b.confirmMu.Lock()
+	if b.confirmCh != nil {
+		b.confirmMu.Unlock()
+		return false
+	}
+	ch := make(chan bool, 1)
+	b.confirmCh = ch
+	b.confirmMu.Unlock()
+
+	b.dispatch("confirmRequest", map[string]interface{}{
+		"title":  title,
+		"detail": detail,
+	})
+	select {
+	case ok := <-ch:
+		return ok
+	case <-time.After(10 * time.Minute):
+		b.confirmMu.Lock()
+		if b.confirmCh == ch {
+			b.confirmCh = nil
+		}
+		b.confirmMu.Unlock()
+		return false
+	}
+}
+
+func (b *Backend) emit(ev agent.Event) {
+	core.Logf("webchat: event kind=%s", ev.Kind)
+	msg := map[string]interface{}{
+		"kind": ev.Kind,
+		"text": ev.Text,
+		"id":   ev.ID,
+		"name": ev.Name,
+		"args": ev.Args,
+		"err":  ev.Err,
+	}
+	if ev.Dur > 0 {
+		msg["dur_ms"] = ev.Dur.Milliseconds()
+	}
+	if ev.Detail != "" {
+		msg["detail"] = ev.Detail
+	}
+	if ev.Kind == "turn_end" {
+		msg["usage"] = map[string]interface{}{
+			"prompt_tokens":     ev.Usage.PromptTokens,
+			"completion_tokens": ev.Usage.CompletionTokens,
+			"total_tokens":      ev.Usage.TotalTokens,
+			"cached_tokens":     ev.Usage.CachedTokens,
+		}
+	}
+	b.dispatch("agentEvent", msg)
+}
+
+func (b *Backend) dispatch(fn string, v interface{}) {
+	if b.w == nil {
+		return
+	}
+	data, err := json.Marshal(v)
+	if err != nil {
+		return
+	}
+	script := "window." + fn + "(" + string(data) + ")"
+	b.w.Dispatch(func() {
+		b.w.Eval(script)
+	})
+}
+
+func workDir(cfg *core.Config) string {
+	if strings.TrimSpace(cfg.WorkDir) != "" {
+		return cfg.WorkDir
+	}
+	if wd, err := os.Getwd(); err == nil {
+		return wd
+	}
+	return "."
+}
+
+func resolveRuntime() (string, error) {
+	if v := strings.TrimSpace(os.Getenv("WIN7H_WEBVIEW2_RUNTIME")); v != "" {
+		if abs, err := filepath.Abs(v); err == nil && hasRuntime(abs) {
+			return abs, nil
+		}
+		return "", fmt.Errorf("WIN7H_WEBVIEW2_RUNTIME 指向的目录没有 msedgewebview2.exe：%s", v)
+	}
+	arch := "x64"
+	if runtime.GOARCH == "386" {
+		arch = "x86"
+	}
+	exeDir := "."
+	if exe, err := os.Executable(); err == nil {
+		exeDir = filepath.Dir(exe)
+	}
+	candidates := []string{
+		filepath.Join(exeDir, "WebView2", runtimeVersion, arch),
+		filepath.Join("third_party", "webview2", "runtime", runtimeVersion, arch),
+		filepath.Join(exeDir, "..", "third_party", "webview2", "runtime", runtimeVersion, arch),
+	}
+	for _, p := range candidates {
+		if abs, err := filepath.Abs(p); err == nil && hasRuntime(abs) {
+			return abs, nil
+		}
+	}
+	return "", fmt.Errorf("查找路径：\n%s", strings.Join(candidates, "\n"))
+}
+
+func hasRuntime(dir string) bool {
+	st, err := os.Stat(filepath.Join(dir, "msedgewebview2.exe"))
+	return err == nil && !st.IsDir()
+}

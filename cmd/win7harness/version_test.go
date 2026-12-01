@@ -28,3 +28,20 @@ func TestCoreVersionIsSemver(t *testing.T) {
 		t.Fatalf("core.Version 不是合法版本号：%v", err)
 	}
 }
+
+func TestParseUIMode(t *testing.T) {
+	t.Setenv("WIN7H_UI", "")
+	if got := parseUIMode(nil); got != "" {
+		t.Fatalf("default = %q", got)
+	}
+	if got := parseUIMode([]string{"-ui=webview2"}); got != "webview2" {
+		t.Fatalf("-ui=webview2 = %q", got)
+	}
+	if got := parseUIMode([]string{"--ui", "webview2"}); got != "webview2" {
+		t.Fatalf("--ui webview2 = %q", got)
+	}
+	t.Setenv("WIN7H_UI", "webview2")
+	if got := parseUIMode(nil); got != "webview2" {
+		t.Fatalf("WIN7H_UI = %q", got)
+	}
+}

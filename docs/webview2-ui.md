@@ -1,9 +1,17 @@
 # WebView2 UI（Fixed Version 109）
 
-状态：**可行性 PoC 已完成，尚未替换默认 GDI 界面**。
+状态：**已接入主程序的 opt-in WebView2 聊天页；默认界面仍是 GDI**。
 
 目标是用 WebView2 承载新的聊天/设置 UI，Go 继续负责 Agent、工具、会话和命令。
 Win7 SP1 最后支持的是 WebView2 109，因此使用 **Fixed Version 109.0.1518.78**，随安装包分发，不依赖用户机器上的 Evergreen Runtime。
+
+启动主程序的实验界面：
+
+```powershell
+.\dist\WIN7Harness-amd64.exe -ui=webview2
+```
+
+也可以设置 `WIN7H_UI=webview2`。当前已接入：发送、流式正文、工具开始/结束卡片、停止、危险操作确认和模型/工作区状态。会话持久化、设置页、文件选择、diff 审阅和完整命令面板仍在迁移中。
 
 ## 为什么固定 109
 
@@ -42,13 +50,23 @@ $env:GOARCH = "386"
 go build -trimpath -o dist\webview2probe-386.exe .\cmd\webview2probe
 ```
 
+主程序实验模式：
+
+```powershell
+go build -trimpath -o dist\WIN7Harness-amd64.exe .\cmd\win7harness
+.\dist\WIN7Harness-amd64.exe -ui=webview2
+```
+
+`-ui=webview2` 复用现有 Agent，已接通发送、流式正文、工具卡片、停止和确认弹窗。
+
 运行（开发期缓存）：
 
 ```powershell
 .\dist\webview2probe.exe -runtime third_party\webview2\runtime\109.0.1518.78\x64
 ```
 
-`-auto-close 8s` 可用于无交互 smoke test。默认路径也会查找 exe 旁边的
+主程序实验模式则直接使用 `dist\WIN7Harness-amd64.exe -ui=webview2`。
+`-auto-close 8s` 可用于 probe 的无交互 smoke test；默认路径也会查找 exe 旁边的
 `WebView2\109.0.1518.78\x64`（安装包布局）。
 
 ## Win7 验证
@@ -60,8 +78,13 @@ go build -trimpath -o dist\webview2probe-386.exe .\cmd\webview2probe
 | amd64 | 页面启动，Go 绑定正常 | `Edg/109.0.1518.78` |
 | 386（WoW64） | 页面启动，Go 绑定正常 | `Edg/109.0.1518.78` |
 
-验证页包含会话侧栏、消息区、输入框和“调用 Go”按钮；Go 回调收到消息并返回 JSON。
-这只是 UI 宿主验证，没有接真实 Agent 会话。
+主程序 `WIN7Harness-amd64.exe -ui=webview2` 和 386 产物也在同一 VM 上启动成功，
+运行时分别通过 `WIN7H_WEBVIEW2_RUNTIME` 指向 x64/x86 固定版本。在宿主 Windows 11 上
+接入真实模型测试过发送、流式正文、`turn_end` 和 token 用量；Win7 页面目前只验证了
+宿主和启动。
+
+验证页包含会话侧栏、消息区、输入框和“调用 Go”按钮；主程序聊天页复用现有
+`agent.Engine`，会显示工具开始/结束卡片并弹出确认框。
 
 ## 打包
 
