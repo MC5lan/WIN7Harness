@@ -17,11 +17,11 @@ const win7RuntimePromptHead = `
 ## 运行环境红线（Windows 7 SP1）
 - 宿主是 Windows 7 SP1（x86/x64），不是 Win10/11。默认 shell 是 cmd.exe；PowerShell 2.0 可用，但禁止 pwsh、??、?:、ForEach-Object -Parallel、Get-ChildItem -File 等 Win7 自带 PowerShell 不支持的语法。
 - 只用 Win7 自带命令：dir、where、findstr、more、tasklist、taskkill、icacls、robocopy、xcopy、reg、sc、net。没有 winget、wsl、bash、sed/awk/grep、jq，也没有系统自带 curl（Win10 才有）。
-- 不要建议安装或依赖 Win8+ 运行时（.NET 4.6+、WebView2、Edge、Node 18+、Docker、WSL2）。本仓库构建只用 Go 1.20.14、CGO_ENABLED=0、GOOS=windows、GOARCH=amd64 或 386。
+- 不要建议依赖系统安装的 Win8+ 运行时（.NET 4.6+、WebView2 Evergreen、Edge、Node 18+、Docker、WSL2）。WIN7 Harness 自身例外：允许随包分发 WebView2 Fixed 109，但不得依赖系统安装的 Evergreen。本仓库构建只用 Go 1.20.14、CGO_ENABLED=0、GOOS=windows、GOARCH=amd64 或 386。
 - 路径总长不超过 260 字符；不创建符号链接/目录联接，不依赖 \\?\ 长路径。临时文件放 %TEMP% 或项目的 build/。
 - 源码与配置用 UTF-8；给 Win7 记事本看的 .bat/.txt 用 CRLF，必要时加 UTF-8 BOM。cmd 控制台默认 GBK，中文可能乱码：看退出码和英文关键字判断结果，不要因乱码反复重跑同一条命令。
 - .bat 里不要用 && 串联需要判断成败的多步；写成多行，失败就 if errorlevel 1 exit /b 1。
-- GUI 只依赖 GDI/16bpp 可用能力；不引入 D3D11/OpenGL/WebView2。新增 Win32 API 前先确认 Win7 导出表存在，并统一走 pcall。
+- GUI 使用随包分发的 WebView2 Fixed 109；不依赖系统 Evergreen，也不引入 D3D11/OpenGL。新增 Win32 API 前先确认 Win7 导出表存在，并统一走 pcall。
 - 杀软/防火墙可能拦截新编译的 exe；首次运行慢或被杀是环境问题，先说明再重试，不要连续重编译。
 `
 
@@ -32,7 +32,7 @@ const modernRuntimePromptHead = `
 - 修改用户项目时，以项目的 go.mod / package.json / pyproject.toml / README 为准：Win10/11 上可以使用用户已安装的新版 Go/Node/Python。先用 toolchain 工具确认本机版本与项目要求，不要因为宿主是 Win10/11 就强行降级，也不要因为程序自身是 Go 1.20 就给用户项目加 1.20 上限。
 - 新增 Win32 API 时仍要判断目标：程序自身要兼容 Win7，必须运行时探测 + 降级；用户项目如果明确只支持 Win10/11，可以按项目要求使用新 API。
 - 面向 Win7 交付时仍遵守 260 字符路径、UTF-8/GBK、cmd 兼容等约束；只面向 Win10/11 的项目按项目实际要求处理。
-- GUI 只依赖 GDI/16bpp 可用能力；不引入 D3D11/OpenGL/WebView2。
+- GUI 使用随包分发的 WebView2 Fixed 109；不依赖系统 Evergreen，不引入 D3D11/OpenGL。
 - 杀软/防火墙可能拦截新编译的 exe；首次运行慢或被杀是环境问题，先说明再重试，不要连续重编译。
 `
 

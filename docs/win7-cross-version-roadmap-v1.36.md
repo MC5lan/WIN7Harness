@@ -1,5 +1,9 @@
 # Win7 最低基线、Win10/11 一等公民：v1.36 兼容性路线图
 
+> **历史文档（v1.36）**：其中“不引入 WebView2”的约束已被 v3.0.0 的
+> WebView2 Fixed 109-only 方案取代；当前依赖和包装事实见
+> [webview2-ui.md](webview2-ui.md) 与 [deps-audit.md](deps-audit.md)。
+>
 > 目标不是“做一个只能在 Win7 跑的老软件”，而是：
 > **同一套源码、同一套二进制，在 Win7 SP1 上完整可用，在 Win10/11 上自动获得更好的体验。**
 >

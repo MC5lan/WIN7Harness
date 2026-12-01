@@ -18,7 +18,7 @@
 - [ ] Go 1.20.14，`go.mod` 的 `go 1.20` 未改
 - [ ] `CGO_ENABLED=0`
 - [ ] amd64 与 386 都能编译
-- [ ] 单文件 exe、无新增运行时依赖
+- [ ] 无新增系统级运行时依赖；WebView2 仅使用随包 Fixed 109
 - [ ] 只使用 Win7 SP1 存在的 Win32 API
 - [ ] 未新增第三方依赖（或已通过 `go run ./cmd/depguard` 并说明理由）
 - [ ] 未改 `.gitattributes` 行尾规则

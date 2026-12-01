@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.png" alt="WIN7 Harness — 零依赖的本机编程智能体" width="100%">
+  <img src="assets/banner.png" alt="WIN7 Harness — 自带 WebView2 的 Win7 编程智能体" width="100%">
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
 
 <p align="center">
   <b>在 Windows 7 SP1 上运行的本地 AI 编程智能体。</b><br>
-  纯 Go、单文件；Win7 界面默认使用随包分发的 WebView2 Fixed 109（不依赖系统 Evergreen Runtime），并保留 Win32 GDI / Canvas 回退。项目不依赖 .NET 或 Electron。
+  静态 Go 核心 + 随包分发的 WebView2 Fixed 109 界面；完整包约 0.7 GB 下载、0.9 GB 安装，**不是单文件、也不是零依赖**。无需安装系统 Evergreen、.NET 或 Electron。
 </p>
 
 > [!NOTE]
@@ -23,12 +23,12 @@
 > **本项目使用 [Apache License 2.0](LICENSE)。** 允许个人与商业使用、修改、分发和私有部署，
 > 无需单独授权；保留 `LICENSE` / `NOTICE` 与版权声明即可。商业支持见 [COMMERCIAL.md](COMMERCIAL.md)。
 >
-> **关于本仓库**：本仓库是 v2.3.0 的快照发布，早期迭代历史未提交到 git；
+> **关于本仓库**：本仓库是 v3.0.0 的快照发布，早期迭代历史未提交到 git；
 > 各版本变更见 [CHANGELOG.md](CHANGELOG.md) 与 `docs/`。
 
-> 程序本体是静态链接的单文件 exe；WebView2 Fixed 109 以随包目录分发，不依赖系统安装的
-> Evergreen Runtime。构建期依赖 Go 1.20.14 工具链与 `go.mod` 中列出的模块，详见
-> [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+> 程序本体是静态 Go exe；WebView2 Fixed 109 以随包目录分发，不依赖系统安装的
+> Evergreen Runtime。完整包不是单文件/零依赖；构建期依赖 Go 1.20.14 工具链与
+> `go.mod` 中列出的模块，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ---
 
@@ -62,13 +62,13 @@ Windows 7 仍是很多老机器、内网机器和离线环境的唯一选择，�
 <table>
   <tr>
     <td align="center" width="25%">🪟<br><b>Win7 SP1 是底线</b></td>
-    <td align="center" width="25%">📦<br><b>单 exe 即可运行</b></td>
+    <td align="center" width="25%">📦<br><b>自带 WebView2</b></td>
     <td align="center" width="25%">🔒<br><b>本地优先</b></td>
     <td align="center" width="25%">🩺<br><b>可诊断</b></td>
   </tr>
   <tr>
     <td align="center" valign="top">Go 1.20.14 构建，32 / 64 位双产物，不依赖新系统 API。</td>
-    <td align="center" valign="top">不安装运行库，不写注册表也能绿色运行。</td>
+    <td align="center" valign="top">随包 Fixed 109，不装系统 Evergreen；便携版不写注册表。</td>
     <td align="center" valign="top">配置、会话、快照都在本机；只在你配置的模型端点联网。</td>
     <td align="center" valign="top">内置 77 项自检、端点诊断、崩溃 / 卡顿转储、支持包导出。</td>
   </tr>
@@ -80,9 +80,9 @@ Windows 7 仍是很多老机器、内网机器和离线环境的唯一选择，�
 | :--- | :--- |
 | 🤖 **模型接入** | OpenAI Chat Completions 兼容端点：OpenCode Go / Go Plus、DeepSeek、Moonshot、GLM、通义、SiliconFlow、Ollama、LM Studio、vLLM、llama.cpp server 等。 |
 | 🛠️ **编程智能体** | 读 / 写 / 改文件、代码搜索、符号索引、命令执行、测试、Git 提交 / 回滚、补丁逐段审阅、项目长期记忆、内置技能包（9 个随 exe 分发）、MCP、子代理、并发任务。 |
-| 🎨 **原生界面** | Win32 GDI / Canvas 自绘、聊天虚拟化、会话懒加载、高 DPI、主题、命令面板、快捷键、IME 输入。 |
+| 🎨 **WebView2 界面** | 随包 Fixed 109；暖纸主题、高 DPI、流式聊天、工具卡、Diff 审阅、命令面板、快捷键。 |
 | 💾 **安装方式** | 标准安装（当前用户 / 所有用户）或便携安装（U 盘 / 移动硬盘）。 |
-| 🔑 **U 盘模式** | 配置、会话跟着 U 盘走；API Key 用 U 盘密码加密，换电脑输入密码即可。 |
+| 🔑 **U 盘模式** | 配置、会话跟着 U 盘走；API Key 用 U 盘密码加密，换电脑输入密码即可。便携目录需包含 `WebView2`。 |
 | 🩺 **端点诊断 `/doctor`** | 分别探测 `/models`、最短对话、工具调用，直接显示上游错误。 |
 | ⬆️ **自更新** | 默认 GitHub Releases + `SHA256SUMS.txt` 校验（可填 `owner/repo`，支持自动下载并暂存，重启后安装）；可选 Ed25519 签名清单源。所有用户安装会提示用安装包升级。 |
 | 📴 **可离线** | 本地模型（Ollama / LM Studio / vLLM）不需要任何云端 Key。 |
@@ -91,7 +91,8 @@ Windows 7 仍是很多老机器、内网机器和离线环境的唯一选择，�
 
 ```mermaid
 flowchart LR
-  UI["Win32 GDI 界面"]
+  UI["WebView2 Fixed 109 界面"]
+  RT["随包 WebView2 运行时"]
   CORE["配置 · 会话 · 快照"]
   AGENT["Agent 循环"]
   TOOLS["28+ 工具"]
@@ -99,6 +100,7 @@ flowchart LR
   FS["文件 · Git · 测试"]
   MCP["MCP · 子代理"]
 
+  RT --> UI
   UI --> AGENT
   AGENT --> TOOLS
   AGENT --> LLM
@@ -113,7 +115,7 @@ flowchart LR
 
 ### 方式一：安装包（推荐）
 
-在 [Releases](https://github.com/MC5lan/WIN7Harness/releases/latest) 页面下载 `WIN7Harness-v*-win7.zip`（内含安装包、双架构 exe、使用说明、LICENSE 与 NOTICE）：
+在 [Releases](https://github.com/MC5lan/WIN7Harness/releases/latest) 页面下载 `WIN7Harness-v*-win7.zip`（内含安装包、双架构 exe、WebView2 Fixed 109 运行时、使用说明、LICENSE 与 NOTICE；约 700 MB）：
 
 <p align="center">
   <a href="https://github.com/MC5lan/WIN7Harness/releases/latest"><img src="https://img.shields.io/badge/下载-Win7%20整合包-E0663B?style=for-the-badge" alt="下载 Win7 整合包"></a>
@@ -125,7 +127,7 @@ flowchart LR
 - 源码：在 Releases 页面的 “Source code” 区域下载，或直接 `git clone`
 - [`release/`](release/) 目录不再提交构建产物
 
-解压后双击 `WIN7Harness-v2.3.0-Setup.exe`：
+解压后双击 `WIN7Harness-v3.0.0-Setup.exe`：
 
 1. 选择安装范围：仅当前用户（免管理员）或所有用户（Program Files + UAC）
 2. 选择安装方式：标准安装 / 便携安装（U 盘）
@@ -139,8 +141,8 @@ flowchart LR
 
 便携安装：
 
-- 程序和数据：`X:\Win7Harness`（`data` 子目录）
-- 不写注册表、不建快捷方式，换电脑直接双击 U 盘里的 exe
+- 程序和数据：`X:\Win7Harness`（`data` 子目录，包含 `WebView2` 运行时）
+- 不写注册表、不建快捷方式；换电脑要复制整个 `Win7Harness` 目录，不能只拷 exe
 
 ### 方式二：源码构建
 
@@ -149,19 +151,25 @@ flowchart LR
 - **Go 1.20.14**（Win7 能启动的最后一版；更高版本产物无法在 Win7 运行）
 - `rsrc.exe`（把图标嵌进 PE）
 - **Inno Setup 6.7.x**（只在 Windows 上编译安装包；7.x 不要用于 Win7 发布包）
+- **WebView2 Fixed 109 运行时**（用 `scripts\fetch_webview2.ps1` 下载）
 - Python 3（仅 Linux 侧 `build.sh` 打包旧 ZIP 时需要）
 
-Windows 一键构建：
+Windows 完整包一键构建：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File build\build-release.ps1 -Test
+powershell -ExecutionPolicy Bypass -File scripts\fetch_webview2.ps1
+powershell -ExecutionPolicy Bypass -File build\build-release.ps1 -Test -WebView2
 ```
+
+只构建 exe（不带运行时、GUI 不能启动）仅用于开发/CLI 自检；发布必须带 `-WebView2`。
 
 Linux 交叉编译 exe：
 
 ```bash
 ./build.sh
 ```
+
+Linux 侧脚本只产出 exe 与文档，不包含 WebView2 运行时；完整 GUI 包请用上面的 Windows PowerShell 流程。
 
 ## 系统要求
 
@@ -170,21 +178,21 @@ Linux 交叉编译 exe：
 | 操作系统 | Windows 7 SP1 或更高（Win10 / 11 共用同一套二进制） |
 | 建议补丁 | KB2533623、KB4474419、KB4490628、KB3140245（TLS / 根证书 / 更新相关） |
 | 内存 | 2 GB 起；32 位进程有额外地址空间限制 |
-| 磁盘 | 程序约 30 MB；会话、附件、快照会随使用增长 |
+| 磁盘 | 完整包下载约 0.7 GB、安装约 0.9 GB（含双架构 WebView2）；会话、附件、快照会随使用增长 |
 | 网络 | 只在你配置模型端点、检查更新或使用远程 MCP 时联网 |
 
 ## 快速开始
 
-1. 启动后按引导选择接入方式：
+1. 首次启动打开设置，选择接入方式：
    - **OpenCode Go / Go Plus**：Key 来自 <https://opencode.ai/console>
    - **自定义 OpenAI 兼容端点**：如 DeepSeek，Base URL `https://api.deepseek.com/v1`，模型 `deepseek-flash`
    - **本地模型**：Ollama / LM Studio / vLLM，通常不需要 Key
 2. 填 Base URL、API Key、模型 ID（可点“拉取”从 `/models` 获取）。
 3. 选工作目录。**不要把程序目录、`data` 目录选成工作区**，程序会拒绝。
-4. 点“测试连接”或输入 `/doctor`。测试会发一条极短对话，验证 Key、模型和工具调用。
+4. 点“测试连接”或输入 `/doctor` 打开诊断页。测试会发一条极短对话，验证 Key、模型和工具调用。
 5. 在输入框描述任务，例如：`看一下 D:\proj 里有哪些 Go 文件，帮我加个 Makefile。`
 
-常用命令：`/help`、`/doctor`、`/status`、`/context`、`/compact`、`/model`、`/dir`、`/update`、`/selftest`、`/crash`、`/export`。
+常用命令：`/help`、`/doctor`、`/status`、`/context`、`/model`、`/dir`、`/update`、`/selftest`、`/crash`、`/export`；`Ctrl+K` 可打开命令面板。自定义 Markdown 命令放在 `.harness/commands` 或全局 `commands` 目录。
 
 内置技能随 exe 分发，不联网也能用：`repo-onboarding`（陌生仓库上手）、`go-fix-loop`（Go 修复闭环）、`bug-repro`（先复现再修）、`safe-refactor`（安全重构）、`review-diff`（代码评审）、`win7-compat`（Win7 兼容性）、`release-check`（发布检查）、`incident-triage`（崩溃/卡死排查）、`context-recovery`（长任务恢复）。在“扩展 → 技能”里可预览、复制到项目或禁用；项目/全局同名技能优先于内置。
 
@@ -227,7 +235,8 @@ powershell -ExecutionPolicy Bypass -File scripts\installer_regression.ps1
 dist/
   WIN7Harness-amd64.exe
   WIN7Harness-386.exe
-  WIN7Harness-v2.3.0-Setup.exe
+  WIN7Harness-v3.0.0-Setup.exe
+  WebView2/109.0.1518.78/{x64,x86}/
   README.txt
   version.txt
   ...
@@ -263,18 +272,17 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 `
 
 脚本会校验真实 OS/SP/架构、产品 exe 哈希、77 项 selftest，可选跑 22 项 bench，输出 `win7-validation.json/md`。`win7_verified:true` 只会在真实 Win7 SP1 + 产品 exe + 自检通过时出现。定时任务和判定口径见 [docs/win7-validation.md](docs/win7-validation.md)。
 
-已验证：2026-12-01 在 Win7 Ultimate SP1 x64 VM 上，2.3.0 的 amd64/386 产物均通过 `-selftest --offline` **76 PASS / 0 FAIL / 1 SKIP**，并完成原生 96/120/144 DPI（100%/125%/150%）页面回归；bench **22/22（deepseek-flash，295.2s）** 仍沿用 2026-11-30 的 2.2.0 基线。证据见 [docs/webview2-ui.md](docs/webview2-ui.md) 与 [docs/win7-validation-20261130.md](docs/win7-validation-20261130.md)。
+已验证：2026-12-01 在 Win7 Ultimate SP1 x64 VM 上，3.0.0 的 amd64/386 产物均通过 `-selftest --offline` **76 PASS / 0 FAIL / 1 SKIP**；WebView2-only 空态在原生 96/120/144 DPI（100%/125%/150%）下完成回归，96 DPI 同时验证设置页、欢迎引导、命令面板和托盘。bench **22/22（deepseek-flash，295.2s）** 仍沿用 2026-11-30 的 2.2.0 基线。证据见 [docs/webview2-ui.md](docs/webview2-ui.md) 与 [docs/win7-validation-20261130.md](docs/win7-validation-20261130.md)。
 
 ## 目录结构
 
 ```text
 assets/               README 用图标、横幅与实际界面截图
 cmd/win7harness/      程序入口、CLI、自检 / 评测命令
-internal/app/         界面、会话、设置、安装模式、U 盘密码 UI
+internal/webchat/     WebView2 页面、会话、设置、绑定与托盘
 internal/agent/       对话 - 工具循环、子代理、验证、成本
 internal/llm/         OpenAI 兼容客户端、TLS / 代理、端点诊断
 internal/tools/       28+ 工具：文件、命令、Git、测试、MCP、索引
-internal/ui/          Win32 GDI / Canvas 自绘 UI、字体、主题
 internal/core/        配置、策略、快照、会话索引、更新签名
 build/                图标、安装器脚本、语言文件
 docs/                 使用说明、设计 / 审计 / 兼容性文档
@@ -290,14 +298,12 @@ scripts/              安装器回归、UI 回归、生命周期检查
 | [更新清单签名](docs/update-signing-v1.36.md) | Ed25519 签名与校验流程 |
 | [Win7 兼容性路线图](docs/win7-cross-version-roadmap-v1.36.md) | 跨版本兼容策略 |
 | [企业网络 / PAC / WPAD / CA](docs/win7-enterprise-network-v1.36.md) | 企业内网与证书配置 |
-| [Canvas 渲染与故障排查](docs/canvas-render.md) | 自绘渲染与常见问题 |
 | [Win32 API 注意事项](docs/win32-api-notes.md) | Win7 上的 API 使用边界 |
-| [更新日志](CHANGELOG.md) | v1.7.0 → v2.3.0 的版本演进 |
+| [更新日志](CHANGELOG.md) | v1.7.0 → v3.0.0 的版本演进 |
 | [威胁模型](docs/threat-model.md) | 资产、信任边界、攻击者能力与现有缓解 |
 | [已知限制](docs/known-limitations.md) | 沙箱、远程台、MCP、更新、UI、评测等当前缺口 |
 | [Win7 真机验证](docs/win7-validation.md) | selftest + 可选 bench 的 Win7 SP1 实机/VM 验证与定时任务 |
 | [Win7 验证证据](docs/win7-validation-20261130.md) | 2026-11-30 Win7 SP1 x64 VM 实测报告 |
-| [UI 性能测量](docs/ui-performance.md) | 400 条长会话的绘制/滚动测量与门禁 |
 | [WebView2 UI](docs/webview2-ui.md) | Fixed Version 109 聊天/会话/设置/工作区/自动化/扩展/远程/用量/诊断/通知/比较页、Win7 验证与打包说明 |
 | [贡献指南](CONTRIBUTING.md) | 红线、构建、验证与 PR 规范 |
 | [依赖审计](docs/deps-audit.md) | 直接/间接依赖、许可证与裁剪结论 |
@@ -336,5 +342,5 @@ scripts/              安装器回归、UI 回归、生命周期检查
 ---
 
 <p align="center">
-  <sub>Built with Go 1.20.14 · WebView2 Fixed 109 + Win32 GDI / Canvas 回退 · 无 .NET / Electron</sub>
+  <sub>Built with Go 1.20.14 · WebView2 Fixed 109 · 无 .NET / Electron</sub>
 </p>

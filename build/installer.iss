@@ -25,6 +25,10 @@
   #define MyIcon MySourceDir + "\win7harness.ico"
 #endif
 
+#ifndef MyWebView2Version
+  #define MyWebView2Version "109.0.1518.78"
+#endif
+
 #ifndef MyLangFile
   #define MyLangFile AddBackslash(SourcePath) + "installer-lang\ChineseSimplified.isl"
 #endif
@@ -97,7 +101,8 @@ Source: "{#MySourceDir}\NOTICE"; DestDir: "{app}"; Flags: ignoreversion skipifso
 Source: "{#MySourceDir}\COMMERCIAL.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#MySourceDir}\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#MySourceDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
-Source: "{#MySourceDir}\WebView2\*"; DestDir: "{app}\WebView2"; Flags: recursesubdirs createallsubdirs ignoreversion skipifsourcedoesntexist
+Source: "{#MySourceDir}\WebView2\{#MyWebView2Version}\x64\*"; DestDir: "{app}\WebView2\{#MyWebView2Version}\x64"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: IsWin64
+Source: "{#MySourceDir}\WebView2\{#MyWebView2Version}\x86\*"; DestDir: "{app}\WebView2\{#MyWebView2Version}\x86"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: not IsWin64
 
 [Dirs]
 ; 便携模式：整个程序目录和 data 目录允许本机其他用户修改。

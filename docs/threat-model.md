@@ -1,6 +1,6 @@
 # WIN7Harness 威胁模型
 
-适用范围：v2.3.0，Windows 7 SP1 x86/x64，单用户桌面环境，单文件 exe；Win7 UI 随包使用 WebView2 Fixed 109，保留 GDI 回退。
+适用范围：v3.0.0，Windows 7 SP1 x86/x64，单用户桌面环境；完整包包含静态 Go exe 与随包 WebView2 Fixed 109 Chromium 运行时，不是单文件/零依赖。GDI 回退已移除，运行时缺失时 GUI 不能启动。
 
 这份文档描述**信任边界、攻击者能力和现有缓解**，不是安全认证。已知缺口见
 [known-limitations.md](known-limitations.md)。
@@ -16,6 +16,7 @@
 | 远程指挥台配对码/token | 内存 + 用户手机 | 局域网内提交指令、查看会话、审批 |
 | MCP 凭据/环境变量 | 配置或 MCP 进程环境 | 第三方服务访问权 |
 | 崩溃报告/诊断包 | `data/crash/`、导出目录 | 路径、日志尾部、会话片段泄露 |
+| WebView2 Fixed 109 运行时 | 程序目录 `WebView2/109.0.1518.78/` | 被替换/注入会控制界面；109 无持续安全更新 |
 
 ## 2. 信任边界
 
@@ -26,6 +27,7 @@
 | 网页内容 | `web_fetch` / `web_search` | 外部不可信 | 结果标记 `external` 并套不可信内容边界；仍可能提示注入 |
 | MCP 服务 | 本地命令或远程 HTTP/SSE | 外部不可信 | 环境变量白名单、输出预算、Job/进程树回收；不是沙箱 |
 | 本地 hooks | 用户配置中的任意命令 | 等同本机代码执行 | 仅用户配置可加；pre_tool 非零退出可阻断 |
+| WebView2 运行时 | 随包目录，不是系统 Evergreen | 第三方冻结组件 | 只加载本地内置页面；禁止外部导航/下载/权限请求；安装包哈希校验 |
 | 更新清单 | GitHub Releases / 自建 `latest.json` | 需签名验证 | Ed25519 + TUF-lite 字段；未注入公钥的开发构建不验签 |
 | 远程指挥台 | 局域网手机浏览器 | 需配对 token | 6 位配对码、5 分钟过期、失败锁定、Bearer token、可选 HTTPS |
 | 同机其他进程 | 同一 Windows 用户 | 操作系统用户边界 | 无额外进程隔离；同用户可读 `sessions/` |

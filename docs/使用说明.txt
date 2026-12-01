@@ -1,16 +1,16 @@
-WIN7 Harness v2.3.0 —— 使用说明
+WIN7 Harness v3.0.0 —— 使用说明
 ================================================================
 
 一个能在 Windows 7 SP1 上跑起来的本地 AI 编程智能体。
-纯 Go 单文件；默认使用随包分发的 WebView2 Fixed 109 界面，并保留 GDI 自绘回退。
-不依赖系统安装的 WebView2 Evergreen、.NET 或 Electron。WebView2 界面说明见
-docs/webview2-ui.md；本手册主体仍保留 GDI 功能与命令说明。
+静态 Go 核心 + 随包分发的 WebView2 Fixed 109 界面；完整包不是单文件/零依赖，
+下载约 0.7 GB、安装约 0.9 GB。不依赖系统安装的 WebView2 Evergreen、.NET 或 Electron。
+WebView2 界面说明见 docs/webview2-ui.md；本手册主体仍保留部分旧 GDI 功能与命令说明。
 
 ----------------------------------------------------------------
 一、安装与升级
 ----------------------------------------------------------------
 推荐用安装包：
-  WIN7Harness-v2.3.0-Setup.exe
+  WIN7Harness-v3.0.0-Setup.exe
 
 双击后按向导走：
 
@@ -25,13 +25,13 @@ docs/webview2-ui.md；本手册主体仍保留 GDI 功能与命令说明。
    · 标准安装：装到本机，创建桌面/开始菜单快捷方式，
      可在“程序和功能”里卸载。
    · 便携安装：程序和数据放进 U 盘，不写注册表、不建快捷方式；
-     换电脑插上就能用。
+     换电脑插上就能用，但要保留整个程序目录（含 WebView2），不能只拷 exe。
 
 3. 选择位置
    标准安装默认在 LocalAppData\Programs\WIN7Harness，也可以自己选；
    普通用户不要选 C:\Program Files，除非你在上一步选了“所有用户”。
    便携安装会列出 U 盘/移动硬盘的盘符、卷标、格式和剩余空间，
-   默认装到 X:\WIN7Harness；建议至少留 1 GB。
+   默认装到 X:\WIN7Harness；完整 WebView2 包建议至少留 1 GB（下载约 0.7 GB）。
 
 4. 安装完成后勾选“启动 WIN7 Harness”。
 
@@ -416,6 +416,7 @@ AGENTS.md > HARNESS.md > CLAUDE.md > .harness.md，越近的目录优先级越�
 【便携（绿色）模式 / U 盘安装】
 安装包选“便携安装”，或手动在 EXE 同级放一个空的 portable.flag / portable.txt，
 也可以双击包内的 make-portable.bat 一次性切换（再双击一次切回标准模式）。
+便携目录必须包含随包的 WebView2 子目录，不能只移动 exe。
 切到便携模式后，配置、会话、快照都写在 EXE 同级的 data 目录；
 如果那个目录不可写（只读 U 盘、光盘、C:\Program Files 下），程序会自动退回
 标准模式（配置 %APPDATA%，会话/日志 %LOCALAPPDATA%），不会报错。
@@ -728,7 +729,7 @@ A: 能。让它"跑一下测试"，会走 run_tests，按项目类型自动选�
 
 Q: 怎么卸载？
 A: 用 setup.bat 装过：运行安装目录里的 uninstall.bat，或控制面板"程序和功能"卸载。
-   绿色运行：删掉解压出来的文件夹即可，无注册表残留。
+   绿色运行：删掉解压出来的整个文件夹即可（含 WebView2），无注册表残留。
 两种方式都不会删 %APPDATA%\Win7Harness（配置）和 %LOCALAPPDATA%\Win7Harness（会话），想清干净再手动删它们。
 
 ----------------------------------------------------------------

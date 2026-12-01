@@ -11,9 +11,7 @@ import (
 	"runtime/debug"
 	"strings"
 
-	"win7harness/internal/app"
 	"win7harness/internal/core"
-	"win7harness/internal/ui"
 	"win7harness/internal/webchat"
 	"win7harness/internal/win32"
 )
@@ -135,7 +133,7 @@ func main() {
 	mutex, already := win32.AcquireSingleInstance(singleMutexName())
 	if already {
 		core.Logf("检测到已有实例，激活后退出")
-		if win32.ActivateWindow(win32.ClassName, "") {
+		if win32.ActivateWindow("webview", "WIN7 Harness") {
 			win32.MsgBox(0, "WIN7 Harness 已经在运行了，已为你切到那个窗口。\n\n如果没看到窗口，请在任务栏里找一下。",
 				"WIN7 Harness", win32.MB_ICONINFORMATION|win32.MB_OK)
 		} else {
@@ -147,11 +145,6 @@ func main() {
 	defer win32.CloseHandle(mutex)
 
 	cfg := core.Load()
-	// 配置里的兼容渲染开关只在环境变量未显式设置时生效：
-	// 排障时 WIN7H_RENDER 仍可临时覆盖配置，不必改文件。
-	if _, ok := os.LookupEnv("WIN7H_RENDER"); !ok && cfg.RenderMode == "gdi" {
-		_ = os.Setenv("WIN7H_RENDER", "gdi")
-	}
 	if err := core.EnsureDirs(cfg); err != nil {
 		core.Logf("创建目录失败: %v", err)
 	}
@@ -159,36 +152,26 @@ func main() {
 	if mode := parseUIMode(os.Args[1:]); mode != "" {
 		switch strings.ToLower(mode) {
 		case "webview2", "web":
-			code := webchat.Run(cfg, webchat.Options{
-				Debug: strings.TrimSpace(os.Getenv("WIN7H_WEBVIEW2_DEBUG")) == "1",
-			})
-			core.Logf("==== WebView2 界面退出，code=%d ====", code)
-			core.MarkCleanExit(code)
-			core.CloseLog()
-			os.Exit(code)
-		case "gdi", "classic":
-			// Keep the old UI available when the runtime is present.
+			// WebView2 is the only UI now; accept the old flag for shortcuts.
 		default:
-			win32.MsgBox(0, "未知界面模式："+mode+"\n\n可用：-ui=webview2 / -ui=gdi", "WIN7 Harness",
+			win32.MsgBox(0, "GDI 界面已移除；请使用 -ui=webview2 或不带 -ui 启动。", "WIN7 Harness",
 				win32.MB_ICONERROR|win32.MB_OK)
 			os.Exit(2)
 		}
-	} else if webchat.Available() {
-		// WebView2 runtime is packaged: use the new front end by default.
-		code := webchat.Run(cfg, webchat.Options{
-			Debug: strings.TrimSpace(os.Getenv("WIN7H_WEBVIEW2_DEBUG")) == "1",
-		})
-		core.Logf("==== WebView2 界面退出，code=%d ====", code)
-		core.MarkCleanExit(code)
-		core.CloseLog()
-		os.Exit(code)
 	}
-
-	a := app.New(cfg, nil)
-	ui.InitFonts()
-	code := ui.RunWindow("WIN7 Harness", 1280, 860, a)
-	core.Logf("==== 退出，code=%d ====", code)
+	if !webchat.Available() {
+		win32.MsgBox(0, "找不到 WebView2 Fixed 109 运行时。\n\n请使用完整安装包/整合包，或把 WebView2\\109.0.1518.78\\x64（32 位为 x86）放回程序目录。\n\nGDI 回退界面已移除。",
+			"WIN7 Harness", win32.MB_ICONERROR|win32.MB_OK)
+		core.MarkCleanExit(1)
+		core.CloseLog()
+		os.Exit(1)
+	}
+	code := webchat.Run(cfg, webchat.Options{
+		Debug: strings.TrimSpace(os.Getenv("WIN7H_WEBVIEW2_DEBUG")) == "1",
+	})
+	core.Logf("==== WebView2 界面退出，code=%d ====", code)
 	core.MarkCleanExit(code)
+	core.CloseLog()
 	os.Exit(code)
 }
 
@@ -198,7 +181,7 @@ func versionString() string {
 }
 
 // parseUIMode reads -ui=webview2 / --ui webview2 / WIN7H_UI=webview2.
-// The default empty value keeps the existing GDI UI.
+// WebView2 is now the only UI; empty means the same default.
 func parseUIMode(args []string) string {
 	if v := strings.TrimSpace(os.Getenv("WIN7H_UI")); v != "" {
 		return v

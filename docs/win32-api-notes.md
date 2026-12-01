@@ -72,8 +72,8 @@ Win32 导出函数自检通过（118 个）
 ## 6. unsafe.Pointer 与 syscall
 
 `GOOS=windows go vet ./...` 在 v1.38.1 上报告 35 处
-`possible misuse of unsafe.Pointer`，全部集中在 `internal/win32` 与 `internal/ui`
-的 Win32 / COM 互操作处。这些不是可以靠改代码消除的缺陷，而是 syscall 互操作的固有形态：
+`possible misuse of unsafe.Pointer`，集中在 `internal/win32` 与
+`third_party/go-webview2` 的 Win32 / COM 互操作处。这些不是可以靠改代码消除的缺陷，而是 syscall 互操作的固有形态：
 
 - **指针来源是操作系统，不是 Go 堆**：`HWND`、`WM_*` 的 `lParam`、`GlobalLock`
   返回的内存、COM 接口指针与调用方传入的 out 参数（`ppv`、`psz`、`pvar`），

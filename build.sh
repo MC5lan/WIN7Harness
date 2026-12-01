@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# WIN7 Harness 一键构建：图标 → 双架构交叉编译 → PE 校验 → 打包 ZIP
+# WIN7 Harness Linux 侧构建：图标 → 双架构交叉编译 → PE 校验 → 打包 ZIP
+# 注意：此脚本只产出 exe + 文档，不包含 WebView2 运行时；完整 GUI 发布包必须在
+# Windows 上使用 scripts/fetch_webview2.ps1 + build/build-release.ps1 -WebView2。
 #
 # 依赖：Go 1.20.14（Win7 支持的最后版本）、rsrc、python3
 # 用法：
@@ -60,7 +62,6 @@ elif [ ! -f build/win7harness.ico ] || [ "${FORCE_ICON:-0}" = "1" ]; then
 else
   echo "      复用 build/win7harness.ico"
 fi
-cp -f build/win7harness.ico internal/ui/icon.ico
 ls -l build/win7harness.ico | awk '{print "      "$5" bytes"}'
 
 # ---------- 2. 交叉编译 ----------

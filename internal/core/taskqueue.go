@@ -148,7 +148,7 @@ func (q *TaskQueue) evictSeen() {
 // Pop 取出队首。第二个返回值为 false 表示队列空。
 // 约定：pop 出队后“处理完成”必须由调用方调用 Done(dedup) 释放去重键，
 // 否则同一触发点不会再入队——这是有意的：正在跑的任务重复到点了
-// 不该再排一条进来。调用点：internal/app/v129.go drainQueue（Pop 后 Done）。
+// 不该再排一条进来。调用点：internal/webchat/webchat_windows.go drainQueue（Pop 后 Done）。
 // Remove（用户删掉一条排队任务）则会释放去重键，让触发点能再排队。
 func (q *TaskQueue) Pop() (TaskItem, bool) {
 	q.mu.Lock()

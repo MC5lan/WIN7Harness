@@ -1,17 +1,24 @@
 # WebView2 UI（Fixed Version 109）
 
-状态：**主界面、会话、设置、工作区、自动化、扩展、用量、诊断、通知和比较页已迁移；存在固定 109 运行时时默认使用 WebView2，`-ui=gdi` 可回退旧界面。**
+状态：**唯一 GUI。主界面、会话、设置、工作区、自动化、扩展、用量、诊断、通知和比较页均已迁移；GDI 自绘界面已移除，Fixed 109 运行时随完整包分发。**
 
 目标是用 WebView2 承载新的聊天/设置 UI，Go 继续负责 Agent、工具、会话和命令。
 Win7 SP1 最后支持的是 WebView2 109，因此使用 **Fixed Version 109.0.1518.78**，随安装包分发，不依赖用户机器上的 Evergreen Runtime。
 
-启动主程序的实验界面：
+启动主程序：
 
 ```powershell
-.\dist\WIN7Harness-amd64.exe -ui=webview2
+.\dist\WIN7Harness-amd64.exe
 ```
 
-也可以设置 `WIN7H_UI=webview2`。当程序目录或开发缓存中存在 Fixed 109 运行时，主程序默认使用 WebView2；`-ui=gdi` 可强制旧界面。当前已接入：发送、流式正文、工具开始/结束卡片、停止、危险操作确认、diff hunk 审阅、模型/工作区状态、会话列表和会话持久化、七组设置页、工作区、自动化（定时任务/队列/目录守护/后台任务）、扩展（技能/子代理/MCP 安装模板/设备）、远程指挥台（启动/停止/配对码/二维码）、用量与成本、离线自检/诊断、通知和并列比较。会话保存在 `%LOCALAPPDATA%\Win7Harness\webui-sessions`。WebUI 通知页已接入更新检查、下载、校验和安装重启；原生 x86/amd64 页面均已完成 96/120/144 DPI 布局回归。
+`-ui=webview2` 仍被兼容接受，但 WebView2 已是唯一界面；`-ui=gdi` 会报错。当前已接入：发送、流式正文、工具开始/结束卡片、停止、危险操作确认、diff hunk 审阅、模型/工作区状态、会话列表和会话持久化、七组设置页、工作区、自动化（定时任务/队列/目录守护/后台任务）、扩展（技能/子代理/MCP 安装模板/设备）、远程指挥台（启动/停止/配对码/二维码）、用量与成本、离线自检/诊断、通知和并列比较。会话保存在 `%LOCALAPPDATA%\Win7Harness\webui-sessions`。WebUI 通知页已接入更新检查、下载、校验和安装重启；便携模式 U 盘密码、系统托盘、首次欢迎引导、命令面板已迁移；原生 x86/amd64 页面均已完成 96/120/144 DPI 布局回归。
+
+## 交付形态与依赖
+
+- **完整包不是单文件、也不是零依赖。** 安装包/整合包包含 Go exe 与 WebView2 Fixed 109 Chromium 运行时。
+- x64 运行时约 465 MB，x86/双架构包含在整合包中；Release 整合包约 0.7 GB 下载、约 0.9 GB 安装。
+- 不依赖系统安装的 WebView2 Evergreen、.NET 或 Electron；但缺少随包运行时，GUI 不能启动。
+- 便携模式必须复制整个 `WIN7Harness` 目录（包含 `WebView2`），不能只复制 exe。
 
 ## 页面布局
 
@@ -63,14 +70,14 @@ $env:GOARCH = "386"
 go build -trimpath -o dist\webview2probe-386.exe .\cmd\webview2probe
 ```
 
-主程序实验模式：
+主程序构建：
 
 ```powershell
-go build -trimpath -o dist\WIN7Harness-amd64.exe .\cmd\win7harness
-.\dist\WIN7Harness-amd64.exe -ui=webview2
+go build -trimpath -ldflags "-s -w -H=windowsgui" -o dist\WIN7Harness-amd64.exe .\cmd\win7harness
+.\dist\WIN7Harness-amd64.exe
 ```
 
-`-ui=webview2` 复用现有 Agent，已接通发送、流式正文、工具卡片、停止和确认弹窗。
+exe 本身复用现有 Agent；要启动 GUI，必须把匹配架构的 Fixed 109 目录取到 exe 旁的 `WebView2\109.0.1518.78\x64`（或 x86）。
 
 运行（开发期缓存）：
 
@@ -78,9 +85,8 @@ go build -trimpath -o dist\WIN7Harness-amd64.exe .\cmd\win7harness
 .\dist\webview2probe.exe -runtime third_party\webview2\runtime\109.0.1518.78\x64
 ```
 
-主程序实验模式则直接使用 `dist\WIN7Harness-amd64.exe -ui=webview2`。
-`-auto-close 8s` 可用于 probe 的无交互 smoke test；默认路径也会查找 exe 旁边的
-`WebView2\109.0.1518.78\x64`（安装包布局）。
+主程序直接从 exe 旁的 `WebView2\109.0.1518.78\x64`（安装包布局）启动。
+`-auto-close 8s` 可用于 probe 的无交互 smoke test。
 
 > GUI 构建必须加 `-H=windowsgui`（正式构建脚本已包含）。漏掉时 Windows 会把它当成控制台程序，启动界面时会同时弹出一个黑色终端窗口；`-run` / `-selftest` 等命令行模式仍会按需附着或分配控制台。
 
@@ -97,7 +103,7 @@ go build -trimpath -o dist\WIN7Harness-amd64.exe .\cmd\win7harness
 运行时分别通过 `WIN7H_WEBVIEW2_RUNTIME` 指向 x64/x86 固定版本。在宿主 Windows 11 上
 接入真实模型测试过发送、流式正文、`turn_end` 和 token 用量。
 
-DPI 视觉回归（同一 Win7 VM，原生 96/120/144 系统缩放，非宿主缩放）：
+v3.0.0 另外在 96 DPI 验证了欢迎引导、命令面板、系统托盘和设置页；DPI 视觉回归（同一 Win7 VM，原生 96/120/144 系统缩放，非宿主缩放）：
 
 | LogPixels | 缩放 | 验证内容 | 结果 |
 |---|---|---|---|
@@ -126,7 +132,7 @@ x86 包对应 `x86/`。宿主通过 `BrowserExecutableFolder` 显式指向该目
 Evergreen 搜索；这样不会误用用户机器上的新版 WebView2。
 运行时由 `scripts/fetch_webview2.ps1` 下载，`scripts/stage_webview2.ps1`
 把对应架构复制到 `dist/WebView2/`。Release workflow 会先 fetch 再用
-`build-release.ps1 -WebView2` 构建，安装器和 ZIP 都会带运行时；本地不打包时仍可只构建 GDI exe。
+`build-release.ps1 -WebView2` 构建，安装器和 ZIP 都会带运行时。只构建 exe 只能用于 CLI/自检，不能作为可发布的 GUI。
 
 `third_party/go-webview2` 是上游 MIT 项目的小型 fork，增加了
 `BrowserExecutableFolder` 选项。上游通过环境变量覆盖固定运行时在当前加载器上

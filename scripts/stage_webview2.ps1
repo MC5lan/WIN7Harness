@@ -1,7 +1,7 @@
 # Copies the WebView2 Fixed Version runtime next to the built exe.
 #
 # The final UI will call this from build-release.ps1 / the installer staging
-# step. It is kept separate so a normal GDI build does not accidentally ship
+# step. It is kept separate so a normal CLI-only build does not accidentally ship
 # ~900MB of browser runtime before the WebView2 UI is enabled.
 #
 # Usage:
