@@ -64,9 +64,11 @@ Download `WIN7Harness-v*-win7.zip` from [Releases](https://github.com/MC5lan/WIN
 
 ```bash
 # Go 1.20.14 required; Win7 compatibility depends on this version
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o WIN7Harness-amd64.exe ./cmd/win7harness
-CGO_ENABLED=0 GOOS=windows GOARCH=386   go build -o WIN7Harness-386.exe   ./cmd/win7harness
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "-s -w -H=windowsgui" -o WIN7Harness-amd64.exe ./cmd/win7harness
+CGO_ENABLED=0 GOOS=windows GOARCH=386   go build -ldflags "-s -w -H=windowsgui" -o WIN7Harness-386.exe   ./cmd/win7harness
 ```
+
+`-H=windowsgui` is required for GUI builds; without it Windows opens a console window next to the app. CLI modes such as `-run` and `-selftest` attach to the caller console (or allocate one) when needed.
 
 ## Benchmark baseline
 
