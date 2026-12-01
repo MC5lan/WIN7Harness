@@ -149,6 +149,8 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("sessionSelect", b.selectSession)
 	_ = b.w.Bind("sessionArchive", b.archiveSession)
 	_ = b.w.Bind("sessionRename", b.renameSession)
+	_ = b.w.Bind("sessionDelete", b.deleteSession)
+	_ = b.w.Bind("sessionRestoreAll", b.restoreAllArchived)
 	_ = b.w.Bind("settings", b.settings)
 	_ = b.w.Bind("saveSettings", b.saveSettings)
 	_ = b.w.Bind("updateRuntime", b.updateRuntime)

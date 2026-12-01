@@ -86,6 +86,10 @@ func (s *sessionStore) save(rec *sessionRecord) error {
 	return core.WriteFileAtomic(s.path(rec.ID), data, 0o600)
 }
 
+func (s *sessionStore) delete(id string) error {
+	return os.Remove(s.path(id))
+}
+
 func (s *sessionStore) path(id string) string {
 	return filepath.Join(s.dir, safeSessionID(id)+".json")
 }
