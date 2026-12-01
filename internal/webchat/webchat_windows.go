@@ -49,6 +49,24 @@ func Available() bool {
 	return err == nil
 }
 
+func windowWidth() uint {
+	if work, ok := win32.MonitorWorkAreaAt(0, 0); ok {
+		if w := int(work.Right-work.Left) - 40; w > 0 && w < 1280 {
+			return uint(w)
+		}
+	}
+	return 1280
+}
+
+func windowHeight() uint {
+	if work, ok := win32.MonitorWorkAreaAt(0, 0); ok {
+		if h := int(work.Bottom-work.Top) - 40; h > 0 && h < 860 {
+			return uint(h)
+		}
+	}
+	return 860
+}
+
 // Run creates the WebView2 window and blocks until it closes.
 func Run(cfg *core.Config, opt Options) int {
 	runtimeDir := strings.TrimSpace(opt.RuntimeDir)
@@ -79,8 +97,8 @@ func Run(cfg *core.Config, opt Options) int {
 		BrowserExecutableFolder: runtimeDir,
 		WindowOptions: webview2.WindowOptions{
 			Title:  appTitle,
-			Width:  1280,
-			Height: 860,
+			Width:  windowWidth(),
+			Height: windowHeight(),
 			Center: true,
 		},
 	})
