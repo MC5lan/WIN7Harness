@@ -57,7 +57,7 @@ func Run(cfg *core.Config, opt Options) int {
 	}
 	core.Logf("webchat: runtime=%s", runtimeDir)
 
-	dataPath := filepath.Join(core.DataDir(), "webview2")
+	dataPath := filepath.Join(core.LocalDataDir(), "webview2")
 	if err := os.MkdirAll(dataPath, 0o755); err != nil {
 		dataPath = filepath.Join(os.TempDir(), "win7harness-webview2")
 		_ = os.MkdirAll(dataPath, 0o755)
@@ -88,10 +88,17 @@ func Run(cfg *core.Config, opt Options) int {
 		w:          w,
 		runtimeDir: runtimeDir,
 		workDir:    workDir(cfg),
+		store:      newSessionStore(),
 	}
 	b.bind()
 	w.SetHtml(indexHTML)
 	b.initEngine()
+	defer func() {
+		if b.eng != nil {
+			b.eng.Stop()
+		}
+		_ = b.saveCurrent()
+	}()
 	w.Run()
 	return 0
 }
@@ -107,6 +114,10 @@ type Backend struct {
 	model string
 	note  string
 
+	store     *sessionStore
+	sessionMu sync.Mutex
+	session   *sessionRecord
+
 	confirmMu sync.Mutex
 	confirmCh chan bool
 }
@@ -115,10 +126,13 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("state", b.state)
 	_ = b.w.Bind("send", b.send)
 	_ = b.w.Bind("stop", b.stop)
+	_ = b.w.Bind("sessionNew", b.newSession)
+	_ = b.w.Bind("sessionSelect", b.selectSession)
 	_ = b.w.Bind("confirmResult", b.confirmResult)
 }
 
 func (b *Backend) initEngine() {
+	b.loadInitialSession()
 	p := b.cfg.Provider()
 	model := strings.TrimSpace(b.cfg.Model)
 	if model == "" {
@@ -138,10 +152,95 @@ func (b *Backend) initEngine() {
 		return
 	}
 	e.TurnLogDir = core.SessionsDir()
-	e.SetSessionID("web-" + time.Now().Format("20060102-150405"))
 	b.eng = e
 	b.model = used
 	b.note = warn
+	b.attachSession(e, b.activeSession())
+}
+
+func (b *Backend) loadInitialSession() {
+	records := b.store.list()
+	var rec *sessionRecord
+	if len(records) > 0 {
+		if loaded, err := b.store.load(records[0].ID); err == nil {
+			rec = loaded
+		}
+	}
+	if rec == nil {
+		rec = &sessionRecord{ID: newSessionID(), Title: "新会话"}
+		_ = b.store.save(rec)
+	}
+	b.sessionMu.Lock()
+	b.session = rec
+	b.sessionMu.Unlock()
+	core.Logf("webchat: session=%s title=%q messages=%d", rec.ID, rec.Title, len(rec.Messages))
+}
+
+func (b *Backend) activeSession() *sessionRecord {
+	b.sessionMu.Lock()
+	defer b.sessionMu.Unlock()
+	return b.session
+}
+
+func (b *Backend) attachSession(e *agent.Engine, rec *sessionRecord) {
+	if e == nil || rec == nil {
+		return
+	}
+	e.Reset()
+	e.LoadHistory(rec.Messages)
+	e.SetSessionID(rec.ID)
+}
+
+func (b *Backend) saveCurrent() error {
+	b.sessionMu.Lock()
+	rec := b.session
+	if rec == nil {
+		b.sessionMu.Unlock()
+		return nil
+	}
+	if b.eng != nil {
+		rec.Messages = b.eng.History()
+	}
+	err := b.store.save(rec)
+	b.sessionMu.Unlock()
+	return err
+}
+
+func (b *Backend) newSession() (map[string]interface{}, error) {
+	if b.eng != nil && b.eng.Running() {
+		return nil, errors.New("正在生成，先停止当前任务")
+	}
+	_ = b.saveCurrent()
+	rec := &sessionRecord{ID: newSessionID(), Title: "新会话"}
+	_ = b.store.save(rec)
+	b.sessionMu.Lock()
+	b.session = rec
+	b.sessionMu.Unlock()
+	if b.eng != nil {
+		b.attachSession(b.eng, rec)
+	}
+	return b.state(), nil
+}
+
+func (b *Backend) selectSession(id string) (map[string]interface{}, error) {
+	if b.eng != nil && b.eng.Running() {
+		return nil, errors.New("正在生成，先停止当前任务")
+	}
+	if strings.TrimSpace(id) == "" {
+		return b.state(), nil
+	}
+	_ = b.saveCurrent()
+	rec, err := b.store.load(id)
+	if err != nil {
+		return nil, fmt.Errorf("读取会话失败：%v", err)
+	}
+	b.sessionMu.Lock()
+	b.session = rec
+	b.sessionMu.Unlock()
+	if b.eng != nil {
+		b.attachSession(b.eng, rec)
+	}
+	return b.state(), nil
 }
 
 func (b *Backend) state() map[string]interface{} {
@@ -149,6 +248,13 @@ func (b *Backend) state() map[string]interface{} {
 	note := b.note
 	if b.eng == nil && note == "" {
 		note = "尚未配置模型。"
+	}
+	rec := b.activeSession()
+	history := []map[string]string{}
+	sessionID := ""
+	if rec != nil {
+		sessionID = rec.ID
+		history = historyView(rec.Messages)
 	}
 	return map[string]interface{}{
 		"ready":      b.eng != nil,
@@ -160,8 +266,23 @@ func (b *Backend) state() map[string]interface{} {
 		"runtime":    b.runtimeDir,
 		"version":    core.Version,
 		"go":         runtime.GOOS + "/" + runtime.GOARCH,
-		"session_id": "",
+		"session_id": sessionID,
+		"sessions":   b.sessionsView(),
+		"history":    history,
 	}
+}
+
+func (b *Backend) sessionsView() []map[string]interface{} {
+	records := b.store.list()
+	out := make([]map[string]interface{}, 0, len(records))
+	for _, rec := range records {
+		out = append(out, map[string]interface{}{
+			"id":      rec.ID,
+			"title":   rec.Title,
+			"updated": rec.Updated.Format(time.RFC3339),
+		})
+	}
+	return out
 }
 
 func (b *Backend) send(text string) (map[string]interface{}, error) {
@@ -175,8 +296,16 @@ func (b *Backend) send(text string) (map[string]interface{}, error) {
 	if b.eng.Running() {
 		return nil, errors.New("正在生成，请先停止或等待完成")
 	}
+	b.sessionMu.Lock()
+	if b.session != nil && (b.session.Title == "" || b.session.Title == "新会话") {
+		b.session.Title = sessionTitle(text)
+	}
+	b.sessionMu.Unlock()
 	core.Logf("webchat: send prompt (%d chars)", len([]rune(text)))
 	b.eng.Send(text)
+	if err := b.saveCurrent(); err == nil {
+		b.dispatch("sessionsChanged", b.sessionsView())
+	}
 	return map[string]interface{}{"ok": true}, nil
 }
 
@@ -184,6 +313,7 @@ func (b *Backend) stop() error {
 	if b.eng != nil {
 		b.eng.Stop()
 	}
+	_ = b.saveCurrent()
 	return nil
 }
 
@@ -252,6 +382,9 @@ func (b *Backend) emit(ev agent.Event) {
 			"completion_tokens": ev.Usage.CompletionTokens,
 			"total_tokens":      ev.Usage.TotalTokens,
 			"cached_tokens":     ev.Usage.CachedTokens,
+		}
+		if err := b.saveCurrent(); err == nil {
+			b.dispatch("sessionsChanged", b.sessionsView())
 		}
 	}
 	b.dispatch("agentEvent", msg)
