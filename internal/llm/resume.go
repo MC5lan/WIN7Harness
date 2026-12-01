@@ -61,6 +61,9 @@ func (c *Client) ChatWithResume(ctx context.Context, msgs []Message, tools []Too
 				usage.TotalTokens += u2.TotalTokens
 				if err2 == nil && (strings.TrimSpace(c2) != "" || ht2) {
 					core.Logf("llm: 思考强度模式只返回 reasoning，已无该参数重试并取得正文")
+					// Cache the capability at client level: this session will not
+					// pay the double-request cost on every subsequent turn.
+					c.ReasoningEffort = ""
 					return usage, nil
 				}
 				if err2 != nil {
