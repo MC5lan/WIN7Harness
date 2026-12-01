@@ -9,6 +9,7 @@ Go module cache（`$(go env GOMODCACHE)`）中查看。
 | 模块 | 版本 | 许可 |
 |---|---|---|
 | `github.com/alexbrainman/sspi` | v0.0.0-20250919150558-7d374ff0d59e | BSD-3-Clause |
+| `github.com/jchv/go-webview2` | v0.0.0-20260205173254-56598839c808（本地 fork） | MIT |
 | `github.com/tdewolff/canvas` | v0.0.0-20231121141746-0503a63df052 | MIT |
 | `go.etcd.io/bbolt` | v1.3.8 | MIT |
 | `golang.org/x/image` | v0.13.0 | BSD-3-Clause |
@@ -17,6 +18,16 @@ Go module cache（`$(go env GOMODCACHE)`）中查看。
 
 间接依赖（字体排版、压缩、图像解码、TeX 解析等）见 `go.mod` 的 `require` 块；
 均为 MIT / BSD / Apache-2.0 等宽松许可。发布时请保留本文件和上游版权声明。
+
+### WebView2 Fixed Version 109
+
+- 由 `scripts/fetch_webview2.ps1` 下载并随安装包分发，不提交到源码仓库。
+- 运行时来自 NuGet `WebView2.Runtime.X64` / `WebView2.Runtime.X86`
+  `109.0.1518.78`，内部是 Microsoft WebView2 Fixed Version 运行时。
+- 每个运行时目录保留 Microsoft 的 `LICENSE.txt`；发布包还必须保留
+  `third_party/webview2/README.md` 和本通知。
+- `github.com/jchv/go-winloader`（ISC）随 go-webview2 静态链接。
+- 109 已停止安全更新；它只用于本地 UI 渲染，不用于打开外部网页。
 
 ## 构建工具
 

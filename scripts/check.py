@@ -83,6 +83,12 @@ def iter_go_files():
         if '/.git' in dp or '\\.git' in dp:
             dn[:] = []
             continue
+        # Vendored dependency (WebView2 host). Its COM/unsafe code is not part
+        # of the product's Win32 compatibility gate; it is pinned and reviewed
+        # as a third-party component.
+        if '/third_party' in dp.replace('\\', '/') or dp.replace('\\', '/').endswith('/third_party'):
+            dn[:] = []
+            continue
         for n in fn:
             if n.endswith('.go'):
                 yield os.path.join(dp, n)

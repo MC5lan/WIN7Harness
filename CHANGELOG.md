@@ -6,6 +6,9 @@
 > `docs/使用说明.txt` 整理；v1.33.0 之后主要依据使用说明的版本章节归纳。
 > 没有对应文档的版本（v1.12.0–v1.15.0、v1.18.0）不臆造内容，只标注缺口。
 
+## [未发布]
+- **UI 迁移（实验）**：验证 WebView2 Fixed Version 109 作为 Win7 SP1 的原生 WebView 宿主；新增 `cmd/webview2probe`、本地 `go-webview2` fork（支持显式 `BrowserExecutableFolder`）、运行时下载/分发说明与 Win7 x64/x86 PoC 验证。默认界面仍是 GDI，后续再接入真实会话/命令层。
+
 ## [2.2.0] - 2026-11-30
 - **数据安全**：`read_file` 记录文件大小、mtime 与 SHA-256；`write_file` / `edit_file` / `apply_patch` 写前发现文件在读取后被外部修改时，会要求重新读取或由用户确认，避免静默覆盖他人改动。无确认通道（子代理/无人值守）时 fail-closed。
 - **恢复**：新增每轮 append-only JSONL 日志，记录 user/assistant/tool 调用与结果；崩溃后 `/resume` 回放已完成的工具结果，对没有结果的调用补“结果未知”占位，避免模型重复执行已成功的写操作。正常收尾自动删除日志。
