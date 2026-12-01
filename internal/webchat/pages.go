@@ -271,6 +271,21 @@ func itoa(n int) string {
 	return string(buf[i:])
 }
 
+func (b *Backend) checkUpdate() map[string]interface{} {
+	uc, newer, err := core.CheckUpdateAny(core.Version, b.cfg.UpdateSource, b.cfg.UpdateRepo, b.cfg.UpdateURL, core.HTTPFetcher)
+	out := map[string]interface{}{"newer": newer, "error": "", "version": "", "notes": "", "page_url": ""}
+	if err != nil {
+		out["error"] = err.Error()
+		return out
+	}
+	if uc != nil {
+		out["version"] = uc.Version
+		out["notes"] = uc.Notes
+		out["page_url"] = uc.PageURL
+	}
+	return out
+}
+
 func (b *Backend) notices() map[string]interface{} {
 	crashes := core.ListCrashReports(10)
 	items := make([]map[string]interface{}, 0, len(crashes))
