@@ -3,7 +3,7 @@
 [中文文档（主语言）](README.md)
 
 <p align="center">
-  <img src="assets/banner.png" alt="WIN7 Harness — a Win7 coding agent with bundled WebView2" width="100%">
+  <img src="assets/banner-v3.png" alt="WIN7 Harness — a Win7 coding agent with bundled WebView2" width="100%">
 </p>
 
 <p align="center">
@@ -21,20 +21,21 @@
 ## Screenshots
 
 <p align="center">
-  <img src="assets/screenshots/chat-dark.png" alt="Chat (dark)" width="49%">
-  <img src="assets/screenshots/chat-light.png" alt="Chat (light)" width="49%">
+  <img src="assets/screenshots/webui-chat-light.png" alt="WebView2 chat (light)" width="49%">
+  <img src="assets/screenshots/webui-chat-dark.png" alt="WebView2 chat (dark)" width="49%">
 </p>
+<p align="center"><sub>WebView2 chat: warm-paper / dark themes, bundled Fixed 109 runtime</sub></p>
 
 <p align="center">
-  <img src="assets/screenshots/sessions-light.png" alt="Sessions" width="32%">
-  <img src="assets/screenshots/settings-light.png" alt="Settings" width="32%">
-  <img src="assets/screenshots/settings-dark.png" alt="Settings (dark)" width="32%">
+  <img src="assets/screenshots/webui-settings-light.png" alt="WebView2 settings (light)" width="49%">
+  <img src="assets/screenshots/webui-settings-dark.png" alt="WebView2 settings (dark)" width="49%">
 </p>
+<p align="center"><sub>Settings: model, appearance, permissions, network, budget, tools and maintenance</sub></p>
 
 <p align="center">
-  <img src="assets/screenshots/win7-onboarding.png" alt="Welcome on Windows 7 SP1" width="49%">
-  <img src="assets/screenshots/onboarding-connect.png" alt="Connect model wizard" width="49%">
+  <img src="assets/screenshots/webui-onboarding.png" alt="WebView2 welcome on Windows 7 SP1" width="70%">
 </p>
+<p align="center"><sub>Real Windows 7 SP1 WebView2 welcome; the GDI-drawn UI has been removed</sub></p>
 
 ## Why Windows 7
 
