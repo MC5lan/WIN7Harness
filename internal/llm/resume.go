@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"win7harness/internal/core"
 )
 
 // 流式断线续传（应用层续写）。
@@ -47,7 +49,27 @@ func (c *Client) ChatWithResume(ctx context.Context, msgs []Message, tools []Too
 			return usage, nil
 		}
 		if strings.TrimSpace(reasoning) != "" {
-			// 有思考、无正文：不要重试，否则会再次消耗一整轮推理预算。
+			// 有思考、无正文。普通情况下不重试，避免再次把输出预算烧在思考上；
+			// 但如果用户显式选了思考强度，先降级为“不传 reasoning_effort”重试一次，
+			// 让不支持该扩展的端点和被推理吃满预算的模型仍有机会产出正文/工具调用。
+			if strings.TrimSpace(c.ReasoningEffort) != "" && ctx.Err() == nil {
+				alt := *c
+				alt.ReasoningEffort = ""
+				u2, c2, r2, ht2, err2 := alt.chatOnceWithReasoning(ctx, msgs, tools, temp, maxTokens, h)
+				usage.PromptTokens += u2.PromptTokens
+				usage.CompletionTokens += u2.CompletionTokens
+				usage.TotalTokens += u2.TotalTokens
+				if err2 == nil && (strings.TrimSpace(c2) != "" || ht2) {
+					core.Logf("llm: 思考强度模式只返回 reasoning，已无该参数重试并取得正文")
+					return usage, nil
+				}
+				if err2 != nil {
+					return usage, err2
+				}
+				if strings.TrimSpace(r2) != "" {
+					return usage, errReasoningOnly
+				}
+			}
 			return usage, errReasoningOnly
 		}
 		// 真空响应：连接正常但模型一个字都没吐（网关抽风、上下文被裁剪到只剩空壳等）。
