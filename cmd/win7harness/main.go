@@ -166,11 +166,22 @@ func main() {
 			core.MarkCleanExit(code)
 			core.CloseLog()
 			os.Exit(code)
+		case "gdi", "classic":
+			// Keep the old UI available when the runtime is present.
 		default:
-			win32.MsgBox(0, "未知界面模式："+mode+"\n\n可用：-ui=webview2", "WIN7 Harness",
+			win32.MsgBox(0, "未知界面模式："+mode+"\n\n可用：-ui=webview2 / -ui=gdi", "WIN7 Harness",
 				win32.MB_ICONERROR|win32.MB_OK)
 			os.Exit(2)
 		}
+	} else if webchat.Available() {
+		// WebView2 runtime is packaged: use the new front end by default.
+		code := webchat.Run(cfg, webchat.Options{
+			Debug: strings.TrimSpace(os.Getenv("WIN7H_WEBVIEW2_DEBUG")) == "1",
+		})
+		core.Logf("==== WebView2 界面退出，code=%d ====", code)
+		core.MarkCleanExit(code)
+		core.CloseLog()
+		os.Exit(code)
 	}
 
 	a := app.New(cfg, nil)

@@ -1,0 +1,308 @@
+//go:build windows
+
+package webchat
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"win7harness/internal/core"
+	"win7harness/internal/mcp"
+	"win7harness/internal/skills"
+	"win7harness/internal/tools"
+	"win7harness/internal/win32"
+)
+
+func (b *Backend) workspace() map[string]interface{} {
+	entries, err := os.ReadDir(b.workDir)
+	items := make([]map[string]interface{}, 0, len(entries))
+	if err == nil {
+		sort.Slice(entries, func(i, j int) bool {
+			if entries[i].IsDir() != entries[j].IsDir() {
+				return entries[i].IsDir()
+			}
+			return strings.ToLower(entries[i].Name()) < strings.ToLower(entries[j].Name())
+		})
+		for i, e := range entries {
+			if i >= 200 {
+				break
+			}
+			info, _ := e.Info()
+			size := int64(0)
+			mod := time.Time{}
+			if info != nil {
+				size = info.Size()
+				mod = info.ModTime()
+			}
+			items = append(items, map[string]interface{}{
+				"name": e.Name(), "dir": e.IsDir(), "size": size,
+				"mod": mod.Format("01-02 15:04"),
+			})
+		}
+	}
+	gitOK := false
+	gitText := ""
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "-C", b.workDir, "status", "--short", "--branch")
+	if out, gerr := cmd.CombinedOutput(); gerr == nil {
+		gitOK = true
+		gitText = strings.TrimSpace(string(out))
+	}
+	return map[string]interface{}{
+		"workdir": b.workDir,
+		"exists":  err == nil,
+		"entries": items,
+		"git_ok":  gitOK,
+		"git":     gitText,
+		"config":  core.ConfigPath(),
+	}
+}
+
+func (b *Backend) extensions() map[string]interface{} {
+	sk := skills.ScanMeta(b.workDir)
+	skillItems := make([]map[string]interface{}, 0, len(sk))
+	for _, s := range sk {
+		skillItems = append(skillItems, map[string]interface{}{
+			"name": s.Name, "desc": s.Desc, "scope": s.Scope,
+			"category": s.Category, "readonly": s.ReadOnly,
+		})
+	}
+	agents, agentWarn := core.LoadAgentDefs(b.workDir)
+	agentItems := make([]map[string]interface{}, 0, len(agents))
+	for _, a := range agents {
+		agentItems = append(agentItems, map[string]interface{}{
+			"name": a.Name, "desc": a.Description, "tools": strings.Join(a.Tools, ", "), "model": a.Model,
+		})
+	}
+	statuses := mcp.Statuses()
+	mcpStatus := make([]map[string]interface{}, 0, len(statuses))
+	for _, s := range statuses {
+		mcpStatus = append(mcpStatus, map[string]interface{}{
+			"name": s.Name, "tools": s.Tools, "alive": s.Alive, "err": s.Err,
+		})
+	}
+	configured := make([]map[string]interface{}, 0, len(b.cfg.MCPServers))
+	for _, s := range b.cfg.MCPServers {
+		configured = append(configured, map[string]interface{}{
+			"name": s.Name, "target": s.Target(), "enabled": s.Enabled, "remote": s.IsRemote(),
+		})
+	}
+	devices := core.LoadDevices(core.DevicesPath()).List()
+	deviceItems := make([]map[string]interface{}, 0, len(devices))
+	now := time.Now()
+	for _, d := range devices {
+		deviceItems = append(deviceItems, map[string]interface{}{
+			"name": d.Name, "created": d.CreatedAt.Format("01-02 15:04"),
+			"last": d.LastSeen.Format("01-02 15:04"), "expired": d.Expired(now),
+		})
+	}
+	return map[string]interface{}{
+		"skills": skillItems, "agents": agentItems, "agent_warn": agentWarn,
+		"mcp_status": mcpStatus, "mcp_config": configured, "devices": deviceItems,
+		"memory": len(core.LoadMemory(b.workDir)),
+	}
+}
+
+func (b *Backend) automation() map[string]interface{} {
+	sched := core.LoadSchedules(core.SchedulesPath())
+	schedItems := make([]map[string]interface{}, 0, len(sched.Items))
+	for _, s := range sched.Items {
+		schedItems = append(schedItems, map[string]interface{}{
+			"id": s.ID, "prompt": s.Prompt, "enabled": s.Enabled,
+			"when": scheduleWhen(*s), "next": s.NextRun.Format("01-02 15:04"),
+			"last": s.LastRun.Format("01-02 15:04"), "runs": s.Runs,
+		})
+	}
+	watch := core.LoadWatches(core.WatchesPath())
+	watchItems := make([]map[string]interface{}, 0, len(watch.Items))
+	for _, w := range watch.Items {
+		watchItems = append(watchItems, map[string]interface{}{
+			"id": w.ID, "path": w.Path, "prompt": w.Prompt, "enabled": w.Enabled,
+			"fires": w.Fires, "last": w.LastFire.Format("01-02 15:04"),
+		})
+	}
+	bg := tools.BackgroundTasks()
+	bgItems := make([]map[string]interface{}, 0, len(bg))
+	for _, t := range bg {
+		bgItems = append(bgItems, map[string]interface{}{
+			"id": t.ID, "cmd": t.Cmdline, "status": t.Status, "done": t.Done,
+			"started": t.Started.Format("15:04:05"), "note": t.Note,
+		})
+	}
+	return map[string]interface{}{
+		"schedules": schedItems, "watches": watchItems, "background": bgItems,
+		"sched_err": sched.LoadErr, "watch_err": watch.LoadErr,
+	}
+}
+
+func scheduleWhen(s core.Schedule) string {
+	if s.EverySec > 0 {
+		d := time.Duration(s.EverySec) * time.Second
+		if d%time.Hour == 0 {
+			return "每 " + itoa(int(d/time.Hour)) + " 小时"
+		}
+		if d%time.Minute == 0 {
+			return "每 " + itoa(int(d/time.Minute)) + " 分钟"
+		}
+		return "每 " + itoa(int(d/time.Second)) + " 秒"
+	}
+	if s.DailyAt != "" {
+		return "每天 " + s.DailyAt
+	}
+	return "未设置排期"
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	var buf [20]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	if neg {
+		i--
+		buf[i] = '-'
+	}
+	return string(buf[i:])
+}
+
+func (b *Backend) notices() map[string]interface{} {
+	crashes := core.ListCrashReports(10)
+	items := make([]map[string]interface{}, 0, len(crashes))
+	for _, p := range crashes {
+		size := int64(0)
+		mod := time.Time{}
+		if st, err := os.Stat(p); err == nil {
+			size = st.Size()
+			mod = st.ModTime()
+		}
+		items = append(items, map[string]interface{}{
+			"name": filepath.Base(p), "path": p, "size": size,
+			"mod": mod.Format("01-02 15:04:05"),
+		})
+	}
+	return map[string]interface{}{
+		"startup":      core.StartupWarning(),
+		"crashes":      items,
+		"config_error": core.ConfigLoadError(),
+	}
+}
+
+func (b *Backend) openKnown(kind string) error {
+	var path string
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "workdir":
+		path = b.workDir
+	case "config":
+		path = core.ConfigPath()
+	case "crash":
+		path = core.CrashDir()
+	case "logs":
+		path = core.LogPath()
+	default:
+		return os.ErrInvalid
+	}
+	if !win32.ShellOpen(path) {
+		return os.ErrNotExist
+	}
+	return nil
+}
+
+func (b *Backend) browseWorkDir() (string, error) {
+	path, ok := win32.BrowseForFolder(0, "选择工作目录", b.workDir)
+	if !ok {
+		return "", nil
+	}
+	return path, nil
+}
+
+func (b *Backend) browseCA() (string, error) {
+	return win32.OpenCertDialog(0, "选择补充根证书"), nil
+}
+
+func (b *Backend) compare(leftID, rightID string) map[string]interface{} {
+	records := b.store.list()
+	list := make([]map[string]interface{}, 0, len(records))
+	for _, r := range records {
+		list = append(list, map[string]interface{}{"id": r.ID, "title": r.Title, "updated": r.Updated.Format("01-02 15:04")})
+	}
+	active := ""
+	if rec := b.activeSession(); rec != nil {
+		active = rec.ID
+	}
+	if leftID == "" {
+		leftID = active
+	}
+	if rightID == "" {
+		for _, r := range records {
+			if r.ID != leftID {
+				rightID = r.ID
+				break
+			}
+		}
+	}
+	load := func(id string) map[string]interface{} {
+		if id == "" {
+			return nil
+		}
+		rec, err := b.store.load(id)
+		if err != nil {
+			return nil
+		}
+		return map[string]interface{}{"id": rec.ID, "title": rec.Title, "messages": historyView(rec.Messages)}
+	}
+	return map[string]interface{}{"sessions": list, "active": active, "left": load(leftID), "right": load(rightID)}
+}
+
+func (b *Backend) toggleSchedule(id string, on bool) (map[string]interface{}, error) {
+	st := core.LoadSchedules(core.SchedulesPath())
+	if _, ok := st.SetEnabled(id, on, time.Now()); !ok {
+		return nil, os.ErrNotExist
+	}
+	return b.automation(), nil
+}
+
+func (b *Backend) removeSchedule(id string) (map[string]interface{}, error) {
+	st := core.LoadSchedules(core.SchedulesPath())
+	if !st.Remove(id) {
+		return nil, os.ErrNotExist
+	}
+	return b.automation(), nil
+}
+
+func (b *Backend) toggleWatch(id string, on bool) (map[string]interface{}, error) {
+	st := core.LoadWatches(core.WatchesPath())
+	if _, ok := st.SetEnabled(id, on, time.Now()); !ok {
+		return nil, os.ErrNotExist
+	}
+	return b.automation(), nil
+}
+
+func (b *Backend) removeWatch(id string) (map[string]interface{}, error) {
+	st := core.LoadWatches(core.WatchesPath())
+	if !st.Remove(id) {
+		return nil, os.ErrNotExist
+	}
+	return b.automation(), nil
+}
+
+func (b *Backend) killBackground(id string) (map[string]interface{}, error) {
+	if !tools.KillBackground(id) {
+		return nil, os.ErrNotExist
+	}
+	return b.automation(), nil
+}

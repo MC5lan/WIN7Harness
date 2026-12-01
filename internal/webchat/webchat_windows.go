@@ -41,6 +41,13 @@ type Options struct {
 	Debug bool
 }
 
+// Available reports whether a Fixed Version runtime can be found. The main
+// executable uses this to prefer the WebView2 UI when the runtime is packaged.
+func Available() bool {
+	_, err := resolveRuntime()
+	return err == nil
+}
+
 // Run creates the WebView2 window and blocks until it closes.
 func Run(cfg *core.Config, opt Options) int {
 	runtimeDir := strings.TrimSpace(opt.RuntimeDir)
@@ -125,6 +132,8 @@ type Backend struct {
 
 	confirmMu sync.Mutex
 	confirmCh chan bool
+	diffMu    sync.Mutex
+	diffCh    chan []int
 }
 
 func (b *Backend) bind() {
@@ -137,7 +146,24 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("saveSettings", b.saveSettings)
 	_ = b.w.Bind("usage", b.usage)
 	_ = b.w.Bind("diagnostics", b.diagnostics)
+	_ = b.w.Bind("workspace", b.workspace)
+	_ = b.w.Bind("extensions", b.extensions)
+	_ = b.w.Bind("automation", b.automation)
+	_ = b.w.Bind("notices", b.notices)
+	_ = b.w.Bind("openKnown", b.openKnown)
+	_ = b.w.Bind("browseWorkDir", b.browseWorkDir)
+	_ = b.w.Bind("browseCA", b.browseCA)
+	_ = b.w.Bind("compareSessions", b.compare)
+	_ = b.w.Bind("uiError", func(msg string) {
+		core.Logf("webchat: UI error: %s", msg)
+	})
+	_ = b.w.Bind("toggleSchedule", b.toggleSchedule)
+	_ = b.w.Bind("removeSchedule", b.removeSchedule)
+	_ = b.w.Bind("toggleWatch", b.toggleWatch)
+	_ = b.w.Bind("removeWatch", b.removeWatch)
+	_ = b.w.Bind("killBackground", b.killBackground)
 	_ = b.w.Bind("confirmResult", b.confirmResult)
+	_ = b.w.Bind("diffResult", b.diffResult)
 }
 
 func (b *Backend) initEngine() {
@@ -162,8 +188,9 @@ func (b *Backend) startEngine(rec *sessionRecord) error {
 		return nil
 	}
 	e, used, warn, err := bootstrap.NewEngineFor(b.cfg, p, model, b.workDir, bootstrap.Options{
-		Emit:    b.emit,
-		Confirm: b.confirm,
+		Emit:        b.emit,
+		Confirm:     b.confirm,
+		ConfirmDiff: b.confirmDiff,
 	})
 	if err != nil {
 		b.note = "模型客户端初始化失败：" + err.Error()
@@ -348,6 +375,69 @@ func (b *Backend) confirmResult(ok bool) error {
 		}
 	}
 	return nil
+}
+
+// confirmDiff asks the WebView page to review structured hunks. Selected
+// indices are returned to the engine; an empty slice rejects the write.
+func (b *Backend) confirmDiff(title, path string, hunks []core.DiffHunk, allowPartial bool) []int {
+	b.diffMu.Lock()
+	if b.diffCh != nil {
+		b.diffMu.Unlock()
+		return nil
+	}
+	ch := make(chan []int, 1)
+	b.diffCh = ch
+	b.diffMu.Unlock()
+
+	payload := map[string]interface{}{
+		"title":         title,
+		"path":          path,
+		"allow_partial": allowPartial,
+		"hunks":         diffHunksView(hunks),
+	}
+	b.dispatch("diffRequest", payload)
+	select {
+	case sel := <-ch:
+		return sel
+	case <-time.After(10 * time.Minute):
+		b.diffMu.Lock()
+		if b.diffCh == ch {
+			b.diffCh = nil
+		}
+		b.diffMu.Unlock()
+		return nil
+	}
+}
+
+func (b *Backend) diffResult(selected []int) error {
+	b.diffMu.Lock()
+	ch := b.diffCh
+	b.diffCh = nil
+	b.diffMu.Unlock()
+	if ch != nil {
+		if selected == nil {
+			selected = []int{}
+		}
+		select {
+		case ch <- selected:
+		default:
+		}
+	}
+	return nil
+}
+
+func diffHunksView(hunks []core.DiffHunk) []map[string]interface{} {
+	out := make([]map[string]interface{}, 0, len(hunks))
+	for _, h := range hunks {
+		lines := make([]map[string]interface{}, 0, len(h.Lines))
+		for _, l := range h.Lines {
+			lines = append(lines, map[string]interface{}{
+				"old": l.OldNo, "new": l.NewNo, "prefix": string(l.Prefix), "text": l.Text,
+			})
+		}
+		out = append(out, map[string]interface{}{"title": h.Title, "lines": lines})
+	}
+	return out
 }
 
 // confirm is called by the engine from its worker goroutine. It blocks until
