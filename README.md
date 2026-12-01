@@ -23,7 +23,7 @@
 > **本项目使用 [Apache License 2.0](LICENSE)。** 允许个人与商业使用、修改、分发和私有部署，
 > 无需单独授权；保留 `LICENSE` / `NOTICE` 与版权声明即可。商业支持见 [COMMERCIAL.md](COMMERCIAL.md)。
 >
-> **关于本仓库**：本仓库是 v3.0.0 的快照发布，早期迭代历史未提交到 git；
+> **关于本仓库**：本仓库是 v3.0.1 的快照发布，早期迭代历史未提交到 git；
 > 各版本变更见 [CHANGELOG.md](CHANGELOG.md) 与 `docs/`。
 
 > 程序本体是静态 Go exe；WebView2 Fixed 109 以随包目录分发，不依赖系统安装的
@@ -125,7 +125,7 @@ flowchart LR
 - 源码：在 Releases 页面的 “Source code” 区域下载，或直接 `git clone`
 - [`release/`](release/) 目录不再提交构建产物
 
-解压后双击 `WIN7Harness-v3.0.0-Setup.exe`：
+解压后双击 `WIN7Harness-v3.0.1-Setup.exe`：
 
 1. 选择安装范围：仅当前用户（免管理员）或所有用户（Program Files + UAC）
 2. 选择安装方式：标准安装 / 便携安装（U 盘）
@@ -233,7 +233,7 @@ powershell -ExecutionPolicy Bypass -File scripts\installer_regression.ps1
 dist/
   WIN7Harness-amd64.exe
   WIN7Harness-386.exe
-  WIN7Harness-v3.0.0-Setup.exe
+  WIN7Harness-v3.0.1-Setup.exe
   WebView2/109.0.1518.78/{x64,x86}/
   README.txt
   version.txt
@@ -270,7 +270,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 `
 
 脚本会校验真实 OS/SP/架构、产品 exe 哈希、77 项 selftest，可选跑 22 项 bench，输出 `win7-validation.json/md`。`win7_verified:true` 只会在真实 Win7 SP1 + 产品 exe + 自检通过时出现。定时任务和判定口径见 [docs/win7-validation.md](docs/win7-validation.md)。
 
-已验证：2026-12-01 在 Win7 Ultimate SP1 x64 VM 上，3.0.0 的 amd64/386 产物均通过 `-selftest --offline` **76 PASS / 0 FAIL / 1 SKIP**；WebView2-only 空态在原生 96/120/144 DPI（100%/125%/150%）下完成回归，96 DPI 同时验证设置页、欢迎引导、命令面板和托盘。bench **22/22（deepseek-flash，295.2s）** 仍沿用 2026-11-30 的 2.2.0 基线。证据见 [docs/webview2-ui.md](docs/webview2-ui.md) 与 [docs/win7-validation-20261130.md](docs/win7-validation-20261130.md)。
+已验证：2026-12-01 在 Win7 Ultimate SP1 x64 VM 上，3.0.1 的 amd64/386 产物均通过 `-selftest --offline` **76 PASS / 0 FAIL / 1 SKIP**；WebView2-only 空态在原生 96/120/144 DPI（100%/125%/150%）下完成回归，96 DPI 同时验证设置页、欢迎引导、命令面板和托盘。bench **22/22（deepseek-flash，295.2s）** 仍沿用 2026-11-30 的 2.2.0 基线。证据见 [docs/webview2-ui.md](docs/webview2-ui.md) 与 [docs/win7-validation-20261130.md](docs/win7-validation-20261130.md)。
 
 ## 目录结构
 
@@ -297,7 +297,7 @@ scripts/              安装器回归、UI 回归、生命周期检查
 | [Win7 兼容性路线图](docs/win7-cross-version-roadmap-v1.36.md) | 跨版本兼容策略 |
 | [企业网络 / PAC / WPAD / CA](docs/win7-enterprise-network-v1.36.md) | 企业内网与证书配置 |
 | [Win32 API 注意事项](docs/win32-api-notes.md) | Win7 上的 API 使用边界 |
-| [更新日志](CHANGELOG.md) | v1.7.0 → v3.0.0 的版本演进 |
+| [更新日志](CHANGELOG.md) | v1.7.0 → v3.0.1 的版本演进 |
 | [威胁模型](docs/threat-model.md) | 资产、信任边界、攻击者能力与现有缓解 |
 | [已知限制](docs/known-limitations.md) | 沙箱、远程台、MCP、更新、UI、评测等当前缺口 |
 | [Win7 真机验证](docs/win7-validation.md) | selftest + 可选 bench 的 Win7 SP1 实机/VM 验证与定时任务 |
