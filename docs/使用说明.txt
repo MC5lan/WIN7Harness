@@ -4,7 +4,7 @@ WIN7 Harness v3.0.0 —— 使用说明
 一个能在 Windows 7 SP1 上跑起来的本地 AI 编程智能体。
 静态 Go 核心 + 随包分发的 WebView2 Fixed 109 界面；完整包不是单文件/零依赖，
 下载约 0.7 GB、安装约 0.9 GB。不依赖系统安装的 WebView2 Evergreen、.NET 或 Electron。
-WebView2 界面说明见 docs/webview2-ui.md；本手册主体仍保留部分旧 GDI 功能与命令说明。
+WebView2 界面说明见 docs/webview2-ui.md；v3.0.0 已移除 GDI 自绘界面，下文标注“兼容渲染 / GDI”的段落仅作历史说明，不适用于当前版本。
 
 ----------------------------------------------------------------
 一、安装与升级
