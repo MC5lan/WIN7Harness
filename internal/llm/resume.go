@@ -146,11 +146,12 @@ func (c *Client) chatOnce(ctx context.Context, msgs []Message, tools []ToolDef,
 	wireMsgs := sanitize(msgs)
 	c.markPromptCache(wireMsgs)
 	req := chatRequest{
-		Model:       c.Model,
-		Messages:    wireMsgs,
-		Stream:      true,
-		Temperature: temp,
-		MaxTokens:   maxTokens,
+		Model:           c.Model,
+		Messages:        wireMsgs,
+		Stream:          true,
+		Temperature:     temp,
+		MaxTokens:       maxTokens,
+		ReasoningEffort: reasoningEffort(c.ReasoningEffort),
 	}
 	if len(tools) > 0 {
 		req.Tools = tools

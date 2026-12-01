@@ -55,6 +55,7 @@ func NewClientFor(cfg *core.Config, p core.Provider, model string) (client *llm.
 		core.Logf("bootstrap: TLSInsecure=true —— 到 %s 的流量不校验证书", p.BaseURL)
 	}
 	c.PromptCache = cfg.PromptCache
+	c.ReasoningEffort = cfg.ReasoningEffort
 	applyProxy(c, cfg)
 	return c, used, warn
 }
@@ -86,6 +87,7 @@ func NewClient(cfg *core.Config) (client *llm.Client, model, warn string) {
 		core.Logf("bootstrap: TLSInsecure=true —— 到 %s 的流量不校验证书", p.BaseURL)
 	}
 	c.PromptCache = cfg.PromptCache
+	c.ReasoningEffort = cfg.ReasoningEffort
 	applyProxy(c, cfg)
 	return c, model, warn
 }
