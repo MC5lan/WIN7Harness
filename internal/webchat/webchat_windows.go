@@ -148,6 +148,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("stopGeneration", b.stop)
 	_ = b.w.Bind("sessionNew", b.newSession)
 	_ = b.w.Bind("sessionSelect", b.selectSession)
+	_ = b.w.Bind("sessionArchive", b.archiveSession)
 	_ = b.w.Bind("settings", b.settings)
 	_ = b.w.Bind("saveSettings", b.saveSettings)
 	_ = b.w.Bind("updateRuntime", b.updateRuntime)
@@ -222,10 +223,14 @@ func (b *Backend) startEngine(rec *sessionRecord) error {
 func (b *Backend) loadInitialSession() {
 	records := b.store.list()
 	var rec *sessionRecord
-	if len(records) > 0 {
-		if loaded, err := b.store.load(records[0].ID); err == nil {
+	for _, candidate := range records {
+		if candidate.Archived {
+			continue
+		}
+		if loaded, err := b.store.load(candidate.ID); err == nil {
 			rec = loaded
 		}
+		break
 	}
 	if rec == nil {
 		rec = &sessionRecord{ID: newSessionID(), Title: "新会话"}
@@ -339,9 +344,10 @@ func (b *Backend) sessionsView() []map[string]interface{} {
 	out := make([]map[string]interface{}, 0, len(records))
 	for _, rec := range records {
 		out = append(out, map[string]interface{}{
-			"id":      rec.ID,
-			"title":   rec.Title,
-			"updated": rec.Updated.Format(time.RFC3339),
+			"id":       rec.ID,
+			"title":    rec.Title,
+			"archived": rec.Archived,
+			"updated":  rec.Updated.Format(time.RFC3339),
 		})
 	}
 	return out
