@@ -155,6 +155,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("extensions", b.extensions)
 	_ = b.w.Bind("automation", b.automation)
 	_ = b.w.Bind("notices", b.notices)
+	_ = b.w.Bind("checkUpdate", b.checkUpdate)
 	_ = b.w.Bind("openKnown", b.openKnown)
 	_ = b.w.Bind("browseWorkDir", b.browseWorkDir)
 	_ = b.w.Bind("browseCA", b.browseCA)
