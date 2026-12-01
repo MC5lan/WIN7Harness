@@ -1,0 +1,104 @@
+# WebView2 UI（Fixed Version 109）
+
+状态：**可行性 PoC 已完成，尚未替换默认 GDI 界面**。
+
+目标是用 WebView2 承载新的聊天/设置 UI，Go 继续负责 Agent、工具、会话和命令。
+Win7 SP1 最后支持的是 WebView2 109，因此使用 **Fixed Version 109.0.1518.78**，随安装包分发，不依赖用户机器上的 Evergreen Runtime。
+
+## 为什么固定 109
+
+- Microsoft 已停止 Win7/8.1 的 WebView2 支持，109 是最后可运行版本。
+- 109 不再有安全更新，只能当作**本地 UI 渲染器**使用。
+- 页面只允许本地资源；禁用外部导航、DevTools、模型输出中的脚本和远程资源。
+- 不把 WebView2 当作通用浏览器，不打开用户/模型提供的 URL。
+
+## 目录与构建
+
+运行时由脚本下载，不提交到 git：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\fetch_webview2.ps1
+```
+
+产物：
+
+```text
+third_party/webview2/runtime/109.0.1518.78/
+  x64/  (约 440MB)
+  x86/  (约 400MB)
+```
+
+编译 PoC：
+
+```powershell
+$env:GOTOOLCHAIN = "go1.20.14"
+$env:CGO_ENABLED = "0"
+$env:GOOS = "windows"
+$env:GOARCH = "amd64"
+go build -trimpath -o dist\webview2probe.exe .\cmd\webview2probe
+
+# 386 / WoW64
+$env:GOARCH = "386"
+go build -trimpath -o dist\webview2probe-386.exe .\cmd\webview2probe
+```
+
+运行（开发期缓存）：
+
+```powershell
+.\dist\webview2probe.exe -runtime third_party\webview2\runtime\109.0.1518.78\x64
+```
+
+`-auto-close 8s` 可用于无交互 smoke test。默认路径也会查找 exe 旁边的
+`WebView2\109.0.1518.78\x64`（安装包布局）。
+
+## Win7 验证
+
+2026-12-01 在同一台 Win7 Ultimate SP1 x64 VM 上：
+
+| 架构 | 结果 | 浏览器 UA |
+|---|---|---|
+| amd64 | 页面启动，Go 绑定正常 | `Edg/109.0.1518.78` |
+| 386（WoW64） | 页面启动，Go 绑定正常 | `Edg/109.0.1518.78` |
+
+验证页包含会话侧栏、消息区、输入框和“调用 Go”按钮；Go 回调收到消息并返回 JSON。
+这只是 UI 宿主验证，没有接真实 Agent 会话。
+
+## 打包
+
+安装包/便携 zip 应包含与 exe 同架构的运行时：
+
+```text
+WIN7Harness.exe
+WebView2/
+  109.0.1518.78/
+    x64/
+      msedgewebview2.exe
+      LICENSE.txt
+      ...
+```
+
+x86 包对应 `x86/`。宿主通过 `BrowserExecutableFolder` 显式指向该目录，不使用
+Evergreen 搜索；这样不会误用用户机器上的新版 WebView2。
+运行时由 `scripts/fetch_webview2.ps1` 下载，`scripts/stage_webview2.ps1`
+把对应架构复制到 `dist/WebView2/`；正式 Release 接入前不要默认打包，
+否则每次都会多约 900MB。
+
+`third_party/go-webview2` 是上游 MIT 项目的小型 fork，增加了
+`BrowserExecutableFolder` 选项。上游通过环境变量覆盖固定运行时在当前加载器上
+不稳定，显式参数更可靠。
+
+## 下一步
+
+1. 把 `cmd/webview2probe` 的页面/宿主抽成 `internal/webui`，供主程序复用。
+2. 从 `internal/app` 拆出 UI 无关的 controller：会话快照、发送、停止、事件流、
+   确认/差分审批。
+3. 先接聊天 + 会话列表 + 输入，保留现有 GDI UI 作为 fallback。
+4. 再接设置、工具卡、diff、命令面板；最后切换默认 UI。
+5. 更新安装器、Release zip、`THIRD_PARTY_NOTICES` 与 Win7 验证脚本。
+
+## 安全边界
+
+- 固定运行时 109 已冻结，不能视为安全浏览器。
+- 本地 HTML 只允许由 `go:embed`/本地资源加载；禁止 `http(s)`、`file` 导航和弹窗。
+- 外部工具/模型输出按不可信文本处理；Markdown/HTML 必须消毒。
+- 后续接入时关闭 DevTools、默认上下文菜单、下载、权限请求和外部协议。

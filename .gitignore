@@ -9,6 +9,9 @@
 *.zip
 release/*.zip
 
+# WebView2 Fixed Version 运行时（由 scripts/fetch_webview2.ps1 下载）
+/third_party/webview2/runtime/
+
 # 本地渲染/截图/评测二进制（源码仓库不提交）
 /_render/
 /shots/
