@@ -129,6 +129,13 @@ foreach ($doc in @("LICENSE", "NOTICE", "COMMERCIAL.md", "THIRD_PARTY_NOTICES.md
     $src = Join-Path $root $doc
     if (Test-Path $src) { Copy-Item $src (Join-Path $Dist $doc) -Force }
 }
+# README 的 WebView2 banner/截图随包附带，避免打开 README.md 时图片断链。
+$assetDir = Join-Path $root "assets"
+if (Test-Path $assetDir) {
+    $distAssets = Join-Path $Dist "assets"
+    New-Item -ItemType Directory -Force -Path $distAssets | Out-Null
+    Copy-Item (Join-Path $assetDir "*") $distAssets -Recurse -Force
+}
 
 [IO.File]::WriteAllText((Join-Path $Dist "version.txt"), "$Version`r`n", [Text.Encoding]::ASCII)
 
