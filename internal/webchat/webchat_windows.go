@@ -145,6 +145,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("state", b.state)
 	_ = b.w.Bind("send", b.send)
 	_ = b.w.Bind("stop", b.stop)
+	_ = b.w.Bind("stopGeneration", b.stop)
 	_ = b.w.Bind("sessionNew", b.newSession)
 	_ = b.w.Bind("sessionSelect", b.selectSession)
 	_ = b.w.Bind("settings", b.settings)
