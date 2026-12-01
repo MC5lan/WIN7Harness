@@ -161,6 +161,10 @@ type Config struct {
 	ShowThinking bool              `json:"show_thinking"`
 	MaxSubTasks  int               `json:"max_sub_tasks"` // 批量派发子任务上限 1..8，默认 3
 	ReasoningOn  bool              `json:"reasoning_on"`
+	// ReasoningEffort 控制支持该参数的模型思考强度：auto（默认，不发送）/
+	// low / medium / high。只对明确支持 OpenAI reasoning_effort 的端点生效；
+	// 不支持时请求会自动降级重试。
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 	// LowMemory 低内存模式：为 32 位进程与小内存机器收紧上下文预算、工具输出、
 	// 索引规模与图片尺寸，代价是能读的内容变少（详见 core.MemProfile）。
 	LowMemory bool `json:"low_memory,omitempty"`

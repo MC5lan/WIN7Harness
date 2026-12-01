@@ -28,16 +28,17 @@ type settingsForm struct {
 	MaxToolRounds   int     `json:"max_tool_rounds"`
 	SubAgentTimeout int     `json:"subagent_timeout_sec"`
 
-	Theme         string `json:"theme"`
-	FontScale     int    `json:"font_scale"`
-	SendOnEnter   bool   `json:"send_on_enter"`
-	ShowThinking  bool   `json:"show_thinking"`
-	ShowInspector bool   `json:"show_inspector"`
-	CostBoard     bool   `json:"cost_board"`
-	LowMemory     bool   `json:"low_memory"`
-	ReasoningOn   bool   `json:"reasoning_on"`
-	NoFoldTools   bool   `json:"no_fold_tools"`
-	DiffPreview   string `json:"diff_preview"`
+	Theme           string `json:"theme"`
+	FontScale       int    `json:"font_scale"`
+	SendOnEnter     bool   `json:"send_on_enter"`
+	ShowThinking    bool   `json:"show_thinking"`
+	ShowInspector   bool   `json:"show_inspector"`
+	CostBoard       bool   `json:"cost_board"`
+	LowMemory       bool   `json:"low_memory"`
+	ReasoningOn     bool   `json:"reasoning_on"`
+	ReasoningEffort string `json:"reasoning_effort"`
+	NoFoldTools     bool   `json:"no_fold_tools"`
+	DiffPreview     string `json:"diff_preview"`
 
 	PermMode    string `json:"perm_mode"`
 	AutoApprove bool   `json:"auto_approve"`
@@ -163,6 +164,7 @@ func (b *Backend) saveSettings(f settingsForm) (map[string]interface{}, error) {
 	cfg.CostBoard = f.CostBoard
 	cfg.LowMemory = f.LowMemory
 	cfg.ReasoningOn = f.ReasoningOn
+	cfg.ReasoningEffort = choose(f.ReasoningEffort, []string{"auto", "low", "medium", "high"}, "auto")
 	cfg.NoFoldTools = f.NoFoldTools
 	cfg.DiffPreview = choose(f.DiffPreview, []string{"off", "large", "always"}, "large")
 
@@ -241,6 +243,7 @@ func (b *Backend) settingsView() map[string]interface{} {
 			"name":     x.Name,
 			"base_url": x.BaseURL,
 			"model":    x.Model,
+			"models":   append([]string(nil), x.Models...),
 			"has_key":  strings.TrimSpace(x.APIKey) != "",
 		})
 	}
@@ -262,16 +265,17 @@ func (b *Backend) settingsView() map[string]interface{} {
 		"max_tool_rounds":      cfg.MaxToolRounds,
 		"subagent_timeout_sec": cfg.SubAgentTimeoutSec,
 
-		"theme":          cfg.Theme,
-		"font_scale":     cfg.FontScale,
-		"send_on_enter":  cfg.SendOnEnter,
-		"show_thinking":  cfg.ShowThinking,
-		"show_inspector": cfg.ShowInsp,
-		"cost_board":     cfg.CostBoard,
-		"low_memory":     cfg.LowMemory,
-		"reasoning_on":   cfg.ReasoningOn,
-		"no_fold_tools":  cfg.NoFoldTools,
-		"diff_preview":   cfg.DiffPreview,
+		"theme":            cfg.Theme,
+		"font_scale":       cfg.FontScale,
+		"send_on_enter":    cfg.SendOnEnter,
+		"show_thinking":    cfg.ShowThinking,
+		"show_inspector":   cfg.ShowInsp,
+		"cost_board":       cfg.CostBoard,
+		"low_memory":       cfg.LowMemory,
+		"reasoning_on":     cfg.ReasoningOn,
+		"reasoning_effort": cfg.ReasoningEffort,
+		"no_fold_tools":    cfg.NoFoldTools,
+		"diff_preview":     cfg.DiffPreview,
 
 		"perm_mode":    cfg.PermMode,
 		"auto_approve": cfg.AutoApprove,

@@ -96,7 +96,10 @@ type Client struct {
 	// PromptCache 控制是否给 system 消息附加 Anthropic 风格 cache_control：
 	// off / auto / anthropic。auto 只在已知支持的网关上启用，避免普通端点 400。
 	PromptCache string
-	Timeout     time.Duration
+	// ReasoningEffort 是 OpenAI 兼容的思考强度扩展：auto/空表示不发送，
+	// low / medium / high 会写入请求体；不支持该字段的端点由 degrade 自动去掉。
+	ReasoningEffort string
+	Timeout         time.Duration
 
 	// RetryBase 是重试退避的基础间隔（0 用默认 1s），MaxRetries 是重试次数
 	// （0 用默认 3，负数表示关闭重试）。测试里调小以加快速度。
@@ -105,6 +108,15 @@ type Client struct {
 
 	tr   *http.Transport
 	http *http.Client
+}
+
+func reasoningEffort(v string) string {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "low", "medium", "high":
+		return strings.ToLower(strings.TrimSpace(v))
+	default:
+		return ""
+	}
 }
 
 func (c *Client) retryBase() time.Duration {
@@ -225,14 +237,15 @@ type Handlers struct {
 
 // ChatRequest 内部请求体。
 type chatRequest struct {
-	Model       string         `json:"model"`
-	Messages    []Message      `json:"messages"`
-	Stream      bool           `json:"stream"`
-	Temperature float64        `json:"temperature,omitempty"`
-	MaxTokens   int            `json:"max_tokens,omitempty"`
-	Tools       []ToolDef      `json:"tools,omitempty"`
-	ToolChoice  string         `json:"tool_choice,omitempty"`
-	StreamOpt   *streamOptions `json:"stream_options,omitempty"`
+	Model           string         `json:"model"`
+	Messages        []Message      `json:"messages"`
+	Stream          bool           `json:"stream"`
+	Temperature     float64        `json:"temperature,omitempty"`
+	MaxTokens       int            `json:"max_tokens,omitempty"`
+	ReasoningEffort string         `json:"reasoning_effort,omitempty"`
+	Tools           []ToolDef      `json:"tools,omitempty"`
+	ToolChoice      string         `json:"tool_choice,omitempty"`
+	StreamOpt       *streamOptions `json:"stream_options,omitempty"`
 }
 
 type streamOptions struct {
@@ -558,6 +571,11 @@ func degrade(body []byte, errMsg string) ([]byte, []string, bool) {
 	if strings.Contains(low, "temperature") {
 		delete(m, "temperature")
 		stripped = append(stripped, "temperature")
+		changed = true
+	}
+	if strings.Contains(low, "reasoning") || strings.Contains(low, "thinking") {
+		delete(m, "reasoning_effort")
+		stripped = append(stripped, "reasoning_effort")
 		changed = true
 	}
 	if !changed {

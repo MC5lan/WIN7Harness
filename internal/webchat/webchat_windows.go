@@ -149,6 +149,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("sessionSelect", b.selectSession)
 	_ = b.w.Bind("settings", b.settings)
 	_ = b.w.Bind("saveSettings", b.saveSettings)
+	_ = b.w.Bind("updateRuntime", b.updateRuntime)
 	_ = b.w.Bind("usage", b.usage)
 	_ = b.w.Bind("diagnostics", b.diagnostics)
 	_ = b.w.Bind("workspace", b.workspace)
@@ -316,18 +317,19 @@ func (b *Backend) state() map[string]interface{} {
 		history = historyView(rec.Messages)
 	}
 	return map[string]interface{}{
-		"ready":      b.eng != nil,
-		"running":    running,
-		"model":      b.model,
-		"workdir":    b.workDir,
-		"provider":   b.cfg.Provider().Name,
-		"note":       note,
-		"runtime":    b.runtimeDir,
-		"version":    core.Version,
-		"go":         runtime.GOOS + "/" + runtime.GOARCH,
-		"session_id": sessionID,
-		"sessions":   b.sessionsView(),
-		"history":    history,
+		"ready":            b.eng != nil,
+		"running":          running,
+		"model":            b.model,
+		"reasoning_effort": b.cfg.ReasoningEffort,
+		"workdir":          b.workDir,
+		"provider":         b.cfg.Provider().Name,
+		"note":             note,
+		"runtime":          b.runtimeDir,
+		"version":          core.Version,
+		"go":               runtime.GOOS + "/" + runtime.GOARCH,
+		"session_id":       sessionID,
+		"sessions":         b.sessionsView(),
+		"history":          history,
 	}
 }
 
