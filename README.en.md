@@ -102,7 +102,7 @@ Verified 2026-11-30 on a Win7 Ultimate SP1 x64 VM: 2.2.0 pre-release validation 
 - [docs/known-limitations.md](docs/known-limitations.md) — current security and capability limits
 - [docs/win7-validation.md](docs/win7-validation.md) — real Win7 SP1 validation and scheduling
 - [docs/ui-performance.md](docs/ui-performance.md) — large-transcript paint/scroll measurement
-- [docs/webview2-ui.md](docs/webview2-ui.md) — WebView2 Fixed 109 chat/session/settings/usage/diagnostics UI, Win7 notes and packaging
+- [docs/webview2-ui.md](docs/webview2-ui.md) — WebView2 Fixed 109 chat/session/settings/workspace/automation/extensions/usage/diagnostics/notices/compare UI, Win7 notes and packaging
 - [COMMERCIAL.md](COMMERCIAL.md) — commercial support
 
 Chinese remains the primary language of this project; translated docs may lag behind.
