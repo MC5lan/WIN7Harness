@@ -1,0 +1,366 @@
+//go:build windows
+
+package webchat
+
+import (
+	"errors"
+	"strings"
+
+	"win7harness/internal/core"
+)
+
+// settingsForm is the flat form sent by the WebView2 settings page.
+// APIKey empty means "keep the existing key"; ClearKey explicitly removes it.
+type settingsForm struct {
+	ProviderID string `json:"provider_id"`
+	BaseURL    string `json:"base_url"`
+	Model      string `json:"model"`
+	WorkDir    string `json:"work_dir"`
+	APIKey     string `json:"api_key"`
+	ClearKey   bool   `json:"clear_key"`
+
+	Temperature     float64 `json:"temperature"`
+	MaxTokens       int     `json:"max_tokens"`
+	ContextWindow   int     `json:"context_window"`
+	ToolProfile     string  `json:"tool_profile"`
+	PromptCache     string  `json:"prompt_cache"`
+	SystemPrompt    string  `json:"system_prompt"`
+	MaxToolRounds   int     `json:"max_tool_rounds"`
+	SubAgentTimeout int     `json:"subagent_timeout_sec"`
+
+	Theme         string `json:"theme"`
+	FontScale     int    `json:"font_scale"`
+	SendOnEnter   bool   `json:"send_on_enter"`
+	ShowThinking  bool   `json:"show_thinking"`
+	ShowInspector bool   `json:"show_inspector"`
+	CostBoard     bool   `json:"cost_board"`
+	LowMemory     bool   `json:"low_memory"`
+	ReasoningOn   bool   `json:"reasoning_on"`
+	NoFoldTools   bool   `json:"no_fold_tools"`
+	DiffPreview   string `json:"diff_preview"`
+
+	PermMode    string `json:"perm_mode"`
+	AutoApprove bool   `json:"auto_approve"`
+	SandboxMode string `json:"sandbox_mode"`
+	PermRules   string `json:"perm_rules"`
+	PermDirs    string `json:"perm_dirs"`
+
+	ProxyMode   string `json:"proxy_mode"`
+	ProxyURL    string `json:"proxy_url"`
+	TLSExtraCA  string `json:"tls_extra_ca"`
+	TLSInsecure bool   `json:"tls_insecure"`
+	TimeoutSec  int    `json:"timeout_sec"`
+
+	UpdateSource       string `json:"update_source"`
+	UpdateRepo         string `json:"update_repo"`
+	UpdateURL          string `json:"update_url"`
+	CheckUpdateOnStart bool   `json:"check_update_on_start"`
+	AutoDownloadUpdate bool   `json:"auto_download_update"`
+
+	RemoteEnabled  bool `json:"remote_enabled"`
+	RemotePort     int  `json:"remote_port"`
+	RemoteLAN      bool `json:"remote_lan"`
+	RemoteHTTPS    bool `json:"remote_https"`
+	RemoteApproval bool `json:"remote_approval"`
+
+	MaxCost      float64     `json:"max_cost"`
+	BudgetTokens int         `json:"budget_tokens"`
+	BudgetWarn   bool        `json:"budget_warn"`
+	PriceIn      float64     `json:"price_in"`
+	PriceOut     float64     `json:"price_out"`
+	VerifyMode   string      `json:"verify_mode"`
+	MaxSubTasks  int         `json:"max_sub_tasks"`
+	RouterOn     bool        `json:"router_on"`
+	FastModel    string      `json:"fast_model"`
+	Hooks        []core.Hook `json:"hooks"`
+}
+
+func (b *Backend) settings() map[string]interface{} {
+	return b.settingsView()
+}
+
+func (b *Backend) saveSettings(f settingsForm) (map[string]interface{}, error) {
+	if b.eng != nil && b.eng.Running() {
+		return nil, errors.New("正在生成，先停止当前任务再保存设置")
+	}
+	_ = b.saveCurrent()
+	cfg := b.cfg
+	if cfg == nil {
+		return nil, errors.New("配置未加载")
+	}
+	if len(cfg.Providers) == 0 {
+		return nil, errors.New("没有可用的模型接入方式")
+	}
+
+	idx := -1
+	for i, p := range cfg.Providers {
+		if p.ID == strings.TrimSpace(f.ProviderID) {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		idx = cfg.ActiveProvider
+	}
+	if idx < 0 || idx >= len(cfg.Providers) {
+		idx = 0
+	}
+	cfg.ActiveProvider = idx
+	p := cfg.Providers[idx]
+
+	base := strings.TrimSpace(f.BaseURL)
+	if base == "" {
+		base = p.BaseURL
+	}
+	base = core.NormalizeBaseURL(base)
+	model := core.NormalizeModelID(base, strings.TrimSpace(f.Model))
+	if model == "" {
+		model = p.Model
+	}
+	p.BaseURL = base
+	p.Model = model
+	cfg.Model = model
+	if f.ClearKey {
+		p.APIKey = ""
+		p.APIKeyEnc = ""
+		p.KeyLoaded = false
+	} else if key := strings.TrimSpace(f.APIKey); key != "" {
+		p.APIKey = key
+		p.APIKeyEnc = ""
+		p.KeyLoaded = true
+	}
+	cfg.Providers[idx] = p
+
+	cfg.Temperature = clampFloat(f.Temperature, 0, 2)
+	if f.MaxTokens > 0 {
+		cfg.MaxTokens = f.MaxTokens
+	}
+	if f.ContextWindow >= 0 {
+		cfg.ContextWindow = f.ContextWindow
+	}
+	cfg.ToolProfile = choose(f.ToolProfile, []string{"auto", "core", "full", "plan"}, "auto")
+	cfg.PromptCache = choose(f.PromptCache, []string{"auto", "off", "anthropic"}, "auto")
+	cfg.SystemPrompt = clipRunes(strings.TrimSpace(f.SystemPrompt), 4000)
+	if f.MaxToolRounds >= 0 {
+		cfg.MaxToolRounds = f.MaxToolRounds
+	}
+	if f.SubAgentTimeout >= 0 {
+		cfg.SubAgentTimeoutSec = f.SubAgentTimeout
+	}
+	if wd := strings.TrimSpace(f.WorkDir); wd != "" {
+		if err := core.ValidateWorkDir(wd); err != nil {
+			return nil, err
+		}
+		cfg.WorkDir = wd
+		b.workDir = wd
+	}
+
+	cfg.Theme = choose(f.Theme, []string{"light", "dark", "hc"}, "light")
+	cfg.FontScale = intClamp(f.FontScale, 80, 200, 100)
+	cfg.SendOnEnter = f.SendOnEnter
+	cfg.ShowThinking = f.ShowThinking
+	cfg.ShowInsp = f.ShowInspector
+	cfg.CostBoard = f.CostBoard
+	cfg.LowMemory = f.LowMemory
+	cfg.ReasoningOn = f.ReasoningOn
+	cfg.NoFoldTools = f.NoFoldTools
+	cfg.DiffPreview = choose(f.DiffPreview, []string{"off", "large", "always"}, "large")
+
+	cfg.PermMode = choose(f.PermMode, []string{"ask", "auto", "plan"}, "ask")
+	cfg.AutoApprove = f.AutoApprove
+	cfg.SandboxMode = choose(f.SandboxMode, []string{"off", "restricted", "low"}, "off")
+	cfg.PermRules = splitLines(f.PermRules)
+	cfg.PermDirs = splitLines(f.PermDirs)
+
+	cfg.ProxyMode = choose(f.ProxyMode, []string{"system", "direct", "manual"}, "system")
+	cfg.ProxyURL = strings.TrimSpace(f.ProxyURL)
+	cfg.TLSExtraCA = strings.TrimSpace(f.TLSExtraCA)
+	cfg.TLSInsecure = f.TLSInsecure
+	if f.TimeoutSec > 0 {
+		cfg.TimeoutSec = f.TimeoutSec
+	}
+
+	cfg.UpdateSource = choose(f.UpdateSource, []string{core.UpdateSourceGitHub, core.UpdateSourceManifest}, core.UpdateSourceGitHub)
+	cfg.UpdateRepo = strings.TrimSpace(f.UpdateRepo)
+	cfg.UpdateURL = strings.TrimSpace(f.UpdateURL)
+	cfg.CheckUpdateOnStart = f.CheckUpdateOnStart
+	cfg.AutoDownloadUpdate = f.AutoDownloadUpdate
+
+	cfg.RemoteEnabled = f.RemoteEnabled
+	cfg.RemotePort = intClamp(f.RemotePort, 1, 65535, 8765)
+	cfg.RemoteLAN = f.RemoteLAN
+	cfg.RemoteHTTPS = f.RemoteHTTPS
+	cfg.RemoteApproval = f.RemoteApproval
+	if cfg.RemoteEnabled {
+		cfg.RemoteApprovalSet = true
+	}
+
+	cfg.MaxCost = clampFloat(f.MaxCost, 0, 1e9)
+	cfg.BudgetTokens = intClamp(f.BudgetTokens, 0, 1e9, 0)
+	cfg.BudgetWarn = f.BudgetWarn
+	cfg.PriceIn = clampFloat(f.PriceIn, 0, 1e9)
+	cfg.PriceOut = clampFloat(f.PriceOut, 0, 1e9)
+	cfg.VerifyMode = choose(f.VerifyMode, []string{"off", "auto"}, "auto")
+	cfg.MaxSubTasks = intClamp(f.MaxSubTasks, 1, 8, 3)
+	cfg.RouterOn = f.RouterOn
+	cfg.FastModel = strings.TrimSpace(f.FastModel)
+	if f.Hooks != nil {
+		if len(f.Hooks) > 12 {
+			f.Hooks = f.Hooks[:12]
+		}
+		cfg.Hooks = append([]core.Hook(nil), f.Hooks...)
+	}
+
+	if cfg.ProxyMode == "manual" && cfg.ProxyURL == "" {
+		return nil, errors.New("已选手动代理，请填写代理地址")
+	}
+	if err := core.EnsureDirs(cfg); err != nil {
+		return nil, err
+	}
+	if err := cfg.Save(); err != nil {
+		return nil, err
+	}
+	core.SetLowMemory(cfg.LowMemory)
+	core.PublishConfig(cfg)
+	core.Logf("webchat: settings saved provider=%s model=%s", cfg.Provider().ID, cfg.Model)
+
+	rec := b.activeSession()
+	if err := b.startEngine(rec); err != nil {
+		return nil, err
+	}
+	return b.state(), nil
+}
+
+func (b *Backend) settingsView() map[string]interface{} {
+	cfg := b.cfg
+	p := cfg.Provider()
+	providers := make([]map[string]interface{}, 0, len(cfg.Providers))
+	for _, x := range cfg.Providers {
+		providers = append(providers, map[string]interface{}{
+			"id":       x.ID,
+			"name":     x.Name,
+			"base_url": x.BaseURL,
+			"model":    x.Model,
+			"has_key":  strings.TrimSpace(x.APIKey) != "",
+		})
+	}
+	return map[string]interface{}{
+		"provider_id":  p.ID,
+		"providers":    providers,
+		"base_url":     p.BaseURL,
+		"model":        cfg.Model,
+		"work_dir":     cfg.WorkDir,
+		"has_key":      strings.TrimSpace(p.APIKey) != "",
+		"api_key_hint": "留空保持现有 Key；填写则覆盖。",
+
+		"temperature":          cfg.Temperature,
+		"max_tokens":           cfg.MaxTokens,
+		"context_window":       cfg.ContextWindow,
+		"tool_profile":         cfg.ToolProfile,
+		"prompt_cache":         cfg.PromptCache,
+		"system_prompt":        cfg.SystemPrompt,
+		"max_tool_rounds":      cfg.MaxToolRounds,
+		"subagent_timeout_sec": cfg.SubAgentTimeoutSec,
+
+		"theme":          cfg.Theme,
+		"font_scale":     cfg.FontScale,
+		"send_on_enter":  cfg.SendOnEnter,
+		"show_thinking":  cfg.ShowThinking,
+		"show_inspector": cfg.ShowInsp,
+		"cost_board":     cfg.CostBoard,
+		"low_memory":     cfg.LowMemory,
+		"reasoning_on":   cfg.ReasoningOn,
+		"no_fold_tools":  cfg.NoFoldTools,
+		"diff_preview":   cfg.DiffPreview,
+
+		"perm_mode":    cfg.PermMode,
+		"auto_approve": cfg.AutoApprove,
+		"sandbox_mode": cfg.SandboxMode,
+		"perm_rules":   strings.Join(cfg.PermRules, "\n"),
+		"perm_dirs":    strings.Join(cfg.PermDirs, "\n"),
+
+		"proxy_mode":   cfg.ProxyMode,
+		"proxy_url":    cfg.ProxyURL,
+		"tls_extra_ca": cfg.TLSExtraCA,
+		"tls_insecure": cfg.TLSInsecure,
+		"timeout_sec":  cfg.TimeoutSec,
+
+		"update_source":         cfg.UpdateSource,
+		"update_repo":           cfg.UpdateRepo,
+		"update_url":            cfg.UpdateURL,
+		"check_update_on_start": cfg.CheckUpdateOnStart,
+		"auto_download_update":  cfg.AutoDownloadUpdate,
+		"remote_enabled":        cfg.RemoteEnabled,
+		"remote_port":           cfg.RemotePort,
+		"remote_lan":            cfg.RemoteLAN,
+		"remote_https":          cfg.RemoteHTTPS,
+		"remote_approval":       cfg.RemoteApproval,
+
+		"max_cost":      cfg.MaxCost,
+		"budget_tokens": cfg.BudgetTokens,
+		"budget_warn":   cfg.BudgetWarn,
+		"price_in":      cfg.PriceIn,
+		"price_out":     cfg.PriceOut,
+		"verify_mode":   cfg.VerifyMode,
+		"max_sub_tasks": cfg.MaxSubTasks,
+		"router_on":     cfg.RouterOn,
+		"fast_model":    cfg.FastModel,
+		"hooks":         cfg.Hooks,
+
+		"version":     core.Version,
+		"config_path": core.ConfigPath(),
+		"runtime":     b.runtimeDir,
+	}
+}
+
+func splitLines(s string) []string {
+	var out []string
+	for _, line := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+func choose(v string, allowed []string, fallback string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	for _, a := range allowed {
+		if v == a {
+			return v
+		}
+	}
+	return fallback
+}
+
+func clipRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
+func clampFloat(v, lo, hi float64) float64 {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+func intClamp(v, lo, hi, fallback int) int {
+	if v < lo {
+		if fallback >= lo && fallback <= hi {
+			return fallback
+		}
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
