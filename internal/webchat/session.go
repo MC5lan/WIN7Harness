@@ -123,17 +123,47 @@ func sessionTitle(text string) string {
 	return string(r)
 }
 
-func historyView(msgs []llm.Message) []map[string]string {
-	out := make([]map[string]string, 0, len(msgs))
+func historyView(msgs []llm.Message) []map[string]interface{} {
+	out := make([]map[string]interface{}, 0, len(msgs))
 	for _, m := range msgs {
 		switch m.Role {
 		case "user":
 			if strings.TrimSpace(m.Content) != "" {
-				out = append(out, map[string]string{"role": "你", "text": m.Content})
+				out = append(out, map[string]interface{}{"role": "你", "text": m.Content})
 			}
 		case "assistant":
-			if strings.TrimSpace(m.Content) != "" {
-				out = append(out, map[string]string{"role": "WIN7 Harness", "text": m.Content})
+			item := map[string]interface{}{"role": "WIN7 Harness", "text": m.Content}
+			if strings.TrimSpace(m.Reasoning) != "" {
+				item["reasoning"] = m.Reasoning
+			}
+			if len(m.ToolCalls) > 0 {
+				tools := make([]map[string]interface{}, 0, len(m.ToolCalls))
+				for _, call := range m.ToolCalls {
+					tools = append(tools, map[string]interface{}{
+						"id": call.ID, "name": call.Function.Name, "args": call.Function.Arguments,
+					})
+				}
+				item["tools"] = tools
+			}
+			if strings.TrimSpace(m.Content) != "" || strings.TrimSpace(m.Reasoning) != "" || len(m.ToolCalls) > 0 {
+				out = append(out, item)
+			}
+		case "tool":
+			// Attach the result to the matching historical tool card.
+			matched := false
+			for i := len(out) - 1; i >= 0 && !matched; i-- {
+				tools, ok := out[i]["tools"].([]map[string]interface{})
+				if !ok {
+					continue
+				}
+				for j := len(tools) - 1; j >= 0; j-- {
+					if tools[j]["id"] == m.ToolCallID {
+						tools[j]["detail"] = m.Content
+						out[i]["tools"] = tools
+						matched = true
+						break
+					}
+				}
 			}
 		}
 	}

@@ -315,7 +315,7 @@ func (b *Backend) state() map[string]interface{} {
 		note = "尚未配置模型。"
 	}
 	rec := b.activeSession()
-	history := []map[string]string{}
+	history := []map[string]interface{}{}
 	sessionID := ""
 	if rec != nil {
 		sessionID = rec.ID
