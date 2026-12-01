@@ -11,8 +11,7 @@ Win7 SP1 最后支持的是 WebView2 109，因此使用 **Fixed Version 109.0.15
 .\dist\WIN7Harness-amd64.exe -ui=webview2
 ```
 
-也可以设置 `WIN7H_UI=webview2`。当前已接入：发送、流式正文、工具开始/结束卡片、停止、危险操作确认、模型/工作区状态、会话列表和会话持久化。会话保存在
-`%LOCALAPPDATA%\Win7Harness\webui-sessions`，使用独立的 WebView2 会话格式，暂不与旧 GDI 会话混写。设置页、文件选择、diff 审阅和完整命令面板仍在迁移中。
+也可以设置 `WIN7H_UI=webview2`。当前已接入：发送、流式正文、工具开始/结束卡片、停止、危险操作确认、模型/工作区状态、会话列表和会话持久化，以及按旧 GDI 分类整理的设置页：模型与上下文、界面与体验、权限与安全、网络与更新、预算与成本、自动化、工具与关于。会话保存在 `%LOCALAPPDATA%\Win7Harness\webui-sessions`，使用独立的 WebView2 会话格式，暂不与旧 GDI 会话混写。设置页已保存旧配置的大部分字段；诊断、定时任务、技能/MCP、费用等旧页面仍在迁移。
 
 ## 为什么固定 109
 

@@ -93,6 +93,11 @@ func Run(cfg *core.Config, opt Options) int {
 	b.bind()
 	w.SetHtml(indexHTML)
 	b.initEngine()
+	if v := strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_VIEW")); v != "" {
+		time.AfterFunc(2*time.Second, func() {
+			b.dispatch("showView", v)
+		})
+	}
 	defer func() {
 		if b.eng != nil {
 			b.eng.Stop()
@@ -128,20 +133,31 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("stop", b.stop)
 	_ = b.w.Bind("sessionNew", b.newSession)
 	_ = b.w.Bind("sessionSelect", b.selectSession)
+	_ = b.w.Bind("settings", b.settings)
+	_ = b.w.Bind("saveSettings", b.saveSettings)
 	_ = b.w.Bind("confirmResult", b.confirmResult)
 }
 
 func (b *Backend) initEngine() {
 	b.loadInitialSession()
+	_ = b.startEngine(b.activeSession())
+}
+
+func (b *Backend) startEngine(rec *sessionRecord) error {
+	if b.eng != nil && b.eng.Running() {
+		return errors.New("正在生成，先停止当前任务")
+	}
 	p := b.cfg.Provider()
 	model := strings.TrimSpace(b.cfg.Model)
 	if model == "" {
 		model = strings.TrimSpace(p.Model)
 	}
 	model = core.NormalizeModelID(p.BaseURL, model)
-	if strings.TrimSpace(p.BaseURL) == "" || strings.TrimSpace(p.APIKey) == "" {
+	if strings.TrimSpace(p.BaseURL) == "" || (strings.TrimSpace(p.APIKey) == "" && !p.NoAuth) {
+		b.eng = nil
+		b.model = ""
 		b.note = "尚未配置模型端点和 API Key。请先在设置里配置，再重新启动 WebView2 界面。"
-		return
+		return nil
 	}
 	e, used, warn, err := bootstrap.NewEngineFor(b.cfg, p, model, b.workDir, bootstrap.Options{
 		Emit:    b.emit,
@@ -149,13 +165,14 @@ func (b *Backend) initEngine() {
 	})
 	if err != nil {
 		b.note = "模型客户端初始化失败：" + err.Error()
-		return
+		return err
 	}
 	e.TurnLogDir = core.SessionsDir()
 	b.eng = e
 	b.model = used
 	b.note = warn
-	b.attachSession(e, b.activeSession())
+	b.attachSession(e, rec)
+	return nil
 }
 
 func (b *Backend) loadInitialSession() {
