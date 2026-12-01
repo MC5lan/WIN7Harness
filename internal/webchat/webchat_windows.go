@@ -139,6 +139,10 @@ type Backend struct {
 
 	remoteMu sync.Mutex
 	remote   *remote.Server
+
+	updateMu     sync.Mutex
+	lastUpdate   *core.UpdateCheck
+	stagedUpdate string
 }
 
 func (b *Backend) bind() {
@@ -153,6 +157,8 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("sessionRestoreAll", b.restoreAllArchived)
 	_ = b.w.Bind("sessionExport", b.exportSession)
 	_ = b.w.Bind("fetchModels", b.fetchModels)
+	_ = b.w.Bind("downloadUpdate", b.downloadUpdate)
+	_ = b.w.Bind("installUpdate", b.installUpdate)
 	_ = b.w.Bind("settings", b.settings)
 	_ = b.w.Bind("saveSettings", b.saveSettings)
 	_ = b.w.Bind("updateRuntime", b.updateRuntime)
