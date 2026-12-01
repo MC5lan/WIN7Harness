@@ -4,6 +4,7 @@ package webchat
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,53 @@ import (
 	"win7harness/internal/tools"
 	"win7harness/internal/win32"
 )
+
+func (b *Backend) mcpTemplates() []map[string]interface{} {
+	list := mcp.Catalog()
+	out := make([]map[string]interface{}, 0, len(list))
+	for _, t := range list {
+		params := make([]map[string]interface{}, 0, len(t.Params))
+		for _, p := range t.Params {
+			params = append(params, map[string]interface{}{
+				"key": p.Key, "prompt": p.Prompt, "required": p.Required,
+				"env": p.Env, "sensitive": p.Sensitive,
+			})
+		}
+		out = append(out, map[string]interface{}{
+			"id": t.ID, "name": t.Name, "desc": t.Desc,
+			"needs": t.Needs, "net": t.Net, "params": params,
+			"installed": mcp.Installed(b.cfg.MCPServers, t.ID),
+		})
+	}
+	return out
+}
+
+func (b *Backend) installMCP(id string, vals map[string]string) (map[string]interface{}, error) {
+	tpl, ok := mcp.FindTemplate(id)
+	if !ok {
+		return nil, os.ErrNotExist
+	}
+	if mcp.Installed(b.cfg.MCPServers, tpl.ID) {
+		return nil, errors.New("该 MCP 模板已经安装")
+	}
+	spec, err := tpl.Build(vals)
+	if err != nil {
+		return nil, err
+	}
+	if err := b.saveCurrent(); err != nil {
+		return nil, err
+	}
+	b.cfg.MCPServers = append(b.cfg.MCPServers, spec)
+	if err := b.cfg.Save(); err != nil {
+		return nil, err
+	}
+	if b.eng != nil {
+		if err := b.startEngine(b.activeSession()); err != nil {
+			return nil, err
+		}
+	}
+	return b.extensions(), nil
+}
 
 func (b *Backend) workspace() map[string]interface{} {
 	entries, err := os.ReadDir(b.workDir)
