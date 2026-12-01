@@ -1,6 +1,6 @@
 # WebView2 UI（Fixed Version 109）
 
-状态：**已接入主程序的 opt-in WebView2 聊天页；默认界面仍是 GDI**。
+状态：**主界面、会话、设置、工作区、自动化、扩展、用量、诊断、通知和比较页已迁移；存在固定 109 运行时时默认使用 WebView2，`-ui=gdi` 可回退旧界面。**
 
 目标是用 WebView2 承载新的聊天/设置 UI，Go 继续负责 Agent、工具、会话和命令。
 Win7 SP1 最后支持的是 WebView2 109，因此使用 **Fixed Version 109.0.1518.78**，随安装包分发，不依赖用户机器上的 Evergreen Runtime。
@@ -103,8 +103,8 @@ WebView2/
 x86 包对应 `x86/`。宿主通过 `BrowserExecutableFolder` 显式指向该目录，不使用
 Evergreen 搜索；这样不会误用用户机器上的新版 WebView2。
 运行时由 `scripts/fetch_webview2.ps1` 下载，`scripts/stage_webview2.ps1`
-把对应架构复制到 `dist/WebView2/`；正式 Release 接入前不要默认打包，
-否则每次都会多约 900MB。
+把对应架构复制到 `dist/WebView2/`。Release workflow 会先 fetch 再用
+`build-release.ps1 -WebView2` 构建，安装器和 ZIP 都会带运行时；本地不打包时仍可只构建 GDI exe。
 
 `third_party/go-webview2` 是上游 MIT 项目的小型 fork，增加了
 `BrowserExecutableFolder` 选项。上游通过环境变量覆盖固定运行时在当前加载器上

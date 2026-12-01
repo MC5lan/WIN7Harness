@@ -42,14 +42,18 @@ jobs:
         env:
           UPDATE_PUBKEY: ${{ secrets.UPDATE_PUBKEY }}
           REQUIRE_SIGNED: "1"
-        run: powershell -ExecutionPolicy Bypass -File build\build-release.ps1 -Test
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts\fetch_webview2.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -ExecutionPolicy Bypass -File build\build-release.ps1 -Test -WebView2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: 打包 ZIP
         shell: pwsh
         run: |
           $version = (Select-String -Path internal/core/config.go -Pattern '^const Version = "([^"]+)"').Matches[0].Groups[1].Value
           $zip = "dist/WIN7Harness-v$version-win7.zip"
           if (Test-Path $zip) { Remove-Item $zip -Force }
-          $files = Get-ChildItem dist -File | Where-Object {
+          $files = Get-ChildItem dist -Force | Where-Object {
             $_.Name -ne (Split-Path $zip -Leaf) -and $_.Name -ne "SHA256SUMS.txt" -and $_.Name -ne "latest.json"
           }
           Compress-Archive -Path $files.FullName -DestinationPath $zip -CompressionLevel Optimal
