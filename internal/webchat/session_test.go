@@ -54,3 +54,24 @@ func TestSessionViewAndSafety(t *testing.T) {
 		t.Fatalf("historyView = %+v", hist)
 	}
 }
+
+func TestHistoryViewRestoresToolCallsAndReasoning(t *testing.T) {
+	hist := historyView([]llm.Message{
+		{
+			Role:      "assistant",
+			Reasoning: "先检查",
+			ToolCalls: []llm.ToolCall{{
+				ID:       "call-1",
+				Function: llm.FunctionCall{Name: "read_file", Arguments: `{"path":"a.txt"}`},
+			}},
+		},
+		{Role: "tool", ToolCallID: "call-1", Content: "contents"},
+	})
+	if len(hist) != 1 || hist[0]["reasoning"] != "先检查" {
+		t.Fatalf("historyView = %+v", hist)
+	}
+	tools, ok := hist[0]["tools"].([]map[string]interface{})
+	if !ok || len(tools) != 1 || tools[0]["name"] != "read_file" || tools[0]["detail"] != "contents" {
+		t.Fatalf("tools = %+v", hist[0]["tools"])
+	}
+}
