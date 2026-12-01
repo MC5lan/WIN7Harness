@@ -185,8 +185,51 @@ func (b *Backend) automation() map[string]interface{} {
 	}
 	return map[string]interface{}{
 		"schedules": schedItems, "watches": watchItems, "background": bgItems,
+		"queue":     b.queueItems(),
 		"sched_err": sched.LoadErr, "watch_err": watch.LoadErr,
 	}
+}
+
+func (b *Backend) queueItems() []map[string]interface{} {
+	kv, err := core.OpenKV(core.KVPath())
+	if err != nil {
+		return nil
+	}
+	defer kv.Close()
+	q := core.NewTaskQueue(64, kv)
+	items := q.List()
+	out := make([]map[string]interface{}, 0, len(items))
+	for _, it := range items {
+		out = append(out, map[string]interface{}{
+			"id": it.ID, "source": it.Source, "prompt": it.Prompt,
+			"note": it.Note, "at": it.At.Format("01-02 15:04:05"),
+		})
+	}
+	return out
+}
+
+func (b *Backend) removeQueue(id string) (map[string]interface{}, error) {
+	kv, err := core.OpenKV(core.KVPath())
+	if err != nil {
+		return nil, err
+	}
+	defer kv.Close()
+	q := core.NewTaskQueue(64, kv)
+	if !q.Remove(id) {
+		return nil, os.ErrNotExist
+	}
+	return b.automation(), nil
+}
+
+func (b *Backend) clearQueue() (map[string]interface{}, error) {
+	kv, err := core.OpenKV(core.KVPath())
+	if err != nil {
+		return nil, err
+	}
+	defer kv.Close()
+	q := core.NewTaskQueue(64, kv)
+	q.Clear()
+	return b.automation(), nil
 }
 
 func scheduleWhen(s core.Schedule) string {
