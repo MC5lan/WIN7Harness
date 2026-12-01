@@ -77,6 +77,8 @@ go build -trimpath -o dist\WIN7Harness-amd64.exe .\cmd\win7harness
 `-auto-close 8s` 可用于 probe 的无交互 smoke test；默认路径也会查找 exe 旁边的
 `WebView2\109.0.1518.78\x64`（安装包布局）。
 
+> GUI 构建必须加 `-H=windowsgui`（正式构建脚本已包含）。漏掉时 Windows 会把它当成控制台程序，启动界面时会同时弹出一个黑色终端窗口；`-run` / `-selftest` 等命令行模式仍会按需附着或分配控制台。
+
 ## Win7 验证
 
 2026-12-01 在同一台 Win7 Ultimate SP1 x64 VM 上：
