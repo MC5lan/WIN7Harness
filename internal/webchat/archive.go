@@ -1,0 +1,57 @@
+//go:build windows
+
+package webchat
+
+import (
+	"errors"
+	"strings"
+)
+
+// archiveSession hides or restores a session in the sidebar. Archiving the
+// current session switches to the newest remaining active session, or creates
+// a fresh one when no active sessions remain.
+func (b *Backend) archiveSession(id string, archived bool) (map[string]interface{}, error) {
+	if b.eng != nil && b.eng.Running() {
+		return nil, errors.New("正在生成，先停止当前任务再归档")
+	}
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, errors.New("缺少会话 ID")
+	}
+	_ = b.saveCurrent()
+	rec, err := b.store.load(id)
+	if err != nil {
+		return nil, err
+	}
+	rec.Archived = archived
+	if err := b.store.save(rec); err != nil {
+		return nil, err
+	}
+
+	current := b.activeSession()
+	if archived && current != nil && current.ID == id {
+		var next *sessionRecord
+		for _, candidate := range b.store.list() {
+			if candidate.Archived {
+				continue
+			}
+			c := candidate
+			next = &c
+			break
+		}
+		if next == nil {
+			next = &sessionRecord{ID: newSessionID(), Title: "新会话"}
+			if err := b.store.save(next); err != nil {
+				return nil, err
+			}
+		}
+		b.sessionMu.Lock()
+		b.session = next
+		b.sessionMu.Unlock()
+		if b.eng != nil {
+			b.attachSession(b.eng, next)
+		}
+	}
+	b.dispatch("sessionsChanged", b.sessionsView())
+	return b.state(), nil
+}

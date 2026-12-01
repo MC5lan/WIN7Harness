@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"win7harness/internal/core"
@@ -98,6 +99,7 @@ func (b *Backend) workspace() map[string]interface{} {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", "-C", b.workDir, "status", "--short", "--branch")
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	if out, gerr := cmd.CombinedOutput(); gerr == nil {
 		gitOK = true
 		gitText = strings.TrimSpace(string(out))
