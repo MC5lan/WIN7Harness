@@ -3,7 +3,7 @@
 [中文文档（主语言）](README.md)
 
 <p align="center">
-  <img src="assets/banner.png" alt="WIN7 Harness — a zero-dependency local coding agent" width="100%">
+  <img src="assets/banner.png" alt="WIN7 Harness — a Win7 coding agent with bundled WebView2" width="100%">
 </p>
 
 <p align="center">
@@ -14,9 +14,9 @@
   <img src="https://img.shields.io/github/license/MC5lan/WIN7Harness?style=flat-square&color=blue" alt="License">
 </p>
 
-**A local AI coding agent that runs on Windows 7 SP1.** Pure Go, single EXE; the Win7 UI ships with WebView2 Fixed 109 (no system Evergreen Runtime needed) and keeps a Win32 GDI / Canvas fallback. No .NET or Electron.
+**A local AI coding agent that runs on Windows 7 SP1.** Static Go core plus WebView2 Fixed 109 bundled with the app (no system Evergreen install needed). The full package is about 0.7 GB download / 0.9 GB installed — **not single-file and not zero-dependency**. No .NET or Electron.
 
-> This repository is the **v2.3.0** snapshot. Chinese (`README.md`) is the primary documentation language; this English file is a convenience translation. Licensed under [Apache 2.0](LICENSE).
+> This repository is the **v3.0.0** snapshot. Chinese (`README.md`) is the primary documentation language; this English file is a convenience translation. Licensed under [Apache 2.0](LICENSE).
 
 ## Screenshots
 
@@ -41,7 +41,7 @@
 Windows 7 is still the only option on many old, air-gapped, or offline machines, while modern AI coding tools require Win10+, WebView2, or Electron. WIN7 Harness targets:
 
 - **Win7 SP1 baseline** — built with Go 1.20.14, amd64 and 386 binaries.
-- **Single EXE** — no installers required for portable use.
+- **Bundled WebView2** — Fixed 109 ships with the app; copy the whole portable folder, not just the EXE.
 - **Local-first** — config, sessions, and snapshots stay on your machine; network access is limited to the endpoints you configure.
 - **Diagnosable** — built-in self-test, endpoint doctor, crash/stall dumps, and support bundles.
 
@@ -51,14 +51,14 @@ Windows 7 is still the only option on many old, air-gapped, or offline machines,
 | :--- | :--- |
 | Model access | Any OpenAI Chat Completions compatible endpoint, or local models (Ollama / LM Studio / vLLM). |
 | Coding agent | File read/write/edit, code search, command execution, tests, Git, MCP, sub-agents, skills. |
-| Native UI | Single sidebar with new session / recent sessions / workspaces / settings; 7 categorized settings tabs; high-DPI, themes, command palette. |
+| WebView2 UI | Single sidebar, warm-paper theme, high-DPI, streaming chat, tool cards, diff review, command palette. |
 | Auto-update | GitHub Releases + `SHA256SUMS.txt` verification by default; Ed25519 signed manifest optionally. Downloaded packages are staged, never auto-replace the running EXE. |
 | Tray | Persistent system-tray icon with notifications and balloon messages. |
 | Stress-tested | Win7 VM stress runs on both amd64 and 386 (240 sessions, 600 files, 5 window sizes, force-kill/restart): zero crashes, zero stalls, zero session loss. |
 
 ## Install
 
-Download `WIN7Harness-v*-win7.zip` from [Releases](https://github.com/MC5lan/WIN7Harness/releases/latest). It contains the installer, both EXEs, documentation, and license files. Portable mode is supported.
+Download `WIN7Harness-v*-win7.zip` from [Releases](https://github.com/MC5lan/WIN7Harness/releases/latest). It contains the installer, both EXEs, the WebView2 Fixed 109 runtime, documentation, and license files (about 700 MB). Portable mode is supported; copy the whole folder.
 
 ## Build from source
 
@@ -67,6 +67,8 @@ Download `WIN7Harness-v*-win7.zip` from [Releases](https://github.com/MC5lan/WIN
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "-s -w -H=windowsgui" -o WIN7Harness-amd64.exe ./cmd/win7harness
 CGO_ENABLED=0 GOOS=windows GOARCH=386   go build -ldflags "-s -w -H=windowsgui" -o WIN7Harness-386.exe   ./cmd/win7harness
 ```
+
+The EXE alone cannot open the GUI: stage the matching WebView2 Fixed 109 runtime next to it (see `docs/webview2-ui.md`). For a full package run `scripts\fetch_webview2.ps1` and `build\build-release.ps1 -Test -WebView2`.
 
 `-H=windowsgui` is required for GUI builds; without it Windows opens a console window next to the app. CLI modes such as `-run` and `-selftest` attach to the caller console (or allocate one) when needed.
 
@@ -94,7 +96,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 `
 
 It records the real OS/SP/architecture, app SHA-256, selftest results and optional bench results. `win7_verified:true` is only emitted on a real Win7 SP1 run with the product exe present. See [docs/win7-validation.md](docs/win7-validation.md).
 
-Verified 2026-12-01 on a Win7 Ultimate SP1 x64 VM: the 2.3.0 amd64/386 builds passed `-selftest --offline` with **76 PASS / 0 FAIL / 1 SKIP**, and the UI passed native 96/120/144 DPI (100%/125%/150%) regression. The bench **22/22** result remains the 2026-11-30 v2.2.0 baseline. Evidence: [docs/webview2-ui.md](docs/webview2-ui.md) and [docs/win7-validation-20261130.md](docs/win7-validation-20261130.md).
+Verified 2026-12-01 on a Win7 Ultimate SP1 x64 VM: the 3.0.0 amd64/386 builds passed `-selftest --offline` with **76 PASS / 0 FAIL / 1 SKIP**; the WebView2-only empty state passed native 96/120/144 DPI (100%/125%/150%) regression, and 96 DPI also covered settings, onboarding, command palette and tray. The bench **22/22** result remains the 2026-11-30 v2.2.0 baseline. Evidence: [docs/webview2-ui.md](docs/webview2-ui.md) and [docs/win7-validation-20261130.md](docs/win7-validation-20261130.md).
 
 ## Documentation
 
@@ -103,7 +105,6 @@ Verified 2026-12-01 on a Win7 Ultimate SP1 x64 VM: the 2.3.0 amd64/386 builds pa
 - [docs/threat-model.md](docs/threat-model.md) — assets, trust boundaries and non-goals
 - [docs/known-limitations.md](docs/known-limitations.md) — current security and capability limits
 - [docs/win7-validation.md](docs/win7-validation.md) — real Win7 SP1 validation and scheduling
-- [docs/ui-performance.md](docs/ui-performance.md) — large-transcript paint/scroll measurement
 - [docs/webview2-ui.md](docs/webview2-ui.md) — WebView2 Fixed 109 chat/session/settings/workspace/automation/extensions/remote/usage/diagnostics/notices/compare UI, Win7 notes and packaging
 - [COMMERCIAL.md](COMMERCIAL.md) — commercial support
 

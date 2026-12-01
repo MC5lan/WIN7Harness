@@ -1,76 +1,52 @@
-# 依赖审计（v1.40.0）
+# 依赖审计（Go 模块，v3.0.0）
 
-审计时间：2026-11-22
+审计时间：2026-12-01
 工具：`go run ./cmd/depguard -json`、`go list -m all`、`go mod graph`
-结论：**6 个直接依赖全部为纯 Go、无 CGO、Go 1.20 可构建；无需裁剪。**
+结论：**6 个直接依赖全部为纯 Go/Windows 系统调用，无 CGO，Go 1.20 可构建；无需裁剪。**
 
 ## 总览
 
 | 指标 | 数值 |
 | --- | --- |
-| `go list -m all` 模块数 | 77（含主模块与测试/工具链传递依赖） |
+| `go list -m all` 模块数 | 19（含主模块与测试/工具链传递依赖） |
 | `go.mod` 直接依赖 | 6 |
-| `go.mod` 间接依赖 | 20 |
-| depguard 实际审查模块 | 30 |
-| `go.sum` 模块条目 | 30 |
-| `go mod graph` 边数 | 120 |
-| 最长依赖链 | 6 层 |
-
-depguard 许可证分布：
-
-```text
-Apache-2.0×2, Go-BSD×15, ISC×1, LGPL×1, MIT×9,
-Public domain×1, dual(BSD/GPL)×1
-```
-
-> LGPL 为 1 个间接依赖（depguard 记为警告级，不是阻断项）。它不直接出现在本项目的
-> import 列表中；发布二进制前建议做一次法务复核，确认静态链接义务。dual(BSD/GPL)
-> 为 FreeType 的双许可证，可按 BSD 分支使用。
+| `go.mod` 间接依赖 | 3 |
+| `go mod graph` 边数 | 30 |
 
 ## 直接依赖
 
-| 模块 | 版本 | 许可证 | 最近更新 | 用途 | Win7 影响 |
-| --- | --- | --- | --- | --- | --- |
-| `go.etcd.io/bbolt` | v1.3.8 | MIT | 2023-10-25 | 会话/索引/任务队列的嵌入式 KV | 纯 Go，无 CGO，Win7 可用 |
-| `github.com/alexbrainman/sspi` | v0.0.0-20250919150558 | BSD-3-Clause | 2025-09-19 | NTLM/Negotiate 企业代理转发桥 | 只调用 Win7 已有的 SSPI，无新 DLL |
-| `golang.org/x/net` | v0.17.0 | BSD-3-Clause | 2023-10-10 | HTTP/2、代理、IDNA | 纯 Go |
-| `golang.org/x/image` | v0.13.0 | BSD-3-Clause | 2023-09-11 | 图片缩放、字体/栅格辅助 | 纯 Go |
-| `golang.org/x/text` | v0.13.0 | BSD-3-Clause | 2023-08-28 | GBK/UTF-16 编码、宽度计算 | 纯 Go |
-| `github.com/tdewolff/canvas` | v0.0.0-20231121141746 | MIT | 2023-11-21 | 抗锯齿矢量光栅（`internal/ui/rx.go`） | 纯 Go；不依赖系统字体服务 |
+| 模块 | 版本 | 许可证 | 用途 | Win7 影响 |
+| --- | --- | --- | --- | --- |
+| `go.etcd.io/bbolt` | v1.3.8 | MIT | 会话/索引/任务队列的嵌入式 KV | 纯 Go，无 CGO，Win7 可用 |
+| `github.com/alexbrainman/sspi` | v0.0.0-20250919150558 | BSD-3-Clause | NTLM/Negotiate 企业代理转发桥 | 只调用 Win7 已有的 SSPI，无新 DLL |
+| `github.com/jchv/go-webview2` | local fork | MIT | WebView2 宿主（Win32/COM） | 随包 Fixed 109；无系统 Evergreen |
+| `golang.org/x/net` | v0.17.0 | BSD-3-Clause | HTTP/2、代理、IDNA | 纯 Go |
+| `golang.org/x/image` | v0.13.0 | BSD-3-Clause | 图片缩放、字体/栅格辅助 | 纯 Go |
+| `golang.org/x/text` | v0.13.0 | BSD-3-Clause | GBK/UTF-16 编码、宽度计算 | 纯 Go |
 
-## `tdewolff/canvas` 是否可裁剪
+## GDI / Canvas 依赖
 
-**结论：不裁。**
-
-- 用途：只在 `internal/ui/rx.go` 里做矢量路径/字形的抗锯齿光栅化，是自绘 UI 的
-  高质量渲染后端；GDI 路径仍保留为兼容回退（`兼容渲染（GDI）`）。
-- 体积代价：如果完全改回 GDI，预计可减少约 1–2 MB 二进制，但会失去跨机器一致的
-  抗锯齿效果；16bpp/老显卡上的观感退化更明显。
-- 依赖代价：canvas 引入 `textlayout`、`textprocessing`、`freetype` 等间接模块，
-  但全部纯 Go、无 CGO，且已在 Win7 SP1 实机通过自检与 UI 回归。
-- 维护代价：当前锁定在 2023-11 的伪版本，升级会带来字体排版行为变化；在没有
-  明确收益前不升级。
+v3.0.0 移除了自绘 GDI UI，`tdewolff/canvas` 及其 textlayout/freetype 传递依赖已从
+`go.mod`/`go.sum` 删除。当前 UI 由 WebView2 渲染；`golang.org/x/image` 仅保留给图片工具使用。
+完整包额外携带 WebView2 Fixed 109 Chromium 运行时（见上一节），因此不再是零依赖/单文件。
 
 ## 间接依赖与依赖链
 
-`go mod graph` 共 120 条边，最长链 6 层：
+`go mod graph` 共 30 条边；GDI 时期的 canvas/textlayout/freetype 链已删除：
 
 ```text
 win7harness
-  -> tdewolff/canvas
-  -> benoitkugler/textprocessing
-  -> benoitkugler/textlayout
-  -> x/net (旧版本，被上游 require)
-  -> x/term
-  -> x/sys
+  -> go.etcd.io/bbolt
+  -> github.com/alexbrainman/sspi
+  -> github.com/jchv/go-webview2 (local fork)
+  -> golang.org/x/{net,image,text}
 ```
 
 说明：
 
-- 链上的 `x/net`/`x/sys` 是上游模块的历史 require；最终构建按 `go.mod` 的
-  直接版本（x/net v0.17.0、x/sys v0.13.0）解析，不会把旧版本编进二进制。
-- 没有 `replace`、没有 `vendor/`、没有本地私有模块。
-- 所有模块的 `go` 指令 ≤ 1.20，未触发 Go 1.21+ 的构建约束。
+- 没有 `vendor/`；`go-webview2` 通过本地 `replace` 指向 `third_party/go-webview2`。
+- 所有 Go 模块的 `go` 指令 ≤ 1.20，未触发 Go 1.21+ 的构建约束。
+- WebView2 是随包的第三方二进制运行时，不属于 Go module，但仍是完整包的硬依赖。
 
 ## 复现命令
 
@@ -78,14 +54,25 @@ win7harness
 go run ./cmd/depguard -json
 go list -m all | wc -l
 go mod graph | wc -l
-go mod why -m github.com/tdewolff/canvas
 go mod why -m go.etcd.io/bbolt
 go mod why -m github.com/alexbrainman/sspi
+go mod why -m github.com/jchv/go-webview2
 ```
 
 ## 结论
 
-1. 没有需要替换或裁剪的直接依赖。
-2. 没有 CGO 依赖，满足单文件、零运行时依赖的 Win7 约束。
-3. `tdewolff/canvas` 保留；如未来必须减体积，先做 GDI 回退路径的实机观感对比。
-4. LGPL 间接依赖与 FreeType 双许可证在发布前做一次法务复核即可，不阻塞构建。
+1. 没有需要替换或裁剪的直接 Go 依赖。
+2. 没有 CGO 依赖；Go 程序本体仍是静态链接的 Windows exe，但**完整发行包不是单文件、也不是零依赖**。
+3. 自 v3.0.0 起，完整的 Win7 安装包/整合包随包分发 WebView2 Fixed 109 Chromium 运行时（x64/x86），它是第三方二进制，不计入 Go module 审计。GDI 回退已移除，因此运行时缺失时 GUI 不能启动。
+4. `tdewolff/canvas` 随 GDI 界面一并移除；当前只保留 `golang.org/x/image` 供图片工具使用。
+5. LGPL 间接依赖与 FreeType 双许可证在发布前做一次法务复核即可，不阻塞构建。
+
+## WebView2 运行时例外
+
+| 项目 | 事实 |
+| --- | --- |
+| 版本 | Fixed `109.0.1518.78`（Win7 最后可用版本） |
+| 分发 | 随安装包/整合包，不依赖系统 Evergreen |
+| 体积 | x64 运行时约 465 MB；整合包下载约 0.7 GB，安装约 0.9 GB |
+| 安全 | 109 已冻结，不能视为持续获得安全更新的浏览器 |
+| 构建 | `build\build-release.ps1 -WebView2`；Release workflow 必须先 fetch 再构建 |

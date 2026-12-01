@@ -148,4 +148,4 @@ jobs:
         if: runner.os == 'Windows'
         env:
           GOARCH: "386"
-        run: go test ./internal/core/... ./internal/tools/... ./internal/agent/... ./internal/app/... ./internal/selftest/... ./internal/win32/... ./internal/ui/... -count=1 -timeout 15m
+        run: go test ./internal/core/... ./internal/tools/... ./internal/agent/... ./internal/webchat/... ./internal/selftest/... ./internal/win32/... -count=1 -timeout 15m

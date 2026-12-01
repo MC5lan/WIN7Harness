@@ -70,7 +70,7 @@ func runCodeSearch(ctx *Context, args map[string]interface{}) (Result, error) {
 			}
 		}
 		if len(hits) == 0 {
-			return Result{Output: head + "\n\n索引里没有这个文件：" + file + "\n提示：路径用相对工作区的写法，例如 internal/app/pages.go"}, nil
+			return Result{Output: head + "\n\n索引里没有这个文件：" + file + "\n提示：路径用相对工作区的写法，例如 internal/webchat/web/index.html"}, nil
 		}
 		if query != "" {
 			low := strings.ToLower(query)

@@ -219,6 +219,7 @@ func (b *Backend) saveSettings(f settingsForm) (map[string]interface{}, error) {
 	if err := core.EnsureDirs(cfg); err != nil {
 		return nil, err
 	}
+	cfg.Onboarded = true
 	if err := cfg.Save(); err != nil {
 		return nil, err
 	}
@@ -314,6 +315,8 @@ func (b *Backend) settingsView() map[string]interface{} {
 		"version":     core.Version,
 		"config_path": core.ConfigPath(),
 		"runtime":     b.runtimeDir,
+		"portable":    b.portableStatus(),
+		"onboarded":   cfg.Onboarded,
 	}
 }
 

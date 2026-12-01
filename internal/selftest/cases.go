@@ -647,7 +647,7 @@ func caseEvalBaseline(e *env) (Status, string, string) {
 }
 
 func casePlanDetect(e *env) (Status, string, string) {
-	plan := "我打算这样改：\n1. 先读 internal/app/app.go 里的事件分发\n" +
+	plan := "我打算这样改：\n1. 先读 internal/webchat/web/index.html 里的事件分发\n" +
 		"2. 在 plan 分支补一个确认条\n3. 最后跑一遍 selftest 确认没回归\n" +
 		"改完大约涉及两个文件，不动构建脚本。"
 	if !agent.LooksLikePlan(plan) {

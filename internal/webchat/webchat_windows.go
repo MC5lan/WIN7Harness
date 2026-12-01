@@ -108,6 +108,8 @@ func Run(cfg *core.Config, opt Options) int {
 		return 1
 	}
 	defer w.Destroy()
+	startTray(win32.HWND(uintptr(w.Window())))
+	defer stopTray()
 
 	b := &Backend{
 		cfg:        cfg,
@@ -166,6 +168,7 @@ type Backend struct {
 func (b *Backend) bind() {
 	_ = b.w.Bind("state", b.state)
 	_ = b.w.Bind("send", b.send)
+	_ = b.w.Bind("slash", b.slash)
 	_ = b.w.Bind("stopGeneration", b.stop)
 	_ = b.w.Bind("sessionNew", b.newSession)
 	_ = b.w.Bind("sessionSelect", b.selectSession)
@@ -178,6 +181,10 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("downloadUpdate", b.downloadUpdate)
 	_ = b.w.Bind("installUpdate", b.installUpdate)
 	_ = b.w.Bind("settings", b.settings)
+	_ = b.w.Bind("portableStatus", b.portableStatus)
+	_ = b.w.Bind("unlockPortable", b.unlockPortable)
+	_ = b.w.Bind("setPortablePassword", b.setPortablePassword)
+	_ = b.w.Bind("clearPortableSecrets", b.clearPortableSecrets)
 	_ = b.w.Bind("saveSettings", b.saveSettings)
 	_ = b.w.Bind("updateRuntime", b.updateRuntime)
 	_ = b.w.Bind("usage", b.usage)

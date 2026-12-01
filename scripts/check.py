@@ -9,7 +9,7 @@ forbidden（exit 1）：
      SetProcessDpiAwareness / DwmSetWindowAttribute /
      SetThreadDpiAwarenessContext / DirectCompositionCreateObject /
      CreateDXGIFactory / IDCompositionDevice
-  2. unsafe 只准出现在 Win32/GDI 互操作文件里（internal/win32、internal/ui）
+  2. unsafe 只准出现在 Win32 互操作文件里（internal/win32）
 
 review（默认警告，--strict 时 exit 1）：
   3. os.WriteFile / os.Create / ioutil.WriteFile 的非测试、非白名单文件
@@ -45,7 +45,7 @@ FORBIDDEN = [
     (r'\bIDirect3D11Device\b', 'D3D11 硬件（Gio/Ebiten 路线已否决）'),
 ]
 
-ALLOWED_UNSAFE_DIRS = ('internal/win32/', 'internal/ui/')
+ALLOWED_UNSAFE_DIRS = ('internal/win32/',)
 ALLOWED_ATOMIC_FILES = {
     'internal/core/atomic.go',  # 实现 WriteFileAtomic 自身
     # 流式写入场景：WriteFileAtomic 要求完整 []byte，无法适用；
@@ -112,12 +112,12 @@ def main():
             for m in re.finditer(pat, text):
                 forbidden_hits.append((rp, why))
 
-        # 2. unsafe 只允许在 Win32/GDI 互操作域内（Directory + *_windows.go + *_test.go）
+        # 2. unsafe 只允许在 Win32 互操作域内（Directory + *_windows.go + *_test.go）
         if 'unsafe' not in text:
             pass
         elif not unsafe_allowed(rp):
             if re.search(r'\bunsafe\s*\.', text):
-                forbidden_hits.append((rp, 'unsafe 只允许出现在 Win32 互操作文件（internal/win32、internal/ui、*_windows.go、*_test.go）'))
+                forbidden_hits.append((rp, 'unsafe 只允许出现在 Win32 互操作文件（internal/win32、*_windows.go、*_test.go）'))
 
         # 3. 非测试文件直接 os.WriteFile：列为 review
         #    internal/selftest 的 fixture 允许（测试沙箱里的一次性写入，与用户数据无关）
