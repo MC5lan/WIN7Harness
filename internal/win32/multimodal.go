@@ -16,6 +16,7 @@ var (
 	pDragQueryFile = dShell32.NewProc("DragQueryFileW")
 	pDragFinish    = dShell32.NewProc("DragFinish")
 	pGetOpenFile   = dComdlg32.NewProc("GetOpenFileNameW")
+	pGetSaveFile   = dComdlg32.NewProc("GetSaveFileNameW")
 )
 
 const (
@@ -31,6 +32,7 @@ const (
 	OFN_EXPLORER         = 0x00080000
 	OFN_NOCHANGEDIR      = 0x00000008
 	OFN_HIDEREADONLY     = 0x00000004
+	OFN_OVERWRITEPROMPT  = 0x00000002
 
 	MAX_PATH_LONG = 32768
 )
@@ -216,7 +218,33 @@ func OpenImageDialog(hwnd HWND, title string) []string {
 	return out
 }
 
-// OpenCertDialog 选择证书文件（.pem/.crt/.cer），返回单个路径。
+// SaveMarkdownDialog opens the native Save As dialog for a Markdown export.
+func SaveMarkdownDialog(hwnd HWND, title, defaultName string) (string, bool) {
+	const bufSize = 32768
+	buf := make([]uint16, bufSize)
+	if defaultName != "" {
+		copy(buf, syscall.StringToUTF16(defaultName))
+	}
+	filter := openFileFilter("Markdown (*.md)", "*.md", "所有文件 (*.*)", "*.*")
+	t := syscall.StringToUTF16(title)
+	def := syscall.StringToUTF16("md")
+	ofn := openFileNameW{
+		hwndOwner:    uintptr(hwnd),
+		lpstrFilter:  &filter[0],
+		nFilterIndex: 1,
+		lpstrFile:    &buf[0],
+		nMaxFile:     bufSize,
+		lpstrTitle:   &t[0],
+		lpstrDefExt:  &def[0],
+		Flags:        OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT | OFN_EXPLORER | OFN_NOCHANGEDIR,
+	}
+	ofn.lStructSize = uint32(unsafe.Sizeof(ofn))
+	r, _, _ := pcall(pGetSaveFile, uintptr(unsafe.Pointer(&ofn)))
+	if r == 0 {
+		return "", false
+	}
+	return syscall.UTF16ToString(buf), true
+} // OpenCertDialog 选择证书文件（.pem/.crt/.cer），返回单个路径。
 func OpenCertDialog(hwnd HWND, title string) string {
 	const bufSize = 4096
 	buf := make([]uint16, bufSize)
