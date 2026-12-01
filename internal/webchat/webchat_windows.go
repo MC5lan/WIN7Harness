@@ -24,6 +24,7 @@ import (
 	"win7harness/internal/agent"
 	"win7harness/internal/bootstrap"
 	"win7harness/internal/core"
+	"win7harness/internal/remote"
 	"win7harness/internal/win32"
 )
 
@@ -109,6 +110,7 @@ func Run(cfg *core.Config, opt Options) int {
 		if b.eng != nil {
 			b.eng.Stop()
 		}
+		_, _ = b.stopRemote()
 		_ = b.saveCurrent()
 	}()
 	w.Run()
@@ -134,6 +136,9 @@ type Backend struct {
 	confirmCh chan bool
 	diffMu    sync.Mutex
 	diffCh    chan []int
+
+	remoteMu sync.Mutex
+	remote   *remote.Server
 }
 
 func (b *Backend) bind() {
@@ -154,6 +159,11 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("browseWorkDir", b.browseWorkDir)
 	_ = b.w.Bind("browseCA", b.browseCA)
 	_ = b.w.Bind("compareSessions", b.compare)
+	_ = b.w.Bind("remoteState", b.remoteState)
+	_ = b.w.Bind("remoteStart", b.startRemote)
+	_ = b.w.Bind("remoteStop", b.stopRemote)
+	_ = b.w.Bind("mcpTemplates", b.mcpTemplates)
+	_ = b.w.Bind("installMCP", b.installMCP)
 	_ = b.w.Bind("uiError", func(msg string) {
 		core.Logf("webchat: UI error: %s", msg)
 	})
