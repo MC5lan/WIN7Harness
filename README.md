@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.png" alt="WIN7 Harness — 自带 WebView2 的 Win7 编程智能体" width="100%">
+  <img src="assets/banner-v3.png" alt="WIN7 Harness — 自带 WebView2 的 Win7 编程智能体" width="100%">
 </p>
 
 <p align="center">
@@ -35,23 +35,21 @@
 ## 界面预览
 
 <p align="center">
-  <img src="assets/screenshots/chat-dark.png" alt="深色主题对话界面" width="49%">
-  <img src="assets/screenshots/chat-light.png" alt="浅色主题对话界面" width="49%">
+  <img src="assets/screenshots/webui-chat-light.png" alt="WebView2 浅色主题对话界面" width="49%">
+  <img src="assets/screenshots/webui-chat-dark.png" alt="WebView2 深色主题对话界面" width="49%">
 </p>
-<p align="center"><sub>对话界面：代码高亮、工具调用卡片、深色 / 浅色双主题</sub></p>
+<p align="center"><sub>WebView2 对话界面：暖纸 / 深色双主题，随包 Fixed 109 渲染</sub></p>
 
 <p align="center">
-  <img src="assets/screenshots/sessions-light.png" alt="会话中心" width="32%">
-  <img src="assets/screenshots/settings-light.png" alt="设置与工具" width="32%">
-  <img src="assets/screenshots/settings-dark.png" alt="深色主题设置" width="32%">
+  <img src="assets/screenshots/webui-settings-light.png" alt="WebView2 浅色设置页" width="49%">
+  <img src="assets/screenshots/webui-settings-dark.png" alt="WebView2 深色设置页" width="49%">
 </p>
-<p align="center"><sub>会话中心 · 设置与工具 · 深色主题设置</sub></p>
+<p align="center"><sub>设置页：模型、界面、权限、网络、预算、工具与维护</sub></p>
 
 <p align="center">
-  <img src="assets/screenshots/win7-onboarding.png" alt="Windows 7 SP1 上的欢迎页" width="49%">
-  <img src="assets/screenshots/onboarding-connect.png" alt="连接模型引导页" width="49%">
+  <img src="assets/screenshots/webui-onboarding.png" alt="Windows 7 SP1 上的 WebView2 欢迎引导" width="70%">
 </p>
-<p align="center"><sub>重新设计的两步引导：品牌欢迎页 → 连接模型；左图为真实 Windows 7 SP1 桌面</sub></p>
+<p align="center"><sub>真实 Windows 7 SP1 上的 WebView2 欢迎引导；GDI 自绘界面已移除</sub></p>
 
 ---
 
