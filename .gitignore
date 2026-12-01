@@ -45,3 +45,7 @@ output/
 __pycache__/
 *.bak
 release/SHA256SUMS.txt
+
+# 本地解压的发布目录（只保留安装包/整合包，不提交）
+/release/v*/
+release/SHA256SUMS-*.txt
