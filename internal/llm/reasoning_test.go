@@ -56,6 +56,9 @@ func TestReasoningOnlyRetriesOnceWithoutEffort(t *testing.T) {
 	if got := atomic.LoadInt32(&calls); got != 2 {
 		t.Fatalf("requests = %d, want 2", got)
 	}
+	if c.ReasoningEffort != "" {
+		t.Fatalf("fallback capability not cached: effort=%q", c.ReasoningEffort)
+	}
 }
 
 func TestReasoningEffortAutoOmitted(t *testing.T) {

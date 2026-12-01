@@ -518,6 +518,19 @@ func (b *Backend) emit(ev agent.Event) {
 			"total_tokens":      ev.Usage.TotalTokens,
 			"cached_tokens":     ev.Usage.CachedTokens,
 		}
+		// The LLM client clears its effort after a reasoning-only fallback.
+		// Persist that capability downgrade so the next launch does not pay
+		// for the same failed effort on every turn.
+		if b.cfg != nil && b.eng != nil && b.eng.Client != nil &&
+			strings.TrimSpace(b.cfg.ReasoningEffort) != "" &&
+			strings.TrimSpace(b.cfg.ReasoningEffort) != "auto" &&
+			strings.TrimSpace(b.eng.Client.ReasoningEffort) == "" {
+			b.cfg.ReasoningEffort = "auto"
+			_ = b.cfg.Save()
+			core.PublishConfig(b.cfg)
+			msg["effort_fallback"] = true
+			core.Logf("webchat: reasoning effort downgraded to auto after fallback")
+		}
 		if err := b.saveCurrent(); err == nil {
 			b.dispatch("sessionsChanged", b.sessionsView())
 		}
