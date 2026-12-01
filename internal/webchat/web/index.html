@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WIN7 Harness</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0d12;--panel:#121722;--line:#253044;--text:#e8edf7;--muted:#8e9bb3;--accent:#e0663b;--accent2:#f2a65a;--ok:#7acb9b;--bad:#ff8f8f}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:radial-gradient(900px 500px at 15% -10%,#1b2434 0,transparent 60%),var(--bg);color:var(--text);font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;overflow:hidden}
+.app{display:grid;grid-template-columns:270px 1fr;grid-template-rows:58px 1fr;height:100%}
+.side{grid-row:1/3;background:#0d1119cc;border-right:1px solid var(--line);padding:18px 14px;display:flex;flex-direction:column;min-height:0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.4px;margin:4px 4px 18px}
+.mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 6px 18px #e0663b44}
+.side h4{margin:18px 8px 8px;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.12em}
+.session{padding:9px 10px;border-radius:9px;color:#b9c4d8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.session.active{background:#1d2737;color:#fff;border:1px solid #2c3c55}
+.sidefoot{margin-top:auto;padding:12px 8px 2px;border-top:1px solid var(--line);color:#66748b;font-size:11px;line-height:1.7;word-break:break-all}
+.top{grid-column:2;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-bottom:1px solid var(--line);background:#0d1119aa;min-width:0}
+.top b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chipline{display:flex;gap:8px;align-items:center;min-width:0}.tag{font-size:11px;color:#f2a65a;border:1px solid #5a3a24;background:#2a1b12;padding:4px 8px;border-radius:99px;white-space:nowrap}.model{font-size:11px;color:#8e9bb3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.main{grid-column:2;display:flex;flex-direction:column;min-width:0;min-height:0}
+.chat{flex:1;overflow:auto;padding:28px clamp(18px,5vw,76px)}
+.msg{display:flex;gap:12px;max-width:920px;margin:0 auto 22px;min-width:0}.avatar{width:30px;height:30px;border-radius:9px;background:#1d2737;border:1px solid #2c3c55;flex:none;display:grid;place-items:center;font-size:12px;color:#f2a65a}
+.bubble{min-width:0;max-width:100%}.who{font-size:12px;color:var(--muted);margin:3px 0 7px}.text{color:#dbe4f3;white-space:pre-wrap;word-break:break-word}.text.error{color:var(--bad)}
+.tool{border:1px solid var(--line);background:linear-gradient(180deg,#141b28,#111722);border-radius:12px;padding:12px 14px;margin-top:10px;max-width:100%}.tool .thead{display:flex;justify-content:space-between;gap:10px;color:#f2c28a;font-size:12px;font-weight:600}.tool .targs{font-family:Consolas,"Courier New",monospace;color:#8e9bb3;font-size:12px;margin-top:6px;white-space:pre-wrap;word-break:break-word}.tool .tdetail{font-family:Consolas,"Courier New",monospace;color:#b9c4d8;font-size:12px;margin-top:8px;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto}.tool.bad{border-color:#63333a}.tool.bad .thead{color:var(--bad)}
+.composer{border-top:1px solid var(--line);padding:14px clamp(18px,5vw,76px) 16px;background:#0d1119cc}
+.box{max-width:920px;margin:0 auto;background:#121925;border:1px solid #2b3a52;border-radius:14px;padding:12px 12px 9px;box-shadow:0 14px 40px #0006}
+textarea{width:100%;resize:none;border:0;outline:0;background:transparent;color:var(--text);font:inherit;min-height:52px;max-height:160px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}.hint{font-size:11px;color:#66748b}.send{min-width:78px}
+button{border:1px solid #33445e;background:#182131;color:#dbe4f3;border-radius:8px;padding:7px 11px;cursor:pointer}button:hover{border-color:#e0663b;color:#fff}button:disabled{opacity:.45;cursor:default}button.primary{background:linear-gradient(135deg,var(--accent),#c94f2a);border:0;color:#fff;font-weight:600}
+.status{max-width:920px;margin:8px auto 0;color:#78859a;font-size:11px;display:flex;justify-content:space-between;gap:10px}.status .left{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty{max-width:920px;margin:12vh auto 0;text-align:center;color:#8e9bb3}.empty h2{color:#e8edf7;font-size:18px;margin:0 0 8px}.empty p{margin:0 auto;max-width:560px;line-height:1.8}
+.modal{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;padding:24px;z-index:20}.modal.on{display:flex}.dialog{width:min(640px,100%);max-height:80vh;display:flex;flex-direction:column;background:#141b28;border:1px solid #33445e;border-radius:14px;box-shadow:0 30px 90px #000a}.dialog h3{margin:0;padding:16px 18px;border-bottom:1px solid var(--line);font-size:15px}.dialog pre{margin:0;padding:16px 18px;overflow:auto;white-space:pre-wrap;word-break:break-word;color:#dbe4f3;font:12px/1.6 Consolas,"Courier New",monospace}.dialog .actions{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}
+@media(max-width:760px){.app{grid-template-columns:1fr}.side{display:none}.top,.main{grid-column:1}.chat{padding:20px 14px}.composer{padding:12px 14px 14px}.model{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><div class="mark"></div><span>WIN7 Harness</span></div>
+    <h4>会话</h4>
+    <div class="session active" title="WebView2 会话">WebView2 会话</div>
+    <div class="sidefoot"><div id="sideModel">模型加载中…</div><div id="sideWork"></div></div>
+  </aside>
+  <header class="top"><b id="title">WebView2 会话</b><div class="chipline"><span class="tag">Fixed 109</span><span class="model" id="model"></span></div></header>
+  <main class="main">
+    <div class="chat" id="chat"></div>
+    <div class="composer">
+      <div class="box">
+        <textarea id="input" placeholder="输入任务，Enter 发送，Shift+Enter 换行…" autocomplete="off"></textarea>
+        <div class="row"><span class="hint">工具执行前会弹出确认；当前是 WebView2 实验界面</span><span><button id="stop" onclick="stopGen()" disabled>停止</button> <button id="send" class="primary" onclick="sendMsg()">发送</button></span></div>
+      </div>
+      <div class="status"><span class="left" id="status">准备中…</span><span id="usage"></span></div>
+    </div>
+  </main>
+</div>
+<div class="modal" id="modal"><div class="dialog"><h3 id="mTitle">确认操作</h3><pre id="mDetail"></pre><div class="actions"><button onclick="answerConfirm(false)">取消</button><button class="primary" onclick="answerConfirm(true)">允许</button></div></div></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const chat=$('chat'), input=$('input'), sendBtn=$('send'), stopBtn=$('stop');
+let appState={}, busy=false, assistantEl=null, currentTool={};
+function scroll(){chat.scrollTop=chat.scrollHeight}
+function setBusy(v){busy=v;sendBtn.disabled=v||!appState.ready;stopBtn.disabled=!v;input.disabled=v||!appState.ready}
+function setStatus(s){$('status').textContent=s||''}
+function setUsage(u){if(!u){$('usage').textContent='';return}const t=u.total_tokens||0;const p=u.prompt_tokens||0;const c=u.completion_tokens||0;$('usage').textContent=t?('tokens '+t+' · in '+p+' / out '+c):''}
+function addMsg(role,text,cls){const d=document.createElement('div');d.className='msg';const av=document.createElement('div');av.className='avatar';av.textContent=role==='你'?'你':'W';const b=document.createElement('div');b.className='bubble';const who=document.createElement('div');who.className='who';who.textContent=role;const tx=document.createElement('div');tx.className='text'+(cls?' '+cls:'');tx.textContent=text;b.appendChild(who);b.appendChild(tx);d.appendChild(av);d.appendChild(b);chat.appendChild(d);scroll();return {root:d,text:tx}}
+function ensureAssistant(){if(assistantEl)return assistantEl;assistantEl=addMsg('WIN7 Harness','');assistantEl.text.remove();assistantEl.text=document.createElement('div');assistantEl.text.className='text';assistantEl.root.querySelector('.bubble').appendChild(assistantEl.text);return assistantEl}
+function resetAssistant(){assistantEl=null;currentTool={}}
+function showModal(title,detail){$('mTitle').textContent=title||'确认操作';$('mDetail').textContent=detail||'';$('modal').classList.add('on')}
+function hideModal(){$('modal').classList.remove('on')}
+async function answerConfirm(ok){hideModal();try{await window.confirmResult(!!ok)}catch(e){}}
+async function init(){try{appState=await window.state()||{};const ready=!!appState.ready;$('model').textContent=appState.model||'';$('sideModel').textContent=appState.model?('模型：'+appState.model):'未配置模型';$('sideWork').textContent=appState.workdir?('工作区：'+appState.workdir):'';setBusy(false);if(!ready){addMsg('WIN7 Harness',appState.note||'模型尚未配置。');input.placeholder='请先配置模型端点和 API Key';}else{addMsg('WIN7 Harness','WebView2 界面已就绪。发送任务后会复用现有 Agent、工具、会话和权限策略。');if(appState.note)addMsg('WIN7 Harness',appState.note)}setStatus(ready?'就绪':'未配置模型');}catch(e){setStatus('初始化失败：'+e)}}
+async function sendMsg(){const text=input.value.trim();if(!text||busy||!appState.ready)return;addMsg('你',text);input.value='';resetAssistant();setBusy(true);setStatus('正在发送…');try{await window.send(text)}catch(e){addMsg('WIN7 Harness','发送失败：'+e,'error');setBusy(false);setStatus('发送失败')}}
+async function stopGen(){try{await window.stop();setStatus('正在停止…')}catch(e){setStatus('停止失败：'+e)}}
+function onEvent(ev){if(!ev||!ev.kind)return;switch(ev.kind){case 'content':{const a=ensureAssistant();a.text.textContent+=ev.text||'';scroll();break}case 'reasoning':setStatus('思考中…');break;case 'tool_start':{ensureAssistant();const id=ev.id||('t'+Math.random());const card=document.createElement('div');card.className='tool';const h=document.createElement('div');h.className='thead';const n=document.createElement('span');n.textContent='工具 · '+(ev.name||'');const t=document.createElement('span');t.textContent='运行中';h.appendChild(n);h.appendChild(t);const a=document.createElement('div');a.className='targs';a.textContent=ev.args||'';card.appendChild(h);card.appendChild(a);assistantEl.root.querySelector('.bubble').appendChild(card);currentTool[id]=card;setStatus('运行工具：'+(ev.name||''));scroll();break}case 'tool_end':{const card=currentTool[ev.id];if(card){const t=card.querySelector('.thead span:last-child');t.textContent=ev.err?'失败':(ev.dur_ms?((ev.dur_ms/1000).toFixed(1)+'s'):'完成');if(ev.err)card.classList.add('bad');if(ev.detail){const d=document.createElement('div');d.className='tdetail';d.textContent=ev.detail;card.appendChild(d)}}setStatus(ev.err?'工具失败':'工具完成');scroll();break}case 'turn_end':setBusy(false);setUsage(ev.usage||{});setStatus('完成');resetAssistant();break;case 'error':addMsg('WIN7 Harness',ev.text||'发生错误','error');setBusy(false);setStatus('出错');resetAssistant();break;case 'status':setStatus(ev.text||'');break;case 'plan':{const a=ensureAssistant();a.text.textContent+=ev.text||'';scroll();break}}}
+window.agentEvent=onEvent;
+window.confirmRequest=req=>showModal(req&&req.title,req&&req.detail);
+input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();sendMsg()}});
+init();
+</script>
+</body>
+</html>

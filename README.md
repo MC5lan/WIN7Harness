@@ -297,7 +297,7 @@ scripts/              安装器回归、UI 回归、生命周期检查
 | [Win7 真机验证](docs/win7-validation.md) | selftest + 可选 bench 的 Win7 SP1 实机/VM 验证与定时任务 |
 | [Win7 验证证据](docs/win7-validation-20261130.md) | 2026-11-30 Win7 SP1 x64 VM 实测报告 |
 | [UI 性能测量](docs/ui-performance.md) | 400 条长会话的绘制/滚动测量与门禁 |
-| [WebView2 UI](docs/webview2-ui.md) | Fixed Version 109 宿主的 PoC、Win7 验证与打包说明 |
+| [WebView2 UI](docs/webview2-ui.md) | Fixed Version 109 聊天页、Win7 验证与打包说明 |
 | [贡献指南](CONTRIBUTING.md) | 红线、构建、验证与 PR 规范 |
 | [依赖审计](docs/deps-audit.md) | 直接/间接依赖、许可证与裁剪结论 |
 | [Bench 基线](docs/bench-baseline-v2.1.0-win7.json) | 2026-11-30 Win7 x64 VM 真实重跑的 22/22 基线，供 `-baseline -gate` 使用 |

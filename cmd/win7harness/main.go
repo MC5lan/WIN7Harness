@@ -9,10 +9,12 @@ import (
 	"os"
 	"runtime"
 	"runtime/debug"
+	"strings"
 
 	"win7harness/internal/app"
 	"win7harness/internal/core"
 	"win7harness/internal/ui"
+	"win7harness/internal/webchat"
 	"win7harness/internal/win32"
 )
 
@@ -154,6 +156,23 @@ func main() {
 		core.Logf("创建目录失败: %v", err)
 	}
 
+	if mode := parseUIMode(os.Args[1:]); mode != "" {
+		switch strings.ToLower(mode) {
+		case "webview2", "web":
+			code := webchat.Run(cfg, webchat.Options{
+				Debug: strings.TrimSpace(os.Getenv("WIN7H_WEBVIEW2_DEBUG")) == "1",
+			})
+			core.Logf("==== WebView2 界面退出，code=%d ====", code)
+			core.MarkCleanExit(code)
+			core.CloseLog()
+			os.Exit(code)
+		default:
+			win32.MsgBox(0, "未知界面模式："+mode+"\n\n可用：-ui=webview2", "WIN7 Harness",
+				win32.MB_ICONERROR|win32.MB_OK)
+			os.Exit(2)
+		}
+	}
+
 	a := app.New(cfg, nil)
 	ui.InitFonts()
 	code := ui.RunWindow("WIN7 Harness", 1280, 860, a)
@@ -165,6 +184,26 @@ func main() {
 // versionString 是 -version 的唯一输出格式，便于测试与脚本解析。
 func versionString() string {
 	return fmt.Sprintf("WIN7 Harness v%s (%s/%s, build %s)", core.Version, runtime.GOOS, runtime.GOARCH, buildTime)
+}
+
+// parseUIMode reads -ui=webview2 / --ui webview2 / WIN7H_UI=webview2.
+// The default empty value keeps the existing GDI UI.
+func parseUIMode(args []string) string {
+	if v := strings.TrimSpace(os.Getenv("WIN7H_UI")); v != "" {
+		return v
+	}
+	for i := 0; i < len(args); i++ {
+		a := strings.TrimSpace(args[i])
+		switch {
+		case strings.HasPrefix(a, "-ui="), strings.HasPrefix(a, "--ui="):
+			return strings.TrimSpace(a[strings.IndexByte(a, '=')+1:])
+		case a == "-ui" || a == "--ui":
+			if i+1 < len(args) {
+				return strings.TrimSpace(args[i+1])
+			}
+		}
+	}
+	return ""
 }
 
 // singleMutexName 用数据目录区分实例：便携版放在不同目录时可各开一个。

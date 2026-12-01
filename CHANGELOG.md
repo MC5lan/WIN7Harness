@@ -7,7 +7,7 @@
 > 没有对应文档的版本（v1.12.0–v1.15.0、v1.18.0）不臆造内容，只标注缺口。
 
 ## [未发布]
-- **UI 迁移（实验）**：验证 WebView2 Fixed Version 109 作为 Win7 SP1 的原生 WebView 宿主；新增 `cmd/webview2probe`、本地 `go-webview2` fork（支持显式 `BrowserExecutableFolder`）、运行时下载/分发说明与 Win7 x64/x86 PoC 验证。默认界面仍是 GDI，后续再接入真实会话/命令层。
+- **UI 迁移（实验）**：主程序新增 `-ui=webview2` / `WIN7H_UI=webview2`，复用现有 Agent/工具/确认策略；接入发送、流式正文、工具卡片、停止和危险操作确认。默认界面仍是 GDI，会话持久化/设置/diff 审阅待迁移。新增 `cmd/webview2probe`、本地 `go-webview2` fork（显式 `BrowserExecutableFolder`）、运行时下载/分发脚本与 Win7 x64/x86 PoC 验证。
 
 ## [2.2.0] - 2026-11-30
 - **数据安全**：`read_file` 记录文件大小、mtime 与 SHA-256；`write_file` / `edit_file` / `apply_patch` 写前发现文件在读取后被外部修改时，会要求重新读取或由用户确认，避免静默覆盖他人改动。无确认通道（子代理/无人值守）时 fail-closed。
