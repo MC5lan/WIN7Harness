@@ -172,6 +172,8 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("toggleWatch", b.toggleWatch)
 	_ = b.w.Bind("removeWatch", b.removeWatch)
 	_ = b.w.Bind("killBackground", b.killBackground)
+	_ = b.w.Bind("removeQueue", b.removeQueue)
+	_ = b.w.Bind("clearQueue", b.clearQueue)
 	_ = b.w.Bind("confirmResult", b.confirmResult)
 	_ = b.w.Bind("diffResult", b.diffResult)
 }
