@@ -9,3 +9,6 @@ import _ "embed"
 //
 //go:embed web/index.html
 var indexHTML string
+
+//go:embed web/test_probe.js
+var testProbeJS string

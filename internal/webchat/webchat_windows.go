@@ -119,6 +119,21 @@ func Run(cfg *core.Config, opt Options) int {
 		store:      newSessionStore(),
 	}
 	b.bind()
+	if reportPath := strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_TEST_REPORT")); reportPath != "" {
+		_ = w.Bind("testReport", func(payload string) error {
+			if err := core.WriteFileAtomic(reportPath, []byte(payload), 0o600); err != nil {
+				return err
+			}
+			go func() {
+				time.Sleep(300 * time.Millisecond)
+				w.Terminate()
+			}()
+			return nil
+		})
+		time.AfterFunc(3*time.Second, func() {
+			w.Dispatch(func() { w.Eval(testProbeJS) })
+		})
+	}
 	w.SetHtml(indexHTML)
 	b.initEngine()
 	if v := strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_VIEW")); v != "" {
