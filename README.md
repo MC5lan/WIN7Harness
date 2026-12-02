@@ -41,7 +41,7 @@
 
 Gitee Release 单附件限制 100 MB，所以使用**一个很小的引导下载器**：
 
-- [`WIN7Harness-Gitee-Downloader.exe`](https://gitee.com/mc5lan/WIN7Harness/releases/latest/download/WIN7Harness-Gitee-Downloader.exe)（约 5 MB）
+- [`WIN7Harness-Gitee-Downloader.exe`](https://gitee.com/mc5lan/WIN7Harness/releases/download/v3.1.1/WIN7Harness-Gitee-Downloader.exe)（约 5 MB）
 - 双击后自动识别 64/32 位，从 Gitee 下载对应 Setup 分片，校验 SHA-256，然后启动安装程序。
 - 也提供手工分片包：`...-Setup.exe.001/.002`、`...-win7.zip.001/.002/.003`，合并脚本见 Gitee Release 的 `JOIN-amd64.bat` / `JOIN-386.bat`。
 
