@@ -20,6 +20,20 @@ Win7 SP1 最后支持的是 WebView2 109，因此使用 **Fixed Version 109.0.15
 - 不依赖系统安装的 WebView2 Evergreen、.NET 或 Electron；但缺少随包运行时，GUI 不能启动。
 - 便携模式必须复制整个 `WIN7Harness` 目录（包含 `WebView2`），不能只复制 exe。
 
+## 功能探针
+
+仓库内置 `internal/webchat/web/test_probe.js`，通过 `WIN7H_WEBCHAT_TEST_REPORT` 启用。程序启动后会在临时配置中自动检查主入口、15 个设置分区、命令面板、模态框、主题、模型保存和主要 Go 绑定，写完 JSON 报告后退出。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\webui_probe.ps1 `
+  -Exe .\dist\WIN7Harness-amd64.exe `
+  -Runtime .\dist\WebView2\109.0.1518.78\x64 `
+  -Home $env:TEMP\win7h-probe `
+  -Report $env:TEMP\win7h-probe\report.json
+```
+
+2026-12-02 的 Win7 VM 报告为 **84 项检查 / 0 失败 / 0 前端异常 / 70 个可见按钮**，离线自检 **75 通过 / 0 失败 / 2 跳过**；详见 [webui-probe-report-20261202.md](webui-probe-report-20261202.md)。
+
 ## 页面布局
 
 - 左侧 292px 侧栏：品牌、全宽“新会话”、对话/自动化两个主入口，以及底部“设置”；下方是当前工作区、会话列表和底部模型/token 摘要。会话支持右键重命名/导出 Markdown/归档/恢复/删除，已归档收进可折叠分组并提供标题搜索、逐条恢复和全部恢复；归档或删除当前会话时自动切到最近一个未归档会话。设置页的“会话归档”页提供同样的搜索、恢复、导出和删除管理。
