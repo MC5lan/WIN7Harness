@@ -57,7 +57,7 @@
     </div>
     <section class="settingspane" id="settingspane" hidden>
       <div class="settings-shell">
-        <aside class="settings-nav" id="settingsNav">
+        <aside class="settings-nav" id="settingsNav"><div class="snav-brand"><span class="snav-logo">W7</span><span><b>设置中心</b><small>WIN7 Harness</small></span></div>
           <div class="snav-group">
             <div class="snav-title">通用</div>
             <button class="snavitem active" data-tab="model" data-onclick="setSettingsTab('model')">模型与上下文</button>
@@ -85,7 +85,7 @@
         </aside>
         <div class="settings-main">
           <header class="settingshead">
-            <div><h1 id="settingsTitle">设置</h1></div>
+            <div><h1 id="settingsTitle">设置</h1><p>模型、上下文、界面、安全、网络与工具</p></div>
             <div class="settings-actions">
               <button id="settingsSave" class="primary" data-onclick="saveSettingsForm()">保存设置</button>
               <button id="settingsRefresh" class="ghost" hidden data-onclick="refreshSettingsSection()">刷新</button>

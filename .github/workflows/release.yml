@@ -47,6 +47,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           powershell -ExecutionPolicy Bypass -File build\build-release.ps1 -Test -WebView2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: 构建 Gitee 引导下载器
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path internal/core/config.go -Pattern '^const Version = "([^"]+)"').Matches[0].Groups[1].Value
+          $amd = (Get-FileHash "dist/WIN7Harness-v$version-amd64-Setup.exe" -Algorithm SHA256).Hash.ToLower()
+          $x86 = (Get-FileHash "dist/WIN7Harness-v$version-386-Setup.exe" -Algorithm SHA256).Hash.ToLower()
+          $ld = "-s -w -X main.releaseVersion=$version -X main.shaAMD64=$amd -X main.sha386=$x86"
+          $env:GOOS = "windows"
+          $env:GOARCH = "386"
+          $env:CGO_ENABLED = "0"
+          rsrc -arch 386 -ico build/win7harness.ico -o cmd/giteebootstrap/rsrc.syso
+          go build -trimpath -buildvcs=false -ldflags $ld -o dist/WIN7Harness-Gitee-Downloader.exe ./cmd/giteebootstrap
+          Remove-Item cmd/giteebootstrap/rsrc.syso -Force
+          Get-Item dist/WIN7Harness-Gitee-Downloader.exe | Select-Object Name,Length
       - name: 打包分架构 ZIP
         shell: pwsh
         run: |
@@ -110,6 +124,7 @@ jobs:
             dist/WIN7Harness-v*-386-win7.zip
             dist/WIN7Harness-v*-amd64-Setup.exe
             dist/WIN7Harness-v*-386-Setup.exe
+            dist/WIN7Harness-Gitee-Downloader.exe
             dist/WIN7Harness-amd64.exe
             dist/WIN7Harness-386.exe
             dist/latest.json
