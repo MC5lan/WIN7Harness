@@ -131,7 +131,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 `
   -OutDir D:\win7-validation\amd64
 ```
 
-Current Win7 evidence: amd64 UI probe **116/116**, 386 (WOW64) UI probe **111/111**, selftest **75 PASS / 0 FAIL / 2 SKIP**. Details: [docs/win7-validation.md](docs/win7-validation.md).
+Current Win7 evidence: amd64 UI probe **116/116**, 386 (WOW64) UI probe **116/116**, selftest **75 PASS / 0 FAIL / 2 SKIP**. Details: [docs/win7-validation.md](docs/win7-validation.md).
 
 ---
 

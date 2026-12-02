@@ -253,7 +253,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-当前 Win7 证据：amd64 UI 探针 **116/116**，386（WOW64）UI 探针 **111/111**，两者自检 **75 PASS / 0 FAIL / 2 SKIP**。详见 [docs/win7-validation.md](docs/win7-validation.md)。
+当前 Win7 证据：amd64 UI 探针 **116/116**，386（WOW64）UI 探针 **116/116**，两者自检 **75 PASS / 0 FAIL / 2 SKIP**。详见 [docs/win7-validation.md](docs/win7-validation.md)。
 
 ---
 
