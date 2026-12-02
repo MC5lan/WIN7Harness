@@ -84,7 +84,7 @@ func RunHooks(event, tool string, ctx *Context) (block bool, note string) {
 		start := time.Now()
 		// HARNESS_* 环境变量经 extraEnv 传入（不拼进命令行）：
 		// 值含 %VAR%、空格、引号都不再参与 shell 解析，也不存在拼接注入。
-		out, code, err := runShell(cmdline, ctx.WorkDir, time.Duration(timeout)*time.Second, hookEnv(event, name, ctx.WorkDir), ctxDone(ctx))
+		out, code, err := runShellSandboxed(cmdline, ctx.WorkDir, time.Duration(timeout)*time.Second, hookEnv(event, name, ctx.WorkDir), ctxSandbox(ctx), ctxDone(ctx))
 		used := time.Since(start).Milliseconds()
 		out = sanitizeHookOutput(out, 4000)
 		b.WriteString(fmt.Sprintf("%s\n退出码: %d，耗时: %dms\n", line, code, used))

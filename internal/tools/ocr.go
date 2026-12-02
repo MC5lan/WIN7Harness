@@ -48,7 +48,7 @@ func OCREngineName() (string, string) {
 }
 
 // ocrImage 对图片做文字识别。返回识别文本；识别不到文字时返回空串。
-func ocrImage(path, lang string, timeout time.Duration) (string, error) {
+func ocrImage(parent context.Context, path, lang string, timeout time.Duration) (string, error) {
 	bin := findTesseract()
 	if bin == "" {
 		return "", fmt.Errorf("未安装 OCR 引擎（tesseract）。可安装后重试：Windows 下载 tesseract-ocr 安装包并把安装目录加入 PATH；" +
@@ -79,16 +79,20 @@ func ocrImage(path, lang string, timeout time.Duration) (string, error) {
 	if timeout <= 0 {
 		timeout = 90 * time.Second
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 
 	// stdout 模式：识别结果直接走标准输出，不在磁盘留临时文件（工作目录可能是只读的）。
 	cmd := exec.CommandContext(ctx, bin, path, "stdout", "-l", lang, "--psm", "6")
 	// TESSDATA_PREFIX：用户已配置就尊重用户的；否则按安装目录推导
+	env := childEnv()
 	if v := strings.TrimSpace(os.Getenv("TESSDATA_PREFIX")); v != "" {
-		cmd.Env = append(os.Environ(), "TESSDATA_PREFIX="+v)
+		cmd.Env = append(env, "TESSDATA_PREFIX="+v)
 	} else {
-		cmd.Env = append(os.Environ(), "TESSDATA_PREFIX="+filepath.Join(filepath.Dir(bin), "tessdata"))
+		cmd.Env = append(env, "TESSDATA_PREFIX="+filepath.Join(filepath.Dir(bin), "tessdata"))
 	}
 	// GUI 子系统跑控制台程序会闪一个黑框，隐藏之
 	hideCmdWindow(cmd)

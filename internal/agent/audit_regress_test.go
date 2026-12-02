@@ -22,7 +22,7 @@ func TestResetClearsLedgers(t *testing.T) {
 	if got := e.CompactCount(); got != 0 {
 		t.Fatalf("Reset 后压缩计数应为 0，实际 %d", got)
 	}
-	if e.wroteThisTurnNow() {
+	if e.turnState.wrote() {
 		t.Fatal("Reset 后写标志应为 false")
 	}
 	if len(e.Messages) != 0 {

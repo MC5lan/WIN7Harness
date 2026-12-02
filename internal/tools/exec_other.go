@@ -41,7 +41,7 @@ func runShell(cmdline, cwd string, timeout time.Duration, extraEnv []string, can
 	if cwd != "" {
 		cmd.Dir = cwd
 	}
-	cmd.Env = append(cmd.Environ(), "PYTHONIOENCODING=utf-8", "GIT_PAGER=cat", "PAGER=cat")
+	cmd.Env = append(childEnv(), "PYTHONIOENCODING=utf-8", "GIT_PAGER=cat", "PAGER=cat")
 	cmd.Env = append(cmd.Env, extraEnv...)
 
 	outR, err := cmd.StdoutPipe()

@@ -359,8 +359,8 @@ func (e *Engine) SpawnBatch(tasks []tools.BatchTask) (string, error) {
 					r.Err = fmt.Errorf("%s", lastErr)
 				}
 				in, outTok, turns := sub.Usage()
-				fi, fo, _ := sub.fastUsage()
-				e.absorbSubUsage(subModel, llm.Usage{PromptTokens: in + fi, CompletionTokens: outTok + fo}, fi, fo, turns)
+				fi, fo, _ := sub.usageLedger.fastUsage()
+				e.absorbSubUsage(llm.Usage{PromptTokens: in + fi, CompletionTokens: outTok + fo}, fi, fo, turns)
 				r.Changed, r.Deleted = diffSnapshot(before, snapshot(dir))
 				runs[i] = r
 			}(i, t)

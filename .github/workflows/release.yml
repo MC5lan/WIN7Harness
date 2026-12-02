@@ -36,7 +36,7 @@ jobs:
           "$(go env GOPATH)\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: 安装 Inno Setup 6.7.x
         run: choco install innosetup --version=6.7.1 -y --no-progress
-      - name: 构建完整 Windows 包（双架构 + 安装包）
+      - name: 构建分架构 Windows 包（exe + 安装包）
         # v2.0 默认更新源是 GitHub Releases + SHA256SUMS；签名清单为可选增强。
         # 没有配置 UPDATE_PUBKEY 时不再强制失败，避免 Release 被密钥卡住。
         env:
@@ -47,16 +47,31 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           powershell -ExecutionPolicy Bypass -File build\build-release.ps1 -Test -WebView2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: 打包 ZIP
+      - name: 打包分架构 ZIP
         shell: pwsh
         run: |
           $version = (Select-String -Path internal/core/config.go -Pattern '^const Version = "([^"]+)"').Matches[0].Groups[1].Value
-          $zip = "dist/WIN7Harness-v$version-win7.zip"
-          if (Test-Path $zip) { Remove-Item $zip -Force }
-          $files = Get-ChildItem dist -Force | Where-Object {
-            $_.Name -ne (Split-Path $zip -Leaf) -and $_.Name -ne "SHA256SUMS.txt" -and $_.Name -ne "latest.json"
+          $wv = (Get-ChildItem dist\WebView2 -Directory | Select-Object -First 1).Name
+          $runtimes = @{ amd64 = "x64"; "386" = "x86" }
+          $shared = @("win7harness.ico", "README.txt", "README.md", "LICENSE", "NOTICE", "COMMERCIAL.md", "THIRD_PARTY_NOTICES.md", "version.txt", "make-portable.bat")
+          foreach ($arch in @("amd64", "386")) {
+            $stage = Join-Path "dist" "pkg-$arch"
+            Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Force -Path $stage | Out-Null
+            Copy-Item (Join-Path "dist" "WIN7Harness-$arch.exe") $stage -Force
+            foreach ($f in $shared) {
+              if (Test-Path (Join-Path "dist" $f)) { Copy-Item (Join-Path "dist" $f) $stage -Force }
+            }
+            if (Test-Path "dist\assets") { Copy-Item "dist\assets" $stage -Recurse -Force }
+            $rt = $runtimes[$arch]
+            $dest = Join-Path $stage "WebView2\$wv\$rt"
+            New-Item -ItemType Directory -Force -Path $dest | Out-Null
+            Copy-Item (Join-Path "dist" "WebView2\$wv\$rt\*") $dest -Recurse -Force
+            $zip = "dist/WIN7Harness-v$version-$arch-win7.zip"
+            Remove-Item $zip -Force -ErrorAction SilentlyContinue
+            Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -CompressionLevel Optimal
+            Remove-Item $stage -Recurse -Force
           }
-          Compress-Archive -Path $files.FullName -DestinationPath $zip -CompressionLevel Optimal
       - name: 生成更新清单（Ed25519 签名）
         shell: pwsh
         env:
@@ -91,7 +106,10 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/WIN7Harness-v*-win7.zip
+            dist/WIN7Harness-v*-amd64-win7.zip
+            dist/WIN7Harness-v*-386-win7.zip
+            dist/WIN7Harness-v*-amd64-Setup.exe
+            dist/WIN7Harness-v*-386-Setup.exe
             dist/WIN7Harness-amd64.exe
             dist/WIN7Harness-386.exe
             dist/latest.json

@@ -193,6 +193,8 @@ func ApplyScript(exePath, newExe string, relaunch bool) string {
 		b.WriteString("goto health\r\n")
 		b.WriteString(":healthy\r\n")
 		b.WriteString("del \"%HEALTH%\" >nul 2>&1\r\n")
+		// 健康路径必须显式跳出，否则会直接落入下面的 :healthfail 回滚分支。
+		b.WriteString("goto update_ok\r\n")
 		b.WriteString(":healthfail\r\n")
 		b.WriteString("taskkill /f /im \"%NAME%\" >nul 2>&1\r\n")
 		b.WriteString("move /y \"%OLD%\" \"%TARGET%\" >nul 2>&1\r\n")
@@ -201,6 +203,9 @@ func ApplyScript(exePath, newExe string, relaunch bool) string {
 		b.WriteString("del \"%~f0\" >nul 2>&1\r\n")
 		b.WriteString("exit /b 3\r\n")
 	}
+	b.WriteString("del \"%~f0\" >nul 2>&1\r\n")
+	b.WriteString("exit /b 0\r\n")
+	b.WriteString(":update_ok\r\n")
 	b.WriteString("del \"%~f0\" >nul 2>&1\r\n")
 	b.WriteString("exit /b 0\r\n")
 	b.WriteString(":rollback\r\n")

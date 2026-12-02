@@ -7,6 +7,24 @@ import (
 	"testing"
 )
 
+func TestStartupWarningsAccumulate(t *testing.T) {
+	SetStartupWarning("")
+	SetStartupWarning("上次异常退出")
+	SetStartupWarning("工作区已回退")
+	SetStartupWarning("上次异常退出") // 重复项不应重复展示
+	got := StartupWarning()
+	if !strings.Contains(got, "上次异常退出") || !strings.Contains(got, "工作区已回退") {
+		t.Fatalf("启动提示被覆盖或丢失：%q", got)
+	}
+	if strings.Count(got, "上次异常退出") != 1 {
+		t.Fatalf("启动提示重复：%q", got)
+	}
+	SetStartupWarning("")
+	if StartupWarning() != "" {
+		t.Fatal("空字符串应清空启动提示")
+	}
+}
+
 func TestAbnormalExitDetection(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("WIN7HARNESS_HOME", dir)

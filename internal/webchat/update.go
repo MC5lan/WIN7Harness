@@ -11,6 +11,17 @@ import (
 	"win7harness/internal/core"
 )
 
+// scheduleUpdateHealth 在新进程启动后写入更新健康标记。
+// 替换脚本会在启动新版本前删掉旧标记；这里延迟几秒再写，
+// 让“窗口已创建、页面已加载、引擎已初始化”成为健康条件。
+func scheduleUpdateHealth(delay time.Duration) {
+	time.AfterFunc(delay, func() {
+		if err := core.MarkUpdateHealthy(); err != nil {
+			core.Logf("webchat: 更新健康标记写入失败: %v", err)
+		}
+	})
+}
+
 func (b *Backend) loadUpdate() (*core.UpdateCheck, bool, error) {
 	if b.cfg == nil {
 		return nil, false, errors.New("配置未加载")

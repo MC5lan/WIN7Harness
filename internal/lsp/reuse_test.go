@@ -12,7 +12,7 @@ import (
 type captureWriteCloser struct{ buf bytes.Buffer }
 
 func (c *captureWriteCloser) Write(p []byte) (int, error) { return c.buf.Write(p) }
-func (c *captureWriteCloser) Close() error               { return nil }
+func (c *captureWriteCloser) Close() error                { return nil }
 
 // 客户端复用后，同一文件第二次必须发 didChange，不能重复 didOpen。
 func TestDidOpenReusesDocument(t *testing.T) {

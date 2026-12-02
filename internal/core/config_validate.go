@@ -1,0 +1,239 @@
+package core
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// EnsureDirs 创建必要目录（数据目录、会话目录、工作目录）。
+func EnsureDirs(c *Config) error {
+	if strings.TrimSpace(c.WorkDir) != "" {
+		if err := ValidateWorkDir(c.WorkDir); err != nil {
+			return err
+		}
+	}
+	for _, d := range []string{DataDir(), SessionsDir(), c.WorkDir} {
+		if d == "" {
+			continue
+		}
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// EnsureWorkDir 创建工作目录（含多级）。
+func EnsureWorkDir(dir string) error {
+	if strings.TrimSpace(dir) == "" {
+		return errEmptyDir
+	}
+	if err := ValidateWorkDir(dir); err != nil {
+		return err
+	}
+	return os.MkdirAll(dir, 0o755)
+}
+
+// ValidateWorkDir 拒绝把程序目录/数据目录当工作区。
+// 便携模式最容易踩：用户可能把 U 盘根目录或 X:\WIN7Harness 直接选成工作区，
+// 模型随后就可能改到 exe、config 或会话文件。
+func ValidateWorkDir(dir string) error {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return errEmptyDir
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	if isVolumeRoot(abs) {
+		return fmt.Errorf("工作区不能是磁盘根目录：%s", abs)
+	}
+	protected := []struct {
+		name string
+		path string
+	}{
+		{"程序目录", ExeDir()},
+		{"配置目录", DataDir()},
+		{"本地数据目录", LocalDataDir()},
+		{"会话目录", SessionsDir()},
+	}
+	for _, p := range protected {
+		if strings.TrimSpace(p.path) == "" {
+			continue
+		}
+		pa, err := filepath.Abs(p.path)
+		if err != nil {
+			continue
+		}
+		if samePath(abs, pa) {
+			return fmt.Errorf("工作区不能是%s：%s", p.name, p.path)
+		}
+		rel, err := filepath.Rel(pa, abs)
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return fmt.Errorf("工作区不能放在%s里面：%s", p.name, p.path)
+		}
+		// 反向也要查：工作区可以“包含”保护目录。只查上面一层会放过
+		// C:\Users\me 这类父目录，模型随后能改到 AppData 下的配置/会话。
+		rel, err = filepath.Rel(abs, pa)
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return fmt.Errorf("工作区不能包含%s：%s", p.name, p.path)
+		}
+	}
+	return nil
+}
+
+// isVolumeRoot 判断路径是否为卷根（C:\ 或 \\server\share\）。
+func isVolumeRoot(p string) bool {
+	vol := filepath.VolumeName(p)
+	if vol == "" {
+		return false
+	}
+	root := vol + string(filepath.Separator)
+	return strings.EqualFold(filepath.Clean(p), filepath.Clean(root))
+}
+
+// Normalize 修正非法或空值，保证后续代码不会 nil/越界。
+func (c *Config) Normalize() {
+	if c.DiffPreview == "" {
+		c.DiffPreview = "large"
+	}
+	for i := range c.Hooks {
+		if c.Hooks[i].TimeoutSec <= 0 {
+			c.Hooks[i].TimeoutSec = 30
+		}
+		if c.Hooks[i].TimeoutSec > 600 {
+			c.Hooks[i].TimeoutSec = 600
+		}
+		if c.Hooks[i].Event == "" {
+			c.Hooks[i].Event = "pre_tool"
+		}
+		if c.Hooks[i].Match == "" {
+			c.Hooks[i].Match = "*"
+		}
+	}
+	for i := range c.MCPServers {
+		if c.MCPServers[i].Name == "" {
+			c.MCPServers[i].Name = "mcp"
+		}
+	}
+	if c.Providers == nil || len(c.Providers) == 0 {
+		c.Providers = PresetProviders()
+	}
+	if c.ActiveProvider < 0 || c.ActiveProvider >= len(c.Providers) {
+		c.ActiveProvider = 0
+	}
+	for i := range c.Providers {
+		p := &c.Providers[i]
+		p.BaseURL = NormalizeBaseURL(p.BaseURL)
+		if p.BaseURL != "" && !strings.HasPrefix(p.BaseURL, "http") {
+			p.BaseURL = "http://" + p.BaseURL
+		}
+		if p.Name == "" {
+			p.Name = p.ID
+		}
+		p.Model = NormalizeModelID(p.BaseURL, p.Model)
+	}
+	c.Model = NormalizeModelID(c.Providers[c.ActiveProvider].BaseURL, c.Model)
+	if c.Model == "" {
+		c.Model = c.Providers[c.ActiveProvider].Model
+	}
+	if c.MaxTokens <= 0 {
+		c.MaxTokens = 4096
+	}
+	if c.MaxSubTasks <= 0 {
+		c.MaxSubTasks = 3
+	}
+	if c.MaxSubTasks > 8 {
+		c.MaxSubTasks = 8
+	}
+	if c.MaxCost < 0 {
+		c.MaxCost = 0
+	}
+	if c.BudgetTokens < 0 {
+		c.BudgetTokens = 0
+	}
+	if c.MaxToolRounds < 0 {
+		c.MaxToolRounds = 0
+	}
+	if c.ContextWindow < 0 {
+		c.ContextWindow = 0
+	}
+	switch strings.ToLower(strings.TrimSpace(c.ToolProfile)) {
+	case "full", "core", "plan":
+		c.ToolProfile = strings.ToLower(strings.TrimSpace(c.ToolProfile))
+	default:
+		c.ToolProfile = "auto"
+	}
+	switch strings.ToLower(strings.TrimSpace(c.PromptCache)) {
+	case "off", "anthropic", "auto":
+		c.PromptCache = strings.ToLower(strings.TrimSpace(c.PromptCache))
+	default:
+		c.PromptCache = "auto"
+	}
+	switch strings.ToLower(strings.TrimSpace(c.SandboxMode)) {
+	case "restricted", "low":
+		c.SandboxMode = strings.ToLower(strings.TrimSpace(c.SandboxMode))
+	default:
+		c.SandboxMode = "off"
+	}
+	if c.SubAgentTimeoutSec < 0 {
+		c.SubAgentTimeoutSec = 0
+	}
+	// 禁用技能列表去空、去重（保留大小写，匹配时忽略大小写）。
+	if len(c.DisabledSkills) > 0 {
+		seen := map[string]bool{}
+		out := c.DisabledSkills[:0]
+		for _, n := range c.DisabledSkills {
+			n = strings.TrimSpace(n)
+			if n == "" {
+				continue
+			}
+			key := strings.ToLower(n)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, n)
+		}
+		c.DisabledSkills = out
+	}
+	if c.TimeoutSec <= 0 {
+		c.TimeoutSec = 300
+	}
+	if c.Temperature < 0 {
+		c.Temperature = 0
+	}
+	if c.FontScale < 80 || c.FontScale > 200 {
+		c.FontScale = 100
+	}
+	// 面板宽度超范围时退回默认：配置被手改坏也不会让界面塌成一条缝。
+	if c.SideW < 160 || c.SideW > 720 {
+		c.SideW = 0
+	}
+	if c.InspW < 180 || c.InspW > 900 {
+		c.InspW = 0
+	}
+	switch strings.ToLower(strings.TrimSpace(c.Theme)) {
+	case "light":
+		c.Theme = "light"
+	case "hc", "high-contrast", "highcontrast", "contrast":
+		c.Theme = "hc"
+	default:
+		c.Theme = "dark"
+	}
+	if c.RemotePort < 1024 || c.RemotePort > 65535 {
+		c.RemotePort = 8765
+	}
+	if strings.TrimSpace(c.WorkDir) == "" {
+		home, _ := os.UserHomeDir()
+		c.WorkDir = filepath.Join(home, "WIN7Harness-Workspace")
+	}
+	if err := ValidateWorkDir(c.WorkDir); err != nil {
+		home, _ := os.UserHomeDir()
+		c.WorkDir = filepath.Join(home, "WIN7Harness-Workspace")
+		SetStartupWarning("原工作区不可用（" + err.Error() + "），已改回 " + c.WorkDir)
+	}
+}

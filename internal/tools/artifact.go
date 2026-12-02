@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bufio"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -19,7 +20,7 @@ func init() {
   "properties":{
     "path":{"type":"string","description":"artifact 完整路径（来自工具结果的“完整输出已保存到 …”）"},
     "offset":{"type":"integer","description":"起始行号（从 1 开始），默认 1"},
-    "limit":{"type":"integer","description":"最多读取行数，默认 400"}
+    "limit":{"type":"integer","description":"最多读取行数，默认 400，上限 2000"}
   },
   "required":["path"]
 }`,
@@ -34,11 +35,21 @@ func runReadArtifact(ctx *Context, args map[string]interface{}) (Result, error) 
 	}
 	p := core.ResolvePath(ctx.WorkDir, raw)
 	root := core.ArtifactsDir()
-	rel, err := filepath.Rel(root, p)
+	// 先解析真实路径再比较：artifacts 目录里若被放入 symlink/junction，
+	// 词法上的 filepath.Rel 会把它当成目录内文件，实际却读到工作区外。
+	rootReal, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		rootReal = root
+	}
+	pReal, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return Result{}, fmt.Errorf("artifact 不可访问：%s", p)
+	}
+	rel, err := filepath.Rel(rootReal, pReal)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 		return Result{}, fmt.Errorf("只允许读取工具全文仓库内的文件：%s", root)
 	}
-	st, err := os.Stat(p)
+	st, err := os.Stat(pReal)
 	if err != nil {
 		return Result{}, fmt.Errorf("artifact 不存在：%s", p)
 	}
@@ -48,33 +59,53 @@ func runReadArtifact(ctx *Context, args map[string]interface{}) (Result, error) 
 	if st.Size() > 16<<20 {
 		return Result{}, fmt.Errorf("artifact 过大（%s），请用别的工具分段处理", core.HumanSize(st.Size()))
 	}
-	data, err := os.ReadFile(p)
-	if err != nil {
-		return Result{}, err
-	}
-	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
-	offset := GetInt(args, "offset", 1)
-	if offset < 1 {
-		offset = 1
+
+	off := GetInt(args, "offset", 1)
+	if off < 1 {
+		off = 1
 	}
 	limit := GetInt(args, "limit", 400)
 	if limit <= 0 {
 		limit = 400
 	}
-	if offset > len(lines) {
-		offset = len(lines)
+	if limit > 2000 {
+		limit = 2000
 	}
-	end := offset - 1 + limit
-	if end > len(lines) {
-		end = len(lines)
+
+	f, err := os.Open(pReal)
+	if err != nil {
+		return Result{}, err
+	}
+	defer f.Close()
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 64*1024), 4<<20)
+
+	var shown []string
+	total := 0
+	end := off + limit - 1
+	for scanner.Scan() {
+		total++
+		if total >= off && total <= end {
+			shown = append(shown, scanner.Text())
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return Result{}, fmt.Errorf("读取 artifact 失败（可能有超长行）：%v", err)
+	}
+	if total == 0 {
+		return Result{Output: fmt.Sprintf("artifact: %s\n行数: 0\n", p), Display: true, Title: "工具全文"}, nil
+	}
+	if off > total {
+		return Result{Output: fmt.Sprintf("artifact: %s\n行数: %d，offset %d 超过末尾\n", p, total, off), Display: true, Title: "工具全文"}, nil
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "artifact: %s\n行数: %d，显示第 %d-%d 行\n\n", p, len(lines), offset, end)
-	for i := offset - 1; i < end; i++ {
-		fmt.Fprintf(&b, "%6d\t%s\n", i+1, lines[i])
+	showEnd := off + len(shown) - 1
+	fmt.Fprintf(&b, "artifact: %s\n行数: %d，显示第 %d-%d 行\n\n", p, total, off, showEnd)
+	for i, line := range shown {
+		fmt.Fprintf(&b, "%6d\t%s\n", off+i, line)
 	}
-	if end < len(lines) {
-		fmt.Fprintf(&b, "\n…（还有 %d 行，用 offset/limit 继续读取）", len(lines)-end)
+	if remaining := total - (off + len(shown) - 1); remaining > 0 {
+		fmt.Fprintf(&b, "\n…（还有 %d 行，用 offset/limit 继续读取）", remaining)
 	}
 	return Result{Output: b.String(), Display: true, Title: "工具全文"}, nil
 }

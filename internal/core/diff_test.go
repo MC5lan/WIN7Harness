@@ -36,6 +36,31 @@ func TestDiffHunksStructure(t *testing.T) {
 	}
 }
 
+func TestLCSDiffLargeFileDoesNotNeedMatrix(t *testing.T) {
+	a := make([]string, 4000)
+	b := make([]string, 4000)
+	for i := range a {
+		a[i] = "line"
+		b[i] = "line"
+	}
+	b[2000] = "changed"
+	ops := lcsDiff(a, b)
+	var same, plus, minus int
+	for _, op := range ops {
+		switch op.kind {
+		case ' ':
+			same++
+		case '+':
+			plus++
+		case '-':
+			minus++
+		}
+	}
+	if same != 3999 || plus != 1 || minus != 1 {
+		t.Fatalf("large diff ops: same=%d plus=%d minus=%d", same, plus, minus)
+	}
+}
+
 func TestDiffHunksNoChangeAndMultiHunk(t *testing.T) {
 	if got := DiffHunks("same\n", "same\n", "a.go", 3); got != nil {
 		t.Errorf("identical text should yield no hunks, got %+v", got)

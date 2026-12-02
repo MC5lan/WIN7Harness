@@ -59,6 +59,7 @@ func caseScheduleStore(e *env) (Status, string, string) {
 	if err := st.Save(); err != nil {
 		return StatusFail, "定时任务落盘失败", err.Error()
 	}
+	core.ResetStoreCache() // 模拟重启：强制从磁盘重新读，而不是复用进程内实例
 	back := core.LoadSchedules(e.path("sched.json"))
 	if len(back.Items) != 2 {
 		return StatusFail, "回读条数不一致", fmt.Sprintf("写入 2 条，读回 %d 条", len(back.Items))
@@ -140,6 +141,7 @@ func caseWatchDiff(e *env) (Status, string, string) {
 	if err := st.Save(); err != nil {
 		return StatusFail, "守护清单落盘失败", err.Error()
 	}
+	core.ResetStoreCache()
 	back := core.LoadWatches(e.path("watch.json"))
 	if len(back.Items) != 1 {
 		return StatusFail, "守护规则回读失败", fmt.Sprintf("读回 %d 条", len(back.Items))

@@ -91,15 +91,23 @@ func (e *Engine) compactIfNeeded(ctx context.Context) bool {
 	if size < e.contextTokenLimit() || n < 2 {
 		return false
 	}
+	// 摘要失败后退避两分钟，避免每轮都重试同一个失败请求。
+	retryAt := e.turnState.compactRetry()
+	if !retryAt.IsZero() && time.Now().Before(retryAt) {
+		return false
+	}
 	// 消息条数少但单条极大（一次 grep/test 输出、超长文件）时，
 	// 摘要压缩没有可切的历史；先把超大工具结果就地压成摘要。
 	if n < compactMin {
 		return e.shrinkLargeToolMessages(ctx)
 	}
 	if _, err := e.Compact(ctx); err == nil {
+		e.turnState.setCompactRetry(time.Time{})
 		// 摘要后仍可能因为最近几条超大工具结果超预算；就地压缩，避免下一轮再次触发。
 		e.shrinkLargeToolMessages(ctx)
 		return true
+	} else if ctx.Err() == nil {
+		e.turnState.setCompactRetry(time.Now().Add(2 * time.Minute))
 	}
 	return false
 }
@@ -188,16 +196,15 @@ func (e *Engine) Compact(ctx context.Context) (string, error) {
 	})
 	e.addUsageFor(usedModel, usage)
 	sum := strings.TrimSpace(sb.String())
-	if err != nil || sum == "" {
-		// 摘要失败时退化为规则摘要，不能因为压缩把对话搞丢；
-		// 只要确定性事实还在，也比整段丢失强。
-		sum = CompactSummary(old)
-		if sum == "" && facts == "" {
-			if err != nil {
-				return "", err
-			}
-			return "上下文压缩失败，已保留原文", nil
-		}
+	if err != nil {
+		// 摘要失败绝不能拿浅规则摘要替换完整历史：网络抖一下就会把
+		// 工具参数、路径、命令细节永久丢掉。保留原文，用户/下一轮可以重试。
+		e.emit(Event{Kind: "notice", Text: "上下文压缩失败，已保留完整历史：" + err.Error()})
+		return "", fmt.Errorf("摘要模型失败，已保留完整历史：%w", err)
+	}
+	if sum == "" {
+		e.emit(Event{Kind: "notice", Text: "上下文压缩返回空摘要，已保留完整历史。"})
+		return "", fmt.Errorf("摘要模型返回空内容，已保留完整历史")
 	}
 	// 按字符截断，不能按字节：中文一个字符占 3 字节，按字节切会把最后一个字劈成乱码。
 	// 先给确定性事实留出空间，避免模型摘要过长把文件路径/待办挤掉。
@@ -226,9 +233,7 @@ func (e *Engine) Compact(ctx context.Context) (string, error) {
 	e.mu.Lock()
 	e.Messages = kept
 	e.mu.Unlock()
-	e.verifyMu.Lock()
-	e.compactCount++
-	e.verifyMu.Unlock()
+	e.turnState.incCompact()
 
 	return fmt.Sprintf("已压缩 %d 条早期对话（%d 字符 → 剩余 %d 条）", len(old), estimateChars(old), len(kept)), nil
 }
@@ -315,8 +320,4 @@ func (e *Engine) ToolDefsTokens() int {
 }
 
 // CompactCount 返回本次会话的累计压缩次数。
-func (e *Engine) CompactCount() int {
-	e.verifyMu.Lock()
-	defer e.verifyMu.Unlock()
-	return e.compactCount
-}
+func (e *Engine) CompactCount() int { return e.turnState.compactValue() }

@@ -84,16 +84,7 @@ func EstimateMessagesTokens(msgs []llm.Message) int { return estimateMessagesTok
 // calibratedTokens 把本地估算按真实 prompt_tokens 的平滑比例校正。
 // 只在压缩/裁剪预算里使用；UI 展示的“估算 token”仍保留原始估算，便于对照。
 func (e *Engine) calibratedTokens(n int) int {
-	if n <= 0 {
-		return n
-	}
-	e.usageMu.Lock()
-	bias := e.tokenBias
-	e.usageMu.Unlock()
-	if bias <= 0 {
-		return n
-	}
-	return int(float64(n)*bias + 0.5)
+	return e.usageLedger.calibrated(n)
 }
 
 // calibratePromptTokens 用一次真实请求的 prompt_tokens 校准估算器。
@@ -113,22 +104,10 @@ func (e *Engine) calibratePromptTokens(msgs []llm.Message, usage llm.Usage) {
 	if sample > 2.0 {
 		sample = 2.0
 	}
-	e.usageMu.Lock()
-	if e.tokenBias <= 0 {
-		e.tokenBias = sample
-	} else {
-		e.tokenBias = 0.7*e.tokenBias + 0.3*sample
-	}
-	e.tokenSamples++
-	e.usageMu.Unlock()
+	e.usageLedger.observeSample(sample)
 }
 
 // TokenCalibration 返回当前估算校正比例与样本数；1.0/0 表示尚未校准。
 func (e *Engine) TokenCalibration() (bias float64, samples int) {
-	e.usageMu.Lock()
-	defer e.usageMu.Unlock()
-	if e.tokenBias <= 0 {
-		return 1, e.tokenSamples
-	}
-	return e.tokenBias, e.tokenSamples
+	return e.usageLedger.calibration()
 }

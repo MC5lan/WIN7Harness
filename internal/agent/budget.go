@@ -19,12 +19,20 @@ type BudgetState struct {
 	Reason                   string
 }
 
-// calcBudget 纯计算部分，便于单测。
-func calcBudget(in, out, turns int, priceIn, priceOut, limitCost float64, limitTok int, warn bool) BudgetState {
+// calcBudget 纯计算部分，便于单测。cached 是命中缓存的输入 token，
+// 按输入价的 10% 计，和 CostSnapshot 使用同一口径。
+func calcBudget(in, cached, out, turns int, priceIn, priceOut, limitCost float64, limitTok int, warn bool) BudgetState {
+	if priceIn <= 0 {
+		priceIn = core.DefaultPrice.In
+	}
+	if priceOut <= 0 {
+		priceOut = core.DefaultPrice.Out
+	}
+	p := core.Price{In: priceIn, Out: priceOut, Cached: priceIn * 0.1}
 	bs := BudgetState{
 		TokIn: in, TokOut: out, Turns: turns,
-		CostIn:      float64(in) / 1e6 * priceIn,
-		CostOut:     float64(out) / 1e6 * priceOut,
+		CostIn:      costWithPrice(p, in, cached, 0),
+		CostOut:     costWithPrice(p, 0, 0, out),
 		LimitCost:   limitCost,
 		LimitTokens: limitTok,
 	}
@@ -65,25 +73,25 @@ func applyLimit(bs *BudgetState, limitCost float64, limitTok int, warn bool) {
 // 此前只算主桶，开了路由的用户压缩/子代理消耗无限额可言。
 func (e *Engine) Budget() BudgetState {
 	e.usageMu.Lock()
-	in, out, turns := e.tokIn, e.tokOut, e.turns
+	in, out, cached, turns := e.tokIn, e.tokOut, e.tokCached, e.turns
 	fin, fout, ft := e.fastTokIn, e.fastTokOut, e.fastTurns
 	sin, sout, st := e.subTokIn, e.subTokOut, e.subTurns
 	sfi, sfo := e.subFastTokIn, e.subFastTokOut
-	// 读引擎自己的配置快照：UI 保存设置时不会与 Agent 并发读写 Config。
-	priceIn, priceOut := e.PriceIn, e.PriceOut
 	limitCost, limitTok := e.MaxCost, e.BudgetTokens
 	warn := e.BudgetWarn
 	e.usageMu.Unlock()
 
-	// 主对话（沿用原语义，priceIn/priceOut 为主模型单价）
-	bs := calcBudget(in, out, turns, priceIn, priceOut, limitCost, limitTok, warn)
+	// 统一用同一个 PriceBook：用户自定义单价 + 缓存折扣，
+	// 预算护栏与 /cost 成本看板不能再各算一套。
+	price, _ := e.price()
+	bs := calcBudget(in, cached, out, turns, price.In, price.Out, limitCost, limitTok, warn)
 
 	// 快速桶（压缩/只读子代理）
 	fastCost := 0.0
 	if e.FastModel != "" && (fin+fout) > 0 {
-		fastCost = core.Cost(e.FastModel, fin, 0, fout)
+		fastCost = costWithPrice(price, fin, 0, fout)
 	}
-	// 子代理桶：快速路由部分按 FastModel 价，其余按主模型价
+	// 子代理桶：快速路由部分与主模型部分都按同一套用户单价计。
 	sMainIn, sMainOut := sin-sfi, sout-sfo
 	if sMainIn < 0 {
 		sMainIn = 0
@@ -91,9 +99,9 @@ func (e *Engine) Budget() BudgetState {
 	if sMainOut < 0 {
 		sMainOut = 0
 	}
-	subCost := core.Cost(e.Model, sMainIn, 0, sMainOut)
+	subCost := costWithPrice(price, sMainIn, 0, sMainOut)
 	if e.FastModel != "" && (sfi+sfo) > 0 {
-		subCost += core.Cost(e.FastModel, sfi, 0, sfo)
+		subCost += costWithPrice(price, sfi, 0, sfo)
 	}
 
 	bs.TokIn = in + fin + sin

@@ -51,13 +51,13 @@ func runDiagnostics(ctx *Context, args map[string]interface{}) (Result, error) {
 			return Result{Output: tr.Reason(), Display: true, Title: "编译诊断（环境不支持）"}, nil
 		}
 		cmd = "go vet ./... 2>&1"
-		out, code, err = runShell(cmd, root, 120*time.Second, nil, ctxDone(ctx))
+		out, code, err = runShellSandboxed(cmd, root, 120*time.Second, nil, ctxSandbox(ctx), ctxDone(ctx))
 	case fileExists(filepath.Join(root, "Cargo.toml")):
 		cmd = "cargo check --message-format short 2>&1"
-		out, code, err = runShell(cmd, root, 180*time.Second, nil, ctxDone(ctx))
+		out, code, err = runShellSandboxed(cmd, root, 180*time.Second, nil, ctxSandbox(ctx), ctxDone(ctx))
 	case fileExists(filepath.Join(root, "pyproject.toml")) || fileExists(filepath.Join(root, "requirements.txt")):
 		cmd = "python -m compileall -q . 2>&1"
-		out, code, err = runShell(cmd, root, 60*time.Second, nil, ctxDone(ctx))
+		out, code, err = runShellSandboxed(cmd, root, 60*time.Second, nil, ctxSandbox(ctx), ctxDone(ctx))
 	default:
 		return Result{}, fmt.Errorf("无法识别项目类型（需要 go.mod / Cargo.toml / pyproject.toml / requirements.txt）：%s", root)
 	}

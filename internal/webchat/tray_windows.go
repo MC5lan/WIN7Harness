@@ -4,8 +4,8 @@ package webchat
 
 import (
 	"os"
-	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"syscall"
 
@@ -21,12 +21,10 @@ var trayOnce sync.Once
 var trayProc = win32.NewWndProc(func(h win32.HWND, msg uint32, w, l uintptr) uintptr {
 	if msg == win32.TrayMsg {
 		switch uint32(l) & 0xFFFF {
-		case win32.WM_TRAYICON_LCLICK, win32.WM_TRAYICON_RCLICK, win32.NIN_BALLOONUSERCLICK:
-			if main := trayMainWindow(); main != 0 {
-				win32.ShowWindow(main, win32.SW_RESTORE)
-				win32.ShowWindow(main, win32.SW_SHOW)
-				win32.SetForeground(main)
-			}
+		case win32.WM_TRAYICON_RCLICK:
+			showTrayMenu(h)
+		case win32.WM_TRAYICON_LCLICK, win32.NIN_BALLOONUSERCLICK:
+			showMainWindow()
 		}
 		return 0
 	}
@@ -35,8 +33,9 @@ var trayProc = win32.NewWndProc(func(h win32.HWND, msg uint32, w, l uintptr) uin
 
 var trayState struct {
 	sync.Mutex
-	main win32.HWND
-	host win32.HWND
+	main    win32.HWND
+	host    win32.HWND
+	backend *Backend
 }
 
 func trayMainWindow() win32.HWND {
@@ -45,14 +44,29 @@ func trayMainWindow() win32.HWND {
 	return trayState.main
 }
 
+func trayBackend() *Backend {
+	trayState.Lock()
+	defer trayState.Unlock()
+	return trayState.backend
+}
+
+func showMainWindow() {
+	if main := trayMainWindow(); main != 0 {
+		win32.ShowWindow(main, win32.SW_RESTORE)
+		win32.ShowWindow(main, win32.SW_SHOW)
+		win32.SetForeground(main)
+	}
+}
+
 // startTray creates the tray icon once. Failures are non-fatal: a policy or a
 // not-yet-ready Explorer must never prevent the WebView window from opening.
-func startTray(main win32.HWND) {
+func startTray(main win32.HWND, b *Backend) {
 	if main == 0 {
 		return
 	}
 	trayState.Lock()
 	trayState.main = main
+	trayState.backend = b
 	trayState.Unlock()
 
 	trayOnce.Do(func() {
@@ -83,12 +97,8 @@ func trayLoop() {
 	trayState.Unlock()
 
 	icon := win32.LoadDefaultIcon()
-	if exe, err := os.Executable(); err == nil {
-		if p := filepath.Join(filepath.Dir(exe), "win7harness.ico"); fileExists(p) {
-			if h := win32.LoadIconFile(p, 0, 0); h != 0 {
-				icon = h
-			}
-		}
+	if h := loadAppIcon(0, 0); h != 0 {
+		icon = h
 	}
 	if !win32.TrayAdd(hwnd, icon, "WIN7 Harness") {
 		core.Logf("tray: Shell_NotifyIcon add failed")
@@ -105,10 +115,140 @@ func trayLoop() {
 	}
 }
 
+// showTrayMenu mirrors the quick task switcher used by desktop assistants:
+// recent sessions, a "more" submenu, new session, open and quit.
+func showTrayMenu(h win32.HWND) {
+	b := trayBackend()
+	if b == nil {
+		return
+	}
+
+	menu := win32.CreatePopupMenu()
+	if menu == 0 {
+		return
+	}
+	defer win32.DestroyMenu(menu)
+
+	records := b.store.list()
+	active := make([]sessionRecord, 0, len(records))
+	for _, rec := range records {
+		if !rec.Archived {
+			active = append(active, rec)
+		}
+	}
+
+	win32.AppendMenu(menu, win32.MF_STRING|win32.MF_GRAYED, 0, "最近任务")
+	if len(active) == 0 {
+		win32.AppendMenu(menu, win32.MF_STRING|win32.MF_GRAYED, 0, "暂无历史会话")
+	} else {
+		for i, rec := range active {
+			if i >= trayRecentLimit {
+				break
+			}
+			win32.AppendMenu(menu, win32.MF_STRING, uintptr(100+i), trayMenuTitle(rec.Title))
+		}
+	}
+	if len(active) > trayRecentLimit {
+		more := win32.CreatePopupMenu()
+		if more != 0 {
+			for i := trayRecentLimit; i < len(active) && i < trayRecentLimit+trayMoreLimit; i++ {
+				win32.AppendMenu(more, win32.MF_STRING, uintptr(200+i), trayMenuTitle(active[i].Title))
+			}
+			win32.AppendSubMenu(menu, more, "更多任务 >")
+		}
+	}
+
+	win32.AppendMenu(menu, win32.MF_SEPARATOR, 0, "")
+	win32.AppendMenu(menu, win32.MF_STRING, 3, "新对话")
+	win32.AppendMenu(menu, win32.MF_STRING, 4, "打开 WIN7 Harness")
+	win32.AppendMenu(menu, win32.MF_SEPARATOR, 0, "")
+	win32.AppendMenu(menu, win32.MF_STRING, 5, "退出 WIN7 Harness")
+
+	pt, ok := win32.GetCursorPos()
+	if !ok {
+		return
+	}
+	win32.SetForeground(h)
+	cmd := win32.TrackPopupMenu(menu, win32.TPM_RIGHTBUTTON|win32.TPM_RETURNCMD, pt.X, pt.Y, h)
+	win32.PostMessage(h, 0, 0, 0) // WM_NULL: required by the shell menu contract.
+	if cmd == 0 {
+		return
+	}
+
+	switch {
+	case cmd >= 100 && cmd < 100+trayRecentLimit:
+		idx := cmd - 100
+		if idx < len(active) {
+			traySelectSession(active[idx].ID)
+		}
+	case cmd >= 200 && cmd < 200+trayMoreLimit:
+		idx := cmd - 200
+		if idx < len(active) {
+			traySelectSession(active[idx].ID)
+		}
+	case cmd == 3:
+		go trayNewSession(b)
+	case cmd == 4:
+		showMainWindow()
+	case cmd == 5:
+		go func() {
+			if b.w != nil {
+				b.w.Dispatch(func() { b.w.Destroy() })
+			}
+		}()
+	}
+}
+
+const (
+	trayRecentLimit = 8
+	trayMoreLimit   = 12
+)
+
+func trayMenuTitle(title string) string {
+	title = strings.Join(strings.Fields(strings.TrimSpace(title)), " ")
+	if title == "" {
+		return "新会话"
+	}
+	r := []rune(title)
+	if len(r) > 32 {
+		return string(r[:32]) + "..."
+	}
+	return title
+}
+
+func traySelectSession(id string) {
+	b := trayBackend()
+	if b == nil {
+		return
+	}
+	go func() {
+		st, err := b.selectSession(id)
+		if err != nil {
+			core.Logf("tray: select session failed: %v", err)
+			return
+		}
+		b.dispatch("sessionState", st)
+		b.dispatch("sessionsChanged", b.sessionsView())
+		showMainWindow()
+	}()
+}
+
+func trayNewSession(b *Backend) {
+	st, err := b.newSession()
+	if err != nil {
+		core.Logf("tray: new session failed: %v", err)
+		return
+	}
+	b.dispatch("sessionState", st)
+	b.dispatch("sessionsChanged", b.sessionsView())
+	showMainWindow()
+}
+
 func stopTray() {
 	trayState.Lock()
 	hwnd := trayState.host
 	trayState.host = 0
+	trayState.backend = nil
 	trayState.Unlock()
 	if hwnd != 0 {
 		win32.TrayRemove(hwnd)

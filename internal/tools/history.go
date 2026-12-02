@@ -8,6 +8,7 @@ package tools
 // 结构演进时缺字段就等于空值，不会读崩旧档。
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -99,7 +100,11 @@ func runHistorySearch(ctx *Context, args map[string]interface{}) (Result, error)
 		ctx.Progress("检索历史会话：" + q)
 	}
 
-	hits, scanned, err := SearchHistory(dir, q, limit, days, time.Now())
+	searchCtx := context.Background()
+	if ctx != nil && ctx.Ctx != nil {
+		searchCtx = ctx.Ctx
+	}
+	hits, scanned, err := SearchHistoryContext(searchCtx, dir, q, limit, days, time.Now())
 	if err != nil {
 		return Result{}, err
 	}
@@ -137,8 +142,13 @@ func roleLabel(r string) string {
 }
 
 // SearchHistory 在会话目录里按关键词检索，供工具与 /recall 命令共用。
-// 返回命中列表与实际扫描的文件数。查询词按空格切分，要求全部命中（AND）。
 func SearchHistory(dir, query string, limit, days int, now time.Time) ([]histHit, int, error) {
+	return SearchHistoryContext(context.Background(), dir, query, limit, days, now)
+}
+
+// SearchHistoryContext 同 SearchHistory，但支持取消与总读取预算，
+// 避免一次历史检索把 80 个 64MB 会话全读进 32 位进程。
+func SearchHistoryContext(ctx context.Context, dir, query string, limit, days int, now time.Time) ([]histHit, int, error) {
 	words := strings.Fields(strings.ToLower(query))
 	if len(words) == 0 {
 		return nil, 0, fmt.Errorf("query 为空")
@@ -153,7 +163,18 @@ func SearchHistory(dir, query string, limit, days int, now time.Time) ([]histHit
 
 	var hits []histHit
 	scanned := 0
+	totalBytes := int64(0)
+	const totalBudget = 256 << 20
 	for _, p := range files {
+		if ctx != nil && ctx.Err() != nil {
+			return hits, scanned, ctx.Err()
+		}
+		if st, err := os.Stat(p); err == nil {
+			if totalBytes+st.Size() > totalBudget {
+				continue
+			}
+			totalBytes += st.Size()
+		}
 		hf, err := loadHistFile(p, int64(histMaxFileBytes))
 		if err != nil {
 			continue
@@ -172,6 +193,9 @@ func SearchHistory(dir, query string, limit, days int, now time.Time) ([]histHit
 			hits = append(hits, histHit{ConvID: hf.Conv.ID, Title: title, At: hf.Conv.At, Role: "", Around: "（标题命中）"})
 		}
 		for i, m := range hf.Conv.Msgs {
+			if ctx != nil && ctx.Err() != nil {
+				return hits, scanned, ctx.Err()
+			}
 			at := m.At
 			if at.IsZero() {
 				at = hf.Conv.At

@@ -80,7 +80,7 @@ func runWebFetch(ctx *Context, args map[string]interface{}) (Result, error) {
 		},
 	}
 
-	reqCtx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	reqCtx, cancel := context.WithTimeout(baseContext(ctx), 25*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, u.String(), nil)
 	if err != nil {

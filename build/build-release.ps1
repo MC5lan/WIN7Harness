@@ -174,8 +174,11 @@ if (-not $SkipInstaller) {
     }
     $iscc = if ($InnoDir) { Join-Path $InnoDir "ISCC.exe" } else { $null }
     if ($iscc -and (Test-Path $iscc)) {
-        & $iscc "/DMyAppVersion=$Version" "/DMySourceDir=$Dist" "/DMyOutputDir=$Dist" (Join-Path $root "build\installer.iss")
-        if ($LASTEXITCODE -ne 0) { throw "ISCC 编译失败" }
+        foreach ($arch in @("amd64", "386")) {
+            Write-Host "      Setup $arch"
+            & $iscc "/DMyAppVersion=$Version" "/DMyArch=$arch" "/DMySourceDir=$Dist" "/DMyOutputDir=$Dist" (Join-Path $root "build\installer.iss")
+            if ($LASTEXITCODE -ne 0) { throw "ISCC 编译失败（$arch）" }
+        }
     } else {
         Write-Warning "未找到 Inno Setup 6 的 ISCC.exe，跳过安装包。"
         Write-Warning "把 Inno Setup 6.7.x 装到默认位置，或传 -InnoDir <目录>。"
@@ -189,9 +192,11 @@ Write-Host "[5/5] 产物" -ForegroundColor Yellow
 Get-ChildItem $Dist -File | Sort-Object Name | ForEach-Object {
     "{0,-36} {1,10:N2} MB" -f $_.Name, ($_.Length / 1MB)
 }
-$setupExe = Join-Path $Dist "WIN7Harness-v$Version-Setup.exe"
-if (Test-Path $setupExe) {
-    $hash = (Get-FileHash $setupExe -Algorithm SHA256).Hash
-    Write-Host "SHA256 $hash" -ForegroundColor DarkGray
+foreach ($arch in @("amd64", "386")) {
+    $setupExe = Join-Path $Dist "WIN7Harness-v$Version-$arch-Setup.exe"
+    if (Test-Path $setupExe) {
+        $hash = (Get-FileHash $setupExe -Algorithm SHA256).Hash
+        Write-Host "SHA256 $arch $hash" -ForegroundColor DarkGray
+    }
 }
 Write-Host "=== 完成 ===" -ForegroundColor Green

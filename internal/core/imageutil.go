@@ -391,9 +391,47 @@ func LoadImageFile(path string) (image.Image, error) {
 }
 
 // ImageDataURL 读取本地图片文件，按需缩放后编码成 data URL，供多模态请求使用。
-// dataURLCache 缓存已编码的 data URL，避免每轮请求都重新解码+base64。
-// key 含文件大小与修改时间，附件按内容哈希命名且不再改动，命中率高。
-var dataURLCache sync.Map
+// data URL 缓存有 32MB 上限：旧实现是无界 sync.Map，多图长会话会把
+// 几十/上百 MB 的 base64 字符串一直留在 32 位进程里。
+const (
+	imageDataURLCacheMax = 32 << 20
+	maxImageInputBytes   = 32 << 20
+	maxImageDecodePixels = 40_000_000
+)
+
+var (
+	imageDataURLCacheMu    sync.Mutex
+	imageDataURLCache      = map[string]string{}
+	imageDataURLCacheBytes int
+	imageDataURLCacheOrder []string
+)
+
+func imageCacheGet(key string) (string, bool) {
+	imageDataURLCacheMu.Lock()
+	defer imageDataURLCacheMu.Unlock()
+	v, ok := imageDataURLCache[key]
+	return v, ok
+}
+
+func imageCachePut(key, val string) {
+	imageDataURLCacheMu.Lock()
+	defer imageDataURLCacheMu.Unlock()
+	if old, ok := imageDataURLCache[key]; ok {
+		imageDataURLCacheBytes -= len(old)
+	} else {
+		imageDataURLCacheOrder = append(imageDataURLCacheOrder, key)
+	}
+	imageDataURLCache[key] = val
+	imageDataURLCacheBytes += len(val)
+	for imageDataURLCacheBytes > imageDataURLCacheMax && len(imageDataURLCacheOrder) > 0 {
+		oldKey := imageDataURLCacheOrder[0]
+		imageDataURLCacheOrder = imageDataURLCacheOrder[1:]
+		if old, ok := imageDataURLCache[oldKey]; ok {
+			imageDataURLCacheBytes -= len(old)
+			delete(imageDataURLCache, oldKey)
+		}
+	}
+}
 
 func ImageDataURL(path string, maxSide int) (string, error) {
 	if maxSide <= 0 {
@@ -401,14 +439,23 @@ func ImageDataURL(path string, maxSide int) (string, error) {
 	}
 	key := path
 	if st, err := os.Stat(path); err == nil {
-		key = fmt.Sprintf("%s|%d|%d|%d", path, st.Size(), st.ModTime().Unix(), maxSide)
-		if v, ok := dataURLCache.Load(key); ok {
-			return v.(string), nil
+		if st.Size() > maxImageInputBytes {
+			return "", fmt.Errorf("图片文件过大（%s），上限 %s", HumanSize(st.Size()), HumanSize(maxImageInputBytes))
+		}
+		// 纳秒精度：同一秒内覆盖同名图片时旧实现会命中过期缓存。
+		key = fmt.Sprintf("%s|%d|%d|%d", path, st.Size(), st.ModTime().UnixNano(), maxSide)
+		if v, ok := imageCacheGet(key); ok {
+			return v, nil
 		}
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
+	}
+	if cfg, _, err := image.DecodeConfig(bytes.NewReader(b)); err == nil {
+		if int64(cfg.Width)*int64(cfg.Height) > maxImageDecodePixels {
+			return "", fmt.Errorf("图片尺寸过大（%d×%d，上限 %d 像素）", cfg.Width, cfg.Height, maxImageDecodePixels)
+		}
 	}
 	img, err := DecodeImageAuto(b)
 	if err != nil {
@@ -430,7 +477,7 @@ func ImageDataURL(path string, maxSide int) (string, error) {
 		}
 	}
 	url := "data:image/png;base64," + base64.StdEncoding.EncodeToString(out)
-	dataURLCache.Store(key, url)
+	imageCachePut(key, url)
 	return url, nil
 }
 

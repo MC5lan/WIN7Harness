@@ -162,7 +162,7 @@ func checkTLS(cfg *Config) CheckResult {
 		return r
 	}
 	d := &net.Dialer{Timeout: 5 * time.Second}
-	conn, err := tls.DialWithDialer(d, "tcp", host, &tls.Config{ServerName: splitHost(host)})
+	conn, err := tls.DialWithDialer(d, "tcp", host, NetworkTLSConfig(splitHost(host)))
 	if err != nil {
 		r.Status, r.Detail = CheckFail, err.Error()
 		low := strings.ToLower(err.Error())

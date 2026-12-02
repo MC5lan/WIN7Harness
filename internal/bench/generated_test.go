@@ -1,3 +1,9 @@
+//go:build benchfixtures
+
+// 这个测试会为 17 个生成任务各跑一次 go test，默认 go test ./... 里要花约 1 分钟。
+// 放到 benchfixtures tag 下，由 CI 的独立步骤和改 bench 生成器时显式运行：
+//
+//	go test -tags benchfixtures ./internal/bench
 package bench
 
 import (

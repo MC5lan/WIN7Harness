@@ -14,9 +14,9 @@
   <img src="https://img.shields.io/github/license/MC5lan/WIN7Harness?style=flat-square&color=blue" alt="License">
 </p>
 
-**A local AI coding agent that runs on Windows 7 SP1.** Static Go core plus WebView2 Fixed 109 bundled with the app (no system Evergreen install needed). The full package is about 0.7 GB download / 0.9 GB installed — **not single-file and not zero-dependency**. No .NET or Electron.
+**A local AI coding agent that runs on Windows 7 SP1.** Static Go core plus WebView2 Fixed 109 bundled with the app (no system Evergreen install needed). Per-architecture installers are about 143–156 MB; **not single-file and not zero-dependency**. No .NET or Electron.
 
-> This repository is the **v3.0.2** snapshot. Chinese (`README.md`) is the primary documentation language; this English file is a convenience translation. Licensed under [Apache 2.0](LICENSE).
+> This repository is the **v3.1.0** snapshot. Chinese (`README.md`) is the primary documentation language; this English file is a convenience translation. Licensed under [Apache 2.0](LICENSE).
 
 ## Screenshots
 
@@ -59,7 +59,7 @@ Windows 7 is still the only option on many old, air-gapped, or offline machines,
 
 ## Install
 
-Download `WIN7Harness-v*-win7.zip` from [Releases](https://github.com/MC5lan/WIN7Harness/releases/latest). It contains the installer, both EXEs, the WebView2 Fixed 109 runtime, documentation, and license files (about 700 MB). Portable mode is supported; copy the whole folder.
+Download the installer matching your OS from [Releases](https://github.com/MC5lan/WIN7Harness/releases/latest): `WIN7Harness-v*-amd64-Setup.exe` for 64-bit Windows 7, or `WIN7Harness-v*-386-Setup.exe` for 32-bit. For a portable build, download `WIN7Harness-v*-amd64-win7.zip` or `WIN7Harness-v*-386-win7.zip`; each ZIP contains only that architecture's EXE and WebView2 runtime (about 190–215 MB). Combined dual-architecture ZIPs are no longer published.
 
 ## Build from source
 
@@ -97,7 +97,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 `
 
 It records the real OS/SP/architecture, app SHA-256, selftest results and optional bench results. `win7_verified:true` is only emitted on a real Win7 SP1 run with the product exe present. See [docs/win7-validation.md](docs/win7-validation.md).
 
-Verified 2026-12-02 on a Win7 Ultimate SP1 x64 VM: the 3.0.2 amd64/386 builds passed `-selftest --offline` with **76 PASS / 0 FAIL / 1 SKIP**; the WebView2-only empty state passed native 96/120/144 DPI (100%/125%/150%) regression, and 96 DPI also covered settings, onboarding, command palette and tray. The bench **22/22** result remains the 2026-11-30 v2.2.0 baseline. Evidence: [docs/webview2-ui.md](docs/webview2-ui.md) and [docs/win7-validation-20261130.md](docs/win7-validation-20261130.md).
+Verified 2026-12-03 on a Win7 Ultimate SP1 x64 VM: the 3.1.0 amd64 and 386 (WOW64) UI probes both passed **111/111**, and both `-selftest --offline` runs passed **75 PASS / 0 FAIL / 2 SKIP**. The tray menu and settings dropdowns were confirmed by real VM screenshots; the amd64 per-architecture installer also passed the UI probe after silent installation. Native 32-bit Win7 is not covered yet. See [docs/win7-validation.md](docs/win7-validation.md).
 
 ## Documentation
 

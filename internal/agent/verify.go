@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"strings"
-	"sync"
 	"time"
 
 	"win7harness/internal/core"
@@ -32,11 +31,6 @@ const (
 	VerifyModeAuto = "auto"
 )
 
-// verifyMu / wroteThisTurn 记录"本轮是否动过代码"。
-// 工具批处理会并行执行只读工具，写类工具串行，两个路径都会调 markWrite，
-// 因此必须用独立互斥量而不是 e.mu（execToolRaw 内部已有 e.mu 的临界区）。
-var _ = sync.Mutex{}
-
 // verifyEnabled 判断是否应对本引擎启用自动验证。
 func (e *Engine) verifyEnabled() bool {
 	switch strings.ToLower(strings.TrimSpace(e.VerifyMode)) {
@@ -60,65 +54,12 @@ func (e *Engine) VerifyLimit() int {
 }
 
 // CurrentRound 返回当前请求内正在执行的工具循环轮次（1 起），供恢复日志记录进度。
-func (e *Engine) CurrentRound() int {
-	e.verifyMu.Lock()
-	defer e.verifyMu.Unlock()
-	return e.curRound
-}
+func (e *Engine) CurrentRound() int { return e.turnState.round() }
 
 // MarkWrite 记录本轮发生过写类操作，供自动验证判断"有没有必要跑"。
 // paths 可选：能定位到具体文件时，自动验证只跑受影响包。
 func (e *Engine) MarkWrite(name string, paths ...string) {
-	if name == "" || tools.IsReadOnly(name) {
-		return
-	}
-	e.verifyMu.Lock()
-	defer e.verifyMu.Unlock()
-	e.wroteThisTurn = true
-	if e.changedPaths == nil {
-		e.changedPaths = map[string]bool{}
-	}
-	for _, p := range paths {
-		p = strings.TrimSpace(p)
-		if p != "" {
-			e.changedPaths[p] = true
-		}
-	}
-	// 写类工具但没有可定位的路径（run_command/gofmt/apply_patch 解析失败）：
-	// 无法判断受影响包，自动验证退回全量。
-	if len(paths) == 0 {
-		e.writeUntracked = true
-	}
-}
-
-// changedPathsNow 返回本轮能定位的写入路径；不可定位时返回 nil，表示全量验证。
-func (e *Engine) changedPathsNow() []string {
-	e.verifyMu.Lock()
-	defer e.verifyMu.Unlock()
-	if e.writeUntracked || len(e.changedPaths) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(e.changedPaths))
-	for p := range e.changedPaths {
-		out = append(out, p)
-	}
-	return out
-}
-
-// resetWriteFlag 在每次用户发新消息时清空标记。
-func (e *Engine) resetWriteFlag() {
-	e.verifyMu.Lock()
-	e.wroteThisTurn = false
-	e.changedPaths = nil
-	e.writeUntracked = false
-	e.verifyMu.Unlock()
-}
-
-// wroteThisTurnNow 返回本轮是否动过写类操作。
-func (e *Engine) wroteThisTurnNow() bool {
-	e.verifyMu.Lock()
-	defer e.verifyMu.Unlock()
-	return e.wroteThisTurn
+	e.turnState.markWrite(name, paths...)
 }
 
 // verifyBudget 返回单次验证的步超时。
@@ -134,6 +75,8 @@ func (e *Engine) runVerify(ctx context.Context) tools.VerifyResult {
 	tctx := &tools.Context{
 		WorkDir: e.WorkDir,
 		Ctx:     ctx, // 用户点“停止”时杀掉构建/测试的整棵进程树，而不是空转到完
+		// 自动验证也是执行项目代码，必须与 run_command 共用同一档沙箱。
+		SandboxMode: e.SandboxMode,
 		Progress: func(s string) {
 			e.emit(Event{Kind: "status", Text: s})
 		},
@@ -144,7 +87,7 @@ func (e *Engine) runVerify(ctx context.Context) tools.VerifyResult {
 	// 用户点了停止时不要继续跑构建，否则"停止"要等几分钟才生效。
 	// 能定位到改动文件时只跑受影响包；run_command 等不可定位的改动退回全量。
 	done := make(chan tools.VerifyResult, 1)
-	targets := e.changedPathsNow()
+	targets := e.turnState.changed()
 	core.SafeGo("agent/verify.go:113", func() {
 		done <- tools.VerifyProjectTargets(tctx, e.WorkDir, "", e.verifyBudget(), targets)
 	})
@@ -156,10 +99,36 @@ func (e *Engine) runVerify(ctx context.Context) tools.VerifyResult {
 	}
 }
 
+// autoVerifyApproved 在 ask 模式下为自动验证加一次会话级授权。
+// auto 模式是用户显式选择“自动跑构建/测试”，不再额外弹框；
+// ask 模式代表用户希望执行类操作逐个确认，因此第一次验证前问一次。
+func (e *Engine) autoVerifyApproved() bool {
+	if e.Policy == nil || e.Policy.Mode != core.PermAsk {
+		return true
+	}
+	if e.turnState.trusted() {
+		return true
+	}
+	if e.Confirm == nil {
+		e.emit(Event{Kind: "notice", Text: "自动验证已跳过：当前没有确认通道，无法授权执行构建/测试。"})
+		return false
+	}
+	ok := e.Confirm("自动验证（构建/测试）",
+		"本轮改动了代码。是否授权在工作区执行项目构建/测试？\n\n"+
+			"构建/测试命令来自项目文件（go.mod / package.json / Cargo.toml 等），"+
+			"会以当前用户权限运行；授权后本会话不再重复询问。")
+	if !ok {
+		e.emit(Event{Kind: "notice", Text: "自动验证已跳过：用户未授权执行构建/测试。"})
+		return false
+	}
+	e.turnState.trust()
+	return true
+}
+
 // autoVerify 在模型准备收尾时决定是否插入一轮验证。
 // 返回值 report 非空表示需要把失败报告回灌给模型继续。
 func (e *Engine) autoVerify(ctx context.Context, tries *int) (report string, ran bool) {
-	if !e.verifyEnabled() || !e.wroteThisTurnNow() {
+	if !e.verifyEnabled() || !e.turnState.wrote() {
 		return "", false
 	}
 	limit := e.MaxVerifyRounds
@@ -171,8 +140,11 @@ func (e *Engine) autoVerify(ctx context.Context, tries *int) (report string, ran
 			itoa(limit) + " 次），仍未全绿。请查看上面的失败摘要后自行决定是否继续。"})
 		return "", false
 	}
+	if !e.autoVerifyApproved() {
+		return "", false
+	}
 	*tries++
-	if len(e.changedPathsNow()) > 0 {
+	if len(e.turnState.changed()) > 0 {
 		e.emit(Event{Kind: "status", Text: "自动验证中（构建 + 受影响包测试）…"})
 	} else {
 		e.emit(Event{Kind: "status", Text: "自动验证中（构建 + 全量测试）…"})

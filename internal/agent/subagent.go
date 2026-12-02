@@ -130,8 +130,8 @@ func (e *Engine) spawnSubWithDef(def *core.AgentDef, prompt, desc string, readOn
 	// 子代理烧的 token 要算进总账，也要单独留一份：不然用户看到账单
 	// 变贵却不知道是子任务干的。
 	in, outTok, _ := sub.Usage()
-	fi, fo, _ := sub.fastUsage()
-	e.absorbSubUsage(subModel, llm.Usage{PromptTokens: in + fi, CompletionTokens: outTok + fo}, fi, fo, sub.Turns())
+	fi, fo, _ := sub.usageLedger.fastUsage()
+	e.absorbSubUsage(llm.Usage{PromptTokens: in + fi, CompletionTokens: outTok + fo}, fi, fo, sub.Turns())
 
 	out := strings.TrimSpace(content.String())
 	if out == "" {
@@ -183,15 +183,11 @@ func clipSubResult(s string, max int) string {
 // absorbSubUsage 把子代理的用量并入父账本，并单独累计。
 // fastIn/fastOut 是子代理里走快速模型（只读路由）的那部分，分开记账，
 // 成本看板才能按各自单价分价（此前合并成一个数，子代理费用按主模型价算）。
-func (e *Engine) absorbSubUsage(model string, u llm.Usage, fastIn, fastOut, rounds int) {
-	e.usageMu.Lock()
-	e.subTurns += rounds
-	e.subTokIn += u.PromptTokens
-	e.subTokOut += u.CompletionTokens
-	e.subFastTokIn += fastIn
-	e.subFastTokOut += fastOut
-	e.usageMu.Unlock()
-	e.addUsageFor(model, u)
+func (e *Engine) absorbSubUsage(u llm.Usage, fastIn, fastOut, rounds int) {
+	// 只记子代理桶。主/快速桶是“主对话 + 快速任务”的独立账本，
+	// 若这里再 addUsageFor，Budget/CostSnapshot 会在主桶和子桶各算一次，
+	// 子代理费用会被重复计入。
+	e.usageLedger.addSub(u.PromptTokens, u.CompletionTokens, fastIn, fastOut, rounds)
 }
 
 // parentCtx 返回当前 Agent 循环的上下文，用于子任务继承取消信号。

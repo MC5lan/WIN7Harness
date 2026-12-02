@@ -67,7 +67,9 @@ func main() {
 	}
 	core.RotateLogIfBig(2 << 20)
 	core.PruneCrashReports(10)
-	core.MarkRunning(core.Version)
+	// MarkRunning 不能放在单实例判断之前：第二个实例被拒绝后直接 return，
+	// 会把 last_run.json 留成“正在运行”，下次启动误报上次异常退出。
+	// GUI 在拿到单实例互斥量后再标记；CLI 在下方分支标记。
 	core.Logf("==== WIN7 Harness v%s 启动 (%s/%s, build %s) ====", core.Version, osName(), archName(), buildTime)
 	if lim := core.ApplyMemoryPolicy(); lim > 0 {
 		core.Logf("Go 堆软上限: %s", core.HumanSize(lim))
@@ -92,6 +94,7 @@ func main() {
 	// 不占用单实例互斥量，也不初始化界面与字体。
 	if opt, ok := core.ParseRunArgs(os.Args[1:]); ok {
 		runMode = true
+		core.MarkRunning(core.Version)
 		cleanup := setupRunConsole()
 		if msg := opt.Validate(); msg != "" {
 			fmt.Fprintln(os.Stderr, msg)
@@ -144,6 +147,7 @@ func main() {
 	}
 	defer win32.CloseHandle(mutex)
 
+	core.MarkRunning(core.Version)
 	cfg := core.Load()
 	if err := core.EnsureDirs(cfg); err != nil {
 		core.Logf("创建目录失败: %v", err)
@@ -156,6 +160,8 @@ func main() {
 		default:
 			win32.MsgBox(0, "GDI 界面已移除；请使用 -ui=webview2 或不带 -ui 启动。", "WIN7 Harness",
 				win32.MB_ICONERROR|win32.MB_OK)
+			core.MarkCleanExit(2)
+			core.CloseLog()
 			os.Exit(2)
 		}
 	}

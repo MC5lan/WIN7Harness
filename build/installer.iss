@@ -21,6 +21,11 @@
   #define MyOutputDir AddBackslash(SourcePath) + "..\dist"
 #endif
 
+; 32/64 位分开发布：每个安装包只带对应架构的 exe 和 WebView2 运行时。
+#ifndef MyArch
+  #define MyArch "amd64"
+#endif
+
 #ifndef MyIcon
   #define MyIcon MySourceDir + "\win7harness.ico"
 #endif
@@ -46,10 +51,15 @@ DefaultGroupName=WIN7 Harness
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog commandline
-ArchitecturesAllowed=x86 x64os
-ArchitecturesInstallIn64BitMode=x64os
 OutputDir={#MyOutputDir}
-OutputBaseFilename=WIN7Harness-v{#MyAppVersion}-Setup
+#if MyArch == "386"
+ArchitecturesAllowed=x86
+OutputBaseFilename=WIN7Harness-v{#MyAppVersion}-386-Setup
+#else
+ArchitecturesAllowed=x64os
+ArchitecturesInstallIn64BitMode=x64os
+OutputBaseFilename=WIN7Harness-v{#MyAppVersion}-amd64-Setup
+#endif
 SetupIconFile={#MyIcon}
 UninstallDisplayIcon={app}\win7harness.ico
 Compression=lzma2/max
@@ -91,8 +101,11 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: 
 Name: "startmenu"; Description: "创建开始菜单快捷方式"; GroupDescription: "附加任务："; Flags: checkedonce
 
 [Files]
-Source: "{#MySourceDir}\WIN7Harness-amd64.exe"; DestDir: "{app}"; DestName: "Win7Harness.exe"; Check: IsWin64; Flags: ignoreversion
-Source: "{#MySourceDir}\WIN7Harness-386.exe"; DestDir: "{app}"; DestName: "Win7Harness.exe"; Check: not IsWin64; Flags: ignoreversion
+#if MyArch == "386"
+Source: "{#MySourceDir}\WIN7Harness-386.exe"; DestDir: "{app}"; DestName: "Win7Harness.exe"; Flags: ignoreversion
+#else
+Source: "{#MySourceDir}\WIN7Harness-amd64.exe"; DestDir: "{app}"; DestName: "Win7Harness.exe"; Flags: ignoreversion
+#endif
 Source: "{#MyIcon}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MySourceDir}\README.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#MySourceDir}\version.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
@@ -101,8 +114,11 @@ Source: "{#MySourceDir}\NOTICE"; DestDir: "{app}"; Flags: ignoreversion skipifso
 Source: "{#MySourceDir}\COMMERCIAL.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#MySourceDir}\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#MySourceDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
-Source: "{#MySourceDir}\WebView2\{#MyWebView2Version}\x64\*"; DestDir: "{app}\WebView2\{#MyWebView2Version}\x64"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: IsWin64
-Source: "{#MySourceDir}\WebView2\{#MyWebView2Version}\x86\*"; DestDir: "{app}\WebView2\{#MyWebView2Version}\x86"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: not IsWin64
+#if MyArch == "386"
+Source: "{#MySourceDir}\WebView2\{#MyWebView2Version}\x86\*"; DestDir: "{app}\WebView2\{#MyWebView2Version}\x86"; Flags: recursesubdirs createallsubdirs ignoreversion
+#else
+Source: "{#MySourceDir}\WebView2\{#MyWebView2Version}\x64\*"; DestDir: "{app}\WebView2\{#MyWebView2Version}\x64"; Flags: recursesubdirs createallsubdirs ignoreversion
+#endif
 
 [Dirs]
 ; 便携模式：整个程序目录和 data 目录允许本机其他用户修改。

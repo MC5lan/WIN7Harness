@@ -14,6 +14,10 @@ import (
 // readImageMaxBytes 单张图上限：超过就只报元信息，避免把进程内存与上下文打爆。
 const readImageMaxBytes = 8 << 20
 
+// maxImagePixels 是解码前的像素上限（约 40MP，RGBA 解码约 160MB）。
+// 不能只看压缩后字节数：PNG/JPEG 的高压缩比可以轻易超过 32 位进程预算。
+const maxImagePixels = 40_000_000
+
 func init() {
 	register(Tool{
 		Name: "read_image",
@@ -72,6 +76,12 @@ func runReadImage(ctx *Context, args map[string]interface{}) (Result, error) {
 		}
 	}
 	w, h := imageSize(data)
+	// 先看声明的像素数，再解码。8MB 的压缩 PNG 可以声明 10 万×10 万，
+	// 解码时直接吃掉数 GB；32 位进程会当场 OOM。
+	if data != nil && w > 0 && h > 0 && int64(w)*int64(h) > maxImagePixels {
+		return Result{}, fmt.Errorf("图片尺寸过大（%d×%d，上限 %d 像素）；请先裁剪或压缩：%s",
+			w, h, maxImagePixels, filepath.Base(p))
+	}
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "已读取图片 %s\n格式：%s，体积：%s", filepath.Base(p), strings.TrimPrefix(mime, "image/"), core.HumanSize(st.Size()))
@@ -119,7 +129,7 @@ func runReadImage(ctx *Context, args map[string]interface{}) (Result, error) {
 	}
 
 	if wantOCR {
-		text, oerr := ocrImage(p, Get(args, "ocr_lang"), 0)
+		text, oerr := ocrImage(baseContext(ctx), p, Get(args, "ocr_lang"), 0)
 		if oerr != nil {
 			fmt.Fprintf(&b, "\n\nOCR 未完成：%v", oerr)
 		} else if text == "" {

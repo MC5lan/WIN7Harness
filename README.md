@@ -14,7 +14,7 @@
 
 <p align="center">
   <b>在 Windows 7 SP1 上运行的本地 AI 编程智能体。</b><br>
-  静态 Go 核心 + 随包分发的 WebView2 Fixed 109 界面；完整包约 0.7 GB 下载、0.9 GB 安装，**不是单文件、也不是零依赖**。无需安装系统 Evergreen、.NET 或 Electron。
+  静态 Go 核心 + 随包分发的 WebView2 Fixed 109 界面；分架构安装包约 143–156 MB，**不是单文件、也不是零依赖**。无需安装系统 Evergreen、.NET 或 Electron。
 </p>
 
 > [!NOTE]
@@ -23,7 +23,7 @@
 > **本项目使用 [Apache License 2.0](LICENSE)。** 允许个人与商业使用、修改、分发和私有部署，
 > 无需单独授权；保留 `LICENSE` / `NOTICE` 与版权声明即可。商业支持见 [COMMERCIAL.md](COMMERCIAL.md)。
 >
-> **关于本仓库**：本仓库是 v3.0.2 的快照发布，早期迭代历史未提交到 git；
+> **关于本仓库**：本仓库是 v3.1.0 的快照发布，早期迭代历史未提交到 git；
 > 各版本变更见 [CHANGELOG.md](CHANGELOG.md) 与 `docs/`。
 
 > 程序本体是静态 Go exe；WebView2 Fixed 109 以随包目录分发，不依赖系统安装的
@@ -113,10 +113,20 @@ flowchart LR
 
 ### 方式一：安装包（推荐）
 
-在 [Releases](https://github.com/MC5lan/WIN7Harness/releases/latest) 页面下载 `WIN7Harness-v*-win7.zip`（内含安装包、双架构 exe、WebView2 Fixed 109 运行时、使用说明、LICENSE 与 NOTICE；约 700 MB）：
+在 [Releases](https://github.com/MC5lan/WIN7Harness/releases/latest) 页面按系统位数下载安装包：
+
+- 64 位 Windows 7：`WIN7Harness-v*-amd64-Setup.exe`（约 156 MB）
+- 32 位 Windows 7：`WIN7Harness-v*-386-Setup.exe`（约 143 MB）
+
+需要免安装便携版时，再下载对应位数的 ZIP：
+
+- 64 位：`WIN7Harness-v*-amd64-win7.zip`
+- 32 位：`WIN7Harness-v*-386-win7.zip`
+
+每个 ZIP 只含本架构 exe、对应 WebView2 Fixed 109 运行时、使用说明、LICENSE 与 NOTICE（约 190–215 MB），不再提供双架构合并包。便携版解压后直接运行 `WIN7Harness-amd64.exe` 或 `WIN7Harness-386.exe`：
 
 <p align="center">
-  <a href="https://github.com/MC5lan/WIN7Harness/releases/latest"><img src="https://img.shields.io/badge/下载-Win7%20整合包-E0663B?style=for-the-badge" alt="下载 Win7 整合包"></a>
+  <a href="https://github.com/MC5lan/WIN7Harness/releases/latest"><img src="https://img.shields.io/badge/下载-Win7%20安装包-E0663B?style=for-the-badge" alt="下载 Win7 安装包"></a>
   <a href="https://github.com/MC5lan/WIN7Harness/releases/latest"><img src="https://img.shields.io/badge/下载-源码包-2D8C6E?style=for-the-badge" alt="下载源码包"></a>
   <a href="https://github.com/MC5lan/WIN7Harness/releases"><img src="https://img.shields.io/badge/查看-Releases-0078D6?style=for-the-badge" alt="查看 Releases"></a>
 </p>
@@ -125,7 +135,7 @@ flowchart LR
 - 源码：在 Releases 页面的 “Source code” 区域下载，或直接 `git clone`
 - [`release/`](release/) 目录不再提交构建产物
 
-解压后双击 `WIN7Harness-v3.0.2-Setup.exe`：
+双击对应位数的安装包（64 位用 `-amd64-Setup.exe`，32 位用 `-386-Setup.exe`）：
 
 1. 选择安装范围：仅当前用户（免管理员）或所有用户（Program Files + UAC）
 2. 选择安装方式：标准安装 / 便携安装（U 盘）
@@ -176,7 +186,7 @@ Linux 侧脚本只产出 exe 与文档，不包含 WebView2 运行时；完整 G
 | 操作系统 | Windows 7 SP1 或更高（Win10 / 11 共用同一套二进制） |
 | 建议补丁 | KB2533623、KB4474419、KB4490628、KB3140245（TLS / 根证书 / 更新相关） |
 | 内存 | 2 GB 起；32 位进程有额外地址空间限制 |
-| 磁盘 | 完整包下载约 0.7 GB、安装约 0.9 GB（含双架构 WebView2）；会话、附件、快照会随使用增长 |
+| 磁盘 | 分架构安装包约 143–156 MB；分架构便携 ZIP 约 190–215 MB；安装后约 0.5–0.9 GB（含对应架构 WebView2）；会话、附件、快照会随使用增长 |
 | 网络 | 只在你配置模型端点、检查更新或使用远程 MCP 时联网 |
 
 ## 快速开始
@@ -233,7 +243,7 @@ powershell -ExecutionPolicy Bypass -File scripts\installer_regression.ps1
 dist/
   WIN7Harness-amd64.exe
   WIN7Harness-386.exe
-  WIN7Harness-v3.0.2-Setup.exe
+  WIN7Harness-v3.1.0-amd64-Setup.exe（或 -386-Setup.exe）
   WebView2/109.0.1518.78/{x64,x86}/
   README.txt
   version.txt
@@ -270,7 +280,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 `
 
 脚本会校验真实 OS/SP/架构、产品 exe 哈希、77 项 selftest，可选跑 22 项 bench，输出 `win7-validation.json/md`。`win7_verified:true` 只会在真实 Win7 SP1 + 产品 exe + 自检通过时出现。定时任务和判定口径见 [docs/win7-validation.md](docs/win7-validation.md)。
 
-已验证：2026-12-02 在 Win7 Ultimate SP1 x64 VM 上，3.0.2 的 amd64/386 产物均通过 `-selftest --offline` **76 PASS / 0 FAIL / 1 SKIP**；WebView2-only 空态在原生 96/120/144 DPI（100%/125%/150%）下完成回归，96 DPI 同时验证设置页、欢迎引导、命令面板和托盘。bench **22/22（deepseek-flash，295.2s）** 仍沿用 2026-11-30 的 2.2.0 基线。证据见 [docs/webview2-ui.md](docs/webview2-ui.md) 与 [docs/win7-validation-20261130.md](docs/win7-validation-20261130.md)。
+已验证：2026-12-03 在 Win7 Ultimate SP1 x64 VM 上，3.1.0 的 amd64/386（WOW64）UI 探针均为 **111/111 通过**，`-selftest --offline` 均为 **75 PASS / 0 FAIL / 2 SKIP**；托盘菜单和设置页下拉已在实机截图确认，amd64 分架构安装包静默安装后 UI 探针同样 **111/111 通过**。386 原生 32 位 Win7 尚未覆盖；详细记录见 [docs/win7-validation.md](docs/win7-validation.md)。
 
 ## 目录结构
 
@@ -297,7 +307,7 @@ scripts/              安装器回归、UI 回归、生命周期检查
 | [Win7 兼容性路线图](docs/win7-cross-version-roadmap-v1.36.md) | 跨版本兼容策略 |
 | [企业网络 / PAC / WPAD / CA](docs/win7-enterprise-network-v1.36.md) | 企业内网与证书配置 |
 | [Win32 API 注意事项](docs/win32-api-notes.md) | Win7 上的 API 使用边界 |
-| [更新日志](CHANGELOG.md) | v1.7.0 → v3.0.2 的版本演进 |
+| [更新日志](CHANGELOG.md) | v1.7.0 → v3.1.0 的版本演进 |
 | [威胁模型](docs/threat-model.md) | 资产、信任边界、攻击者能力与现有缓解 |
 | [已知限制](docs/known-limitations.md) | 沙箱、远程台、MCP、更新、UI、评测等当前缺口 |
 | [Win7 真机验证](docs/win7-validation.md) | selftest + 可选 bench 的 Win7 SP1 实机/VM 验证与定时任务 |

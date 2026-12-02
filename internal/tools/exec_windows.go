@@ -209,7 +209,7 @@ func runShellMode(cmdline, cwd string, timeout time.Duration, extraEnv []string,
 	} else if cleanup != nil {
 		defer cleanup()
 	}
-	baseEnv := append(os.Environ(),
+	baseEnv := append(childEnv(),
 		"PYTHONIOENCODING=utf-8",
 		"GIT_PAGER=cat",
 		"PAGER=cat",

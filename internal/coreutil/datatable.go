@@ -258,7 +258,8 @@ func LoadTable(path string) (*Table, error) {
 	}
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".json", ".jsonl", ".ndjson":
-		const maxJSON = 512 << 20
+		// 32MB 是给 32 位进程留出的保守上限：JSON 解析后的结构通常比原文大数倍。
+		const maxJSON = 32 << 20
 		if st.Size() > maxJSON {
 			return nil, fmt.Errorf("JSON 文件过大（%s），拒绝载入", HumanSize(st.Size()))
 		}

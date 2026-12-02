@@ -27,4 +27,13 @@ func TestReadArtifactRestrictedAndPaged(t *testing.T) {
 	}); err == nil {
 		t.Fatal("应拒绝 artifacts 目录之外的路径")
 	}
+	res, err = runReadArtifact(&Context{WorkDir: t.TempDir()}, map[string]interface{}{
+		"path": p, "offset": 99,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.Output, "超过末尾") {
+		t.Fatalf("offset 越界应明确提示：%s", res.Output)
+	}
 }

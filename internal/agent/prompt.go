@@ -32,8 +32,29 @@ type PromptPlan struct {
 	text     string
 }
 
-// Text 返回最终注入的系统提示。
+// Text 返回最终注入的系统提示（稳定段 + 动态段）。
 func (p PromptPlan) Text() string { return p.text }
+
+// StableText 只返回 Stable=true 的段落。buildContext 把它作为第一条
+// system message，让 Anthropic/OpenAI 的缓存前缀只覆盖真正稳定的内容。
+func (p PromptPlan) StableText() string { return joinPromptSections(p.Sections, true) }
+
+// DynamicText 返回日期、工作区概览、任务状态等易变段落。
+func (p PromptPlan) DynamicText() string { return joinPromptSections(p.Sections, false) }
+
+func joinPromptSections(sections []PromptSection, stable bool) string {
+	var b strings.Builder
+	for _, s := range sections {
+		if s.Stable != stable || strings.TrimSpace(s.body) == "" {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteString("\n\n")
+		}
+		b.WriteString(s.body)
+	}
+	return strings.TrimSpace(b.String())
+}
 
 // Size 返回字符数（rune）。
 func (p PromptPlan) Size() int { return len([]rune(p.text)) }

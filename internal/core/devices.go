@@ -59,18 +59,20 @@ func DevicesPath() string { return filepath.Join(DataDir(), "devices.json") }
 // LoadDevices 读取设备表。文件损坏时改名备份并返回空表，同时把原因记在 LoadErr，
 // 由界面提示——不能像旧版那样静默当成"从没配对过"。
 func LoadDevices(path string) *DeviceStore {
-	ds := &DeviceStore{Path: path}
 	if path == "" {
-		return ds
+		return &DeviceStore{Path: path}
 	}
-	var loaded DeviceStore
-	found, loadErr := loadStoreFile(path, "设备表损坏，已备份为 %s，请重新扫码配对", &loaded)
-	if !found {
-		ds.LoadErr = loadErr
+	return cachedStore(path, func() interface{} {
+		ds := &DeviceStore{Path: path}
+		var loaded DeviceStore
+		found, loadErr := loadStoreFile(path, "设备表损坏，已备份为 %s，请重新扫码配对", &loaded)
+		if !found {
+			ds.LoadErr = loadErr
+			return ds
+		}
+		ds.Items = loaded.Items
 		return ds
-	}
-	ds.Items = loaded.Items
-	return ds
+	}).(*DeviceStore)
 }
 
 // Save 原子写入设备表。

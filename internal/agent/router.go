@@ -67,40 +67,17 @@ func (e *Engine) SetRouter(on bool, fast string) string {
 }
 
 // Turns 返回累计调用轮数（不含子代理内部轮次）。
-func (e *Engine) Turns() int {
-	e.usageMu.Lock()
-	defer e.usageMu.Unlock()
-	return e.turns
-}
-
-// fastUsage 返回快速模型桶的用量与轮数。
-func (e *Engine) fastUsage() (int, int, int) {
-	e.usageMu.Lock()
-	defer e.usageMu.Unlock()
-	return e.fastTokIn, e.fastTokOut, e.fastTurns
-}
+func (e *Engine) Turns() int { return e.usageLedger.turnCount() }
 
 // SubUsage 返回子代理累计用量与轮数，供成本看板单列。
-func (e *Engine) SubUsage() (int, int, int) {
-	e.usageMu.Lock()
-	defer e.usageMu.Unlock()
-	return e.subTokIn, e.subTokOut, e.subTurns
-}
+func (e *Engine) SubUsage() (int, int, int) { return e.usageLedger.subUsage() }
 
 // addUsageFor 把一次调用记到对应模型的账上：主模型与快速模型分开累计，
 // 否则用两个不同单价的模型算总账必然算出个假数。
 func (e *Engine) addUsageFor(model string, u llm.Usage) {
-	e.usageMu.Lock()
-	defer e.usageMu.Unlock()
 	if model != "" && e.FastModel != "" && model == e.FastModel && model != e.Model {
-		e.fastTokIn += u.PromptTokens
-		e.fastTokOut += u.CompletionTokens
-		e.fastTurns++
+		e.usageLedger.addFast(u)
 		return
 	}
-	e.tokIn += u.PromptTokens
-	e.tokOut += u.CompletionTokens
-	e.tokCached += u.CachedTokens
-	e.tokCacheW += u.CacheWriteTokens
-	e.turns++
+	e.usageLedger.addMain(u)
 }

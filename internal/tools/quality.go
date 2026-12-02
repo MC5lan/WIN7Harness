@@ -51,13 +51,14 @@ func runQuality(ctx *Context, args map[string]interface{}) (Result, error) {
 		if profile == "" {
 			dir := core.LocalDataDir()
 			_ = os.MkdirAll(dir, 0o755)
-			profile = filepath.Join(dir, fmt.Sprintf("cover-%s.out", time.Now().Format("20060102-150405")))
+			// 用纳秒而不是秒：两个并行 quality 调用不会抢同一个 cover 文件。
+			profile = filepath.Join(dir, fmt.Sprintf("cover-%d.out", time.Now().UnixNano()))
 			if !safeCmdPath(profile) {
 				return Result{}, fmt.Errorf("内部覆盖率文件路径不合法")
 			}
 			cmdStr := "go test ./... -coverprofile=" + quoteIfSpace(profile)
-			if out, _, err := runCmdCapture(ctx, cmdStr, timeout); err != nil && !strings.Contains(out, "coverage:") {
-				return Result{}, fmt.Errorf("跑测试失败：%v\n%s", err, tailLines(out, 20))
+			if out, code, err := runCmdCapture(ctx, cmdStr, timeout); (err != nil || code != 0) && !strings.Contains(out, "coverage:") {
+				return Result{}, fmt.Errorf("跑测试失败（退出码 %d）：%v\n%s", code, err, tailLines(out, 20))
 			}
 		} else if err := checkCoverProfilePath(ctx, profile); err != nil {
 			return Result{}, err
@@ -79,13 +80,14 @@ func runQuality(ctx *Context, args map[string]interface{}) (Result, error) {
 		if len(cur) == 0 {
 			return Result{}, fmt.Errorf("没解析到 Benchmark 结果，命令输出末尾：\n%s", tailLines(out, 15))
 		}
-		bl, _ := core.LoadBenchBaseline(core.BaselinePath())
+		baselinePath := core.BaselinePathFor(ctx.WorkDir)
+		bl, _ := core.LoadBenchBaseline(baselinePath)
 		if mode == "bench-record" {
 			nb := &core.BenchBaseline{Cases: map[string]core.BenchCase{}}
 			for _, c := range cur {
 				nb.Cases[c.Name] = c
 			}
-			if err := core.SaveBenchBaseline(core.BaselinePath(), nb); err != nil {
+			if err := core.SaveBenchBaseline(baselinePath, nb); err != nil {
 				return Result{}, err
 			}
 			return Result{Output: fmt.Sprintf("已记录 %d 项性能基线（%s / %s）\n", len(cur), runtime.GOOS, runtime.GOARCH), Title: "性能基线"}, nil
@@ -151,7 +153,7 @@ func safeCmdPath(p string) bool {
 // 走 runShell（Job Object + taskkill /T 杀树 + CREATE_NO_WINDOW），
 // 命令串只可能是内部固定模板，调用方无法注入。
 func runCmdCapture(ctx *Context, cmdStr string, timeout int) (string, int, error) {
-	return runShell(cmdStr, ctx.WorkDir, time.Duration(timeout)*time.Second, nil, ctxDone(ctx))
+	return runShellSandboxed(cmdStr, ctx.WorkDir, time.Duration(timeout)*time.Second, nil, ctxSandbox(ctx), ctxDone(ctx))
 }
 
 func quoteIfSpace(s string) string {

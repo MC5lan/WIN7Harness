@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"win7harness/internal/core"
 )
 
 func TestApplyHunksBasic(t *testing.T) {
@@ -139,6 +141,50 @@ func TestRunApplyPatchPreservesGBKCRLF(t *testing.T) {
 	}
 	if meta.Enc != textGB18030 || meta.EOL != "\r\n" {
 		t.Fatalf("meta = %+v", meta)
+	}
+}
+
+func TestRunApplyPatchPreviewRequiresReadAccess(t *testing.T) {
+	dir := t.TempDir()
+	outside := filepath.Join(filepath.Dir(dir), "outside-preview.txt")
+	os.WriteFile(outside, []byte("secret\n"), 0o644)
+	patch := "*** Begin Patch\n*** Update File: " + outside + "\n@@\n-secret\n+changed\n*** End Patch\n"
+	ctx := &Context{
+		WorkDir: dir,
+		// 有 diff UI，但没有普通确认通道：预览读取必须 fail-closed。
+		ConfirmDiff: func(string, string, []core.DiffHunk, bool) []int { return []int{0} },
+	}
+	if _, err := runApplyPatch(ctx, map[string]interface{}{"patch": patch}); err == nil {
+		t.Fatal("工作区外的补丁预览不应在未确认时读取文件")
+	} else if !strings.Contains(err.Error(), "工作区之外") {
+		t.Fatalf("错误应说明越界，实际：%v", err)
+	}
+}
+
+func TestRunApplyPatchPreApprovedSkipsDiff(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.txt")
+	if err := os.WriteFile(p, []byte("old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	ctx := &Context{
+		WorkDir:     dir,
+		PreApproved: true,
+		ConfirmDiff: func(string, string, []core.DiffHunk, bool) []int {
+			called = true
+			return nil
+		},
+	}
+	patch := "*** Begin Patch\n*** Update File: a.txt\n@@\n-old\n+new\n*** End Patch\n"
+	if _, err := runApplyPatch(ctx, map[string]interface{}{"patch": patch}); err != nil {
+		t.Fatal(err)
+	}
+	if called {
+		t.Fatal("PreApproved 后不应再弹 diff 确认")
+	}
+	if got, _ := os.ReadFile(p); strings.TrimSpace(string(got)) != "new" {
+		t.Fatalf("补丁未写入：%q", got)
 	}
 }
 
