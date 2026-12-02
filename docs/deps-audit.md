@@ -1,4 +1,4 @@
-# 依赖审计（Go 模块，v3.0.1）
+# 依赖审计（Go 模块，v3.0.2）
 
 审计时间：2026-12-01
 工具：`go run ./cmd/depguard -json`、`go list -m all`、`go mod graph`
