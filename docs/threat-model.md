@@ -1,6 +1,6 @@
 # WIN7Harness 威胁模型
 
-适用范围：v3.0.1，Windows 7 SP1 x86/x64，单用户桌面环境；完整包包含静态 Go exe 与随包 WebView2 Fixed 109 Chromium 运行时，不是单文件/零依赖。GDI 回退已移除，运行时缺失时 GUI 不能启动。
+适用范围：v3.0.2，Windows 7 SP1 x86/x64，单用户桌面环境；完整包包含静态 Go exe 与随包 WebView2 Fixed 109 Chromium 运行时，不是单文件/零依赖。GDI 回退已移除，运行时缺失时 GUI 不能启动。
 
 这份文档描述**信任边界、攻击者能力和现有缓解**，不是安全认证。已知缺口见
 [known-limitations.md](known-limitations.md)。

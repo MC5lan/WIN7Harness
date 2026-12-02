@@ -118,6 +118,9 @@ func (b *Backend) saveSettings(f settingsForm) (map[string]interface{}, error) {
 	if model == "" {
 		model = p.Model
 	}
+	if model == "" && len(p.Models) > 0 {
+		model = core.NormalizeModelID(base, p.Models[0])
+	}
 	p.BaseURL = base
 	p.Model = model
 	cfg.Model = model

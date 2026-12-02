@@ -190,7 +190,7 @@ function isToolTab(tab){return !!TOOL_SETTINGS[tab]}
 function appendText(el,text){if(text)el.appendChild(document.createTextNode(text))}
 function scroll(){if(autoScroll)chat.scrollTop=chat.scrollHeight}
 chat.addEventListener('scroll',()=>{autoScroll=chat.scrollTop+chat.clientHeight>=chat.scrollHeight-40});
-function setBusy(v){busy=v;sendBtn.hidden=!!v;sendBtn.disabled=v||!appState.ready;stopBtn.hidden=!v;stopBtn.disabled=!v;input.disabled=v||!appState.ready;for(const id of ['composerModel','composerEffort']){const el=$(id);if(el)el.disabled=!!v}const pane=$('chatpane');if(pane)pane.classList.toggle('working',!!v)}
+function setBusy(v){busy=v;sendBtn.hidden=!!v;sendBtn.disabled=!!v;stopBtn.hidden=!v;stopBtn.disabled=!v;input.disabled=!!v;input.placeholder=appState.ready?'给 WIN7 Harness 发送消息':'请先在设置中配置模型端点与 API Key';for(const id of ['composerModel','composerEffort']){const el=$(id);if(el)el.disabled=!!v}const pane=$('chatpane');if(pane)pane.classList.toggle('working',!!v)}
 function setStatus(s){$('status').textContent=s||''}
 function syncTop(){const top=document.querySelector('.top');const show=currentView==='chat'&&chat&&!chat.hidden;if(top)top.hidden=!show;const tabs=$('chatTabs');if(tabs)tabs.hidden=!show}
 function setUsage(u){if(!u){$('usage').textContent='';return}const t=u.total_tokens||0;const p=u.prompt_tokens||0;const c=u.completion_tokens||0;$('usage').textContent=t?('tokens '+t+' · in '+p+' / out '+c):''}
@@ -234,6 +234,7 @@ function applyUiPrefs(){const scale=Math.max(80,Math.min(200,Number(appSettings.
 function previewTheme(v){applyTheme(v);if(appSettings)appSettings.theme=v}
 function showView(view){
   if(isToolTab(view)){showView('settings');setSettingsTab(view);return}
+  if(view==='settings'&&appSettings&&!appSettings.model){const cm=$('composerModel');if(cm&&cm.value)appSettings.model=cm.value}
   currentView=view;
   const panes={chat:$('chatpane'),settings:$('settingspane'),automation:$('automationpane')};
   for(const k in panes){if(panes[k])panes[k].hidden=(k!==view)}
@@ -468,6 +469,7 @@ sendMsg=async function(){
     }catch(e){addMsg('WIN7 Harness','命令执行失败：'+e,'error')}
     return;
   }
+  if(!appState.ready){showView('settings');setSettingsTab('model');showToast('请先配置模型端点与 API Key');return}
   return _sendMsg();
 };
 init().then(afterStartup);
