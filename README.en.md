@@ -37,7 +37,7 @@ Each installer contains only the matching EXE and WebView2 runtime. There is no 
 
 Gitee limits each release attachment to 100 MB. Use the small bootstrap:
 
-- [`WIN7Harness-Gitee-Downloader.exe`](https://gitee.com/mc5lan/WIN7Harness/releases/latest/download/WIN7Harness-Gitee-Downloader.exe) (~5 MB)
+- [`WIN7Harness-Gitee-Downloader.exe`](https://gitee.com/mc5lan/WIN7Harness/releases/download/v3.1.1/WIN7Harness-Gitee-Downloader.exe) (~5 MB)
 - It detects 64/32-bit Windows, downloads the matching Setup parts from Gitee, verifies SHA-256, and starts the installer.
 - Manual `.001/.002/.003` parts and `JOIN-*.bat` helpers are also published in the Gitee Release.
 
