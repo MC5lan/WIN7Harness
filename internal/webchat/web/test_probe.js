@@ -61,6 +61,11 @@
   }
 
   window.showView('settings');
+  const sideStyle = getComputedStyle(document.querySelector('.side'));
+  const settingsRect = $('settingspane').getBoundingClientRect();
+  check('settings-full-window', sideStyle.display === 'none' && settingsRect.width >= innerWidth - 2,
+    sideStyle.display + '/' + settingsRect.width + '/' + innerWidth);
+  check('settings-brand', !!document.querySelector('.snav-brand'), !!document.querySelector('.snav-brand'));
   const tabs = Array.from(document.querySelectorAll('.snavitem'));
   check('settings-tabs-count', tabs.length >= 10, tabs.length);
   for (const tab of tabs) {
@@ -116,6 +121,8 @@
     check('ctab-' + name, true);
   }
   window.showView('chat');
+  check('chat-sidebar-restored', getComputedStyle(document.querySelector('.side')).display !== 'none',
+    getComputedStyle(document.querySelector('.side')).display);
   window.openPalette();
   check('palette-open', $('palette') && !$('palette').hidden);
   if ($('paletteInput')) {
@@ -245,6 +252,20 @@
   window.agentEvent({ kind: 'turn_end', usage: { total_tokens: 1 } });
   check('markdown-bold', document.querySelectorAll('.msg:not(.toolmsg) .bubble strong').length > 0,
     document.querySelectorAll('.msg:not(.toolmsg) .bubble strong').length);
+
+  window.showView('chat');
+  window.renderHistory([{ role: 'WIN7 Harness', text: 'start' }]);
+  const longText = Array.from({ length: 100 }, (_, i) => '自动滚动检查行 ' + i).join('\n');
+  window.agentEvent({ kind: 'content', text: longText });
+  await sleep(250);
+  const scrollable = chat.scrollHeight > chat.clientHeight + 20;
+  check('stream-auto-scroll', scrollable && chat.scrollTop + chat.clientHeight >= chat.scrollHeight - 8,
+    chat.scrollTop + '/' + chat.clientHeight + '/' + chat.scrollHeight);
+  chat.scrollTop = 0;
+  chat.dispatchEvent(new Event('scroll', { bubbles: true }));
+  window.agentEvent({ kind: 'content', text: '\n' + longText });
+  await sleep(250);
+  check('stream-respect-user-scroll', chat.scrollTop < 50, chat.scrollTop);
 
   const many = [];
   for (let i = 0; i < 200; i++) many.push({ role: 'user', text: 'm' + i });
