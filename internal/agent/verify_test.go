@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"win7harness/internal/core"
 	"win7harness/internal/llm"
 )
 
@@ -34,20 +35,48 @@ func TestVerifyEnabledSwitch(t *testing.T) {
 
 func TestMarkWriteOnlyForWriteTools(t *testing.T) {
 	e := &Engine{}
-	e.resetWriteFlag()
+	e.turnState.resetWrite()
 	// 只读工具不该触发验证
 	e.MarkWrite("read_file")
 	e.MarkWrite("list_dir")
-	if e.wroteThisTurnNow() {
+	if e.turnState.wrote() {
 		t.Fatal("只读工具不应置位")
 	}
 	e.MarkWrite("write_file")
-	if !e.wroteThisTurnNow() {
+	if !e.turnState.wrote() {
 		t.Fatal("写类工具应置位")
 	}
-	e.resetWriteFlag()
-	if e.wroteThisTurnNow() {
+	e.turnState.resetWrite()
+	if e.turnState.wrote() {
 		t.Fatal("重置后应清零")
+	}
+}
+
+func TestAutoVerifyAskModeRequiresOneTimeApproval(t *testing.T) {
+	e := &Engine{Policy: &core.Policy{Mode: core.PermAsk}}
+	asks := 0
+	e.Confirm = func(title, detail string) bool {
+		asks++
+		return true
+	}
+	if !e.autoVerifyApproved() {
+		t.Fatal("用户批准后应允许自动验证")
+	}
+	if !e.autoVerifyApproved() {
+		t.Fatal("同一会话第二次不应再询问")
+	}
+	if asks != 1 {
+		t.Fatalf("应只询问一次，实际 %d 次", asks)
+	}
+
+	denied := &Engine{Policy: &core.Policy{Mode: core.PermAsk}, Confirm: func(string, string) bool { return false }}
+	if denied.autoVerifyApproved() {
+		t.Fatal("用户拒绝后不应执行自动验证")
+	}
+
+	auto := &Engine{Policy: &core.Policy{Mode: core.PermAuto}}
+	if !auto.autoVerifyApproved() {
+		t.Fatal("auto 模式不应额外询问")
 	}
 }
 

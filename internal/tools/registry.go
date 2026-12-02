@@ -74,6 +74,18 @@ type Result struct {
 	Detail string
 }
 
+// Effect 描述工具对系统的影响面。权限、计划模式、并行与自动验证都从这里推导，
+// 不再靠 ReadOnly 一个布尔值猜测。
+type Effect uint8
+
+const (
+	EffectRead         Effect = 1 << iota // 读取工作区/网络/历史
+	EffectWrite                           // 修改工作区文件
+	EffectExec                            // 启动子进程/执行项目代码
+	EffectNetwork                         // 主动联网
+	EffectHarnessState                    // 修改 Harness 自身状态（待办、记忆、基线等）
+)
+
 // Tool 一个工具定义。
 type Tool struct {
 	Name   string
@@ -83,7 +95,8 @@ type Tool struct {
 
 	// 以下字段由 defaultToolMeta 在注册时补齐；动态工具（MCP）单独赋值。
 	Category     string // filesystem / exec / analysis / network / memory / skills / agent ...
-	ReadOnly     bool   // 计划模式是否允许；不代表绝对无副作用
+	Effects      Effect // 影响面；0 时按 ReadOnly 回退推断
+	ReadOnly     bool   // 兼容旧调用：是否只读；新代码优先看 Effects
 	ParallelSafe bool   // 是否可与其他只读工具并行
 	Trust        string // system / external ...
 	MaxOutput    int    // 0 = 用全局预算
@@ -101,41 +114,41 @@ var (
 // 工具元数据：集中一处维护只读/并行/分类，避免 agent/batch.go 与 registry.go
 // 各有一份白名单，改一处漏一处。
 var defaultToolMeta = map[string]Tool{
-	"read_file":      {Category: "filesystem", ReadOnly: true, ParallelSafe: true, Trust: "project", Core: true},
-	"write_file":     {Category: "filesystem", Trust: "system", Core: true},
-	"edit_file":      {Category: "filesystem", Trust: "system", Core: true},
-	"delete_path":    {Category: "filesystem", Trust: "system", Core: true},
-	"apply_patch":    {Category: "filesystem", Trust: "system", Core: true},
-	"list_dir":       {Category: "filesystem", ReadOnly: true, ParallelSafe: true, Trust: "project", Core: true},
-	"glob":           {Category: "filesystem", ReadOnly: true, ParallelSafe: true, Trust: "project", Core: true},
-	"grep":           {Category: "filesystem", ReadOnly: true, ParallelSafe: true, Trust: "project", Core: true},
-	"todo_write":     {Category: "plan", ReadOnly: true, Trust: "system", Core: true},
-	"run_command":    {Category: "exec", Trust: "system", Core: true},
-	"run_tests":      {Category: "exec", Trust: "system", Core: true},
-	"diagnostics":    {Category: "analysis", ReadOnly: true, ParallelSafe: true, Trust: "project"},
-	"lsp":            {Category: "analysis", ReadOnly: true, ParallelSafe: true, Trust: "project"},
-	"code_search":    {Category: "analysis", ReadOnly: true, ParallelSafe: true, Trust: "project", Core: true},
-	"calls":          {Category: "analysis", ReadOnly: true, ParallelSafe: true, Trust: "project"},
-	"repo_map":       {Category: "analysis", ReadOnly: true, ParallelSafe: true, Trust: "project", Core: true},
-	"toolchain":      {Category: "analysis", ReadOnly: true, ParallelSafe: true, Trust: "system"},
-	"datatable":      {Category: "analysis", ReadOnly: true, ParallelSafe: true, Trust: "project"},
-	"quality":        {Category: "analysis", ReadOnly: true, ParallelSafe: true, Trust: "project"},
-	"read_image":     {Category: "multimodal", ReadOnly: true, ParallelSafe: true, Trust: "project"},
-	"read_artifact":  {Category: "filesystem", ReadOnly: true, ParallelSafe: true, Trust: "external", Core: true},
-	"web_fetch":      {Category: "network", ReadOnly: true, ParallelSafe: true, Trust: "external"},
-	"web_search":     {Category: "network", ReadOnly: true, ParallelSafe: true, Trust: "external"},
-	"history_search": {Category: "history", ReadOnly: true, ParallelSafe: true, Trust: "external"},
-	"memory_list":    {Category: "memory", ReadOnly: true, ParallelSafe: true, Trust: "model-notes"},
-	"memory_search":  {Category: "memory", ReadOnly: true, ParallelSafe: true, Trust: "model-notes"},
-	"memory_save":    {Category: "memory", Trust: "model-notes"},
-	"skill_list":     {Category: "skills", ReadOnly: true, ParallelSafe: true, Trust: "user", Core: true},
-	"skill_use":      {Category: "skills", ReadOnly: true, ParallelSafe: true, Trust: "user", Core: true},
-	"tool_search":    {Category: "skills", ReadOnly: true, ParallelSafe: true, Trust: "system", Core: true},
-	"tool_load":      {Category: "skills", ReadOnly: true, Trust: "system", Core: true},
-	"task":           {Category: "agent", ReadOnly: true, Trust: "system", Core: true},
-	"task_list":      {Category: "agent", ReadOnly: true, ParallelSafe: true, Trust: "system"},
-	"task_output":    {Category: "agent", ReadOnly: true, ParallelSafe: true, Trust: "system"},
-	"task_kill":      {Category: "agent", Trust: "system"},
+	"read_file":      {Category: "filesystem", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project", Core: true},
+	"write_file":     {Category: "filesystem", Effects: EffectWrite, Trust: "system", Core: true},
+	"edit_file":      {Category: "filesystem", Effects: EffectWrite, Trust: "system", Core: true},
+	"delete_path":    {Category: "filesystem", Effects: EffectWrite, Trust: "system", Core: true},
+	"apply_patch":    {Category: "filesystem", Effects: EffectWrite, Trust: "system", Core: true},
+	"list_dir":       {Category: "filesystem", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project", Core: true},
+	"glob":           {Category: "filesystem", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project", Core: true},
+	"grep":           {Category: "filesystem", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project", Core: true},
+	"todo_write":     {Category: "plan", Effects: EffectHarnessState, ReadOnly: true, Trust: "system", Core: true},
+	"run_command":    {Category: "exec", Effects: EffectWrite | EffectExec, Trust: "system", Core: true},
+	"run_tests":      {Category: "exec", Effects: EffectWrite | EffectExec, Trust: "system", Core: true},
+	"diagnostics":    {Category: "analysis", Effects: EffectRead | EffectExec, Trust: "project"},
+	"lsp":            {Category: "analysis", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project"},
+	"code_search":    {Category: "analysis", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project", Core: true},
+	"calls":          {Category: "analysis", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project"},
+	"repo_map":       {Category: "analysis", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project", Core: true},
+	"toolchain":      {Category: "analysis", Effects: EffectRead | EffectExec, Trust: "system"},
+	"datatable":      {Category: "analysis", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project"},
+	"quality":        {Category: "analysis", Effects: EffectRead | EffectWrite | EffectExec | EffectHarnessState, Trust: "project"},
+	"read_image":     {Category: "multimodal", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project"},
+	"read_artifact":  {Category: "filesystem", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "external", Core: true},
+	"web_fetch":      {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: true, ParallelSafe: true, Trust: "external"},
+	"web_search":     {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: true, ParallelSafe: true, Trust: "external"},
+	"history_search": {Category: "history", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "external"},
+	"memory_list":    {Category: "memory", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "model-notes"},
+	"memory_search":  {Category: "memory", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "model-notes"},
+	"memory_save":    {Category: "memory", Effects: EffectHarnessState, Trust: "model-notes"},
+	"skill_list":     {Category: "skills", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "user", Core: true},
+	"skill_use":      {Category: "skills", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "user", Core: true},
+	"tool_search":    {Category: "skills", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "system", Core: true},
+	"tool_load":      {Category: "skills", Effects: EffectRead, ReadOnly: true, Trust: "system", Core: true},
+	"task":           {Category: "agent", Effects: EffectRead, ReadOnly: true, Trust: "system", Core: true},
+	"task_list":      {Category: "agent", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "system"},
+	"task_output":    {Category: "agent", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "system"},
+	"task_kill":      {Category: "agent", Effects: EffectWrite | EffectExec, Trust: "system"},
 }
 
 // planSafeTools 是计划模式真正允许的工具集合。它比 ReadOnly 更窄：
@@ -148,7 +161,6 @@ var planSafeTools = map[string]bool{
 	"glob":          true,
 	"grep":          true,
 	"repo_map":      true,
-	"toolchain":     true,
 	"lsp":           true,
 	"code_search":   true,
 	"calls":         true,
@@ -184,6 +196,9 @@ func mergeMeta(t *Tool, m Tool) {
 	if t.Category == "" {
 		t.Category = m.Category
 	}
+	if t.Effects == 0 {
+		t.Effects = m.Effects
+	}
 	if !t.ReadOnly {
 		t.ReadOnly = m.ReadOnly
 	}
@@ -216,6 +231,10 @@ func RegisterDynamic(t Tool) bool {
 	}
 	if t.Category == "" {
 		t.Category = "mcp"
+	}
+	if t.Effects == 0 {
+		// MCP 是外部进程/远程服务，无法静态判断具体能力，按最宽影响面处理。
+		t.Effects = EffectRead | EffectWrite | EffectExec | EffectNetwork | EffectHarnessState
 	}
 	registryMu.Lock()
 	for i := range registry {
@@ -375,6 +394,38 @@ func GetBool(args map[string]interface{}, key string, def bool) bool {
 	return def
 }
 
+// EffectsOf 返回工具的影响面。未显式声明时按 ReadOnly 保守回退：
+// 只读工具视为 EffectRead，其余视为可能写盘。
+func EffectsOf(name string) Effect {
+	if t, ok := Find(name); ok {
+		if t.Effects != 0 {
+			return t.Effects
+		}
+		if t.ReadOnly {
+			return EffectRead
+		}
+		return EffectWrite
+	}
+	return EffectWrite
+}
+
+// HasEffect 判断工具是否带有指定影响面。
+func HasEffect(name string, mask Effect) bool { return EffectsOf(name)&mask != 0 }
+
+// NeedsApproval 判断一次具体调用是否需要走权限审批。
+// 大多数工具看静态 Effects；read_image 只有显式 save_compressed 时才写盘。
+func NeedsApproval(name string, args map[string]interface{}) bool {
+	if name == "read_image" && strings.TrimSpace(Get(args, "save_compressed")) != "" {
+		return true
+	}
+	// 记忆文件写在 .harness 下，不属于工作区源码，但也应经过审批；
+	// 不标 EffectWrite 是为了避免 memory_save 触发一次无意义的构建/测试验证。
+	if name == "memory_save" {
+		return true
+	}
+	return HasEffect(name, EffectWrite|EffectExec)
+}
+
 // IsReadOnly 判断工具是否为只读（不会改变工作区状态）。
 func IsReadOnly(name string) bool {
 	if t, ok := Find(name); ok {
@@ -387,9 +438,10 @@ func IsReadOnly(name string) bool {
 func IsPlanSafe(name string) bool { return planSafeTools[name] }
 
 // IsParallelSafe 判断工具能否与其它只读工具并行。
+// 执行/写盘类工具即使标了 ParallelSafe 也不能并行：它们会与读竞争工作区状态。
 func IsParallelSafe(name string) bool {
 	if t, ok := Find(name); ok {
-		return t.ParallelSafe
+		return t.ParallelSafe && !HasEffect(name, EffectWrite|EffectExec|EffectHarnessState)
 	}
 	return false
 }

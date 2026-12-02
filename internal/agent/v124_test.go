@@ -75,7 +75,7 @@ func TestUsageSplitV124(t *testing.T) {
 	if e.Turns() != 1 {
 		t.Fatalf("主模型轮数 = %d, 期望 1", e.Turns())
 	}
-	in, out, turns := e.fastUsage()
+	in, out, turns := e.usageLedger.fastUsage()
 	if turns != 2 {
 		t.Fatalf("快速模型轮数 = %d, 期望 2", turns)
 	}

@@ -90,6 +90,19 @@ func TestApplyScriptRollback(t *testing.T) {
 			t.Fatalf("脚本缺少关键片段 %q\n%s", want, s)
 		}
 	}
+	// 健康路径必须显式跳出；否则 :healthy 会直接落入 :healthfail，
+	// 新版本刚写健康标记就被 taskkill 并回滚。
+	healthy := strings.Index(s, ":healthy")
+	healthfail := strings.Index(s, ":healthfail")
+	if healthy < 0 || healthfail < 0 || healthy > healthfail {
+		t.Fatalf("脚本缺少 :healthy/:healthfail 顺序\n%s", s)
+	}
+	if between := s[healthy:healthfail]; !strings.Contains(between, "goto update_ok") {
+		t.Fatalf(":healthy 未跳出到 :update_ok，会落入回滚分支：\n%s", between)
+	}
+	if !strings.Contains(s, ":update_ok") {
+		t.Fatalf("脚本缺少 :update_ok 成功分支\n%s", s)
+	}
 	// 不带重启时不应出现 start
 	if s2 := ApplyScript("a.exe", "b.exe", false); containsStr(s2, `start "" "%TARGET%"`) {
 		t.Fatal("relaunch=false 时不应启动新进程")

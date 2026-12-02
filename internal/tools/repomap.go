@@ -42,6 +42,10 @@ func runRepoMap(ctx *Context, args map[string]interface{}) (Result, error) {
 	if root == "" {
 		root = ctx.WorkDir
 	}
+	// 先授权再 Stat：UNC 路径的 SMB/NTLM 认证不能发生在用户确认之前。
+	if err := guardRead(ctx, root, "仓库地图"); err != nil {
+		return Result{}, err
+	}
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
 		return Result{}, fmt.Errorf("目录不存在：%s", root)
 	}

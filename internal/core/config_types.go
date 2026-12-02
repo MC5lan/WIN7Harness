@@ -1,0 +1,241 @@
+package core
+
+import "strings"
+
+// Provider 描述一个 OpenAI 兼容的模型服务端点。
+// 只要对方实现了 POST {BaseURL}/chat/completions 即可接入，
+// 因此官方 OpenAI、DeepSeek、Moonshot、通义、Ollama、LM Studio、vLLM、llama.cpp server 全部通用。
+type Provider struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	BaseURL string `json:"base_url"`
+	// APIKey 只在内存里保存明文；落盘时清空，改为写 APIKeyEnc。
+	APIKey string `json:"api_key,omitempty"`
+	// APIKeyEnc 是 DPAPI 加密后的 Key（dpapi:v1:base64）；拷贝到
+	// 其他 Windows 用户/机器上无法解密，加载时会提示重新填写。
+	APIKeyEnc string `json:"api_key_enc,omitempty"`
+	// KeyLoaded 表示本次启动是否成功把 APIKeyEnc 解成了 APIKey。
+	// 用于区分“用户显式清空 Key”和“密文暂时解不开”：前者应删除密文，
+	// 后者必须保留密文，避免一次解密失败就把可恢复的 Key 永久抹掉。
+	KeyLoaded bool     `json:"-"`
+	Model     string   `json:"model"`
+	Models    []string `json:"models,omitempty"`
+	Local     bool     `json:"local,omitempty"`
+	NoAuth    bool     `json:"no_auth,omitempty"`
+}
+
+// Hook 在工具执行前后触发的本地命令。退出码非 0 时 pre_tool 会阻止本次工具执行。
+type Hook struct {
+	Event      string `json:"event"`   // pre_tool | post_tool | turn_end
+	Match      string `json:"match"`   // 工具名，支持 * 通配与逗号分隔多个
+	Command    string `json:"command"` // 要执行的命令行
+	TimeoutSec int    `json:"timeout"` // 超时秒数，默认 30
+}
+
+// MCPServer 一个 MCP 服务。配了 Command 走本地 stdio，配了 URL 走远程 HTTP/SSE。
+type MCPServer struct {
+	Name    string   `json:"name"`
+	Command string   `json:"command"`
+	Args    []string `json:"args,omitempty"`
+	Env     []string `json:"env,omitempty"`     // 形如 KEY=VALUE
+	URL     string   `json:"url,omitempty"`     // 远程 MCP 地址，如 https://mcp.example.com/mcp
+	Headers []string `json:"headers,omitempty"` // 远程请求头，形如 Authorization: Bearer xxx
+	Enabled bool     `json:"enabled"`
+}
+
+// IsRemote 判断是否为远程 MCP。
+func (m MCPServer) IsRemote() bool { return m.URL != "" }
+
+// Target 返回一句人类可读的连接目标。
+func (m MCPServer) Target() string {
+	if m.URL != "" {
+		return m.URL
+	}
+	return strings.TrimSpace(m.Command + " " + strings.Join(m.Args, " "))
+}
+
+// Redacted 返回隐去密钥的头信息，用于日志与界面展示。
+func (m MCPServer) Redacted() []string {
+	var out []string
+	for _, h := range m.Headers {
+		k, v, ok := strings.Cut(h, ":")
+		if !ok {
+			// 畸形头没有冒号：只要整串疑似凭据就整段打码，不能原样外发。
+			if looksSecretValue(h) || looksSecretToken(h) {
+				out = append(out, "***")
+			} else {
+				out = append(out, h)
+			}
+			continue
+		}
+		if looksSecret(k) || looksSecretValue(v) || looksSecretToken(v) {
+			out = append(out, strings.TrimSpace(k)+": ***")
+			continue
+		}
+		out = append(out, strings.TrimSpace(k)+": "+strings.TrimSpace(v))
+	}
+	return out
+}
+
+func looksSecret(key string) bool {
+	k := strings.ToLower(key)
+	for _, w := range []string{"authorization", "token", "key", "secret", "cookie"} {
+		if strings.Contains(k, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// Config 是全局配置，落盘为 %APPDATA%\WIN7Harness\config.json。
+type Config struct {
+	Version       string `json:"version"`
+	PresetVersion int    `json:"preset_version"`
+	Onboarded     bool   `json:"onboarded"`
+
+	Providers      []Provider `json:"providers"`
+	ActiveProvider int        `json:"active_provider"`
+
+	// PortableSecrets 是便携模式下用“U 盘密码”加密的 Key 集合。
+	// 格式 pwd:v1:...；标准模式不写这个字段，DPAPI 密文和它互斥。
+	PortableSecrets string `json:"portable_secrets,omitempty"`
+
+	// 网络：TLS 兜底与代理。代理默认跟随系统（WinINET）设置。
+	TLSInsecure bool   `json:"tls_insecure,omitempty"` // 跳过证书校验，仅排障用
+	TLSExtraCA  string `json:"tls_extra_ca,omitempty"` // 补充根证书 PEM 路径
+	ProxyMode   string `json:"proxy_mode,omitempty"`   // system | direct | manual
+	ProxyURL    string `json:"proxy_url,omitempty"`    // 手动代理，如 http://127.0.0.1:7890
+
+	Model       string  `json:"model"`
+	Temperature float64 `json:"temperature"`
+	MaxTokens   int     `json:"max_tokens"`
+	TimeoutSec  int     `json:"timeout_sec"`
+
+	SystemPrompt string `json:"system_prompt"`
+	// WorkDir 是默认工作目录：新会话默认用它，单个会话可以在会话内改成别的目录。
+	WorkDir string `json:"work_dir"`
+	// RecentDirs 是最近用过的工作区，供会话内切换时一键选回。
+	RecentDirs []string `json:"recent_dirs,omitempty"`
+
+	Theme     string `json:"theme"`      // dark | light | hc（高对比）
+	FontScale int    `json:"font_scale"` // 内容文字缩放百分比 80~200
+	// 面板宽度（逻辑像素，96dpi）：由分隔条拖拽决定并记忆。
+	// 0 表示用内置默认值（侧栏 232 / 检查器 272）。
+	SideW int `json:"side_w,omitempty"`
+	InspW int `json:"insp_w,omitempty"`
+	// ShowInsp 记忆检查器是否展开：关掉的人重启后不该又冒出来，
+	// 开着的人也不该每次都要重新点一遍。
+	ShowInsp    bool   `json:"show_insp,omitempty"`
+	AutoApprove bool   `json:"auto_approve"`  // 自动执行低危命令（写文件/读文件）
+	SendOnEnter bool   `json:"send_on_enter"` // Enter 发送，Shift+Enter 换行
+	DiffPreview string `json:"diff_preview"`  // 写盘前差异预览：off | large | always
+	// RenderMode 渲染后端：空/canvas = 矢量抗锯齿（默认）；gdi = 兼容渲染。
+	// Win7 老显卡、16bpp、远程桌面下矢量光栅可能偏慢，GDI 更稳更快。
+	// 改动需要重启生效（Canvas 在窗口创建时选择后端）。
+	RenderMode string `json:"render_mode,omitempty"`
+	// KeyBindings 是"动作 -> 组合键"的可覆盖映射，如 {"historySearch":"ctrl+r"}。
+	// 缺失项由 DefaultConfig 兜底，旧配置文件无需修改即可用。
+	KeyBindings  map[string]string `json:"keybindings,omitempty"`
+	ShowThinking bool              `json:"show_thinking"`
+	MaxSubTasks  int               `json:"max_sub_tasks"` // 批量派发子任务上限 1..8，默认 3
+	ReasoningOn  bool              `json:"reasoning_on"`
+	// ReasoningEffort 控制支持该参数的模型思考强度：auto（默认，不发送）/
+	// low / medium / high。只对明确支持 OpenAI reasoning_effort 的端点生效；
+	// 不支持时请求会自动降级重试。
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	// LowMemory 低内存模式：为 32 位进程与小内存机器收紧上下文预算、工具输出、
+	// 索引规模与图片尺寸，代价是能读的内容变少（详见 core.MemProfile）。
+	LowMemory bool `json:"low_memory,omitempty"`
+	// VerifyMode 自动验证：改完代码后自动跑构建 + 测试，失败把摘要交回模型继续修。
+	// off | auto，空值表示关闭（用 /verify on 打开）。
+	VerifyMode string `json:"verify_mode,omitempty"`
+	// CostBoard 在状态栏显示实时成本与缓存命中率（默认开启，可在设置里关掉）。
+	CostBoard bool `json:"cost_board,omitempty"`
+	// RouterOn 模型路由：上下文压缩与只读子代理改用 FastModel，主对话不变。
+	// 默认关闭——省钱的前提是"快速模型够用"，这个判断交给用户，不替他做。
+	RouterOn bool `json:"router_on,omitempty"`
+	// FastModel 轻任务模型；为空时即便 RouterOn 打开也全部走主模型。
+	FastModel string `json:"fast_model,omitempty"`
+	// —— 手机远程指挥台（v1.27）——
+	// 默认关闭：这不是"默认该开"的功能。开了它，同一局域网内任何设备
+	// 都有可能摸到这台机器上的对话，必须由用户自己决定打开。
+	RemoteEnabled bool `json:"remote_enabled,omitempty"`
+	RemotePort    int  `json:"remote_port,omitempty"` // 默认 8765
+	// RemoteLAN 监听所有网卡（手机可访问）；false 时只监听 127.0.0.1，
+	// 相当于"本机浏览器预览"，不给局域网留口子。
+	RemoteLAN bool `json:"remote_lan,omitempty"`
+	// RemoteHTTPS（v1.28）用自签证书走 TLS。局域网里有别人的 Wi-Fi 时
+	// 开着更稳：配对码和指令不再明文过网。
+	// 代价是手机第一次访问会多一次"继续访问"的确认，所以默认关闭。
+	RemoteHTTPS bool `json:"remote_https,omitempty"`
+	// RemoteApproval（v1.28）把需要确认的高危操作同步推到手机，
+	// 手机点了就算答复。默认开启：开了指挥台的人基本都在等这个。
+	RemoteApproval bool `json:"remote_approval,omitempty"`
+	// RemoteApprovalSet 区分"没配置过"与"配置成 false"。
+	RemoteApprovalSet bool `json:"remote_approval_set,omitempty"`
+
+	// —— 更新检查（v1.27）——
+	// UpdateURL 是更新清单地址（JSON）。为空则更新检查整体不可用，
+	// 不做任何默认联网行为。
+	UpdateURL string `json:"update_url,omitempty"`
+	// CheckUpdateOnStart 启动时静默查一次；只提示，不自动下载替换。
+	CheckUpdateOnStart bool `json:"check_update_on_start,omitempty"`
+	// UpdateSource 更新源：github（Releases API + SHA256SUMS）| manifest（签名清单）。
+	UpdateSource string `json:"update_source,omitempty"`
+	// UpdateRepo 是 GitHub 仓库 owner/repo，只接受字母数字下划线点划线，防止 URL 注入。
+	UpdateRepo string `json:"update_repo,omitempty"`
+	// AutoDownloadUpdate 在发现新版本时后台下载并校验，暂存到 updates 目录；
+	// 不自动替换正在运行的 exe，重启后由用户确认安装。
+	AutoDownloadUpdate bool `json:"auto_download_update,omitempty"`
+
+	// NoFoldTools 关闭"工具卡按组合并"。默认零值即开启，故用反向字段存盘：
+	// 老配置里没有这个键，反序列化后仍是 false，正好保持默认开启，
+	// 不会像正向 bool 那样把"默认 true"读成"用户关掉了"。
+	NoFoldTools bool `json:"no_fold_tools,omitempty"`
+
+	// SubTaskMaxChars 单个子任务回灌给主对话的字数上限，0 表示默认 6000。
+	// 子代理能读一万行日志，主对话只需要它的判断，不设上限等于让一次派发吃掉半屏上下文。
+	SubTaskMaxChars int `json:"sub_task_max_chars,omitempty"`
+
+	// 本地命令钩子：工具执行前后、每轮结束时触发，用于自动格式化、检查、通知。
+	Hooks []Hook `json:"hooks,omitempty"`
+	// 价格（每百万 token，美元），仅用于本地估算，不联网查询。
+	PriceIn  float64 `json:"price_in"`
+	PriceOut float64 `json:"price_out"`
+
+	// 预算护栏：0 表示不限制。会话累计用量触及上限时自动停止继续调用模型，
+	// 只提示、不改配置、不扣费，用户可显式继续。
+	MaxCost      float64 `json:"max_cost"`      // 单会话累计花费上限（美元）
+	BudgetTokens int     `json:"budget_tokens"` // 单会话累计 token 上限
+	BudgetWarn   bool    `json:"budget_warn"`   // 达到 80% 时是否提示
+	// MaxToolRounds 单次请求内的工具循环轮数上限。0（默认）表示使用
+	// DefaultToolRounds（120）；正数按用户设置。撞顶不会失败，而是暂停
+	// 问用户要不要继续（同意则翻倍）。
+	MaxToolRounds int `json:"max_tool_rounds,omitempty"`
+	// ContextWindow 模型的上下文窗口（token）。自动压缩阈值按它算：
+	// 换了窗口更大的模型，就不该还沿用旧模型的小阈值。0 = 按 128k 估算。
+	ContextWindow int `json:"context_window,omitempty"`
+	// ToolProfile 控制每轮发给模型的工具定义：auto（默认，按窗口自动）/ full / core / plan。
+	// plan 模式另外会强制只读，和这里的值无关。
+	// 工具太多会挤占上下文，也会诱导模型调用用不上的工具。
+	ToolProfile string `json:"tool_profile,omitempty"`
+	// DisabledSkills 禁用指定技能（内置技能也可禁用），按名称不区分大小写。
+	DisabledSkills []string `json:"disabled_skills,omitempty"`
+	// PromptCache 控制 Anthropic 风格 cache_control：auto（默认，只对已知网关）/ off / anthropic。
+	PromptCache string `json:"prompt_cache,omitempty"`
+	// SubAgentTimeoutSec 单个子代理任务的超时（秒）。0 = 默认 20 分钟。
+	// 老值硬编码 8 分钟，分析一个大模块 + 跑一次构建必然超时。
+	SubAgentTimeoutSec int `json:"subagent_timeout_sec,omitempty"`
+	// MCP 服务列表，启动时按需连接，工具自动并入工具集。
+	MCPServers []MCPServer `json:"mcp_servers,omitempty"`
+
+	// PermMode 权限模式：ask（默认，写操作询问）/ auto（自动）/ plan（只读）。
+	PermMode string `json:"perm_mode,omitempty"`
+	// PermRules 权限规则，形如 "allow:run_command:go *"、"deny:run_command:rm -rf *"。
+	PermRules []string `json:"perm_rules,omitempty"`
+	// PermDirs 允许写入的额外目录（工作区之外）。
+	PermDirs []string `json:"perm_dirs,omitempty"`
+	// SandboxMode 子进程沙箱：off（默认）/ restricted（禁用最大权限）/ low（restricted + Low IL）。
+	// low 会让子进程无法写普通中完整性目录，适合只读命令；需要写工作区时用 restricted 或 off。
+	SandboxMode string `json:"sandbox_mode,omitempty"`
+}

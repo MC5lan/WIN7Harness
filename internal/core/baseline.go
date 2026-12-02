@@ -4,6 +4,7 @@ package core
 // 与本地基线对比给出回归结论。全部为纯函数 + 一次落盘，便于在 Win7 单测里跑。
 
 import (
+	"crypto/sha1"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -29,8 +30,23 @@ type BenchBaseline struct {
 	Cases     map[string]BenchCase `json:"cases"`
 }
 
-// BaselinePath 返回性能基线文件路径。
+// BaselinePath 返回全局性能基线文件路径（兼容旧调用）。
 func BaselinePath() string { return filepath.Join(DataDir(), "bench-baseline.json") }
+
+// BaselinePathFor 返回按工作区隔离的性能基线路径。
+// 同一台机器上的两个项目同名 benchmark 不应互相比较。
+func BaselinePathFor(workDir string) string {
+	workDir = strings.TrimSpace(workDir)
+	if workDir == "" {
+		return BaselinePath()
+	}
+	if abs, err := filepath.Abs(workDir); err == nil {
+		workDir = abs
+	}
+	workDir = strings.ToLower(filepath.Clean(workDir))
+	sum := sha1.Sum([]byte(workDir))
+	return filepath.Join(DataDir(), fmt.Sprintf("bench-baseline-%x.json", sum[:6]))
+}
 
 // ParseBenchOutput 解析 `go test -bench . -benchmem` 的输出。
 // 只认以 Benchmark 开头的行，其余（PASS/ok/自定义日志）一律跳过。

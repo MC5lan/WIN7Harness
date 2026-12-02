@@ -34,6 +34,15 @@ func init() {
 // 或用 background=true + task_output 增量读。
 const maxOutputBytes = 48 * 1024
 
+// guardExecRoot 对执行目录做与文件写相同的越界/UNC 确认。
+// 策略已经 PreApproved 时不再二次弹窗。
+func guardExecRoot(ctx *Context, dir, action string) error {
+	if ctx == nil || ctx.PreApproved || strings.TrimSpace(dir) == "" {
+		return nil
+	}
+	return guardEscapes(ctx, dir, action)
+}
+
 func runCommand(ctx *Context, args map[string]interface{}) (Result, error) {
 	cmdline := strings.TrimSpace(Get(args, "command"))
 	if cmdline == "" {
@@ -43,6 +52,10 @@ func runCommand(ctx *Context, args map[string]interface{}) (Result, error) {
 		return Result{}, err
 	}
 	cwd := core.ResolvePath(ctx.WorkDir, Get(args, "cwd"))
+	// 执行目录也是执行边界：工作区外/UNC 需要确认，不能只检查命令文本。
+	if err := guardExecRoot(ctx, cwd, "执行命令"); err != nil {
+		return Result{}, err
+	}
 	timeout := GetInt(args, "timeout", 120)
 	_, hasTimeout := args["timeout"]
 	if timeout <= 0 {

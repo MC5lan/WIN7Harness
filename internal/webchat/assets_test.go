@@ -1,0 +1,45 @@
+//go:build windows
+
+package webchat
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestRenderIndexHTMLInjectsSplitAssetsAndCSP(t *testing.T) {
+	html := renderIndexHTML()
+	if strings.Contains(html, "{{APP_CSS}}") || strings.Contains(html, "{{APP_JS}}") {
+		t.Fatal("模板占位符没有被替换")
+	}
+	if !strings.Contains(html, "Content-Security-Policy") || !strings.Contains(html, "connect-src 'none'") {
+		t.Fatal("页面缺少 CSP")
+	}
+	if strings.Contains(html, "unsafe-inline") {
+		t.Fatal("CSP 不应再允许 unsafe-inline")
+	}
+	if strings.Contains(html, "'unsafe-eval'") {
+		t.Fatal("CSP 不应再允许 unsafe-eval")
+	}
+	if !strings.Contains(html, `<style nonce="`) {
+		t.Fatal("内联样式应使用 nonce")
+	}
+	if !strings.Contains(html, "script-src 'nonce-") || !strings.Contains(html, `<script nonce="`) {
+		t.Fatal("内联启动脚本应使用 nonce")
+	}
+	if strings.Contains(html, "{{APP_NONCE}}") {
+		t.Fatal("nonce 占位符没有被替换")
+	}
+	if strings.Contains(html, ` onclick="`) {
+		t.Fatal("index.html 不应再保留内联 onclick")
+	}
+	if !strings.Contains(html, "color-scheme:light") {
+		t.Fatal("app.css 没有注入")
+	}
+	if !strings.Contains(html, "function onEvent") {
+		t.Fatal("app.js 没有注入")
+	}
+	if len(html) < len(indexCSS)+len(indexJS) {
+		t.Fatalf("渲染结果小于拆分资源总和：html=%d css=%d js=%d", len(html), len(indexCSS), len(indexJS))
+	}
+}

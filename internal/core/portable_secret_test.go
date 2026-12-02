@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -166,6 +167,60 @@ func TestPortableLockedSavePreservesCiphertext(t *testing.T) {
 	// 密文本身不应因为改了主题就被重写。
 	if strings.Count(string(before), "portable_secrets") != strings.Count(string(after), "portable_secrets") {
 		t.Fatalf("锁定状态下不应改动 portable_secrets")
+	}
+}
+
+func TestPortableTolerantRepairPreservesCiphertext(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("WIN7HARNESS_HOME", dir)
+	t.Setenv("WIN7HARNESS_PORTABLE", "1")
+	resetPortableState()
+
+	cfg := DefaultConfig()
+	cfg.Providers[cfg.ActiveProvider].APIKey = "sk-repair-123"
+	if err := SetPortablePassword("password-123456"); err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	// 模拟用户手改出一个坏字段；容错修复会立即把配置写回。
+	raw, err := os.ReadFile(ConfigPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]interface{}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["budget_tokens"] = "oops"
+	broken, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ConfigPath(), broken, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	resetPortableState()
+	Load()
+	if !PortableSecretsPresent() {
+		t.Fatal("容错修复把 portable_secrets 清掉了")
+	}
+	if err := UnlockPortableSecrets("password-123456"); err != nil {
+		t.Fatalf("修复后密文应仍可解锁：%v", err)
+	}
+	snap := Get()
+	if got := snap.Providers[snap.ActiveProvider].APIKey; got != "sk-repair-123" {
+		t.Fatalf("修复后 Key 丢失：%q", got)
+	}
+	after, err := os.ReadFile(ConfigPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(after), "portable_secrets") {
+		t.Fatalf("修复后的 config.json 不再包含 portable_secrets：%s", after)
 	}
 }
 

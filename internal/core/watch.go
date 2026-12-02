@@ -302,18 +302,20 @@ func LoadWatches(path string) *WatchStore {
 	if path == "" {
 		return &WatchStore{Path: path}
 	}
-	var loaded WatchStore
-	found, loadErr := loadStoreFile(path, "守护规则损坏，已备份为 %s，请重新登记", &loaded)
-	if !found {
+	return cachedStore(path, func() interface{} {
 		st := &WatchStore{Path: path}
-		st.LoadErr = loadErr
-		return st
-	}
-	loaded.Path = path
-	if loaded.Snapshots == nil {
-		loaded.Snapshots = map[string]Snapshot{}
-	}
-	return &loaded
+		var loaded WatchStore
+		found, loadErr := loadStoreFile(path, "守护规则损坏，已备份为 %s，请重新登记", &loaded)
+		if !found {
+			st.LoadErr = loadErr
+			return st
+		}
+		loaded.Path = path
+		if loaded.Snapshots == nil {
+			loaded.Snapshots = map[string]Snapshot{}
+		}
+		return &loaded
+	}).(*WatchStore)
 }
 
 // Save 原子写入（MkdirAll + WriteFileAtomic，0600）。

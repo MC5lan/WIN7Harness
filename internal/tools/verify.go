@@ -40,6 +40,14 @@ func ctxDone(ctx *Context) <-chan struct{} {
 	return ctx.Ctx.Done()
 }
 
+// ctxSandbox 提取可选的沙箱档位；自动验证与 run_command 共用同一档。
+func ctxSandbox(ctx *Context) string {
+	if ctx == nil {
+		return ""
+	}
+	return ctx.SandboxMode
+}
+
 // VerifyProject 对目录做一次构建 + 测试验证。
 // timeout <= 0 时按单步 300 秒。
 func VerifyProject(ctx *Context, cwd, extraArgs string, timeout time.Duration) VerifyResult {
@@ -90,7 +98,7 @@ func verifyProject(ctx *Context, cwd, extraArgs string, timeout time.Duration, c
 		if ctx != nil && ctx.Progress != nil {
 			ctx.Progress("$ " + cmd)
 		}
-		out, code, err := runShell(cmd, cwd, timeout, nil, ctxDone(ctx))
+		out, code, err := runShellSandboxed(cmd, cwd, timeout, nil, ctxSandbox(ctx), ctxDone(ctx))
 		if err != nil && out == "" {
 			res.Report = trimVerifyReport(fmt.Sprintf("构建无法启动：%v", err))
 			res.Duration = time.Since(start)
@@ -123,7 +131,7 @@ func verifyProject(ctx *Context, cwd, extraArgs string, timeout time.Duration, c
 	if ctx != nil && ctx.Progress != nil {
 		ctx.Progress("$ " + cmd)
 	}
-	out, code, err := runShell(cmd, cwd, timeout, nil, ctxDone(ctx))
+	out, code, err := runShellSandboxed(cmd, cwd, timeout, nil, ctxSandbox(ctx), ctxDone(ctx))
 	if err != nil && out == "" {
 		res.Report = trimVerifyReport(fmt.Sprintf("测试无法启动：%v", err))
 		res.Duration = time.Since(start)

@@ -44,10 +44,7 @@ type CostSnapshot struct {
 
 // recordCache 记录最近一次请求的缓存命中率。
 func (e *Engine) recordCache(u llm.Usage) {
-	r := u.CachedRatio()
-	e.verifyMu.Lock()
-	e.lastHitRate = r
-	e.verifyMu.Unlock()
+	e.turnState.setLastHit(u.CachedRatio())
 }
 
 // price 返回当前计价口径：用户填了自定义单价就用它（缓存按输入价的 10% 估算），
@@ -68,6 +65,12 @@ func (e *Engine) price() (core.Price, bool) {
 
 func (e *Engine) costOf(prompt, cached, completion int) float64 {
 	p, _ := e.price()
+	return costWithPrice(p, prompt, cached, completion)
+}
+
+// costWithPrice 用给定单价计算一次用量，供 Budget / CostSnapshot 共用，
+// 避免预算护栏和成本看板各算一套。
+func costWithPrice(p core.Price, prompt, cached, completion int) float64 {
 	if cached < 0 {
 		cached = 0
 	}
@@ -143,9 +146,7 @@ func (e *Engine) CostSnapshot() CostSnapshot {
 			s.HitRate = 1
 		}
 	}
-	e.verifyMu.Lock()
-	s.LastHit = e.lastHitRate
-	e.verifyMu.Unlock()
+	s.LastHit = e.turnState.lastHit()
 	return s
 }
 

@@ -3,7 +3,6 @@
 package tools
 
 import (
-	"os"
 	"os/exec"
 	"syscall"
 )
@@ -26,7 +25,7 @@ func startBgProc(cmdline, cwd string, sink func([]byte), sandboxMode string) (*b
 	if cwd != "" {
 		cmd.Dir = cwd
 	}
-	cmd.Env = append(os.Environ(), "PAGER=cat", "GIT_PAGER=cat")
+	cmd.Env = append(childEnv(), "PAGER=cat", "GIT_PAGER=cat")
 	// 独立进程组，kill 时能整组带走。
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	w := sinkWriter{sink}

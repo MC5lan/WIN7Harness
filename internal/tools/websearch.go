@@ -81,7 +81,7 @@ func runWebSearch(ctx *Context, args map[string]interface{}) (Result, error) {
 	var hits []searchHit
 	var engine string
 	for _, e := range searchEngines {
-		h, err := e.search(query, webSearchTimeout)
+		h, err := e.search(baseContext(ctx), query, webSearchTimeout)
 		if err != nil {
 			lastErr = err
 			continue
@@ -151,7 +151,7 @@ var searchEngines = []searchEngine{
 	},
 }
 
-func (e searchEngine) search(query string, timeout time.Duration) ([]searchHit, error) {
+func (e searchEngine) search(parent context.Context, query string, timeout time.Duration) ([]searchHit, error) {
 	addr := e.build(query)
 	u, err := url.Parse(addr)
 	if err != nil {
@@ -170,7 +170,10 @@ func (e searchEngine) search(query string, timeout time.Duration) ([]searchHit, 
 			return checkPublicURL(req.URL)
 		},
 	}
-	reqCtx, cancel := context.WithTimeout(context.Background(), timeout)
+	if parent == nil {
+		parent = context.Background()
+	}
+	reqCtx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, addr, nil)
 	if err != nil {

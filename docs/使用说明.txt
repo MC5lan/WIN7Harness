@@ -1,16 +1,19 @@
-WIN7 Harness v3.0.2 —— 使用说明
+WIN7 Harness v3.1.0 —— 使用说明
 ================================================================
 
 一个能在 Windows 7 SP1 上跑起来的本地 AI 编程智能体。
-静态 Go 核心 + 随包分发的 WebView2 Fixed 109 界面；完整包不是单文件/零依赖，
-下载约 0.7 GB、安装约 0.9 GB。不依赖系统安装的 WebView2 Evergreen、.NET 或 Electron。
+静态 Go 核心 + 随包分发的 WebView2 Fixed 109 界面；分架构包不是单文件/零依赖，
+64 位安装包约 156 MB，32 位安装包约 143 MB；安装后约 0.5–0.9 GB。
+免安装时下载对应架构的便携 ZIP，也只带本架构 exe 与 WebView2。
+不依赖系统安装的 WebView2 Evergreen、.NET 或 Electron。
 WebView2 界面说明见 docs/webview2-ui.md；v3.0.0 已移除 GDI 自绘界面，下文标注“兼容渲染 / GDI”的段落仅作历史说明，不适用于当前版本。
 
 ----------------------------------------------------------------
 一、安装与升级
 ----------------------------------------------------------------
-推荐用安装包：
-  WIN7Harness-v3.0.2-Setup.exe
+推荐用安装包（按系统位数二选一）：
+  WIN7Harness-v3.1.0-amd64-Setup.exe   （64 位 Windows 7）
+  WIN7Harness-v3.1.0-386-Setup.exe     （32 位 Windows 7）
 
 双击后按向导走：
 
@@ -1627,7 +1630,7 @@ skill_list / 工作区路径，不会再扫描整个 C:\Users。
    - 当前用户/便携安装仍支持应用内下载并替换 exe。
 
 5. 构建
-   - Windows 一键：build\build-release.ps1（双架构 exe + 安装包）。
+   - Windows 一键：build\build-release.ps1（双架构 exe + 两个分架构安装包，发布时分别打包）。
    - 安装器脚本：build\installer.iss；简体中文语言文件随仓库放在
      build\installer-lang\ChineseSimplified.isl。
    - Inno Setup 锁 6.7.x（支持 Win7）；7.x 不要用于 Win7 发布包。

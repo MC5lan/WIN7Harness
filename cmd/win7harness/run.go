@@ -293,6 +293,14 @@ func (r *runner) onEvent(ev agent.Event) {
 		r.usageOut += ev.Usage.CompletionTokens
 		r.mu.Unlock()
 		r.signal()
+	case "notice":
+		if r.opt.Format == "text" && !r.opt.Quiet && ev.Text != "" {
+			fmt.Fprintln(os.Stderr, "提示："+ev.Text)
+		}
+	case "budget":
+		if ev.Text != "" {
+			fmt.Fprintln(os.Stderr, "预算："+ev.Text)
+		}
 	case "error":
 		r.mu.Lock()
 		r.errText = ev.Text

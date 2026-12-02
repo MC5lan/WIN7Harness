@@ -284,20 +284,25 @@ func LoadSchedules(path string) *ScheduleStore {
 	if path == "" {
 		return &ScheduleStore{Path: path}
 	}
-	var loaded ScheduleStore
-	found, loadErr := loadStoreFile(path, "定时任务清单损坏，已备份为 %s，请重新登记（原文件保留以便排查）", &loaded)
-	if !found {
+	return cachedStore(path, func() interface{} {
 		st := &ScheduleStore{Path: path}
-		st.LoadErr = loadErr
-		return st
-	}
-	loaded.Path = path
-	for _, it := range loaded.Items {
-		if it.NextRun.IsZero() && it.Enabled {
-			it.NextRun = it.nextRun(time.Now())
+		var loaded ScheduleStore
+		found, loadErr := loadStoreFile(path, "定时任务清单损坏，已备份为 %s，请重新登记（原文件保留以便排查）", &loaded)
+		if !found {
+			st.LoadErr = loadErr
+			return st
 		}
-	}
-	return &loaded
+		loaded.Path = path
+		for _, it := range loaded.Items {
+			if it == nil {
+				continue
+			}
+			if it.NextRun.IsZero() && it.Enabled {
+				it.NextRun = it.nextRun(time.Now())
+			}
+		}
+		return &loaded
+	}).(*ScheduleStore)
 }
 
 // Save 原子写入（MkdirAll + WriteFileAtomic，0600；已加锁）。

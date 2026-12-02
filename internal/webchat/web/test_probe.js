@@ -1,5 +1,6 @@
 (async function () {
   'use strict';
+  try {
   const checks = [];
   const errors = [];
   const started = Date.now();
@@ -21,6 +22,9 @@
   };
 
   check('page-loaded', !!document.body && !!$('input') && typeof window.state === 'function');
+  const appShell = document.querySelector('.app');
+  check('css-applied', !!appShell && getComputedStyle(appShell).display === 'grid',
+    appShell ? getComputedStyle(appShell).display : 'missing .app');
   const ready = await waitFor(() => typeof window.state === 'function' && $('input'), 10000);
   check('bindings-ready', ready);
   if (!ready) {
@@ -62,13 +66,48 @@
   for (const tab of tabs) {
     const name = tab.dataset.tab || 'unknown';
     tab.click();
-    await sleep(100);
+    // 设置页有异步读取；固定 sleep 100ms 在负载高时会误判“没有控件”。
+    await waitFor(() => {
+      const c = $('settingsContent');
+      const t = c ? c.textContent.trim() : '';
+      return t.length > 0 && !t.includes('正在读取') && !t.includes('正在运行');
+    }, 2500);
     const content = $('settingsContent');
     check('settings-' + name, !!content && content.textContent.trim().length > 0, content ? content.textContent.trim().slice(0, 80) : 'missing');
     const controlCount = content ? content.querySelectorAll('input, select, textarea, button').length : 0;
     const readOnlyPage = name === 'workspace' || name === 'usage';
     check('settings-controls-' + name, controlCount > 0 || readOnlyPage, controlCount);
   }
+
+  const composerModel = $('composerModel');
+  check('composer-model-select', !!composerModel && composerModel.tagName === 'SELECT', composerModel ? composerModel.tagName : 'missing');
+  window.showView('settings');
+  window.setSettingsTab('model');
+  const modelList = $('s_modelList');
+  check('settings-model-list', !!modelList && modelList.options.length > 0, modelList ? modelList.options.length : 0);
+  if (modelList && modelList.options.length) {
+    modelList.selectedIndex = 0;
+    modelList.dispatchEvent(new Event('change', { bubbles: true }));
+    check('settings-model-pick', $('s_model').value === modelList.value, $('s_model').value);
+  }
+  const catalog = $('s_modelCatalog');
+  check('settings-model-catalog', !!catalog && catalog.textContent.trim().length > 0, catalog ? catalog.textContent.trim().slice(0, 80) : 'missing');
+  check('settings-model-filter', !!$('s_modelFilter'), $('s_modelFilter') ? $('s_modelFilter').type : 'missing');
+  const ddl = id => { const el = $(id); return el && el.tagName === 'SELECT' ? el.options.length : -1; };
+  check('settings-temp-select', ddl('s_temp') >= 6, ddl('s_temp'));
+  check('settings-context-select', ddl('s_ctx') >= 6, ddl('s_ctx'));
+  check('settings-maxtok-select', ddl('s_maxtok') >= 5, ddl('s_maxtok'));
+  check('settings-maxround-select', ddl('s_maxrounds') >= 5, ddl('s_maxrounds'));
+  window.openSettingsTab('look');
+  check('settings-fontscale-select', ddl('s_fontscale') >= 5, ddl('s_fontscale'));
+  window.openSettingsTab('budget');
+  check('settings-budget-select', ddl('s_budget') >= 5, ddl('s_budget'));
+  check('settings-subto-select', ddl('s_subto') >= 5, ddl('s_subto'));
+  window.openSettingsTab('auto');
+  check('settings-maxtasks-select', ddl('s_maxtasks') >= 5, ddl('s_maxtasks'));
+  window.openSettingsTab('network');
+  check('settings-timeout-select', ddl('s_timeout') >= 5, ddl('s_timeout'));
+  window.openSettingsTab('model');
 
   for (const ctab of Array.from(document.querySelectorAll('.ctab'))) {
     const name = ctab.dataset.ctab || 'unknown';
@@ -182,6 +221,56 @@
     check('backend.session-new-id', false);
   }
 
+  const beforePhases = document.querySelectorAll('.msg').length;
+  window.agentEvent({ kind: 'reasoning', text: 'probe think 1' });
+  window.agentEvent({ kind: 'content', text: 'probe draft 1' });
+  window.agentEvent({ kind: 'tool_start', id: 'probe-tool', name: 'read_file', args: '{}' });
+  window.agentEvent({ kind: 'tool_end', id: 'probe-tool', err: false, dur_ms: 12, text: 'ok' });
+  window.agentEvent({ kind: 'reasoning', text: 'probe think 2' });
+  window.agentEvent({ kind: 'content', text: 'probe conclusion' });
+  window.agentEvent({ kind: 'turn_end', usage: { total_tokens: 1 } });
+  const afterPhases = document.querySelectorAll('.msg').length;
+  check('phase-rounds', afterPhases >= beforePhases + 3, afterPhases - beforePhases);
+  check('phase-final', !!document.querySelector('.msg.final .final-label'), document.querySelectorAll('.msg.final').length);
+  const liveTool = document.querySelector('.toolmsg .tool');
+  check('phase-tool-collapsible', !!liveTool && liveTool.tagName === 'DETAILS', liveTool ? liveTool.tagName : 'missing');
+  check('phase-tool-open', !!liveTool && liveTool.open, liveTool ? liveTool.open : false);
+  window.renderHistory([{ role: 'assistant', text: '历史', tools: [{ name: 'grep', args: '{}' }] }]);
+  const historyTool = document.querySelector('.toolmsg .tool');
+  check('phase-history-tool-collapsed', !!historyTool && historyTool.open === false, historyTool ? historyTool.open : 'missing');
+  check('tool-emoji', !!historyTool && historyTool.querySelector('summary').textContent.indexOf('🔍') >= 0,
+    historyTool ? historyTool.querySelector('summary').textContent : 'missing');
+
+  window.agentEvent({ kind: 'content', text: '**加粗** 与 `代码`' });
+  window.agentEvent({ kind: 'turn_end', usage: { total_tokens: 1 } });
+  check('markdown-bold', document.querySelectorAll('.msg:not(.toolmsg) .bubble strong').length > 0,
+    document.querySelectorAll('.msg:not(.toolmsg) .bubble strong').length);
+
+  const many = [];
+  for (let i = 0; i < 200; i++) many.push({ role: 'user', text: 'm' + i });
+  window.renderHistory(many);
+  const older = document.querySelector('.older-btn');
+  check('history-window', !!older && document.querySelectorAll('.msg').length <= 121, document.querySelectorAll('.msg').length);
+  if (older) {
+    older.click();
+    check('history-expand', document.querySelectorAll('.msg').length >= 200, document.querySelectorAll('.msg').length);
+  }
+
+  window.renderHistory([{ role: 'assistant', text: 'x', tools: [{ name: 'grep', args: '{}' }] }]);
+  window.setToolOpen(appState.session_id + ':0:0', false);
+  window.renderHistory([{ role: 'assistant', text: 'x', tools: [{ name: 'grep', args: '{}' }] }]);
+  const remembered = document.querySelector('.toolmsg .tool');
+  check('collapse-memory', !!remembered && remembered.open === false, remembered ? remembered.open : 'missing');
+
+  window.confirmRequest({ title: '需要授权：run_command', detail: 'echo ok', tool: 'run_command' });
+  check('confirm-options', !document.getElementById('mAlwaysTool').hidden && !document.getElementById('mSessionTool').hidden,
+    document.getElementById('mAlwaysTool').hidden);
+  document.getElementById('modal').classList.remove('on');
+  window.confirmRequest({ title: '预算即将用完', detail: '继续吗' });
+  check('confirm-options-hidden', document.getElementById('mAlwaysTool').hidden && document.getElementById('mSessionTool').hidden,
+    document.getElementById('mAlwaysTool').hidden);
+  document.getElementById('modal').classList.remove('on');
+
   const buttons = Array.from(document.querySelectorAll('button')).filter(b => !b.disabled);
   check('button-probe-count', buttons.length > 0, buttons.length);
   check('ui-errors', errors.length === 0, errors.join(' | '));
@@ -197,4 +286,8 @@
     buttons: buttons.length
   };
   try { await window.testReport(JSON.stringify(report, null, 2)); } catch (e) { document.title = 'probe-report-error'; }
+  } catch (e) {
+    const fatal = String(e && e.stack || e);
+    try { await window.testReport(JSON.stringify({ ok: false, checks: [], failures: [], errors: [fatal], fatal: fatal }, null, 2)); } catch (_) {}
+  }
 })();

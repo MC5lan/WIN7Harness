@@ -65,7 +65,7 @@ func (e *Engine) SendWithImages(userText string, images []string) {
 	// 新的一轮用户请求：清掉上一轮"改过代码"的标记，
 	// 否则纯问答也会触发自动验证，白跑一次构建。verifyMu 独立小锁，
 	// 可在 e.mu 临界区外调用。
-	e.resetWriteFlag()
+	e.turnState.resetWrite()
 	// 一次临界区完成：检查 running → 置位 → 挂 cancel → 追加消息。
 	// 此前两次临界区之间隔着耗时操作（读图/编码），Stop() 在此窗口只会看到 cancel==nil，
 	// 用户点“停止”被静默吞掉。

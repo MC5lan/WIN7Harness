@@ -37,4 +37,4 @@ func (e *Engine) RecordModelUsageForTest(model string, prompt, cached, completio
 func ClipSubResultForTest(s string, max int) string { return clipSubResult(s, max) }
 
 // FastUsageForTest 暴露快速模型分桶用量，供自检验证两个账本没有互相污染。
-func (e *Engine) FastUsageForTest() (int, int, int) { return e.fastUsage() }
+func (e *Engine) FastUsageForTest() (int, int, int) { return e.usageLedger.fastUsage() }

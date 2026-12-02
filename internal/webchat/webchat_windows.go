@@ -108,8 +108,7 @@ func Run(cfg *core.Config, opt Options) int {
 		return 1
 	}
 	defer w.Destroy()
-	startTray(win32.HWND(uintptr(w.Window())))
-	defer stopTray()
+	applyWindowIcon(w)
 
 	b := &Backend{
 		cfg:        cfg,
@@ -119,6 +118,8 @@ func Run(cfg *core.Config, opt Options) int {
 		store:      newSessionStore(),
 	}
 	b.bind()
+	startTray(win32.HWND(uintptr(w.Window())), b)
+	defer stopTray()
 	if reportPath := strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_TEST_REPORT")); reportPath != "" {
 		_ = w.Bind("testReport", func(payload string) error {
 			if err := core.WriteFileAtomic(reportPath, []byte(payload), 0o600); err != nil {
@@ -134,8 +135,10 @@ func Run(cfg *core.Config, opt Options) int {
 			w.Dispatch(func() { w.Eval(testProbeJS) })
 		})
 	}
-	w.SetHtml(indexHTML)
+	w.SetHtml(renderIndexHTML())
 	b.initEngine()
+	// 更新替换脚本会等待这个标记；延迟到窗口/页面/引擎都初始化后再写。
+	scheduleUpdateHealth(3 * time.Second)
 	if v := strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_VIEW")); v != "" {
 		time.AfterFunc(2*time.Second, func() {
 			b.dispatch("showView", v)
@@ -167,10 +170,12 @@ type Backend struct {
 	sessionMu sync.Mutex
 	session   *sessionRecord
 
-	confirmMu sync.Mutex
-	confirmCh chan bool
-	diffMu    sync.Mutex
-	diffCh    chan []int
+	confirmMu   sync.Mutex
+	confirmCh   chan bool
+	confirmTool string
+	autoAllow   map[string]bool
+	diffMu      sync.Mutex
+	diffCh      chan []int
 
 	remoteMu sync.Mutex
 	remote   *remote.Server
@@ -229,6 +234,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("removeQueue", b.removeQueue)
 	_ = b.w.Bind("clearQueue", b.clearQueue)
 	_ = b.w.Bind("confirmResult", b.confirmResult)
+	_ = b.w.Bind("confirmChoice", b.confirmChoice)
 	_ = b.w.Bind("diffResult", b.diffResult)
 }
 
@@ -305,6 +311,9 @@ func (b *Backend) attachSession(e *agent.Engine, rec *sessionRecord) {
 	e.Reset()
 	e.LoadHistory(rec.Messages)
 	e.SetSessionID(rec.ID)
+	// 快照按会话隔离；不设置的话所有会话都会落到 _none，
+	// 撤销时可能恢复另一个会话的文件。
+	core.SetCurrentConv(rec.ID)
 }
 
 func (b *Backend) saveCurrent() error {
@@ -332,6 +341,7 @@ func (b *Backend) newSession() (map[string]interface{}, error) {
 	b.sessionMu.Lock()
 	b.session = rec
 	b.sessionMu.Unlock()
+	b.clearAutoAllow()
 	if b.eng != nil {
 		b.attachSession(b.eng, rec)
 	}
@@ -353,10 +363,17 @@ func (b *Backend) selectSession(id string) (map[string]interface{}, error) {
 	b.sessionMu.Lock()
 	b.session = rec
 	b.sessionMu.Unlock()
+	b.clearAutoAllow()
 	if b.eng != nil {
 		b.attachSession(b.eng, rec)
 	}
 	return b.state(), nil
+}
+
+func (b *Backend) clearAutoAllow() {
+	b.confirmMu.Lock()
+	b.autoAllow = nil
+	b.confirmMu.Unlock()
 }
 
 func (b *Backend) state() map[string]interface{} {
@@ -439,6 +456,7 @@ func (b *Backend) confirmResult(ok bool) error {
 	b.confirmMu.Lock()
 	ch := b.confirmCh
 	b.confirmCh = nil
+	b.confirmTool = ""
 	b.confirmMu.Unlock()
 	if ch != nil {
 		select {
@@ -515,18 +533,26 @@ func diffHunksView(hunks []core.DiffHunk) []map[string]interface{} {
 // confirm is called by the engine from its worker goroutine. It blocks until
 // the page answers; the UI is asked through the WebView message loop.
 func (b *Backend) confirm(title, detail string) bool {
+	tool := confirmToolName(title)
 	b.confirmMu.Lock()
+	if tool != "" && b.autoAllow[tool] {
+		b.confirmMu.Unlock()
+		core.Logf("webchat: confirm auto-allowed tool=%s", tool)
+		return true
+	}
 	if b.confirmCh != nil {
 		b.confirmMu.Unlock()
 		return false
 	}
 	ch := make(chan bool, 1)
 	b.confirmCh = ch
+	b.confirmTool = tool
 	b.confirmMu.Unlock()
 
 	b.dispatch("confirmRequest", map[string]interface{}{
 		"title":  title,
 		"detail": detail,
+		"tool":   tool,
 	})
 	select {
 	case ok := <-ch:
@@ -535,10 +561,87 @@ func (b *Backend) confirm(title, detail string) bool {
 		b.confirmMu.Lock()
 		if b.confirmCh == ch {
 			b.confirmCh = nil
+			b.confirmTool = ""
 		}
 		b.confirmMu.Unlock()
 		return false
 	}
+}
+
+// confirmChoice is the richer confirmation path used by the modal. It keeps
+// the existing Allow/Deny contract but can also remember a tool for this
+// session or persist an allow rule.
+func (b *Backend) confirmChoice(choice string) error {
+	switch strings.TrimSpace(choice) {
+	case "allow":
+		return b.confirmResult(true)
+	case "deny":
+		return b.confirmResult(false)
+	case "session", "always":
+		b.confirmMu.Lock()
+		tool := b.confirmTool
+		if tool != "" {
+			if b.autoAllow == nil {
+				b.autoAllow = map[string]bool{}
+			}
+			b.autoAllow[tool] = true
+		}
+		b.confirmMu.Unlock()
+		if tool == "" {
+			return errors.New("当前确认没有可记住的工具")
+		}
+		var perr error
+		if choice == "always" {
+			if perr = b.persistAllowRule(tool); perr != nil {
+				core.Logf("webchat: persist allow rule failed: %v", perr)
+			}
+		}
+		_ = b.confirmResult(true)
+		return perr
+	default:
+		return fmt.Errorf("未知确认选项 %q", choice)
+	}
+}
+
+func (b *Backend) persistAllowRule(tool string) error {
+	if b.cfg == nil {
+		return errors.New("配置未加载")
+	}
+	rule := "allow:" + tool + ":*"
+	for _, existing := range b.cfg.PermRules {
+		if strings.EqualFold(strings.TrimSpace(existing), rule) {
+			return nil
+		}
+	}
+	b.cfg.PermRules = append(b.cfg.PermRules, rule)
+	if err := b.cfg.Save(); err != nil {
+		b.cfg.PermRules = b.cfg.PermRules[:len(b.cfg.PermRules)-1]
+		return fmt.Errorf("保存权限规则失败: %w", err)
+	}
+	core.PublishConfig(b.cfg)
+	core.Logf("webchat: persisted allow rule %s", rule)
+	return nil
+}
+
+// confirmToolName extracts the tool from permBanner titles such as
+// "需要授权：run_command（高风险）". Non-tool confirmations return "".
+func confirmToolName(title string) string {
+	t := strings.TrimSpace(title)
+	for _, prefix := range []string{"需要授权：", "需要授权:"} {
+		i := strings.Index(t, prefix)
+		if i < 0 {
+			continue
+		}
+		rest := strings.TrimSpace(t[i+len(prefix):])
+		if j := strings.IndexAny(rest, " \t\r\n（(：:"); j >= 0 {
+			rest = rest[:j]
+		}
+		rest = strings.TrimSpace(rest)
+		if rest != "" {
+			return rest
+		}
+	}
+	return ""
 }
 
 func (b *Backend) emit(ev agent.Event) {

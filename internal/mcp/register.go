@@ -36,9 +36,9 @@ const (
 )
 
 type mcpBudget struct {
-	tools  int
-	schema int
-	desc   int
+	tools   int
+	schema  int
+	desc    int
 	skipped int
 }
 

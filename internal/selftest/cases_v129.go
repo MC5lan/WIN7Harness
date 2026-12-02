@@ -226,6 +226,7 @@ func caseDeviceRegistry(e *env) (Status, string, string) {
 	}
 
 	// 模拟进程重启：重新读盘后 token 仍可用（v1.28 内存态做不到这点）。
+	core.ResetStoreCache()
 	ds2 := core.LoadDevices(path)
 	got, ok := ds2.Verify("tok-v129-abc", time.Now())
 	if !ok || got.Name != "小马手机" {
@@ -239,6 +240,7 @@ func caseDeviceRegistry(e *env) (Status, string, string) {
 	}
 
 	// 过期清理：再塞一台已过期设备，Prune 应清掉且不误伤有效设备。
+	core.ResetStoreCache()
 	ds3 := core.LoadDevices(path)
 	_, _ = ds3.Add("旧手机", "tok-old", time.Millisecond)
 	time.Sleep(5 * time.Millisecond)
@@ -279,6 +281,7 @@ func caseDeviceRegistry(e *env) (Status, string, string) {
 	srv := remote.NewServer()
 	defer srv.Stop()
 	srv.SetStatus(func() remote.Status { return remote.Status{Version: core.Version} })
+	core.ResetStoreCache()
 	live := core.LoadDevices(path)
 	if _, err := live.Add("小马手机", "tok-live", 24*time.Hour); err != nil {
 		return StatusFail, "重新登记失败", err.Error()

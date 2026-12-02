@@ -72,6 +72,11 @@ var (
 	pLoadImageW                  = dUser32.NewProc("LoadImageW")
 	pSendMessageTimeoutW         = dUser32.NewProc("SendMessageTimeoutW")
 	pSetClassLongPtrW            = longProc("SetClassLongW", "SetClassLongPtrW")
+	pCreatePopupMenu             = dUser32.NewProc("CreatePopupMenu")
+	pAppendMenuW                 = dUser32.NewProc("AppendMenuW")
+	pTrackPopupMenu              = dUser32.NewProc("TrackPopupMenu")
+	pDestroyMenu                 = dUser32.NewProc("DestroyMenu")
+	pGetCursorPos                = dUser32.NewProc("GetCursorPos")
 
 	pCreateCompatibleDC    = dGdi32.NewProc("CreateCompatibleDC")
 	pCreateDIBSection      = dGdi32.NewProc("CreateDIBSection")

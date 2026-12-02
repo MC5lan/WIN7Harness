@@ -3,7 +3,6 @@
 package tools
 
 import (
-	"os"
 	"os/exec"
 	"strconv"
 	"sync"
@@ -44,7 +43,7 @@ func startBgProc(cmdline, cwd string, sink func([]byte), sandboxMode string) (*b
 	} else if cleanup != nil {
 		defer cleanup()
 	}
-	cmd.Env = append(os.Environ(),
+	cmd.Env = append(childEnv(),
 		"PYTHONIOENCODING=utf-8",
 		"GIT_PAGER=cat",
 		"PAGER=cat",

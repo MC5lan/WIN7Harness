@@ -176,22 +176,67 @@ func RedactedConfigJSON() string {
 // 裸项整段打码，KEY=VALUE 保留键名只遮值。
 func redactArgs(in []string) []string {
 	out := make([]string, 0, len(in))
+	maskNext := false
 	for _, a := range in {
-		la := strings.ToLower(a)
-		secretish := strings.Contains(la, "token") || strings.Contains(la, "key") ||
-			strings.Contains(la, "secret") || strings.Contains(la, "password") ||
-			strings.Contains(la, "authorization") || strings.Contains(la, "cookie")
-		if i := strings.Index(a, "="); i >= 0 {
-			out = append(out, a[:i+1]+"***")
+		if maskNext {
+			out = append(out, "***")
+			maskNext = false
 			continue
 		}
-		if secretish {
+		trimmed := strings.TrimSpace(a)
+		if isSecretArgFlag(trimmed) {
+			if i := strings.Index(trimmed, "="); i >= 0 {
+				out = append(out, trimmed[:i+1]+"***")
+				continue
+			}
+			out = append(out, trimmed)
+			// --api-key sk-xxx / -H "Authorization: ..."：下一个 token 才是值。
+			maskNext = true
+			continue
+		}
+		if i := strings.Index(a, "="); i > 0 {
+			if looksSecretValue(a[:i]) || looksSecretValue(a[i+1:]) || looksSecretToken(a[i+1:]) {
+				out = append(out, a[:i+1]+"***")
+				continue
+			}
+		}
+		if looksSecretValue(a) || looksSecretToken(a) {
 			out = append(out, "***")
 			continue
 		}
 		out = append(out, a)
 	}
 	return out
+}
+
+// isSecretArgFlag 判断参数名本身是否表示“下一个 token 是凭据”。
+func isSecretArgFlag(s string) bool {
+	key := strings.ToLower(strings.TrimSpace(s))
+	key = strings.TrimLeft(key, "-/")
+	if i := strings.Index(key, "="); i >= 0 {
+		key = key[:i]
+	}
+	switch key {
+	case "api-key", "apikey", "key", "token", "access-token", "auth-token",
+		"secret", "password", "passwd", "authorization", "header", "cookie",
+		"bearer", "h":
+		return true
+	}
+	return false
+}
+
+// looksSecretToken 按已知凭据前缀识别裸值（没有 =、也不是某个 flag 的值）。
+func looksSecretToken(s string) bool {
+	l := strings.ToLower(strings.TrimSpace(s))
+	for _, prefix := range []string{
+		"sk-", "ghp_", "gho_", "ghs_", "github_pat_", "xoxb-", "xoxp-",
+		"akia", "bearer ", "basic ",
+	} {
+		if strings.HasPrefix(l, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // maskURLUserinfo 把 URL 里的 userinfo 打码：http://user:pass@host → http://***@host

@@ -109,6 +109,9 @@ func (b *Backend) startRemote() (map[string]interface{}, error) {
 		st := core.LoadSchedules(core.SchedulesPath())
 		out := make([]remote.PlanView, 0, len(st.Items))
 		for _, s := range st.Items {
+			if s == nil {
+				continue
+			}
 			when := scheduleWhen(*s)
 			next := ""
 			if !s.NextRun.IsZero() {

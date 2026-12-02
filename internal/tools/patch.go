@@ -162,7 +162,9 @@ func confirmPatchSelection(ctx *Context, dry bool, patches []filePatch) ([]fileP
 	uiConfirmed := false
 	// 界面逐段审阅：把每段补丁的真实差异交给 UI，用户可单独接受/拒绝。
 	// 这里复用上面模型的 hunks 筛选逻辑——把用户选中的段落重新过滤一遍即可。
-	if ctx.ConfirmDiff != nil && !dry {
+	// PreApproved 表示上层策略已经就本次调用拿到了用户授权；
+	// 此时不再为了预览去读文件（也避免在 auto/allow 模式下二次弹窗）。
+	if ctx.ConfirmDiff != nil && !dry && !ctx.PreApproved {
 		remaining := hunkCatalog(patches)
 		if len(remaining.refs) > 0 {
 			uiHunks := make([]core.DiffHunk, 0, len(remaining.refs))
@@ -176,6 +178,11 @@ func confirmPatchSelection(ctx *Context, dry bool, patches []filePatch) ([]fileP
 				// 在 guardEscapes 里统一让用户确认。
 				if core.IsUNCPath(abs) {
 					continue
+				}
+				// 预览也是一次读：必须先过与 read_file 相同的越界/UNC 防线，
+				// 不能为了给用户看 diff 提前读 ~/.ssh 这类文件。
+				if err := guardRead(ctx, abs, "读取补丁预览"); err != nil {
+					return nil, false, err
 				}
 				oldText, _, e := readTextFile(abs)
 				if e != nil {
@@ -331,7 +338,8 @@ func commitPatchWrites(ctx *Context, dry bool, catalog hunkCatalogT, previews []
 
 	// 逐个文件确认并写盘。任一文件被用户拒绝则整体不落盘，
 	// 保证"要么全改，要么全不改"，避免留下半成品。
-	if !uiConfirmed {
+	// 策略已授权（PreApproved）时不再逐文件弹 diff；否则按原有交互确认。
+	if !uiConfirmed && !ctx.PreApproved {
 		for i, w := range writes {
 			oldText := ""
 			if text, _, err := readTextFile(w.path); err == nil {

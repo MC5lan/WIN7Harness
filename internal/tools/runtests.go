@@ -42,6 +42,9 @@ func runTests(ctx *Context, args map[string]interface{}) (Result, error) {
 	if cwd == "" {
 		cwd = ctx.WorkDir
 	}
+	if err := guardExecRoot(ctx, cwd, "运行测试"); err != nil {
+		return Result{}, err
+	}
 	if st, err := os.Stat(cwd); err != nil || !st.IsDir() {
 		return Result{}, fmt.Errorf("目录不存在: %s", cwd)
 	}

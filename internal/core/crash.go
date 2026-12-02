@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"time"
 )
 
@@ -149,20 +149,36 @@ func PruneCrashReports(keep int) int {
 	return removed
 }
 
-// startupWarning 保存启动时算好的"上次异常退出"提示。
-// 因为 MarkRunning 会立刻把 PID 换成自己，之后再也判断不出上次的异常，
-// 所以必须在启动最早期算好、由界面读取。
-var startupWarning atomic.Value // string
+// startupWarnings 保存启动时需要给用户看的提示。
+// 以前是单槽 atomic.Value：异常退出提示会被随后加载配置的工作区/Key 警告覆盖。
+// 现在按队列累积，UI 一次展示全部；SetStartupWarning("") 仍用于清空（测试/重载）。
+var (
+	startupWarningMu sync.Mutex
+	startupWarnings  []string
+)
 
-// SetStartupWarning 记录启动提示（main 里检测完成后调用）。
-func SetStartupWarning(s string) { startupWarning.Store(s) }
-
-// StartupWarning 返回启动时应提示给用户的内容。
-func StartupWarning() string {
-	if s, ok := startupWarning.Load().(string); ok {
-		return s
+// SetStartupWarning 追加一条启动提示；空字符串表示清空。
+func SetStartupWarning(s string) {
+	s = strings.TrimSpace(s)
+	startupWarningMu.Lock()
+	defer startupWarningMu.Unlock()
+	if s == "" {
+		startupWarnings = nil
+		return
 	}
-	return ""
+	for _, existing := range startupWarnings {
+		if existing == s {
+			return
+		}
+	}
+	startupWarnings = append(startupWarnings, s)
+}
+
+// StartupWarning 返回启动时应提示给用户的内容（多条换行拼接）。
+func StartupWarning() string {
+	startupWarningMu.Lock()
+	defer startupWarningMu.Unlock()
+	return strings.Join(startupWarnings, "\n")
 }
 
 // AbnormalExitHint 生成给用户看的一句话提示；没有异常时返回空串。

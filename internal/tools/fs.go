@@ -671,6 +671,10 @@ func runGrep(ctx *Context, args map[string]interface{}) (Result, error) {
 	if maxResults <= 0 {
 		maxResults = 80
 	}
+	if maxResults > 1000 {
+		// 上限不是“性能建议”：模型传 1e8 时下面的切片会吃掉 32 位进程地址空间。
+		maxResults = 1000
+	}
 	re, err := regexp.Compile(pattern)
 	if err != nil {
 		return Result{}, fmt.Errorf("正则非法: %v", err)
@@ -700,6 +704,11 @@ func runGrep(ctx *Context, args map[string]interface{}) (Result, error) {
 			}
 			return nil
 		}
+		// filepath.Walk 不跟随符号链接目录，但符号链接文件会以 ModeSymlink 出现；
+		// 直接 ReadFile 会跟随到工作区外（例如 .ssh/id_rsa）。统一跳过。
+		if info.Mode()&os.ModeSymlink != 0 {
+			return nil
+		}
 		if info.Size() > 2<<20 {
 			return nil
 		}
@@ -726,8 +735,8 @@ func runGrep(ctx *Context, args map[string]interface{}) (Result, error) {
 		for i, ln := range lines {
 			if re.MatchString(ln) {
 				trim := strings.TrimSpace(ln)
-				if len(trim) > 240 {
-					trim = trim[:240] + "…"
+				if r := []rune(trim); len(r) > 240 {
+					trim = string(r[:240]) + "…"
 				}
 				out = append(out, fmt.Sprintf("%s:%d: %s", filepath.ToSlash(rel), i+1, trim))
 				if len(out) >= maxResults {

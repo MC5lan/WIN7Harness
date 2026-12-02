@@ -1,0 +1,108 @@
+package agent
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"win7harness/internal/llm"
+)
+
+// appendAssistant 把一条 assistant 消息写回历史并记录轮次日志。
+func (e *Engine) appendAssistant(content, reasoning string, calls []pendingCall) {
+	m := llm.Message{Role: "assistant", Content: content, Reasoning: reasoning}
+	for _, c := range calls {
+		m.ToolCalls = append(m.ToolCalls, llm.ToolCall{
+			ID:   c.id,
+			Type: "function",
+			Function: llm.FunctionCall{
+				Name:      c.name,
+				Arguments: c.args,
+			},
+		})
+	}
+	e.mu.Lock()
+	e.Messages = append(e.Messages, m)
+	e.mu.Unlock()
+	e.logAssistant(m)
+}
+
+// handleModelError 处理模型调用错误：保留已生成正文、计入 token、发出错误事件。
+func (e *Engine) handleModelError(ctx context.Context, turn modelTurn) {
+	// 出错的那次调用也产生了真实 token（尤其 reasoning-only 会烧掉一整轮推理预算）。
+	if turn.usage.PromptTokens > 0 || turn.usage.CompletionTokens > 0 {
+		e.addUsage(turn.usage)
+	}
+	if ctx.Err() != nil {
+		e.emit(Event{Kind: "status", Text: "已停止"})
+		return
+	}
+	msg := friendlyErr(turn.err)
+	if e.hasImagesInContext() {
+		msg += visionHint(turn.err)
+	}
+	e.emit(Event{Kind: "error", Text: msg, Err: true})
+	// 保留已生成正文，避免用户丢失；reasoning-only 不写回历史。
+	if turn.content != "" {
+		e.appendAssistant(turn.content, "", nil)
+	}
+}
+
+// handleLengthFinish 处理 finish_reason=length：丢弃可能残缺的工具调用。
+func (e *Engine) handleLengthFinish(turn modelTurn) {
+	e.addUsage(turn.usage)
+	if turn.content != "" {
+		e.appendAssistant(turn.content, turn.reasoning, nil)
+	}
+	msg := "模型输出被截断（finish_reason=length），本轮工具调用已丢弃，未写入任何文件。请调大“最大输出 token”、缩小改动范围，或让模型分多次修改后重试。"
+	if len(turn.calls) > 0 {
+		msg = fmt.Sprintf("模型输出被截断（finish_reason=length），已丢弃 %d 个可能不完整的工具调用，未写入任何文件。请调大“最大输出 token”或缩小改动范围后重试。", len(turn.calls))
+	}
+	e.emit(Event{Kind: "error", Text: msg, Err: true})
+}
+
+// finishTurn 处理"模型不再调用工具"的收尾：自动验证、计划审批、turn_end。
+// 返回 continueLoop=true 表示已把反馈写回历史，应继续下一轮。
+func (e *Engine) finishTurn(ctx context.Context, turn modelTurn, verifyTries *int) (continueLoop bool) {
+	if report, ran := e.autoVerify(ctx, verifyTries); ran && report != "" {
+		m := llm.Message{Role: "user", Content: report}
+		e.mu.Lock()
+		e.Messages = append(e.Messages, m)
+		e.mu.Unlock()
+		e.logMessage(m)
+		return true
+	}
+	if e.planApproval(turn.content) {
+		return true
+	}
+	e.emit(Event{Kind: "turn_end", Text: fmt.Sprintf("%d", turn.usage.TotalTokens), Usage: turn.usage})
+	e.runTurnEndHooks()
+	return false
+}
+
+// executeToolRound 执行一批工具调用，并按原始顺序回填 tool 消息。
+func (e *Engine) executeToolRound(ctx context.Context, calls []pendingCall) {
+	for _, c := range calls {
+		if ctx.Err() != nil {
+			e.emit(Event{Kind: "status", Text: "已停止"})
+		}
+		e.logToolCall(c.id, c.name, c.args)
+		e.emit(Event{Kind: "tool_start", ID: c.id, Name: c.name, Args: c.args})
+	}
+	outs, details, durs := e.execBatch(ctx, calls)
+	for i, c := range calls {
+		out := outs[i]
+		e.emit(Event{Kind: "tool_end", ID: c.id, Name: c.name, Text: out,
+			Err: strings.HasPrefix(out, "错误："), Dur: durs[i], Detail: details[i]})
+		e.mu.Lock()
+		e.Messages = append(e.Messages, llm.Message{
+			Role:       "tool",
+			ToolCallID: c.id,
+			Name:       c.name,
+			Content:    out,
+		})
+		e.mu.Unlock()
+		e.logToolResult(c.id, c.name, out, strings.HasPrefix(out, "错误："))
+	}
+	e.flushPendingImages()
+}

@@ -246,10 +246,10 @@ func splitLines(s string) []string {
 	return strings.Split(s, "\n")
 }
 
-// lcsDiff 行级 LCS 差异。内存 O(n*m)，由 diffMaxLines 兜底。
+// lcsDiff 行级 LCS 差异。使用 Hirschberg 分治，内存 O(min(n,m))，
+// 避免旧实现 4000×4000 int32 矩阵约 64MB 的峰值（32 位进程容易 OOM）。
 func lcsDiff(a, b []string) []diffOp {
 	n, m := len(a), len(b)
-	// 前后缀剪枝：大多数编辑只动局部，能显著缩小 DP 规模
 	pre := 0
 	for pre < n && pre < m && a[pre] == b[pre] {
 		pre++
@@ -259,61 +259,127 @@ func lcsDiff(a, b []string) []diffOp {
 		suf++
 	}
 
-	var ops []diffOp
+	ops := make([]diffOp, 0, n+m)
 	for i := 0; i < pre; i++ {
 		ops = append(ops, diffOp{' ', a[i]})
 	}
-	ca, cb := a[pre:n-suf], b[pre:m-suf]
-
-	if len(ca) == 0 {
-		for _, l := range cb {
-			ops = append(ops, diffOp{'+', l})
-		}
-	} else if len(cb) == 0 {
-		for _, l := range ca {
-			ops = append(ops, diffOp{'-', l})
-		}
-	} else {
-		dp := make([][]int32, len(ca)+1)
-		for i := range dp {
-			dp[i] = make([]int32, len(cb)+1)
-		}
-		for i := len(ca) - 1; i >= 0; i-- {
-			for j := len(cb) - 1; j >= 0; j-- {
-				if ca[i] == cb[j] {
-					dp[i][j] = dp[i+1][j+1] + 1
-				} else if dp[i+1][j] >= dp[i][j+1] {
-					dp[i][j] = dp[i+1][j]
-				} else {
-					dp[i][j] = dp[i][j+1]
-				}
-			}
-		}
-		i, j := 0, 0
-		for i < len(ca) && j < len(cb) {
-			switch {
-			case ca[i] == cb[j]:
-				ops = append(ops, diffOp{' ', ca[i]})
-				i++
-				j++
-			case dp[i+1][j] >= dp[i][j+1]:
-				ops = append(ops, diffOp{'-', ca[i]})
-				i++
-			default:
-				ops = append(ops, diffOp{'+', cb[j]})
-				j++
-			}
-		}
-		for ; i < len(ca); i++ {
-			ops = append(ops, diffOp{'-', ca[i]})
-		}
-		for ; j < len(cb); j++ {
-			ops = append(ops, diffOp{'+', cb[j]})
-		}
-	}
-
+	ops = append(ops, lcsDiffRange(a[pre:n-suf], b[pre:m-suf])...)
 	for i := n - suf; i < n; i++ {
 		ops = append(ops, diffOp{' ', a[i]})
 	}
 	return ops
+}
+
+func lcsDiffRange(a, b []string) []diffOp {
+	if len(a) == 0 {
+		out := make([]diffOp, 0, len(b))
+		for _, l := range b {
+			out = append(out, diffOp{'+', l})
+		}
+		return out
+	}
+	if len(b) == 0 {
+		out := make([]diffOp, 0, len(a))
+		for _, l := range a {
+			out = append(out, diffOp{'-', l})
+		}
+		return out
+	}
+	if len(a) == 1 {
+		for idx, l := range b {
+			if l == a[0] {
+				out := make([]diffOp, 0, len(b))
+				for _, x := range b[:idx] {
+					out = append(out, diffOp{'+', x})
+				}
+				out = append(out, diffOp{' ', a[0]})
+				for _, x := range b[idx+1:] {
+					out = append(out, diffOp{'+', x})
+				}
+				return out
+			}
+		}
+		out := []diffOp{{'-', a[0]}}
+		for _, x := range b {
+			out = append(out, diffOp{'+', x})
+		}
+		return out
+	}
+	if len(b) == 1 {
+		for idx, l := range a {
+			if l == b[0] {
+				out := make([]diffOp, 0, len(a))
+				for _, x := range a[:idx] {
+					out = append(out, diffOp{'-', x})
+				}
+				out = append(out, diffOp{' ', b[0]})
+				for _, x := range a[idx+1:] {
+					out = append(out, diffOp{'-', x})
+				}
+				return out
+			}
+		}
+		out := make([]diffOp, 0, len(a)+1)
+		for _, x := range a {
+			out = append(out, diffOp{'-', x})
+		}
+		out = append(out, diffOp{'+', b[0]})
+		return out
+	}
+
+	mid := len(a) / 2
+	left := lcsPrefixLengths(a[:mid], b)
+	right := lcsSuffixLengths(a[mid:], b)
+	split := 0
+	best := -1
+	for k := 0; k <= len(b); k++ {
+		v := left[k] + right[k]
+		if v > best {
+			best = v
+			split = k
+		}
+	}
+	out := lcsDiffRange(a[:mid], b[:split])
+	out = append(out, lcsDiffRange(a[mid:], b[split:])...)
+	return out
+}
+
+// lcsPrefixLengths[j] 是 a 与 b[:j] 的 LCS 长度，二维压成一维。
+func lcsPrefixLengths(a, b []string) []int {
+	prev := make([]int, len(b)+1)
+	cur := make([]int, len(b)+1)
+	for i := 1; i <= len(a); i++ {
+		cur[0] = 0
+		for j := 1; j <= len(b); j++ {
+			if a[i-1] == b[j-1] {
+				cur[j] = prev[j-1] + 1
+			} else if prev[j] >= cur[j-1] {
+				cur[j] = prev[j]
+			} else {
+				cur[j] = cur[j-1]
+			}
+		}
+		prev, cur = cur, prev
+	}
+	return prev
+}
+
+// lcsSuffixLengths[j] 是 a 与 b[j:] 的 LCS 长度。
+func lcsSuffixLengths(a, b []string) []int {
+	prev := make([]int, len(b)+1)
+	cur := make([]int, len(b)+1)
+	for i := len(a) - 1; i >= 0; i-- {
+		cur[len(b)] = 0
+		for j := len(b) - 1; j >= 0; j-- {
+			if a[i] == b[j] {
+				cur[j] = prev[j+1] + 1
+			} else if prev[j] >= cur[j+1] {
+				cur[j] = prev[j]
+			} else {
+				cur[j] = cur[j+1]
+			}
+		}
+		prev, cur = cur, prev
+	}
+	return prev
 }

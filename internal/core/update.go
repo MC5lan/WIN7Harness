@@ -35,15 +35,15 @@ type UpdateFile struct {
 
 // UpdateManifest 发布清单（放在任意 HTTP 可达位置，JSON）。
 type UpdateManifest struct {
-	Version     string                `json:"version"`
-	Notes       string                `json:"notes,omitempty"`
-	PageURL     string                `json:"page_url,omitempty"`
-	PublishedAt string                `json:"published_at,omitempty"`
+	Version     string `json:"version"`
+	Notes       string `json:"notes,omitempty"`
+	PageURL     string `json:"page_url,omitempty"`
+	PublishedAt string `json:"published_at,omitempty"`
 	// TUF-lite 元数据：过期时间、最低可升级版本、单调序号。
 	// 老客户端不认识这些字段，会忽略；正式发布同时签 v1/v2 两份签名。
-	NotAfter   string `json:"not_after,omitempty"`   // RFC3339
-	MinVersion string `json:"min_version,omitempty"` // 当前版本低于它时拒绝升级
-	Sequence   int64  `json:"sequence,omitempty"`    // 单调递增，防重放
+	NotAfter   string                `json:"not_after,omitempty"`   // RFC3339
+	MinVersion string                `json:"min_version,omitempty"` // 当前版本低于它时拒绝升级
+	Sequence   int64                 `json:"sequence,omitempty"`    // 单调递增，防重放
 	Files      map[string]UpdateFile `json:"files"`
 	// Signature 是 Ed25519 对 canonicalManifestPayload（v1，仅老字段）的签名，
 	// 保证 v2.0.3 及更老客户端仍能验签。
@@ -314,7 +314,7 @@ type UpdateFetcher func(url string) ([]byte, error)
 // HTTPFetcher 用内置 http 客户端取清单；超时 15 秒，失败不重试
 // （更新检查是后台小事，卡住主流程才叫问题）。
 func HTTPFetcher(url string) ([]byte, error) {
-	client := &http.Client{Timeout: 15 * time.Second}
+	client := NetworkHTTPClient(15 * time.Second)
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return nil, err
@@ -483,7 +483,7 @@ func DownloadUpdate(f UpdateFile, arch string, fetch UpdateFetcher) (string, err
 	}
 	if fetch == nil {
 		fetch = func(u string) ([]byte, error) {
-			client := &http.Client{Timeout: 5 * time.Minute}
+			client := NetworkHTTPClient(5 * time.Minute)
 			req, err := http.NewRequest("GET", u, nil)
 			if err != nil {
 				return nil, err

@@ -12,6 +12,44 @@ import (
 	"win7harness/internal/tools"
 )
 
+func TestPromptPlanSplitsStableAndDynamic(t *testing.T) {
+	plan := buildPromptPlan(t.TempDir(), PromptOptions{ContextWindow: 128000})
+	stable, dynamic := plan.StableText(), plan.DynamicText()
+	if stable == "" || dynamic == "" {
+		t.Fatalf("稳定/动态段不应为空：stable=%q dynamic=%q", stable, dynamic)
+	}
+	if !strings.Contains(stable, "## 运行环境") || !strings.Contains(stable, "你是 WIN7 Harness") {
+		t.Fatalf("稳定段缺少核心/环境：\n%s", stable)
+	}
+	if strings.Contains(stable, "## 动态环境") {
+		t.Fatalf("动态环境不应进入稳定段：\n%s", stable)
+	}
+	if !strings.Contains(dynamic, "## 动态环境") || !strings.Contains(dynamic, "当前日期:") {
+		t.Fatalf("动态段缺少日期/工作区概览：\n%s", dynamic)
+	}
+	if joined := strings.TrimSpace(stable + "\n\n" + dynamic); joined != plan.Text() {
+		t.Fatalf("稳定段+动态段应还原完整提示\nstable=%q\ndynamic=%q\nfull=%q", stable, dynamic, plan.Text())
+	}
+}
+
+func TestBuildContextUsesSeparateStableSystemMessage(t *testing.T) {
+	e := New(nil, "test-model", t.TempDir())
+	e.Messages = []llm.Message{{Role: "user", Content: "hi"}}
+	msgs := e.buildContext()
+	if len(msgs) < 2 || msgs[0].Role != "system" {
+		t.Fatalf("首条应为 system：%+v", msgs)
+	}
+	if msgs[0].Content == "" || !strings.Contains(msgs[0].Content, "## 运行环境") {
+		t.Fatalf("首条 system 应只含稳定段：%q", msgs[0].Content)
+	}
+	if strings.Contains(msgs[0].Content, "## 动态环境") {
+		t.Fatal("动态段不应拼进第一条 system message")
+	}
+	if msgs[1].Role != "system" || !strings.Contains(msgs[1].Content, "## 动态环境") {
+		t.Fatalf("第二条 system 应为动态段：%+v", msgs[1])
+	}
+}
+
 func TestPromptPlanOrderAndStability(t *testing.T) {
 	wd := t.TempDir()
 	plan := buildPromptPlan(wd, PromptOptions{ContextWindow: 128000})

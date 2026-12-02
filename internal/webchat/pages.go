@@ -163,6 +163,9 @@ func (b *Backend) automation() map[string]interface{} {
 	sched := core.LoadSchedules(core.SchedulesPath())
 	schedItems := make([]map[string]interface{}, 0, len(sched.Items))
 	for _, s := range sched.Items {
+		if s == nil {
+			continue
+		}
 		schedItems = append(schedItems, map[string]interface{}{
 			"id": s.ID, "prompt": s.Prompt, "enabled": s.Enabled,
 			"when": scheduleWhen(*s), "next": s.NextRun.Format("01-02 15:04"),
@@ -172,6 +175,9 @@ func (b *Backend) automation() map[string]interface{} {
 	watch := core.LoadWatches(core.WatchesPath())
 	watchItems := make([]map[string]interface{}, 0, len(watch.Items))
 	for _, w := range watch.Items {
+		if w == nil {
+			continue
+		}
 		watchItems = append(watchItems, map[string]interface{}{
 			"id": w.ID, "path": w.Path, "prompt": w.Prompt, "enabled": w.Enabled,
 			"fires": w.Fires, "last": w.LastFire.Format("01-02 15:04"),
@@ -272,8 +278,6 @@ func itoa(n int) string {
 	}
 	return string(buf[i:])
 }
-
-
 
 func (b *Backend) notices() map[string]interface{} {
 	crashes := core.ListCrashReports(10)

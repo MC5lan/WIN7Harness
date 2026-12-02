@@ -84,6 +84,40 @@ func TestTokenBiasResets(t *testing.T) {
 	}
 }
 
+func TestCompactFailureKeepsHistory(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprint(w, `{"error":{"message":"upstream says no"}}`)
+	}))
+	defer srv.Close()
+
+	e := New(llm.New(srv.URL, "", "test-model", 5*time.Second), "test-model", t.TempDir())
+	var msgs []llm.Message
+	for i := 0; i < 12; i++ {
+		role := "user"
+		if i%2 == 1 {
+			role = "assistant"
+		}
+		msgs = append(msgs, llm.Message{Role: role, Content: fmt.Sprintf("重要上下文 %d：路径 internal/fix.go", i)})
+	}
+	e.Messages = msgs
+	before := e.History()
+
+	if _, err := e.Compact(context.Background()); err == nil {
+		t.Fatal("摘要失败应返回错误")
+	}
+	after := e.History()
+	if len(after) != len(before) {
+		t.Fatalf("摘要失败后历史被改动：before=%d after=%d", len(before), len(after))
+	}
+	for i := range before {
+		if after[i].Content != before[i].Content {
+			t.Fatalf("摘要失败后第 %d 条内容被改动", i)
+		}
+	}
+}
+
 func TestCompactIncludesDeterministicFacts(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")

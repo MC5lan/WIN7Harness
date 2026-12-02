@@ -1,6 +1,22 @@
 package tools
 
-import "testing"
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestRunCommandCwdOutsideRequiresConfirm(t *testing.T) {
+	dir := t.TempDir()
+	outside := filepath.Dir(dir)
+	_, err := runCommand(&Context{WorkDir: dir}, map[string]interface{}{
+		"command": "echo hi",
+		"cwd":     outside,
+	})
+	if err == nil || !strings.Contains(err.Error(), "工作区之外") {
+		t.Fatalf("工作区外 cwd 应 fail-closed，实际：%v", err)
+	}
+}
 
 func TestGuardBroadCommand(t *testing.T) {
 	block := []string{

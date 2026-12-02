@@ -9,6 +9,7 @@
 [CmdletBinding()]
 param(
     [string]$Setup = "",
+    [string]$Arch = "amd64",
     [string]$Root = "",
     [switch]$Keep
 )
@@ -22,7 +23,7 @@ $version = if (Test-Path (Join-Path $repo "dist\version.txt")) {
     if (-not $m) { throw "读取不到版本号" }
     $m.Matches[0].Groups[1].Value
 }
-if (-not $Setup) { $Setup = Join-Path $repo "dist\WIN7Harness-v$version-Setup.exe" }
+if (-not $Setup) { $Setup = Join-Path $repo "dist\WIN7Harness-v$version-$Arch-Setup.exe" }
 if (-not (Test-Path $Setup)) { throw "找不到安装包：$Setup" }
 if (-not $Root) {
     # 便携安装不能落在系统盘 C:；默认用 D:，没有 D: 时退回 TEMP（需手动传 -Root 到非系统盘）

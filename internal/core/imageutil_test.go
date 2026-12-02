@@ -3,6 +3,7 @@ package core
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"image"
 	"image/color"
 	"image/gif"
@@ -10,6 +11,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -132,6 +134,36 @@ func TestSaveAttachmentDedup(t *testing.T) {
 	}
 	if _, err := os.Stat(p1); err != nil {
 		t.Fatalf("附件未落盘：%v", err)
+	}
+}
+
+func TestImageDataURLCacheBounded(t *testing.T) {
+	imageDataURLCacheMu.Lock()
+	imageDataURLCache = map[string]string{}
+	imageDataURLCacheBytes = 0
+	imageDataURLCacheOrder = nil
+	imageDataURLCacheMu.Unlock()
+	defer func() {
+		imageDataURLCacheMu.Lock()
+		imageDataURLCache = map[string]string{}
+		imageDataURLCacheBytes = 0
+		imageDataURLCacheOrder = nil
+		imageDataURLCacheMu.Unlock()
+	}()
+
+	chunk := strings.Repeat("x", 8<<20)
+	for i := 0; i < 8; i++ {
+		imageCachePut(fmt.Sprintf("key-%d", i), chunk)
+	}
+	imageDataURLCacheMu.Lock()
+	bytesUsed := imageDataURLCacheBytes
+	count := len(imageDataURLCache)
+	imageDataURLCacheMu.Unlock()
+	if bytesUsed > imageDataURLCacheMax {
+		t.Fatalf("缓存超过上限：%d > %d", bytesUsed, imageDataURLCacheMax)
+	}
+	if count == 0 {
+		t.Fatal("缓存不应被清空到 0 条")
 	}
 }
 

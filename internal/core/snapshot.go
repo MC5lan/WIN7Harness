@@ -31,6 +31,13 @@ import (
 
 var snapMu sync.Mutex
 
+// 快照写入很频繁；每写一次都全树 prune 会把多会话历史扫一遍。
+// 当前会话每次做局部 prune，全局 prune（字节上限/孤儿清理）按写入次数或时间节流。
+var (
+	snapshotPruneAt time.Time
+	snapshotWrites  int
+)
+
 // SnapshotsDir 快照目录。
 func SnapshotsDir() string { return filepath.Join(LocalDataDir(), "snapshots") }
 
@@ -304,13 +311,22 @@ func SnapshotFile(path string) error {
 	if err := WriteFileAtomic(filepath.Join(dir, id+".json"), body, 0o644); err != nil {
 		return err
 	}
-	pruneSnapshots(root, snapshotRetain)
+	// 当前会话每次写都做局部保留；全局字节上限/孤儿清理按 64 次或 1 分钟节流。
+	pruneConvSnapshots(root, currentSnapConv, snapshotRetain)
+	snapshotWrites++
+	if snapshotPruneAt.IsZero() || snapshotWrites%64 == 0 || time.Since(snapshotPruneAt) >= time.Minute {
+		pruneSnapshots(root, snapshotRetain)
+		snapshotPruneAt = time.Now()
+	}
 	return nil
 }
 
-// findSameContent 找同会话里内容指纹一致的最近一条快照（回扫最近 n 条）。
+// findSameContent 找同会话里内容指纹一致的最近一条快照。
+// 只扫描当前会话目录（root/<conv>/<month>），不再为了去重遍历所有会话——
+// 多会话长跑时，旧实现每写一次文件都要扫全量快照树。
 func findSameContent(root, conv, hash string) string {
-	entries := scanSnapshots(root)
+	convRoot := filepath.Join(root, sanitizeSnapConv(conv))
+	entries := scanSnapshots(convRoot)
 	n := 0
 	for i := len(entries) - 1; i >= 0 && n < snapshotSameAsCheck; i-- {
 		e := entries[i]
@@ -507,6 +523,72 @@ func rewriteMeta(e snapshotEntry) error {
 		return err
 	}
 	return WriteFileAtomic(e.jsonPath, body, 0o644)
+}
+
+// pruneConvSnapshots 只处理当前会话目录的保留条数，避免每次写文件都全树扫描。
+// same_as 锚提升逻辑与全局 prune 一致：删锚前把 .bak 提升给最新依赖者。
+func pruneConvSnapshots(root, conv string, keep int) {
+	if keep <= 0 {
+		return
+	}
+	convRoot := filepath.Join(root, sanitizeSnapConv(conv))
+	entries := scanSnapshots(convRoot)
+	if len(entries) <= keep {
+		return
+	}
+	index := make(map[string]int, len(entries))
+	for i, e := range entries {
+		index[e.id] = i
+	}
+	victims := map[string]bool{}
+	for _, e := range entries[:len(entries)-keep] {
+		victims[e.id] = true
+	}
+	victimIDs := make([]string, 0, len(victims))
+	for id := range victims {
+		victimIDs = append(victimIDs, id)
+	}
+	sort.Strings(victimIDs)
+
+	for _, vid := range victimIDs {
+		if !victims[vid] {
+			continue
+		}
+		v := entries[index[vid]]
+		var depIdx []int
+		for j, e := range entries {
+			if e.id != vid && e.metaOK && e.meta.SameAs == vid {
+				depIdx = append(depIdx, j)
+			}
+		}
+		if len(depIdx) > 0 {
+			p := depIdx[len(depIdx)-1]
+			promo := entries[p]
+			data, readErr := os.ReadFile(v.bakPath)
+			if readErr != nil {
+				// 锚文件读不到时宁可暂时超保留数，也不能造出断链 same_as。
+				continue
+			}
+			_ = WriteFileAtomic(promo.bakPath, data, 0o644)
+			promo.meta.SameAs = ""
+			if promo.meta.SHA256 == "" {
+				promo.meta.SHA256 = v.meta.SHA256
+			}
+			promo.meta.Size = v.meta.Size
+			_ = rewriteMeta(promo)
+			entries[p] = promo
+			delete(victims, promo.id)
+			for _, j := range depIdx[:len(depIdx)-1] {
+				d := entries[j]
+				d.meta.SameAs = promo.id
+				_ = rewriteMeta(d)
+				entries[j] = d
+			}
+		}
+		_ = os.Remove(v.jsonPath)
+		_ = os.Remove(v.bakPath)
+		delete(victims, vid)
+	}
 }
 
 // pruneSnapshots 双限保留：每会话最多 keep 条 + 全局 .bak 总字节 snapshotMaxTotalB。

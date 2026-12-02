@@ -1,10 +1,17 @@
 # 发布流程
 
-标签推送后由 GitHub Actions 自动构建并发布。发布链路的三个产物：
+标签推送后由 GitHub Actions 自动构建并发布。发布链路的产物：
 
-- `WIN7Harness-v<ver>-win7.zip`：安装包 + 双架构 exe + 说明文件
+- `WIN7Harness-v<ver>-amd64-Setup.exe`：64 位安装包（只带 amd64 exe + x64 WebView2）
+- `WIN7Harness-v<ver>-386-Setup.exe`：32 位安装包（只带 386 exe + x86 WebView2）
+- `WIN7Harness-v<ver>-amd64-win7.zip`：64 位便携包（amd64 exe + x64 WebView2 + 说明文件）
+- `WIN7Harness-v<ver>-386-win7.zip`：32 位便携包（386 exe + x86 WebView2 + 说明文件）
 - `latest.json`：自更新清单（Ed25519 签名）
 - `SHA256SUMS.txt`：所有产物的 SHA256
+
+两个安装包共用同一个 `AppId`，所以 32/64 位之间不会被 Windows 当成两个不同软件；
+用户只需按系统位数下载其中一个，避免以前单包同时塞入两套 WebView2。发布链路
+不再生成同时包含双架构的合并 ZIP，每个 ZIP 也只带对应架构的 exe 和 WebView2。
 
 ## 1. 改版本号
 
@@ -49,10 +56,17 @@ tag 必须与 `const Version` 完全一致，否则 workflow 第一步就会失�
 1. 校验 tag 与源码版本
 2. 跑 `cmd/depguard`
 3. 在 Windows runner 上安装 `rsrc` 与 Inno Setup 6.7.x
-4. 用 `build-release.ps1` 编译双架构 exe + 安装包，并通过 `UPDATE_PUBKEY` 注入验签公钥
+4. 用 `build-release.ps1` 编译双架构 exe + 两个分架构安装包，并通过 `UPDATE_PUBKEY` 注入验签公钥
 5. 用 `UPDATE_PRIVATE_KEY` 生成并签名 `latest.json`
-6. 打包完整 zip，生成 `SHA256SUMS.txt`
-7. 上传 zip / `latest.json` / `SHA256SUMS.txt` 到 Release
+6. 分别打包两个分架构 zip，生成 `SHA256SUMS.txt`
+7. 上传两个 zip / 两个 Setup / `latest.json` / `SHA256SUMS.txt` 到 Release
+
+安装器回归可分别指定安装包：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\installer_regression.ps1 -Arch amd64
+powershell -ExecutionPolicy Bypass -File scripts\installer_regression.ps1 -Arch 386
+```
 
 `latest.json` 默认带 180 天有效期 `not_after`、按版本号生成的 `sequence`，并同时签
 v1 `signature` 与 v2 `signature_v2`。正式构建（注入公钥）的 v2.1+ 客户端把
@@ -63,7 +77,32 @@ v1 `signature` 与 v2 `signature_v2`。正式构建（注入公钥）的 v2.1+ �
 缺少 `UPDATE_PUBKEY` 或 `UPDATE_PRIVATE_KEY` 时构建会**故意失败**，
 不要通过删除 `REQUIRE_SIGNED` 或跳过签名来绕过。
 
-## 5. 验证 `/update`
+## 5. Gitee / 国内镜像（可选）
+
+GitHub 和 Gitee 同时发布，能让访问 GitHub 不稳定的用户直接下载。推荐做法：
+
+1. GitHub 作为主仓库，Gitee 建一个镜像仓库；每次发版后同步 tag 和 Release 资产。
+2. 把两个分架构 Setup、两个分架构 ZIP、`SHA256SUMS.txt` 上传到 Gitee Release。
+3. 为国内镜像单独生成一份清单，但使用同一把 Ed25519 私钥签名：
+
+   ```bash
+   UPDATE_PRIVATE_KEY=... go run ./tools/make_manifest \
+     -version 3.0.2 -dist dist -out dist/latest-gitee.json \
+     -base-url https://gitee.com/OWNER/REPO/releases/download/v3.0.2 \
+     -page-url https://gitee.com/OWNER/REPO/releases/tag/v3.0.2
+   ```
+
+4. 在 Gitee 侧把 `latest-gitee.json` 以 `latest.json` 名称发布。客户端在
+   “设置 → 网络与证书 → 更新”里把更新源选为“签名清单”，清单地址填 Gitee 的
+   `latest.json` 地址即可从镜像更新；签名校验仍然使用同一个内置公钥，不依赖
+   下载站是否被信任。
+5. 建议在 README 和 Release 说明里同时放 GitHub / Gitee 两个下载入口，并明确标注
+   32 位用 `-386-Setup.exe`、64 位用 `-amd64-Setup.exe`。
+
+自动同步可以用 GitHub Actions 的 `GITEE_TOKEN` 调 Gitee API 上传资产；没有配置
+token 时仍可手动上传，不影响 GitHub 发布链路。
+
+## 6. 验证 `/update`
 
 在 Win7/Win10 机器上启动已注入公钥的版本，执行：
 

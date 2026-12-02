@@ -5,6 +5,10 @@
 //	UPDATE_PRIVATE_KEY=<base64> go run ./tools/make_manifest \
 //	  -version 1.38.2 -dist dist -out dist/latest.json
 //
+// Gitee 等镜像可用 -base-url 指定资产下载基址，签名公钥不变：
+//
+//	... -base-url https://gitee.com/OWNER/REPO/releases/download/v1.38.2
+//
 // 私钥只从环境变量读取（-key-from-env 指定变量名），不落盘、不出现在命令行，
 // 避免进程列表与构建日志泄漏。签名必须走 core.SignUpdateManifest，保证与
 // 客户端 core.VerifyUpdateManifest 使用完全相同的 canonical payload。
@@ -34,6 +38,7 @@ func main() {
 	keyEnv := flag.String("key-from-env", "UPDATE_PRIVATE_KEY", "存放 base64 私钥的环境变量名")
 	notesPath := flag.String("notes", "", "发布说明文件（可选）")
 	pageURL := flag.String("page-url", "", "发布页面 URL（默认指向对应 tag）")
+	baseURL := flag.String("base-url", "", "资产下载基址（默认 GitHub Releases；Gitee 等镜像可覆盖）")
 	repo := flag.String("repo", "MC5lan/WIN7Harness", "GitHub 仓库 owner/name")
 	validDays := flag.Int("valid-days", 180, "清单有效期天数；0 表示不过期")
 	minVersion := flag.String("min-version", "", "允许升级的最低当前版本（空表示不限制）")
@@ -85,6 +90,11 @@ func main() {
 		m.Sequence = int64(major)*1_000_000 + int64(minor)*1_000 + int64(patch)
 	}
 
+	assetBase := strings.TrimRight(strings.TrimSpace(*baseURL), "/")
+	if assetBase == "" {
+		assetBase = fmt.Sprintf("https://github.com/%s/releases/download/v%s", strings.Trim(*repo, "/"), ver)
+	}
+
 	for _, arch := range []string{"amd64", "386"} {
 		name := "WIN7Harness-" + arch + ".exe"
 		path := filepath.Join(*dist, name)
@@ -102,7 +112,7 @@ func main() {
 			fail(fmt.Sprintf("%s 是空文件", path))
 		}
 		m.Files[arch] = core.UpdateFile{
-			URL:    fmt.Sprintf("https://github.com/%s/releases/download/v%s/%s", strings.Trim(*repo, "/"), ver, name),
+			URL:    assetBase + "/" + name,
 			SHA256: hex.EncodeToString(h.Sum(nil)),
 			Size:   size,
 		}
