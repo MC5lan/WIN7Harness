@@ -144,7 +144,7 @@ x86 机器/VM 用 `WIN7Harness-386.exe` 和 `GOARCH=386` 构建的 `selftest_run
 
 - **2026-12-03，Win7 Ultimate SP1 x64 VM（VirtualBox 7.0.20），3.1.1 当前构建**：
   amd64（WebView2 x64）UI 探针 **116/116 通过**，自动滚动实测 `scrollTop=2168/2599`，
-  设置页全窗口宽度 968px；386（WOW64 + WebView2 x86）此前 111/111 通过。两者
+  设置页全窗口宽度 968px；386（WOW64 + WebView2 x86）UI 探针 116/116 通过。两者
   `-selftest --offline` 均为 **75 PASS / 0 FAIL / 2 SKIP**；实际 Win7 桌面截图确认托盘
   右键菜单、全窗口设置页；分架构 amd64 安装包静默安装后，安装目录只含 `Win7Harness.exe`、
   `WebView2\109.0.1518.78\x64` 和图标，安装版 UI 探针同样通过，运行时和图标自动从
