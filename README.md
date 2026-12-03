@@ -20,7 +20,7 @@
 </p>
 
 > [!NOTE]
-> **项目状态：v3.1.1，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
+> **项目状态：v3.1.2，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
 > 使用 **Apache License 2.0**，可个人/商业使用、修改、私有部署；保留 `LICENSE` / `NOTICE` 即可。
 > 商业支持与定制见 [COMMERCIAL.md](COMMERCIAL.md)。
 
@@ -32,8 +32,8 @@
 
 | 系统 | 安装包 | 便携包 |
 | :--- | :--- | :--- |
-| **64 位 Windows 7** | [`WIN7Harness-v3.1.1-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.1-amd64-Setup.exe) · 约 156 MB | [`WIN7Harness-v3.1.1-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.1-amd64-win7.zip) |
-| **32 位 Windows 7** | [`WIN7Harness-v3.1.1-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.1-386-Setup.exe) · 约 143 MB | [`WIN7Harness-v3.1.1-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.1-386-win7.zip) |
+| **64 位 Windows 7** | [`WIN7Harness-v3.1.2-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.2-amd64-Setup.exe) · 约 156 MB | [`WIN7Harness-v3.1.2-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.2-amd64-win7.zip) |
+| **32 位 Windows 7** | [`WIN7Harness-v3.1.2-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.2-386-Setup.exe) · 约 143 MB | [`WIN7Harness-v3.1.2-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.2-386-win7.zip) |
 
 每个 GitHub 安装包只包含**对应架构**的 exe 和 WebView2；不需要再下载另一套架构，也不存在双架构合并包。
 
@@ -41,7 +41,7 @@
 
 Gitee Release 单附件限制 100 MB，所以使用**一个很小的引导下载器**：
 
-- [`WIN7Harness-Gitee-Downloader.exe`](https://gitee.com/mc5lan/WIN7Harness/releases/download/v3.1.1/WIN7Harness-Gitee-Downloader.exe)（约 5 MB）
+- [`WIN7Harness-Gitee-Downloader.exe`](https://gitee.com/mc5lan/WIN7Harness/releases/download/v3.1.2/WIN7Harness-Gitee-Downloader.exe)（约 5 MB）
 - 双击后自动识别 64/32 位，从 Gitee 下载对应 Setup 分片，校验 SHA-256，然后启动安装程序。
 - 也提供手工分片包：`...-Setup.exe.001/.002`、`...-win7.zip.001/.002/.003`，合并脚本见 Gitee Release 的 `JOIN-amd64.bat` / `JOIN-386.bat`。
 
@@ -83,8 +83,9 @@ Gitee Release 单附件限制 100 MB，所以使用**一个很小的引导下载
 
 ---
 
-## ✨ v3.1.1 更新
+## ✨ v3.1.2 更新
 
+- **修复桌面快捷方式**：安装器不再在安装完成阶段误删刚创建的 `WIN7 Harness.lnk`；勾选桌面快捷方式后会正常保留。
 - **修复会话不自动滚动**：聊天区现在是独立滚动容器；Markdown 增量重渲染后仍跟随到底部。用户主动向上滚动时不会被强行拉回。
 - **设置页全窗口**：点击设置/自动化后隐藏主侧栏，设置导航 + 内容占满窗口；新增设置中心标题和更宽的内容区。
 - **Gitee 一键引导器**：自动识别架构、下载分片、校验 SHA-256，并兼容 Win7 旧根证书库。

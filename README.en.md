@@ -18,7 +18,7 @@
 </p>
 
 > [!NOTE]
-> **Status: v3.1.1, actively maintained.** Chinese is the primary documentation language. Apache-2.0 licensed; commercial use is allowed under the license.
+> **Status: v3.1.2, actively maintained.** Chinese is the primary documentation language. Apache-2.0 licensed; commercial use is allowed under the license.
 
 ---
 
@@ -28,8 +28,8 @@
 
 | Platform | Installer | Portable |
 | :--- | :--- | :--- |
-| **Windows 7 x64** | [`WIN7Harness-v3.1.1-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.1-amd64-Setup.exe) (~156 MB) | [`...-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.1-amd64-win7.zip) |
-| **Windows 7 x86** | [`WIN7Harness-v3.1.1-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.1-386-Setup.exe) (~143 MB) | [`...-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.1-386-win7.zip) |
+| **Windows 7 x64** | [`WIN7Harness-v3.1.2-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.2-amd64-Setup.exe) (~156 MB) | [`...-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.2-amd64-win7.zip) |
+| **Windows 7 x86** | [`WIN7Harness-v3.1.2-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.2-386-Setup.exe) (~143 MB) | [`...-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.2-386-win7.zip) |
 
 Each installer contains only the matching EXE and WebView2 runtime. There is no combined dual-architecture package.
 
@@ -37,7 +37,7 @@ Each installer contains only the matching EXE and WebView2 runtime. There is no 
 
 Gitee limits each release attachment to 100 MB. Use the small bootstrap:
 
-- [`WIN7Harness-Gitee-Downloader.exe`](https://gitee.com/mc5lan/WIN7Harness/releases/download/v3.1.1/WIN7Harness-Gitee-Downloader.exe) (~5 MB)
+- [`WIN7Harness-Gitee-Downloader.exe`](https://gitee.com/mc5lan/WIN7Harness/releases/download/v3.1.2/WIN7Harness-Gitee-Downloader.exe) (~5 MB)
 - It detects 64/32-bit Windows, downloads the matching Setup parts from Gitee, verifies SHA-256, and starts the installer.
 - Manual `.001/.002/.003` parts and `JOIN-*.bat` helpers are also published in the Gitee Release.
 
