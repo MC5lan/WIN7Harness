@@ -59,7 +59,8 @@ tag 必须与 `const Version` 完全一致，否则 workflow 第一步就会失�
 4. 用 `build-release.ps1` 编译双架构 exe + 两个分架构安装包，并通过 `UPDATE_PUBKEY` 注入验签公钥
 5. 用 `UPDATE_PRIVATE_KEY` 生成并签名 `latest.json`
 6. 分别打包两个分架构 zip，生成 `SHA256SUMS.txt`
-7. 上传两个 zip / 两个 Setup / `latest.json` / `SHA256SUMS.txt` 到 Release
+7. 构建并上传 `WIN7Harness-Gitee-Downloader.exe`（自动识别架构、下载 Gitee 分片、校验 SHA-256）
+8. 上传两个 zip / 两个 Setup / `latest.json` / `SHA256SUMS.txt` 到 Release
 
 安装器回归可分别指定安装包：
 
