@@ -723,7 +723,9 @@ begin
   DeleteFile(OldDir + '\README.txt');
   DeleteFile(OldDir + '\uninstall.bat');
   DeleteFile(OldDir + '\shortcuts.txt');
-  DeleteFile(ExpandConstant('{userdesktop}\WIN7 Harness.lnk'));
+  // 不要删除 {userdesktop}\WIN7 Harness.lnk：新版安装器会在 [Icons] 里创建
+  // 同名快捷方式，ssPostInstall 阶段删除会把刚创建的桌面图标又抹掉。
+  // 旧的桌面快捷方式会被新图标覆盖；这里只清理旧版开始菜单里的旧入口。
   DeleteFile(ExpandConstant('{userprograms}\WIN7 Harness.lnk'));
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\Win7Harness');
 end;
