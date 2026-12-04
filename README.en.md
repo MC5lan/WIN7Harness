@@ -18,7 +18,7 @@
 </p>
 
 > [!NOTE]
-> **Status: v3.1.2, actively maintained.** Chinese is the primary documentation language. Apache-2.0 licensed; commercial use is allowed under the license.
+> **Status: v3.2.0, actively maintained.** Chinese is the primary documentation language. MIT licensed; commercial use is allowed under the license.
 
 ---
 
@@ -28,8 +28,8 @@
 
 | Platform | Installer | Portable |
 | :--- | :--- | :--- |
-| **Windows 7 x64** | [`WIN7Harness-v3.1.2-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.2-amd64-Setup.exe) (~156 MB) | [`...-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.2-amd64-win7.zip) |
-| **Windows 7 x86** | [`WIN7Harness-v3.1.2-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.2-386-Setup.exe) (~143 MB) | [`...-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.2-386-win7.zip) |
+| **Windows 7 x64** | [`WIN7Harness-v3.2.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.2.0-amd64-Setup.exe) (~156 MB) | [`...-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.2.0-amd64-win7.zip) |
+| **Windows 7 x86** | [`WIN7Harness-v3.2.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.2.0-386-Setup.exe) (~143 MB) | [`...-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.2.0-386-win7.zip) |
 
 Each installer contains only the matching EXE and WebView2 runtime. There is no combined dual-architecture package.
 
@@ -37,39 +37,92 @@ Each installer contains only the matching EXE and WebView2 runtime. There is no 
 
 Gitee limits each release attachment to 100 MB. Use the small bootstrap:
 
-- [`WIN7Harness-Gitee-Downloader.exe`](https://gitee.com/mc5lan/WIN7Harness/releases/download/v3.1.2/WIN7Harness-Gitee-Downloader.exe) (~5 MB)
+- [`WIN7Harness-Gitee-Downloader.exe`](https://gitee.com/mc5lan/WIN7Harness/releases/download/v3.2.0/WIN7Harness-Gitee-Downloader.exe) (~5 MB)
 - It detects 64/32-bit Windows, downloads the matching Setup parts from Gitee, verifies SHA-256, and starts the installer.
 - Manual `.001/.002/.003` parts and `JOIN-*.bat` helpers are also published in the Gitee Release.
 
 ---
 
-## Highlights
+## What's new in v3.2.0: crash diagnostics that close the loop
 
-| Area | What you get |
-| :--- | :--- |
-| **Models** | Any OpenAI Chat Completions compatible endpoint: OpenCode Go, DeepSeek, Moonshot, GLM, Qwen, SiliconFlow, Ollama, LM Studio, vLLM, llama.cpp server. |
-| **Agent** | Read/write/search files, run commands and tests, Git operations, patch review, long-term memory, bundled skills, MCP, subagents, parallel tasks. |
-| **UI** | Bundled WebView2 Fixed 109; warm-paper/dark/high-contrast themes, safe Markdown, emoji tool states, collapsible tool rounds, virtualized long sessions, full-window settings. |
-| **Safety** | Permission modes, high-risk confirmations, per-hunk diff review, DPAPI/password-encrypted API keys, SHA256 + Ed25519 update verification. |
-| **Deployment** | Per-user/all-users install, portable USB mode, USB password, tray recent-task menu, single-instance activation. |
-| **Operations** | 77-item selftest, `/doctor`, crash/hang dumps, redacted support bundles, usage/cost tracking, budget limits, auto verification, LSP/MCP isolation. |
-| **Offline** | Local models need no cloud key. No telemetry; network access only to configured endpoints, update checks and remote MCP. |
+- **Local minidumps**: Windows crashes now write a text report plus a `.dmp` under `data/crash/`, using the system `MiniDumpWriteDump` API with no Win8+ dependency.
+- **One-click diagnostic bundle**: Settings → Notifications → Crash reports → Export diagnostics. The zip opens in `%LOCALAPPDATA%\Win7Harness\exports`.
+- **Privacy by default**: redacted config, logs, selftest results and the latest crash report; minidump is optional and **never uploaded automatically**.
+- **Visible feedback**: success shows the zip path, failure shows the error. No more “I clicked and nothing happened”.
+- **Win7 probe compatibility**: UTF-8 BOM and no PowerShell 3.0+ `Get-Content -Raw`; runs on Windows 7's built-in PowerShell 2.0.
+- **Low maintenance cost**: no crash-ingest server; README, issue template, changelog and validation scripts are updated together.
+
+```text
+%LOCALAPPDATA%\Win7Harness\exports\harness-diag-<time>.zip
+  crash.txt              latest crash report
+  crash.dmp              optional minidump (may contain memory fragments)
+  env.txt                OS, architecture, paths
+  checks.txt             77-item selftest
+  config.redacted.json  keys redacted
+  logs.txt               recent logs
+  sessions.txt           session file names/sizes only
+  README.txt             privacy notes
+```
+
+HTTP upload is deliberately not implemented: there is no receiver, retention policy or rate limit yet. If added later, it must be explicit opt-in per upload and must default to excluding dumps.
 
 ---
 
-## Screenshots
+## Iteration log: P0 → P4
 
-<p align="center">
-  <img src="assets/screenshots/webui-chat-light.png" alt="Light chat" width="49%">
-  <img src="assets/screenshots/webui-chat-dark.png" alt="Dark chat" width="49%">
-</p>
-<p align="center"><sub>Streaming chat, reasoning, collapsible tool rounds and final answer</sub></p>
+Each step shipped with tests, CI or real Win7 VM evidence.
 
-<p align="center">
-  <img src="assets/screenshots/webui-settings-light.png" alt="Settings light" width="49%">
-  <img src="assets/screenshots/webui-settings-dark.png" alt="Settings dark" width="49%">
-</p>
-<p align="center"><sub>Full-window settings since v3.1.1</sub></p>
+| Phase | Delivered | Verification | PR |
+| :--- | :--- | :--- | :--- |
+| **P0 baseline** | 41-case base eval, pass@1, token estimates, CommandContext cleanup | `go run ./cmd/evalrun`: 41/41, pass@1 100% | [#19](https://github.com/MC5lan/WIN7Harness/pull/19) |
+| **P1 recovery** | Explicit agent state machine, turnlog phases, `/resume`, budget rounds, no-progress guard, output projection | Agent recovery tests | [#20](https://github.com/MC5lan/WIN7Harness/pull/20) |
+| **UI rebuild** | WorkBuddy-style UI, full-window settings, collapsible tool rounds, session recovery flow | Frontend regression + UI probe | [#21](https://github.com/MC5lan/WIN7Harness/pull/21) |
+| **P2 secure default** | Ask-by-default, read-only allowlist, dangerous-command rules, junction escape tests | Policy and command-boundary tests | [#22](https://github.com/MC5lan/WIN7Harness/pull/22) |
+| **P3 distribution** | Removed v1 update signatures, docs entry, `selfcheck.bat`, frontend regression | Dual-arch CI + offline selftest | [#23](https://github.com/MC5lan/WIN7Harness/pull/23) |
+| **core split** | Extracted `internal/update`, `internal/policy`, `internal/session` | Subpackage tests; lower core coupling | [#24](https://github.com/MC5lan/WIN7Harness/pull/24) [#25](https://github.com/MC5lan/WIN7Harness/pull/25) [#26](https://github.com/MC5lan/WIN7Harness/pull/26) |
+| **Win7 validation** | Fixed toolCard SVG crash and PowerShell 2.0 probe issue; unified evidence | amd64/386 selftest **75/0/2**; UI **123/123** | [#27](https://github.com/MC5lan/WIN7Harness/pull/27) |
+| **P4 observability** | Verifiable differentiation, two-week release cadence, known limitations | README/release process | [#28](https://github.com/MC5lan/WIN7Harness/pull/28) |
+| **P4 minidump** | `MiniDumpWriteDump`, dump path in crash report, old dump cleanup | Go tests; Win7 build | [#29](https://github.com/MC5lan/WIN7Harness/pull/29) |
+| **P4 bundle** | One-click zip, redacted config/logs/selftest, optional dump, auto-open folder | Core tests + frontend static checks | [#30](https://github.com/MC5lan/WIN7Harness/pull/30) |
+| **P4 polish** | Export feedback, Win7 probe compatibility, README/issue template, changelog | Host UI smoke **124/124**; CI green | [#31](https://github.com/MC5lan/WIN7Harness/pull/31) [#32](https://github.com/MC5lan/WIN7Harness/pull/32) |
+
+The point: P0 made quality measurable, P1 made long sessions recoverable, P2 tightened defaults, P3 made distribution/self-check real, and P4 made crashes actionable for users without a backend.
+
+---
+
+## Verifiable differentiation
+
+| Claim | How to verify |
+| :--- | :--- |
+| Runs on real Win7 SP1, not just cross-compiled | Win7 SP1 x64 VM: amd64/386 selftest **75 PASS / 0 FAIL / 2 SKIP**; see [v3.2.0 selftest](docs/win7-validation-20261204-v320.md) and [unified validation](docs/win7-validation-20261204.md) |
+| Bundled WebView2 Fixed 109, no Evergreen | Same VM: amd64/386 UI probe **123/123, 0 failures**; package contains `WebView2\109.0.1518.78\{x64|x86}` |
+| 32/64-bit separate delivery | Separate Setup/ZIP; 386 tested under WOW64 on Win7 x64 |
+| Ask-by-default command policy | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
+| Crash/interruption recovery | `/resume` rebuilds turnlog; `go test ./internal/agent -run TestRecover` |
+| One-click crash evidence | Export bundle from Notifications; core test verifies zip contents; no auto-upload |
+| Reproducible eval, not vibes | `go run ./cmd/evalrun`: 41 base cases, pass@1 100%, ~14s |
+| No update downgrade | `latest.json` requires `signature_v2`; v1-only manifests are rejected |
+
+The **124** UI checks are the v3.2.0 host smoke result after adding the diagnostic-export check. The archived Win7 baseline remains **123/123**; the new check is offline and can be included in the next interactive Win7 run.
+
+---
+
+## Eval baseline
+
+v3.1.2 established the fixed base eval; v3.2.0 keeps the same tasks and scoring:
+
+| Metric | Result |
+| :--- | :--- |
+| Base cases | 41 |
+| Pass / fail / skip | 41 / 0 / 0 |
+| **pass@1 (base)** | **100.0%** |
+| Total time | 14.17 s |
+
+```bash
+go run ./cmd/evalrun
+```
+
+The base layer is model-independent and covers file I/O, patch review, search/index, command boundaries, project memory, path guards, Go tests and diagnostics. The model layer requires an API key and runs separately.
 
 ---
 
@@ -81,7 +134,65 @@ Gitee limits each release attachment to 100 MB. Use the small bootstrap:
 4. Choose a project directory; do not select the app directory or `data/`.
 5. Ask the agent to inspect the project, make a change, or run tests.
 
-Useful commands: `/help`, `/doctor`, `/status`, `/context`, `/model`, `/dir`, `/update`, `/selftest`; `Ctrl+K` opens the command palette.
+Useful commands: `/help`, `/doctor`, `/status`, `/context`, `/model`, `/dir`, `/resume`, `/update`, `/selftest`; `Ctrl+K` opens the command palette.
+
+---
+
+## Highlights
+
+| Area | What you get |
+| :--- | :--- |
+| **Models** | Any OpenAI Chat Completions compatible endpoint: OpenCode Go, DeepSeek, Moonshot, GLM, Qwen, SiliconFlow, Ollama, LM Studio, vLLM, llama.cpp server. |
+| **Agent** | Read/write/search files, run commands and tests, Git operations, patch review, long-term memory, bundled skills, MCP, subagents, parallel tasks. |
+| **UI** | Bundled WebView2 Fixed 109; warm-paper/dark/high-contrast themes, safe Markdown, emoji tool states, collapsible tool rounds, virtualized long sessions, full-window settings. |
+| **Safety** | Permission modes, ask-by-default, high-risk confirmations, per-hunk diff review, DPAPI/password-encrypted API keys, SHA256 + Ed25519 update verification. |
+| **Deployment** | Per-user/all-users install, portable USB mode, USB password, tray recent-task menu, single-instance activation. |
+| **Operations** | 77-item selftest, `/doctor`, crash/hang dumps, one-click redacted diagnostics, usage/cost tracking, budget limits, auto verification, LSP/MCP isolation. |
+| **Offline** | Local models need no cloud key. No telemetry; network access only to configured endpoints, update checks and remote MCP. |
+
+---
+
+## Crash diagnostics and privacy
+
+- Uncaught panics write `data/crash/crash-*.txt` and, on Windows, a `crash-*.dmp`.
+- The report records version, architecture, environment, recovery hints and dump path; it does not include chat text.
+- Settings → Notifications → Crash reports → Export diagnostics creates a zip and opens `%LOCALAPPDATA%\Win7Harness\exports`.
+- `crash.dmp` may contain process memory fragments. Share it only with trusted support and uncheck it when unnecessary.
+- The app never uploads diagnostics automatically.
+- Do not paste API keys, chat contents or the full `config.json` into a public issue.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  UI["WebView2 Fixed 109 UI"]
+  RT["Bundled WebView2 runtime"]
+  CORE["Config · paths · storage"]
+  SESSION["Sessions · turnlog · snapshots"]
+  POLICY["Permissions · command risk"]
+  UPDATE["Updates · signatures · rollback"]
+  AGENT["Agent state machine"]
+  TOOLS["28+ tools"]
+  LLM["OpenAI-compatible endpoint"]
+  FS["Files · Git · tests"]
+  MCP["MCP · subagents"]
+
+  RT --> UI
+  UI --> AGENT
+  AGENT --> TOOLS
+  AGENT --> LLM
+  CORE --> UI
+  CORE --> SESSION
+  SESSION --> AGENT
+  POLICY --> AGENT
+  UPDATE --> UI
+  TOOLS --> FS
+  TOOLS --> MCP
+```
+
+The static Go exe owns config, sessions, tools and the agent loop; WebView2 is only the UI. The recent core split moved updates, policy and sessions into focused packages with clearer test boundaries.
 
 ---
 
@@ -98,21 +209,25 @@ Suggested updates: KB2533623, KB4474419, KB4490628, KB3140245 (TLS / root certif
 
 ---
 
+## Install details
+
+- Current user: `%LOCALAPPDATA%\Programs\Win7Harness`, no admin required.
+- All users: `C:\Program Files\Win7Harness`, requires UAC.
+- Config: `%APPDATA%\Win7Harness`.
+- Sessions / logs / cache: `%LOCALAPPDATA%\Win7Harness`.
+- Portable mode writes no registry entries; copy the entire directory, not just the EXE.
+- The installer and portable package include `selfcheck.bat`; its Markdown/JSON report goes to `selftest-report\`.
+
+---
+
 ## Upgrade and security
 
 - Default update source: GitHub Releases + `SHA256SUMS.txt`; configurable repository owner/name.
-- Optional Ed25519-signed `latest.json`; verifies signature, expiry, minimum version and SHA256.
+- Signed `latest.json`: Ed25519 `signature_v2`, expiry, minimum version and SHA256 are verified.
+- v3.x rejects v1-only manifests; no silent downgrade path.
 - Updates are staged, not applied over a running EXE; failed installs roll back.
 - No built-in telemetry; diagnostic bundles redact keys, URLs and MCP commands.
 - Read [the threat model](docs/threat-model.md) and [known limitations](docs/known-limitations.md) before deploying in sensitive environments.
-
-## Crash diagnostics
-
-If the app crashes or hangs, open **Settings → Notifications → Crash reports → Export diagnostics bundle**, optionally include the minidump, and attach the resulting zip to the issue. The app opens `%LOCALAPPDATA%\Win7Harness\exports` automatically.
-
-- The bundle contains redacted config, logs, selftest results and the latest crash report; it is **never uploaded automatically**.
-- `crash.dmp` may contain process memory fragments; share it only with trusted support and uncheck it when unnecessary.
-- Do not paste API keys, chat contents or the full `config.json` into a public issue.
 
 ---
 
@@ -137,9 +252,13 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 `
   -Exe dist\WIN7Harness-amd64.exe `
   -Selftest dist\selftest_run.exe `
   -OutDir D:\win7-validation\amd64
+
+powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
+  -Exe dist\WIN7Harness-amd64.exe `
+  -OutDir D:\win7-validation\ui
 ```
 
-Current Win7 evidence: amd64 UI probe **123/123**, 386 (WOW64) UI probe **123/123**, selftest **75 PASS / 0 FAIL / 2 SKIP**. Details: [docs/win7-validation.md](docs/win7-validation.md).
+Current Win7 evidence: amd64 UI probe **123/123**, 386 (WOW64) UI probe **123/123**, selftest **75 PASS / 0 FAIL / 2 SKIP**. v3.2.0 selftest: [20261204-v320](docs/win7-validation-20261204-v320.md); full UI baseline: [2026-12-04 unified validation](docs/win7-validation-20261204.md).
 
 ---
 
@@ -148,6 +267,7 @@ Current Win7 evidence: amd64 UI probe **123/123**, 386 (WOW64) UI probe **123/12
 | Document | Contents |
 | :--- | :--- |
 | [Chinese user guide](docs/使用说明.txt) | Commands, config, install and FAQ |
+| [Architecture](docs/ARCHITECTURE.md) | Layers, agent state machine, tools/policy, data directories, updates |
 | [WebView2 UI](docs/webview2-ui.md) | Pages, Win7 validation and packaging |
 | [Release process](docs/release-process.md) | Versioning, tags, signatures and Gitee mirror |
 | [Threat model](docs/threat-model.md) | Assets, trust boundaries and mitigations |
@@ -155,18 +275,36 @@ Current Win7 evidence: amd64 UI probe **123/123**, 386 (WOW64) UI probe **123/12
 | [Win7 validation](docs/win7-validation.md) | Test criteria and evidence |
 | [Changelog](CHANGELOG.md) | Version history |
 | [Contributing](CONTRIBUTING.md) | Build, validation and PR rules |
-| [Security](SECURITY.md) | Vulnerability reporting |
+
+---
+
+## Project layout
+
+```text
+assets/               icons, banners and screenshots
+cmd/win7harness/      entry point, CLI, selftest/eval
+cmd/giteebootstrap/   Gitee chunked downloader
+internal/webchat/     WebView2 pages, sessions, settings, bindings, tray
+internal/agent/       chat-tool loop, subagents, verification, cost
+internal/llm/         OpenAI-compatible client, TLS/proxy/endpoint diagnostics
+internal/tools/       file, command, Git, test, MCP and index tools
+internal/update/      manifests, signatures, GitHub/Gitee sources, download/replace
+internal/policy/      command risk, permission policy, approval rules
+internal/session/     session index, turnlog, snapshots/undo, checkpoints
+internal/core/        config, paths, storage base and shared primitives
+build/                icons, Inno Setup, language files
+scripts/              installer/UI/Win7 validation scripts
+docs/                 guides, designs, audits and compatibility notes
+```
 
 ---
 
 ## License
 
-Apache License 2.0. Personal and commercial use, modification, private deployment and redistribution are allowed with `LICENSE` / `NOTICE` and attribution. Do not imply official endorsement with the project name or logo. Commercial support: [COMMERCIAL.md](COMMERCIAL.md). Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT License. Personal and commercial use, modification, private deployment and redistribution are allowed with `LICENSE` and the copyright notice. Do not imply official endorsement with the project name or logo. Third-party components retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Commercial support: [COMMERCIAL.md](COMMERCIAL.md).
+
+---
 
 ## Disclaimer
 
-Provided “as is”, without warranty. Model output and tool execution can be wrong; use version control and review changes. API usage is billed by your provider.
-
-<p align="center">
-  <sub>Built with Go 1.20.14 · WebView2 Fixed 109 · Windows 7 SP1 · no .NET / Electron</sub>
-</p>
+Provided “as is”, without express or implied warranty. Model output, tool execution and commands can be wrong; use version control and review changes on important projects. API usage is billed by your provider.

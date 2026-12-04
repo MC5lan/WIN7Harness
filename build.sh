@@ -103,7 +103,7 @@ done
 echo "[4/5] 附带文件"
 cp -f build/win7harness.ico "$DIST/win7harness.ico"
 cp -f build/make-portable.bat "$DIST/make-portable.bat"
-# 许可证与归属文件必须随二进制分发（Apache-2.0 §4）。
+# 许可证与归属文件必须随二进制分发（MIT / 第三方归属）。
 cp -f LICENSE "$DIST/LICENSE"
 cp -f NOTICE "$DIST/NOTICE"
 cp -f COMMERCIAL.md "$DIST/COMMERCIAL.md"
