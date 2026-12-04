@@ -4,8 +4,8 @@ import "testing"
 
 func TestNormalizeSandboxMode(t *testing.T) {
 	c := DefaultConfig()
-	if c.SandboxMode != "off" {
-		t.Fatalf("默认沙箱应为 off，实际 %q", c.SandboxMode)
+	if c.SandboxMode != "restricted" {
+		t.Fatalf("默认沙箱应为 restricted，实际 %q", c.SandboxMode)
 	}
 	for _, tc := range []struct{ in, want string }{
 		{"", "off"},

@@ -81,7 +81,7 @@ func DefaultConfig() *Config {
 		VerifyMode:   "auto",
 		ToolProfile:  "auto",
 		PromptCache:  "auto",
-		SandboxMode:  "off",
+		SandboxMode:  "restricted",
 		UpdateSource: UpdateSourceGitHub,
 		UpdateRepo:   DefaultUpdateRepo,
 		KeyBindings:  DefaultKeyBindings(),

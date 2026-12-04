@@ -46,6 +46,7 @@
   input.dispatchEvent(new Event('input', { bubbles: true }));
   check('composer-editable', !input.disabled && input.value === 'probe input', input.value);
   check('composer-attachments', !!$('attachBar') && !!$('attachInput') && typeof addAttachments === 'function' && typeof window.attachFiles === 'function' && typeof window.sendWithAttachments === 'function');
+  check('mcp-reload-binding', typeof window.reloadMCP === 'function' && typeof reloadMCPUI === 'function');
   try {
     const dt = new DataTransfer();
     dt.items.add(new File(['probe attachment'], 'probe-note.txt', { type: 'text/plain' }));

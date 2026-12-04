@@ -67,7 +67,7 @@
 | stale 守卫 | `internal/tools/stale.go` | 读过又被外部改的文件，写前要求重读/确认 | 从未读过的文件；重启后基线丢失；确认后的二次改动窗口 |
 | 命令风险分级 | `internal/core/guard.go`、`internal/tools/exec_guard.go` | 明显破坏性命令、解释器、编码执行、全盘搜索 | 变量拼接、别名、编码串、写脚本再执行等绕过；不是 AST/沙箱 |
 | 子进程限额 | `internal/tools/exec_windows.go` | Job Object 内存/进程数/优先级限制；超时/停止杀进程树 | CPU 限额（Win7 不支持 rate control）；子进程文件/网络权限 |
-| 可选受限令牌 | `internal/tools/sandbox_windows.go` | `/sandbox restricted` 去最高权限；`low` 追加 Low IL；默认 off；创建失败回退普通子进程 | 只覆盖 run_command/run_tests/后台 task；Low IL 不能写普通工作区；MCP/hooks/LSP 未覆盖；不是 AppContainer |
+| 受限令牌 | `internal/sandbox` + tools/lsp/mcp | 新配置默认 `restricted` 去最高权限；`low` 追加 Low IL；创建失败回退普通子进程 | 覆盖 run_command/run_tests/后台 task/MCP/LSP，hooks 走命令执行；Low IL 不能写普通工作区；没有 ACL、网络出口控制或 AppContainer |
 | 不可信内容标记 | `internal/agent/engine.go`、MCP/webfetch | 外部工具输出套边界，降低提示注入优先级 | 模型仍可能遵从注入；项目源码注释不全是 external |
 | 密钥保护 | `internal/core/secret_windows.go`、`portable_secret.go` | 标准模式 DPAPI；便携模式 PBKDF2+AES-256-GCM | 会话/日志加密；同用户进程读取解密后的内存；密码弱 |
 | 更新验签 | `internal/update/update.go`、`cmd/updatesign` | Ed25519 签名、`not_after`、`min_version`、`sequence`；注入公钥后拒绝 v1-only | 私钥泄露；构建机被控；未注入公钥的开发构建；无 Authenticode |
@@ -77,7 +77,7 @@
 
 ## 6. 非目标
 
-- 默认不是病毒/EDR/沙箱；可选 `/sandbox restricted|low` 只是受限令牌，不是 AppContainer，不能安全执行“未知但用户批准”的任意命令。
+- 默认不是病毒/EDR/沙箱；新配置默认 `/sandbox restricted`，仍只是受限令牌，不是 AppContainer，不能安全执行“未知但用户批准”的任意命令。
 - 不防管理员、SYSTEM、内核驱动、物理接触、键盘记录。
 - 不保证多用户隔离；同一 Windows 用户可读会话、快照、日志。
 - 不防模型供应商作恶或模型被投毒；只限制模型能调用的本地能力。

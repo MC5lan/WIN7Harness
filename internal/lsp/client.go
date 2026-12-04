@@ -25,7 +25,9 @@ import (
 	"sync"
 	"time"
 
+	"win7harness/internal/core"
 	"win7harness/internal/coreutil"
+	"win7harness/internal/sandbox"
 )
 
 // Position 是 LSP 的 0-based 行列。
@@ -84,9 +86,19 @@ type Client struct {
 }
 
 // Start 启动语言服务器并完成 initialize 握手。
-func Start(ctx context.Context, command string, args []string, root string) (*Client, error) {
+func Start(ctx context.Context, command string, args []string, root string, sandboxMode ...string) (*Client, error) {
+	mode := ""
+	if len(sandboxMode) > 0 {
+		mode = sandboxMode[0]
+	}
 	cmd := exec.CommandContext(ctx, command, args...)
 	cmd.Dir = CanonicalPath(root)
+	cleanup, serr := sandbox.Apply(cmd, mode)
+	if serr != nil {
+		core.Logf("lsp: 沙箱 %q 启用失败，回退普通子进程：%v", mode, serr)
+	} else if cleanup != nil {
+		defer cleanup()
+	}
 	// LSP server 也是项目代码会影响的子进程：不继承模型 Key/GitHub Token 等凭据。
 	cmd.Env = coreutil.ChildEnv()
 	hideWindow(cmd)
