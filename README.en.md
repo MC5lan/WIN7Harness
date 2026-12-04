@@ -18,7 +18,7 @@
 </p>
 
 > [!NOTE]
-> **Status: v3.2.0, actively maintained.** Chinese is the primary documentation language. MIT licensed; commercial use is allowed under the license.
+> **Status: v3.3.0, actively maintained.** Chinese is the primary documentation language. MIT licensed; commercial use is allowed under the license.
 
 ---
 
@@ -28,21 +28,32 @@
 
 | Platform | Installer | Portable |
 | :--- | :--- | :--- |
-| **Windows 7 x64** | [`WIN7Harness-v3.2.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.2.0-amd64-Setup.exe) (~156 MB) | [`...-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.2.0-amd64-win7.zip) |
-| **Windows 7 x86** | [`WIN7Harness-v3.2.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.2.0-386-Setup.exe) (~143 MB) | [`...-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.2.0-386-win7.zip) |
+| **Windows 7 x64** | [`WIN7Harness-v3.3.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.3.0-amd64-Setup.exe) (~156 MB) | [`...-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.3.0-amd64-win7.zip) |
+| **Windows 7 x86** | [`WIN7Harness-v3.3.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.3.0-386-Setup.exe) (~143 MB) | [`...-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.3.0-386-win7.zip) |
 
 Each installer contains only the matching EXE and WebView2 runtime. There is no combined dual-architecture package.
 
 ### Gitee (China code mirror)
 
-The Gitee repository mirrors the source and the `v3.2.0` tag. Large release attachments remain on GitHub because Gitee limits each attachment to 100 MB.
+The Gitee repository mirrors the source and the `v3.3.0` tag. Large release attachments remain on GitHub because Gitee limits each attachment to 100 MB.
 
 - [Gitee mirror](https://gitee.com/mc5lan/WIN7Harness)
-- [GitHub Release v3.2.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.2.0)
+- [GitHub Release v3.3.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.3.0)
 
 > Source, version and license match GitHub; download large binaries from GitHub to avoid incomplete mirror attachments.
 
 ---
+
+## What's new in v3.3.0: drag, drop and paste attachments
+
+- Drag images, text, logs and code files from Explorer into the composer; the input highlights during drag.
+- Paste screenshots/images with `Ctrl+V`, or use the new paperclip button to pick multiple files.
+- Attachments appear as removable chips with thumbnail, name and size.
+- PNG/JPEG/GIF/BMP images use the multimodal path (up to 4 per message).
+- UTF-8 text up to 256 KB is inlined as `<attachment>` blocks; other files are saved locally and the model gets a path for tool-based reading.
+- Limits: 8 MB per file, 8 files per drop, 16 MB total. Attachments stay under `%LOCALAPPDATA%\Win7Harness\attachments\<session>` and are never uploaded automatically.
+- The UI probe now performs a real synthetic drop and checks for the attachment chip; host smoke is **128/128**.
+- Settings/automation now hide the sidebar toggle when there is no sidebar target; the settings gear is a real button that returns to Model & Context.
 
 ## What's new in v3.2.0: crash diagnostics that close the loop
 
@@ -95,7 +106,7 @@ The point: P0 made quality measurable, P1 made long sessions recoverable, P2 tig
 
 | Claim | How to verify |
 | :--- | :--- |
-| Runs on real Win7 SP1, not just cross-compiled | Win7 SP1 x64 VM: amd64/386 selftest **75 PASS / 0 FAIL / 2 SKIP**; see [v3.2.0 selftest](docs/win7-validation-20261204-v320.md) and [unified validation](docs/win7-validation-20261204.md) |
+| Runs on real Win7 SP1, not just cross-compiled | Win7 SP1 x64 VM: amd64/386 selftest **75 PASS / 0 FAIL / 2 SKIP**; see [v3.3.0 selftest](docs/win7-validation-20261204-v330.md) and [unified validation](docs/win7-validation-20261204.md) |
 | Bundled WebView2 Fixed 109, no Evergreen | Same VM: amd64/386 UI probe **123/123, 0 failures**; package contains `WebView2\109.0.1518.78\{x64|x86}` |
 | 32/64-bit separate delivery | Separate Setup/ZIP; 386 tested under WOW64 on Win7 x64 |
 | Ask-by-default command policy | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
@@ -104,7 +115,7 @@ The point: P0 made quality measurable, P1 made long sessions recoverable, P2 tig
 | Reproducible eval, not vibes | `go run ./cmd/evalrun`: 41 base cases, pass@1 100%, ~14s |
 | No update downgrade | `latest.json` requires `signature_v2`; v1-only manifests are rejected |
 
-The **124** UI checks are the v3.2.0 host smoke result after adding the diagnostic-export check. The archived Win7 baseline remains **123/123**; the new check is offline and can be included in the next interactive Win7 run.
+The **128** UI checks are the v3.3.0 host smoke result after adding attachment drag/paste checks. The archived Win7 baseline remains **123/123**; the new checks are offline and can be included in the next interactive Win7 run.
 
 ---
 
@@ -145,7 +156,7 @@ Useful commands: `/help`, `/doctor`, `/status`, `/context`, `/model`, `/dir`, `/
 | :--- | :--- |
 | **Models** | Any OpenAI Chat Completions compatible endpoint: OpenCode Go, DeepSeek, Moonshot, GLM, Qwen, SiliconFlow, Ollama, LM Studio, vLLM, llama.cpp server. |
 | **Agent** | Read/write/search files, run commands and tests, Git operations, patch review, long-term memory, bundled skills, MCP, subagents, parallel tasks. |
-| **UI** | Bundled WebView2 Fixed 109; warm-paper/dark/high-contrast themes, safe Markdown, emoji tool states, collapsible tool rounds, virtualized long sessions, full-window settings. |
+| **UI** | Bundled WebView2 Fixed 109; drag/drop/paste attachments, image thumbnails, warm-paper/dark/high-contrast themes, safe Markdown, emoji tool states, collapsible tool rounds, virtualized long sessions, full-window settings. |
 | **Safety** | Permission modes, ask-by-default, high-risk confirmations, per-hunk diff review, DPAPI/password-encrypted API keys, SHA256 + Ed25519 update verification. |
 | **Deployment** | Per-user/all-users install, portable USB mode, USB password, tray recent-task menu, single-instance activation. |
 | **Operations** | 77-item selftest, `/doctor`, crash/hang dumps, one-click redacted diagnostics, usage/cost tracking, budget limits, auto verification, LSP/MCP isolation. |
@@ -259,7 +270,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-Current Win7 evidence: amd64 UI probe **123/123**, 386 (WOW64) UI probe **123/123**, selftest **75 PASS / 0 FAIL / 2 SKIP**. v3.2.0 selftest: [20261204-v320](docs/win7-validation-20261204-v320.md); full UI baseline: [2026-12-04 unified validation](docs/win7-validation-20261204.md).
+Current Win7 evidence: amd64 UI probe **123/123**, 386 (WOW64) UI probe **123/123**, selftest **75 PASS / 0 FAIL / 2 SKIP**. v3.3.0 selftest: [20261204-v330](docs/win7-validation-20261204-v330.md); full UI baseline: [2026-12-04 unified validation](docs/win7-validation-20261204.md).
 
 ---
 
