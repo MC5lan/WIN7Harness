@@ -190,6 +190,17 @@ Windows 7 仍存在于老机器、内网、离线环境和专用设备上，但�
 - **可离线/可内网**：本地模型、私有 OpenAI 兼容网关、企业代理与补充 CA 都能接入。
 - **可诊断**：自检、端点诊断、支持包、Win7 VM 验证脚本，而不是“打不开就重装”。
 
+### 可验证的差异
+
+| 差异化 | 怎么验证（不靠口号） |
+| :--- | :--- |
+| 真 Win7 SP1 可跑，不只是“交叉编译通过” | Win7 SP1 x64 VM：amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**；见 [2026-12-04 统一验证](docs/win7-validation-20261204.md) |
+| 自带 WebView2 Fixed 109，不装 Evergreen | 同一 VM 上 amd64/386 UI 探针 **123/123、0 failures**；完整包内含 `WebView2\109.0.1518.78\{x64|x86}` |
+| 32/64 位分架构交付 | amd64 与 386 分别有独立 Setup/ZIP；386 在 Win7 x64 的 WOW64 实测 |
+| 命令默认询问，不拿 `auto` 当安全模式 | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
+| 崩溃/断点可恢复 | `/resume` 重建 turnlog；`go test ./internal/agent -run TestRecover` |
+| 评测可复现，不是“感觉变好了” | `go run ./cmd/evalrun`：41 个 base case、pass@1 100%、约 14s |
+
 ### 兼容性
 
 | 环境 | 状态 |
@@ -279,7 +290,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-当前 Win7 证据：amd64 UI 探针 **116/116**，386（WOW64）UI 探针 **116/116**，两者自检 **75 PASS / 0 FAIL / 2 SKIP**。详见 [docs/win7-validation.md](docs/win7-validation.md)。
+当前 Win7 证据：amd64 UI 探针 **123/123**，386（WOW64）UI 探针 **123/123**，两者自检 **75 PASS / 0 FAIL / 2 SKIP**。详见 [2026-12-04 统一验证](docs/win7-validation-20261204.md)。
 
 ---
 
