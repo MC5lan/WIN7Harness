@@ -1,5 +1,12 @@
 # 发布流程
 
+## 0. 发布节奏
+
+- **常规 minor：每两周一个窗口**（周五构建、周末 Win7 真机/VM 验证、周一发布）。
+- 窗口内只接受：回归修复、安全修复、文档/构建修复；新功能进入下一个窗口，避免零散提交把发布面越滚越大。
+- 安全漏洞、严重崩溃、更新链路故障走 **hotfix**，不受两周窗口限制；hotfix 仍需 `go test ./...` + `-selftest` + Win7 UI 探针。
+- 每个版本必须保留：`CHANGELOG.md`、`docs/win7-validation-<date>.md`、`SHA256SUMS.txt`；不覆盖历史验证证据。
+
 标签推送后由 GitHub Actions 自动构建并发布。发布链路的产物：
 
 - `WIN7Harness-v<ver>-amd64-Setup.exe`：64 位安装包（只带 amd64 exe + x64 WebView2）
