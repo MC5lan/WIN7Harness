@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"win7harness/internal/policy"
 
 	"win7harness/internal/core"
 )
@@ -20,7 +21,7 @@ func TestExecToolAdmissionOrder(t *testing.T) {
 		args        string
 		plan        bool
 		allow       []string
-		policy      *core.Policy
+		policy      *policy.Policy
 		confirm     bool
 		want        string
 		wantA       string // a.txt 期望内容；空表示不检查
@@ -30,7 +31,7 @@ func TestExecToolAdmissionOrder(t *testing.T) {
 			name: "plan 模式压过 Policy allow",
 			tool: "write_file", args: `{"path":"a.txt","content":"new"}`,
 			plan:   true,
-			policy: core.NewPolicy(core.PermAuto, []string{"write_file:*"}, nil, nil, nil),
+			policy: policy.NewPolicy(policy.PermAuto, []string{"write_file:*"}, nil, nil, nil),
 			want:   "计划模式", wantA: "old", wantConfirm: 0,
 		},
 		{
@@ -48,48 +49,48 @@ func TestExecToolAdmissionOrder(t *testing.T) {
 			name: "参数解析先于子代理白名单",
 			tool: "read_file", args: `{"path": }`,
 			allow:  []string{"grep"},
-			policy: core.NewPolicy(core.PermAuto, []string{"read_file:*"}, nil, nil, nil),
+			policy: policy.NewPolicy(policy.PermAuto, []string{"read_file:*"}, nil, nil, nil),
 			want:   "参数不是合法 JSON", wantConfirm: 0,
 		},
 		{
 			name: "子代理白名单压过 Policy allow",
 			tool: "write_file", args: `{"path":"a.txt","content":"new"}`,
 			allow:  []string{"read_file"},
-			policy: core.NewPolicy(core.PermAuto, []string{"write_file:*"}, nil, nil, nil),
+			policy: policy.NewPolicy(policy.PermAuto, []string{"write_file:*"}, nil, nil, nil),
 			want:   "未获授权", wantA: "old", wantConfirm: 0,
 		},
 		{
 			name: "子代理白名单压过 Policy deny",
 			tool: "write_file", args: `{"path":"a.txt","content":"new"}`,
 			allow:  []string{"read_file"},
-			policy: core.NewPolicy(core.PermAuto, nil, []string{"write_file:*"}, nil, nil),
+			policy: policy.NewPolicy(policy.PermAuto, nil, []string{"write_file:*"}, nil, nil),
 			want:   "未获授权", wantA: "old", wantConfirm: 0,
 		},
 		{
 			name: "Policy deny 压过 Policy allow",
 			tool: "write_file", args: `{"path":"secret.txt","content":"new"}`,
-			policy: core.NewPolicy(core.PermAuto,
+			policy: policy.NewPolicy(policy.PermAuto,
 				[]string{"write_file:*"}, []string{"write_file:*secret*"}, nil, nil),
 			want: "权限策略拒绝", wantConfirm: 0,
 		},
 		{
 			name: "Policy ask 被用户拒绝后不执行工具",
 			tool: "write_file", args: `{"path":"a.txt","content":"new"}`,
-			policy:  core.NewPolicy(core.PermAsk, nil, nil, nil, nil),
+			policy:  policy.NewPolicy(policy.PermAsk, nil, nil, nil, nil),
 			confirm: false,
 			want:    "用户拒绝了", wantA: "old", wantConfirm: 1,
 		},
 		{
 			name: "高危命令不能被 allow 规则静默放行",
 			tool: "run_command", args: `{"command":"del /f /q marker.txt"}`,
-			policy:  core.NewPolicy(core.PermAuto, []string{"run_command:*"}, nil, nil, nil),
+			policy:  policy.NewPolicy(policy.PermAuto, []string{"run_command:*"}, nil, nil, nil),
 			confirm: false,
 			want:    "用户拒绝了", wantConfirm: 1,
 		},
 		{
 			name: "Policy allow 设置 preApproved 并跳过工具内确认",
 			tool: "write_file", args: `{"path":"a.txt","content":"new"}`,
-			policy:  core.NewPolicy(core.PermAuto, []string{"write_file:*"}, nil, nil, nil),
+			policy:  policy.NewPolicy(policy.PermAuto, []string{"write_file:*"}, nil, nil, nil),
 			confirm: false,
 			wantA:   "new", wantConfirm: 0,
 		},
@@ -176,7 +177,7 @@ func TestAdmissionPolicyDenyRunsBeforeHooks(t *testing.T) {
 		Command: hookTouch("hook-ran.txt"), TimeoutSec: 5,
 	}})
 	e := New(nil, "test-model", dir)
-	e.Policy = core.NewPolicy(core.PermAuto, nil, []string{"write_file:*"}, nil, nil)
+	e.Policy = policy.NewPolicy(policy.PermAuto, nil, []string{"write_file:*"}, nil, nil)
 	out, _ := e.execToolRaw("write_file", `{"path":"a.txt","content":"new"}`)
 	if !strings.Contains(out, "权限策略拒绝") {
 		t.Fatalf("应被策略拒绝，实际: %s", out)

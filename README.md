@@ -314,7 +314,8 @@ internal/agent/       对话-工具循环、子代理、验证、成本
 internal/llm/         OpenAI 兼容客户端、TLS/代理/端点诊断
 internal/tools/       文件、命令、Git、测试、MCP、索引等工具
 internal/update/      更新清单、签名验证、GitHub/Gitee 源、下载与替换
-internal/core/        配置、策略、快照、会话索引、路径与通用基础
+internal/policy/      命令风险分级、权限策略、审批规则
+internal/core/        配置、快照、会话索引、路径与通用基础
 build/                图标、Inno Setup、语言文件
 scripts/              安装器/UI/Win7 验证脚本
 docs/                 使用说明、设计、审计与兼容性文档

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"win7harness/internal/policy"
 
 	"win7harness/internal/core"
 )
@@ -73,10 +74,10 @@ func runCommand(ctx *Context, args map[string]interface{}) (Result, error) {
 	// 风险分级：中/高危命令必须经用户确认。
 	// 确认回调缺失（子代理/无人值守/批处理）时 fail-closed——此前是静默放行，
 	// 等于让无人值守的自动化顺手执行 rd /s（见 tools 审计 TL-P1-2）。
-	risk := core.CommandRisk(cmdline)
-	if risk >= core.RiskCaution && !ctx.PreApproved {
+	risk := policy.CommandRisk(cmdline)
+	if risk >= policy.RiskCaution && !ctx.PreApproved {
 		level := "中风险"
-		if risk == core.RiskDanger {
+		if risk == policy.RiskDanger {
 			level = "高风险"
 		}
 		if ctx.Confirm == nil {

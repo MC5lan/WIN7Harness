@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"win7harness/internal/policy"
 
 	"win7harness/internal/core"
 )
@@ -437,8 +438,8 @@ func runTaskKill(ctx *Context, args map[string]interface{}) (Result, error) {
 	if t.isDone() {
 		return Result{Output: fmt.Sprintf("任务 %s 已结束，无需终止。", id)}, nil
 	}
-	risk := core.CommandRisk(t.Cmdline)
-	if risk >= core.RiskCaution && !ctx.PreApproved {
+	risk := policy.CommandRisk(t.Cmdline)
+	if risk >= policy.RiskCaution && !ctx.PreApproved {
 		if ctx.Confirm == nil {
 			// fail-closed：没有确认通道就不杀——此前是静默放行
 			return Result{}, fmt.Errorf("终止该后台任务需要用户确认，但当前没有确认通道（子代理/无人值守）：%s", t.Cmdline)

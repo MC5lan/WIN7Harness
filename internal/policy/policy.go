@@ -1,9 +1,10 @@
-package core
+package policy
 
 import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"win7harness/internal/core"
 )
 
 // 权限与审批策略：把"要不要问用户"从散落在各个工具里的临时判断，
@@ -160,14 +161,14 @@ func escapesUnlisted(workDir, target string, dirs []string) bool {
 	if !filepath.IsAbs(target) && !strings.ContainsAny(target, `/\`) {
 		return false
 	}
-	if !EscapesWorkDir(workDir, target) {
+	if !core.EscapesWorkDir(workDir, target) {
 		return false
 	}
 	for _, d := range dirs {
 		if d == "" {
 			continue
 		}
-		if !EscapesWorkDir(d, target) {
+		if !core.EscapesWorkDir(d, target) {
 			return false
 		}
 	}
