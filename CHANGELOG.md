@@ -6,6 +6,16 @@
 > `docs/使用说明.txt` 整理；v1.33.0 之后主要依据使用说明的版本章节归纳。
 > 没有对应文档的版本（v1.12.0–v1.15.0、v1.18.0）不臆造内容，只标注缺口。
 
+## [Unreleased]
+
+### 崩溃可观测
+
+- **本地 minidump**：Windows 崩溃现在在 `data/crash/` 同时生成文本报告和 `.dmp`，使用系统 `MiniDumpWriteDump`；旧报告清理同时覆盖两类文件。
+- **一键诊断包**：设置 → 通知 → 异常报告新增「导出诊断包」，包含脱敏配置、日志、自检、最近崩溃报告，可选 minidump；生成后自动打开 `%LOCALAPPDATA%\Win7Harness\exports`，不自动上传。
+- **隐私与反馈**：诊断包 README 明确标注 dump 可能含内存片段；导出成功/失败会显示路径或错误；Issue 模板要求附诊断包而不是只贴“崩了”。
+- **Win7 探针兼容**：`win7_ui_probe.ps1` 加 UTF-8 BOM，移除 PowerShell 3.0+ 的 `Get-Content -Raw`，并新增设置页诊断导出检查（124 项）。
+- **验证基线**：amd64/386 自检 75 PASS / 0 FAIL / 2 SKIP；Win7 UI 探针 123/123（上一轮），新增检查在本机 smoke 124/124。
+
 ## [3.1.2] - 2026-12-03
 
 - **修复安装器桌面快捷方式被删**：`RemoveLegacyInstall` 在 `ssPostInstall` 阶段会删除 `{userdesktop}\WIN7 Harness.lnk`，而新版 `[Icons]` 刚创建了同名快捷方式，导致勾选“桌面快捷方式”后图标消失。现在保留新快捷方式，只清理旧版开始菜单入口。
