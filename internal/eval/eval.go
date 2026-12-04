@@ -8,6 +8,7 @@
 package eval
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,6 +26,7 @@ import (
 const (
 	KindBase  = "base"
 	KindModel = "model"
+	KindAgent = "agent"
 )
 
 // 用例状态。
@@ -92,8 +94,19 @@ type Result struct {
 	Kind   string `json:"kind"`
 	Status string `json:"status"`
 	Detail string `json:"detail,omitempty"`
-	Ms     int64  `json:"ms"`
+	// Attribution 失败归因：tool / agent / environment / timeout。
+	Attribution string `json:"attribution,omitempty"`
+	Ms          int64  `json:"ms"`
 }
+
+// evalFailure 让用例把失败归因带出到报告；不归因的普通错误按用例层默认处理。
+type evalFailure struct {
+	Kind string
+	Err  error
+}
+
+func (e *evalFailure) Error() string { return e.Err.Error() }
+func (e *evalFailure) Unwrap() error { return e.Err }
 
 // Report 一次评测的完整结果。
 type Report struct {
@@ -107,6 +120,7 @@ type Report struct {
 	PassAt1      float64 `json:"pass_at_1"`
 	BasePassAt1  float64 `json:"base_pass_at_1"`
 	ModelPassAt1 float64 `json:"model_pass_at_1"`
+	AgentPassAt1 float64 `json:"agent_pass_at_1"`
 	TotalMs      int64   `json:"total_ms"`
 }
 
@@ -195,6 +209,11 @@ func Cases() []Case {
 		{ID: "B39", Name: "Go 诊断通过闭环", Kind: KindBase, SkipIf: goToolchainSkip, Fn: caseP0DiagnosticsOK},
 		{ID: "B40", Name: "Go 诊断报告编译错误", Kind: KindBase, SkipIf: goToolchainSkip, Fn: caseP0DiagnosticsError},
 		{ID: "B41", Name: "命令超时后终止并报告", Kind: KindBase, SkipIf: windowsOnly, Fn: caseP0CommandTimeout},
+
+		// Agent 层：脚本化本地 OpenAI 兼容端点驱动真实 Agent 循环，
+		// 覆盖“模型调工具 → 工具落盘 → 命令验证 → 最终答复”的完整工作流。
+		{ID: "A01", Name: "Agent 新建 Go 项目并跑通测试", Kind: KindAgent, SkipIf: goToolchainSkip, Fn: runAgentA01},
+		{ID: "A02", Name: "Agent 读代码修复失败测试", Kind: KindAgent, SkipIf: goToolchainSkip, Fn: runAgentA02},
 	}
 }
 
@@ -236,6 +255,7 @@ func Run(tmpRoot string, modelReady bool) Report {
 	rep.PassAt1 = scoreResults(rep.Results, "")
 	rep.BasePassAt1 = scoreResults(rep.Results, KindBase)
 	rep.ModelPassAt1 = scoreResults(rep.Results, KindModel)
+	rep.AgentPassAt1 = scoreResults(rep.Results, KindAgent)
 	rep.TotalMs = time.Since(start).Milliseconds()
 	return rep
 }
@@ -269,6 +289,10 @@ func runOne(c Case, tmpRoot string) Result {
 	res.Ms = time.Since(t0).Milliseconds()
 	if err != nil {
 		res.Status = StatusFail
+		var af *evalFailure
+		if errors.As(err, &af) {
+			res.Attribution = af.Kind
+		}
 		detail := err.Error()
 		if len(env.Log) > 0 {
 			detail += "\n步骤：" + strings.Join(env.Log, "\n")
@@ -494,12 +518,16 @@ func (r Report) Markdown() string {
 	b.WriteString("# WIN7 Harness 评测基线报告\n\n")
 	fmt.Fprintf(&b, "- 版本：v%s\n- 时间：%s\n- 用例：%d 个（通过 %d / 失败 %d / 跳过 %d）\n",
 		r.Version, r.At, len(r.Results), r.Pass, r.Fail, r.Skip)
-	fmt.Fprintf(&b, "- pass@1：总体 %s；base %s；model %s（跳过不计入分母）\n",
-		r.ScoreText(""), r.ScoreText(KindBase), r.ScoreText(KindModel))
+	fmt.Fprintf(&b, "- pass@1：总体 %s；base %s；agent %s；model %s（跳过不计入分母）\n",
+		r.ScoreText(""), r.ScoreText(KindBase), r.ScoreText(KindAgent), r.ScoreText(KindModel))
 	fmt.Fprintf(&b, "- 总耗时：%.2f s\n\n", float64(r.TotalMs)/1000)
 	b.WriteString("| 用例 | 名称 | 层 | 结果 | 耗时 |\n| --- | --- | --- | --- | --- |\n")
 	for _, x := range r.Results {
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | %d ms |\n", x.ID, x.Name, x.Kind, statusText(x.Status), x.Ms)
+		attr := ""
+		if x.Attribution != "" {
+			attr = " / " + x.Attribution
+		}
+		fmt.Fprintf(&b, "| %s | %s | %s | %s%s | %d ms |\n", x.ID, x.Name, x.Kind, statusText(x.Status), attr, x.Ms)
 	}
 	var fails []Result
 	for _, x := range r.Results {
@@ -521,7 +549,7 @@ func (r Report) Markdown() string {
 			}
 		}
 	}
-	b.WriteString("\n> base 层不依赖模型，验证工具链与索引、技能等底座能力；model 层需配置 API Key 后执行。\n")
+	b.WriteString("\n> base 层不依赖模型，验证工具链与索引、技能等底座能力；agent 层用本地脚本化 OpenAI 端点驱动真实 Agent 循环；model 层需配置 API Key 后执行。\n")
 	return b.String()
 }
 

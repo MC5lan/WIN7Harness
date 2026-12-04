@@ -82,8 +82,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, "写 JSON 失败：", err)
 		os.Exit(1)
 	}
-	fmt.Printf("评测完成：通过 %d / 失败 %d / 跳过 %d，pass@1 总体 %.1f%%（base %.1f%%），耗时 %.2fs\n",
-		rep.Pass, rep.Fail, rep.Skip, rep.Score()*100, rep.ScoreKind(eval.KindBase)*100, float64(rep.TotalMs)/1000)
+	fmt.Printf("评测完成：通过 %d / 失败 %d / 跳过 %d，pass@1 总体 %.1f%%（base %.1f%% / agent %.1f%%），耗时 %.2fs\n",
+		rep.Pass, rep.Fail, rep.Skip, rep.Score()*100, rep.ScoreKind(eval.KindBase)*100, rep.ScoreKind(eval.KindAgent)*100, float64(rep.TotalMs)/1000)
 	fmt.Println("报告：", md)
 	fmt.Println("数据：", js)
 	if cmp != nil {
