@@ -44,7 +44,7 @@ Gitee 仓库已同步源码和 `v3.5.0` tag；Release 大附件受 100 MB 限制
 - [Gitee 镜像仓库](https://gitee.com/mc5lan/WIN7Harness)
 - [GitHub Release v3.5.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.5.0)
 
-> 源码、版本号和许可证与 GitHub 一致；大文件下载走 GitHub，避免国内镜像附件不完整。
+> 源码、版本号和许可证与 GitHub 一致；大附件通过 `Sync Gitee Release` workflow 从 GitHub Release 自动切分并上传。也可手动触发该 workflow 同步指定 tag。
 
 ---
 

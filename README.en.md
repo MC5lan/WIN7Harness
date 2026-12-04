@@ -40,7 +40,7 @@ The Gitee repository mirrors the source and the `v3.5.0` tag. Large release atta
 - [Gitee mirror](https://gitee.com/mc5lan/WIN7Harness)
 - [GitHub Release v3.5.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.5.0)
 
-> Source, version and license match GitHub; download large binaries from GitHub to avoid incomplete mirror attachments.
+> Source, version and license match GitHub. Large assets are split and mirrored by the `Sync Gitee Release` workflow; it can also be triggered manually for any tag.
 
 ---
 
