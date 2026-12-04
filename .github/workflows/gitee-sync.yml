@@ -21,8 +21,22 @@ jobs:
       GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.20.14'
       - name: Download GitHub release assets
         run: gh release download "$TAG" --repo "${{ github.repository }}" --dir "$ASSETS_DIR"
+      - name: Build Gitee bootstrap with dynamic part discovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="${TAG#v}"
+          SHA_AMD=$(awk -v n="WIN7Harness-v${VER}-amd64-Setup.exe" '$2 == n { print $1 }' "$ASSETS_DIR/SHA256SUMS.txt")
+          SHA_386=$(awk -v n="WIN7Harness-v${VER}-386-Setup.exe" '$2 == n { print $1 }' "$ASSETS_DIR/SHA256SUMS.txt")
+          test -n "$SHA_AMD" && test -n "$SHA_386"
+          GOOS=windows GOARCH=386 CGO_ENABLED=0 go build -trimpath \
+            -ldflags "-s -w -X main.releaseVersion=$VER -X main.shaAMD64=$SHA_AMD -X main.sha386=$SHA_386" \
+            -o "$ASSETS_DIR/WIN7Harness-Gitee-Downloader.exe" ./cmd/giteebootstrap
       - name: Split and upload to Gitee
         run: bash scripts/sync-gitee-release.sh
       - name: Show Gitee release
