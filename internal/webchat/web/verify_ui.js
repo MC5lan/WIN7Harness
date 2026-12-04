@@ -1,0 +1,124 @@
+// 零依赖静态验证：检查改造后的三个文件是否满足设计约束与探针依赖。
+// 用法：node verify_ui.js
+const fs = require('fs');
+const path = require('path');
+const dir = __dirname;
+const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+const css = fs.readFileSync(path.join(dir, 'app.css'), 'utf8');
+const js = fs.readFileSync(path.join(dir, 'app.js'), 'utf8');
+const probe = fs.readFileSync(path.join(dir, 'test_probe.js'), 'utf8');
+
+let pass = 0, fail = 0;
+const ok = (name, cond, detail) => {
+  if (cond) { pass++; console.log('  ✓ ' + name); }
+  else { fail++; console.log('  ✗ ' + name + (detail ? '  → ' + detail : '')); }
+};
+const section = t => console.log('\n' + t);
+
+// ── 1. CSP 合规 ──
+section('CSP 合规（default-src none; style-src nonce）');
+const styleAttrs = (html.match(/\sstyle="/g) || []).length;
+ok('HTML 无 style="" 属性', styleAttrs === 0, styleAttrs + ' 处');
+const extRes = html.match(/(src|href)="https?:\/\//g) || [];
+ok('无外链资源', extRes.length === 0, extRes.join(','));
+ok('保留模板变量', /\{\{APP_CSS\}\}/.test(html) && /\{\{APP_JS\}\}/.test(html) && /\{\{APP_NONCE\}\}/.test(html));
+ok('CSP meta 未被削弱', /default-src 'none'/.test(html) && !/unsafe-inline/.test(html));
+
+// ── 2. 债务清理 ──
+section('债务清理');
+ok('无 base64 图标', !/base64/.test(css));
+const imp = (css.match(/!important/g) || []).length;
+ok('!important ≤ 5', imp <= 5, imp + ' 处');
+ok('无浅色覆盖式补丁', !/body\[data-theme="light"\]/.test(css));
+ok('无 10px 字号', !/font-size:\s*10px/.test(css));
+const dead = ['sidefoot', 'chipline', 'navmore', 'sidecard-link', 'stoplink', 'side-title', 'toolico', 'brand-icon'];
+const deadLeft = dead.filter(c => new RegExp('\\.' + c + '\\b').test(css));
+ok('无遗留死类', deadLeft.length === 0, deadLeft.join(','));
+ok('使用 @layer 分层', /@layer tokens, base, layout, components, utilities/.test(css));
+
+// ── 3. 无 emoji / Unicode 图标 ──
+section('图标系统');
+const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/u;
+const jsEmoji = (js.match(new RegExp(emojiRe.source, 'gu')) || []);
+ok('app.js 无 emoji', jsEmoji.length === 0, jsEmoji.slice(0, 8).join(' '));
+const htmlEmoji = (html.match(new RegExp(emojiRe.source, 'gu')) || []);
+ok('index.html 无 emoji', htmlEmoji.length === 0, htmlEmoji.slice(0, 8).join(' '));
+const symbols = (html.match(/<symbol id="i-/g) || []).length;
+ok('SVG 精灵 ≥ 20 个图标', symbols >= 20, symbols + ' 个');
+const uses = (html.match(/<use href="#i-/g) || []).length;
+ok('HTML 引用图标', uses >= 10, uses + ' 处');
+// JS 里引用的图标必须在精灵中定义
+const jsIcons = [...js.matchAll(/ico\('(i-[a-z]+)'/g)].map(m => m[1]);
+const jsIcons2 = [...js.matchAll(/return '(i-[a-z]+)'/g)].map(m => m[1]);
+const missing = [...new Set([...jsIcons, ...jsIcons2])].filter(n => !html.includes('id="' + n + '"'));
+ok('JS 引用的图标都已定义', missing.length === 0, missing.join(','));
+
+// ── 4. 令牌体系 ──
+section('设计令牌');
+const tokens = ['--surface-page', '--surface-raised', '--surface-sunken', '--text-primary', '--text-secondary', '--text-tertiary', '--accent', '--status-ok', '--status-bad', '--focus-ring', '--fs-scale'];
+const missTok = tokens.filter(t => !css.includes(t));
+ok('语义令牌齐全', missTok.length === 0, missTok.join(','));
+ok('三套主题并列', /body\[data-theme="dark"\]/.test(css) && /body\[data-theme="hc"\]/.test(css));
+ok('统一焦点环', /:focus-visible/.test(css));
+ok('reduced-motion', /prefers-reduced-motion/.test(css));
+
+// ── 5. 响应式 ──
+section('响应式与可访问性');
+ok('窄窗侧栏改抽屉（不再 display:none）', /body\.side-open \.side/.test(css) && /translateX\(-100%\)/.test(css));
+ok('三档断点', (css.match(/@media \(max-width:/g) || []).length >= 2);
+ok('aria-live 状态播报', /aria-live="polite"/.test(html));
+ok('模态框 role=dialog', (html.match(/role="dialog"/g) || []).length >= 4);
+ok('SVG 精灵 aria-hidden', /<svg class="sprite" aria-hidden="true"/.test(html));
+
+// ── 6. 探针依赖 ──
+section('探针依赖的 DOM 契约');
+// 静态 ID 在 HTML；s_* 是 JS 模板动态生成的，两者都要查。
+const ids = ['input', 'send', 'stop', 'chat', 'chatpane', 'settingspane', 'automationpane', 'settingsContent', 'settingsMsg',
+  'settingsSave', 'settingsRefresh', 'settingsOpen', 'settingsTitle', 'palette', 'paletteInput', 'paletteList',
+  'modal', 'mTitle', 'mDetail', 'mCancel', 'mOk', 'mSessionTool', 'mAlwaysTool', 'sessionMenu',
+  'renameModal', 'renameInput', 'renameError', 'deleteModal', 'deleteText', 'pwdModal', 'pwd1', 'pwd2', 'pwdError',
+  'onboardModal', 'composerModel', 'composerEffort', 'title', 'status', 'usage', 'sessions'];
+const missId = ids.filter(id => !new RegExp('id="' + id + '"').test(html));
+ok('静态 ID 齐全', missId.length === 0, missId.join(','));
+const dynIds = ['s_model', 's_key', 's_base', 's_modelList', 's_modelFilter', 's_modelCatalog', 's_temp', 's_ctx', 's_maxtok', 's_maxrounds', 's_theme'];
+const missDyn = dynIds.filter(id => !new RegExp('id="' + id + '"').test(js));
+ok('动态生成的设置控件 ID 齐全', missDyn.length === 0, missDyn.join(','));
+ok('.app 仍是 grid', /\.app\s*\{[^}]*display:\s*grid/.test(css));
+ok('设置页隐藏侧栏', /body\[data-view="settings"\] \.side,\s*body\[data-view="automation"\] \.side \{ display: none; \}/.test(css));
+ok('.snavitem ≥ 15 个', (html.match(/class="snavitem/g) || []).length >= 15, (html.match(/class="snavitem/g) || []).length + ' 个');
+ok('.snav-brand 存在', /class="snav-brand"/.test(html));
+ok('.navitem 三个视图', ['chat', 'automation', 'settings'].every(v => new RegExp('class="navitem[^"]*" data-view="' + v + '"').test(html)));
+ok('.ctab 三个页签', (html.match(/class="ctab/g) || []).length === 3);
+ok('状态栏未被隐藏', !/\.statusbar\s*\{[^}]*display:\s*none/.test(css));
+ok('.toolmsg .tool 仍是 details', /document\.createElement\('details'\);\s*card\.className='tool'/.test(js));
+ok('.final-label 仍会插入', /className='final-label'/.test(js));
+ok('.older-btn 仍存在', /className='older-btn'/.test(js));
+ok('tool-emoji 检查已更新为 SVG', !/tool-emoji/.test(probe) && /tool-icon-svg/.test(probe));
+
+// ── 7. 新增能力 ──
+section('新增能力');
+ok('侧栏会话搜索', /id="sessionSearch"/.test(html) && /sessionSearch/.test(js));
+ok('主题切换按钮', /cycleTheme\(\)/.test(html) && /function cycleTheme/.test(js));
+ok('命令面板键帽提示', /<kbd>Ctrl K<\/kbd>/.test(html));
+ok('空态起手建议', /class="emptychips"/.test(html) && /function fillPrompt/.test(js));
+ok('API Key 显示切换', /function toggleKeyVisible/.test(js) && /id="s_keyToggle"/.test(js));
+ok('设置脏值指示', /id="dirtyBadge"/.test(html) && /markSettingsDirty/.test(js));
+ok('始终允许二次确认', /alwaysArmed/.test(js));
+ok('diff 片段计数', /diffCountUpdate/.test(js) && /id="diffCount"/.test(js) || /diffCountUpdate/.test(js));
+ok('焦点陷阱', /function trapFocus/.test(js));
+ok('运行时计时', /tickElapsed/.test(js));
+ok('审批默认焦点在拒绝', /focusModal\('modal','#mCancel'\)/.test(js));
+
+// ── 8. 关键行为回归 ──
+section('关键行为回归');
+ok('自动滚动保护保留', /autoScroll=chat\.scrollTop\+chat\.clientHeight>=chat\.scrollHeight-40/.test(js));
+ok('流式渲染保留', /renderMarkdownAndFollow/.test(js));
+ok('工具折叠记忆保留', /w7h\.tools\./.test(js));
+ok('发送前未配置跳设置', /请先配置模型端点与 API Key/.test(js));
+ok('slash 命令保留', /window\.slash/.test(js));
+ok('Ctrl+K 面板保留', /toLowerCase\(\)==='k'/.test(js));
+ok('Esc 关闭保留', /e\.key==='Escape'/.test(js));
+
+console.log('\n' + '─'.repeat(46));
+console.log(`通过 ${pass} · 失败 ${fail}`);
+process.exit(fail ? 1 : 0);

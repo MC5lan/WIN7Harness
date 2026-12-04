@@ -245,8 +245,9 @@
   window.renderHistory([{ role: 'assistant', text: '历史', tools: [{ name: 'grep', args: '{}' }] }]);
   const historyTool = document.querySelector('.toolmsg .tool');
   check('phase-history-tool-collapsed', !!historyTool && historyTool.open === false, historyTool ? historyTool.open : 'missing');
-  check('tool-emoji', !!historyTool && historyTool.querySelector('summary').textContent.indexOf('🔍') >= 0,
-    historyTool ? historyTool.querySelector('summary').textContent : 'missing');
+  // 图标已从 emoji 换成 SVG 精灵：Win7 SP1 没有彩色 emoji 字体。
+  check('tool-icon-svg', !!historyTool && !!historyTool.querySelector('summary svg use'),
+    historyTool ? (historyTool.querySelector('summary .tlabel') || {}).textContent : 'missing');
 
   window.agentEvent({ kind: 'content', text: '**加粗** 与 `代码`' });
   window.agentEvent({ kind: 'turn_end', usage: { total_tokens: 1 } });
