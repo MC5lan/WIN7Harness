@@ -173,7 +173,7 @@ func (b *Backend) saveSettings(f settingsForm) (map[string]interface{}, error) {
 
 	cfg.PermMode = choose(f.PermMode, []string{"ask", "auto", "plan"}, "ask")
 	cfg.AutoApprove = f.AutoApprove
-	cfg.SandboxMode = choose(f.SandboxMode, []string{"off", "restricted", "low"}, "off")
+	cfg.SandboxMode = choose(f.SandboxMode, []string{"off", "restricted", "low"}, "restricted")
 	cfg.PermRules = splitLines(f.PermRules)
 	cfg.PermDirs = splitLines(f.PermDirs)
 
@@ -228,6 +228,7 @@ func (b *Backend) saveSettings(f settingsForm) (map[string]interface{}, error) {
 	}
 	core.SetLowMemory(cfg.LowMemory)
 	core.PublishConfig(cfg)
+	b.bootMCP(true)
 	core.Logf("webchat: settings saved provider=%s model=%s", cfg.Provider().ID, cfg.Model)
 
 	rec := b.activeSession()

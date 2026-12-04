@@ -20,7 +20,7 @@
 </p>
 
 > [!NOTE]
-> **项目状态：v3.4.1，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
+> **项目状态：v3.5.0，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
 > 使用 **MIT License**，可个人/商业使用、修改、私有部署；保留 `LICENSE` 与版权声明即可。
 > 商业支持与定制见 [COMMERCIAL.md](COMMERCIAL.md)。
 
@@ -32,21 +32,32 @@
 
 | 系统 | 安装包 | 便携包 |
 | :--- | :--- | :--- |
-| **64 位 Windows 7** | [`WIN7Harness-v3.4.1-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.1-amd64-Setup.exe) · 约 156 MB | [`WIN7Harness-v3.4.1-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.1-amd64-win7.zip) |
-| **32 位 Windows 7** | [`WIN7Harness-v3.4.1-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.1-386-Setup.exe) · 约 143 MB | [`WIN7Harness-v3.4.1-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.1-386-win7.zip) |
+| **64 位 Windows 7** | [`WIN7Harness-v3.5.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.5.0-amd64-Setup.exe) · 约 156 MB | [`WIN7Harness-v3.5.0-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.5.0-amd64-win7.zip) |
+| **32 位 Windows 7** | [`WIN7Harness-v3.5.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.5.0-386-Setup.exe) · 约 143 MB | [`WIN7Harness-v3.5.0-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.5.0-386-win7.zip) |
 
 每个 GitHub 安装包只包含**对应架构**的 exe 和 WebView2：amd64 包带 x64 运行时，386 包带 x86 运行时。没有双架构合并包，也不需要再下载另一套架构。
 
 ### Gitee（国内代码镜像）
 
-Gitee 仓库已同步源码和 `v3.4.1` tag；Release 大附件受 100 MB 限制，安装包/便携包以 GitHub 为准。
+Gitee 仓库已同步源码和 `v3.5.0` tag；Release 大附件受 100 MB 限制，安装包/便携包以 GitHub 为准。
 
 - [Gitee 镜像仓库](https://gitee.com/mc5lan/WIN7Harness)
-- [GitHub Release v3.4.1](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.4.1)
+- [GitHub Release v3.5.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.5.0)
 
 > 源码、版本号和许可证与 GitHub 一致；大文件下载走 GitHub，避免国内镜像附件不完整。
 
 ---
+
+## 🆕 v3.5.0：MCP 接通与安全加固
+
+补上 WebView2 迁移时丢失的 MCP 启动链路，并把沙箱扩展到更多子进程：
+
+- **MCP 真正启动**：配置里的 MCP 服务现在会在启动时连接，设置保存/安装模板/“重连 MCP”按钮都会重载；扩展页显示连接状态和错误。
+- **沙箱覆盖 MCP / LSP**：`internal/sandbox` 抽出受限令牌实现，`run_command`、后台任务、MCP、LSP 共用。
+- **默认 restricted**：新配置默认启用去最高权限令牌；`low` 仍是只读模式，`off` 保留为兼容选项。
+- **真实模型评测**：新增 A03，只有显式 `go run ./cmd/evalrun -model` 且本机已配置端点/Key 才运行，会产生真实费用；默认/CI 自动跳过。
+- **边界仍然清楚**：这不是 AppContainer；ACL、网络出口和 CPU 限额仍未做，详见已知限制。
+- UI 探针新增 MCP 重连入口检查，host smoke **130/130**。
 
 ## 🆕 v3.4.1：会话 Markdown 完整渲染
 
@@ -142,7 +153,7 @@ HTTP 自动上传仍然**刻意不做**：当前没有接收端、保留期和�
 
 | 差异化 | 怎么验证（不靠口号） |
 | :--- | :--- |
-| 真 Win7 SP1 可跑，不只是“交叉编译通过” | Win7 SP1 x64 VM：amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**；见 [v3.4.1 自检](docs/win7-validation-20261204-v341.md) 与 [2026-12-04 统一验证](docs/win7-validation-20261204.md) |
+| 真 Win7 SP1 可跑，不只是“交叉编译通过” | Win7 SP1 x64 VM：amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**；见 [v3.5.0 自检](docs/win7-validation-20261204-v350.md) 与 [2026-12-04 统一验证](docs/win7-validation-20261204.md) |
 | 自带 WebView2 Fixed 109，不装 Evergreen | 同一 VM 上 amd64/386 UI 探针 **123/123、0 failures**；完整包内含 `WebView2\109.0.1518.78\{x64|x86}` |
 | 32/64 位分架构交付 | amd64 与 386 分别有独立 Setup/ZIP；386 在 Win7 x64 的 WOW64 实测 |
 | 命令默认询问，不拿 `auto` 当安全模式 | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
@@ -157,19 +168,25 @@ HTTP 自动上传仍然**刻意不做**：当前没有接收端、保留期和�
 
 ## 🧪 评测基线
 
-v3.1.2 首次固定 base 基线；v3.4.0 新增 Agent 层（脚本化本地端点驱动真实循环）：
+v3.1.2 首次固定 base 基线；v3.4.0 新增 Agent 层；v3.5.0 新增可选真实模型层：
 
 | 指标 | 结果 |
 | :--- | :--- |
 | base 用例 | 41 |
 | agent 用例 | 2 |
-| 通过 / 失败 / 跳过 | 43 / 0 / 0 |
+| model 用例 | 1（默认跳过） |
+| 通过 / 失败 / 跳过 | 43 / 0 / 1 |
 | **pass@1（base）** | **100.0%** |
 | **pass@1（agent）** | **100.0%** |
-| 总耗时 | 21.14 s |
+| **pass@1（model）** | 未运行（需 `-model`） |
+| 总耗时 | 约 22 s |
 
 ```bash
+# CI / 默认本地：base + agent，43 个用例
 go run ./cmd/evalrun
+
+# 可选：额外跑真实模型用例（需要已配置端点/Key，会产生费用）
+go run ./cmd/evalrun -model
 ```
 
 base 层不依赖模型，覆盖文件读写、补丁审阅、检索/索引、命令边界、项目记忆、路径守卫、Go 测试与诊断等工具链闭环；model 层需要配置 API Key 后单独执行。该成绩只代表工具链基线，不代表端到端模型能力。
@@ -374,7 +391,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-当前 Win7 证据：amd64 UI 探针 **123/123**，386（WOW64）UI 探针 **123/123**，两者自检 **75 PASS / 0 FAIL / 2 SKIP**。v3.4.1 自检见 [20261204-v341](docs/win7-validation-20261204-v341.md)，完整 UI 基线见 [2026-12-04 统一验证](docs/win7-validation-20261204.md)。
+当前 Win7 证据：amd64 UI 探针 **123/123**，386（WOW64）UI 探针 **123/123**，两者自检 **75 PASS / 0 FAIL / 2 SKIP**。v3.5.0 自检见 [20261204-v350](docs/win7-validation-20261204-v350.md)，完整 UI 基线见 [2026-12-04 统一验证](docs/win7-validation-20261204.md)。
 
 ---
 

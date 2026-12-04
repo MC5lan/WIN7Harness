@@ -59,6 +59,7 @@ func (b *Backend) installMCP(id string, vals map[string]string) (map[string]inte
 	if err := b.cfg.Save(); err != nil {
 		return nil, err
 	}
+	b.bootMCP(true)
 	if b.eng != nil {
 		if err := b.startEngine(b.activeSession()); err != nil {
 			return nil, err

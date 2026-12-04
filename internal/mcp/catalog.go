@@ -236,8 +236,8 @@ func atoiSafe(s string) (int, error) {
 
 // Probe 试连一个服务并返回工具数。它不写入全局注册表，
 // 因此"安装失败"不会污染当前可用的工具集。
-func Probe(spec core.MCPServer, timeoutSec int) (int, error) {
-	c, err := Start(spec)
+func Probe(spec core.MCPServer, timeoutSec int, sandboxMode ...string) (int, error) {
+	c, err := Start(spec, sandboxMode...)
 	if err != nil {
 		return 0, err
 	}

@@ -15,7 +15,29 @@ import (
 	"time"
 
 	"win7harness/internal/core"
+	"win7harness/internal/sandbox"
 )
+
+var (
+	sandboxModeMu      sync.RWMutex
+	defaultSandboxMode string
+)
+
+// SetSandboxMode 设置本地 MCP 子进程使用的降权模式；由 Boot 或 UI 重载时调用。
+func SetSandboxMode(mode string) {
+	sandboxModeMu.Lock()
+	defaultSandboxMode = mode
+	sandboxModeMu.Unlock()
+}
+
+func effectiveSandboxMode(override []string) string {
+	if len(override) > 0 {
+		return override[0]
+	}
+	sandboxModeMu.RLock()
+	defer sandboxModeMu.RUnlock()
+	return defaultSandboxMode
+}
 
 // protocolVersion 使用 MCP 2024-11-05 版协议（stdio 传输）。
 // 注意：与 internal/mcp/remote.go 的 remote 协议刻意不同——
@@ -124,7 +146,7 @@ func mcpBaseEnv() []string {
 
 // Start 建立 MCP 连接并完成初始化握手。
 // 配了 url 走远程 HTTP/SSE，否则按 command 起本地子进程。
-func Start(spec core.MCPServer) (*Client, error) {
+func Start(spec core.MCPServer, mode ...string) (*Client, error) {
 	if strings.TrimSpace(spec.URL) != "" {
 		return startRemote(spec)
 	}
@@ -138,6 +160,13 @@ func Start(spec core.MCPServer) (*Client, error) {
 	cmd.Env = append(mcpBaseEnv(), spec.Env...)
 	cmd.Env = append(cmd.Env, "PYTHONIOENCODING=utf-8")
 	hideMCPWindow(cmd)
+	sandboxMode := effectiveSandboxMode(mode)
+	cleanup, serr := sandbox.Apply(cmd, sandboxMode)
+	if serr != nil {
+		core.Logf("mcp: 沙箱 %q 启用失败，回退普通子进程：%v", sandboxMode, serr)
+	} else if cleanup != nil {
+		defer cleanup()
+	}
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

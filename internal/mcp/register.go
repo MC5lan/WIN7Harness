@@ -62,7 +62,10 @@ func (b *mcpBudget) take(schemaBytes, descRunes int) bool {
 
 // Boot 按配置连接全部启用的 MCP 服务，并把它们的工具并入工具集。
 // 返回每个服务的状态行；单个服务失败不影响其它服务。
-func Boot(specs []core.MCPServer) []Status {
+func Boot(specs []core.MCPServer, sandboxMode ...string) []Status {
+	if len(sandboxMode) > 0 {
+		SetSandboxMode(sandboxMode[0])
+	}
 	var out []Status
 	budget := newMCPBudget()
 	for _, spec := range specs {

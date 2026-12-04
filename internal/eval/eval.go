@@ -214,6 +214,8 @@ func Cases() []Case {
 		// 覆盖“模型调工具 → 工具落盘 → 命令验证 → 最终答复”的完整工作流。
 		{ID: "A01", Name: "Agent 新建 Go 项目并跑通测试", Kind: KindAgent, SkipIf: goToolchainSkip, Fn: runAgentA01},
 		{ID: "A02", Name: "Agent 读代码修复失败测试", Kind: KindAgent, SkipIf: goToolchainSkip, Fn: runAgentA02},
+		// model 层：只有显式 -model 且本机配置了端点/Key 才运行，会产生真实费用。
+		{ID: "A03", Name: "真实模型 Agent 新建 Go 项目", Kind: KindModel, NeedModel: true, SkipIf: modelConfigSkip, Fn: runAgentA03},
 	}
 }
 

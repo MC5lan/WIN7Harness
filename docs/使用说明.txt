@@ -1,4 +1,4 @@
-WIN7 Harness v3.4.1 —— 使用说明
+WIN7 Harness v3.5.0 —— 使用说明
 ================================================================
 
 一个能在 Windows 7 SP1 上跑起来的本地 AI 编程智能体。
@@ -12,8 +12,8 @@ WebView2 界面说明见 docs/webview2-ui.md；v3.0.0 已移除 GDI 自绘界面
 一、安装与升级
 ----------------------------------------------------------------
 推荐用安装包（按系统位数二选一）：
-  WIN7Harness-v3.4.1-amd64-Setup.exe   （64 位 Windows 7）
-  WIN7Harness-v3.4.1-386-Setup.exe     （32 位 Windows 7）
+  WIN7Harness-v3.5.0-amd64-Setup.exe   （64 位 Windows 7）
+  WIN7Harness-v3.5.0-386-Setup.exe     （32 位 Windows 7）
 
 双击后按向导走：
 

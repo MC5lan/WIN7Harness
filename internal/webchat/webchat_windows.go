@@ -228,6 +228,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("remoteStop", b.stopRemote)
 	_ = b.w.Bind("mcpTemplates", b.mcpTemplates)
 	_ = b.w.Bind("installMCP", b.installMCP)
+	_ = b.w.Bind("reloadMCP", b.reloadMCP)
 	_ = b.w.Bind("uiError", func(msg string) {
 		core.Logf("webchat: UI error: %s", msg)
 	})
@@ -244,6 +245,7 @@ func (b *Backend) bind() {
 }
 
 func (b *Backend) initEngine() {
+	b.bootMCP(false)
 	b.loadInitialSession()
 	_ = b.startEngine(b.activeSession())
 }

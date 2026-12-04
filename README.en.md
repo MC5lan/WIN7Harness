@@ -18,7 +18,7 @@
 </p>
 
 > [!NOTE]
-> **Status: v3.4.1, actively maintained.** Chinese is the primary documentation language. MIT licensed; commercial use is allowed under the license.
+> **Status: v3.5.0, actively maintained.** Chinese is the primary documentation language. MIT licensed; commercial use is allowed under the license.
 
 ---
 
@@ -28,21 +28,30 @@
 
 | Platform | Installer | Portable |
 | :--- | :--- | :--- |
-| **Windows 7 x64** | [`WIN7Harness-v3.4.1-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.1-amd64-Setup.exe) (~156 MB) | [`...-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.1-amd64-win7.zip) |
-| **Windows 7 x86** | [`WIN7Harness-v3.4.1-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.1-386-Setup.exe) (~143 MB) | [`...-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.1-386-win7.zip) |
+| **Windows 7 x64** | [`WIN7Harness-v3.5.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.5.0-amd64-Setup.exe) (~156 MB) | [`...-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.5.0-amd64-win7.zip) |
+| **Windows 7 x86** | [`WIN7Harness-v3.5.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.5.0-386-Setup.exe) (~143 MB) | [`...-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.5.0-386-win7.zip) |
 
 Each installer contains only the matching EXE and WebView2 runtime. There is no combined dual-architecture package.
 
 ### Gitee (China code mirror)
 
-The Gitee repository mirrors the source and the `v3.4.1` tag. Large release attachments remain on GitHub because Gitee limits each attachment to 100 MB.
+The Gitee repository mirrors the source and the `v3.5.0` tag. Large release attachments remain on GitHub because Gitee limits each attachment to 100 MB.
 
 - [Gitee mirror](https://gitee.com/mc5lan/WIN7Harness)
-- [GitHub Release v3.4.1](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.4.1)
+- [GitHub Release v3.5.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.5.0)
 
 > Source, version and license match GitHub; download large binaries from GitHub to avoid incomplete mirror attachments.
 
 ---
+
+## What's new in v3.5.0: MCP wiring and sandbox hardening
+
+- **MCP actually boots**: configured MCP servers connect at startup, on settings save, on template install and via the new Reconnect MCP button; the extensions page shows status/errors.
+- **Sandbox covers MCP / LSP**: restricted-token logic moved to `internal/sandbox` and shared by commands, background tasks, MCP and LSP.
+- **restricted by default**: new configs strip max privileges; `low` stays read-only and `off` remains the compatibility mode.
+- **Live-model eval**: A03 runs only with explicit `go run ./cmd/evalrun -model` and a configured endpoint/key; it incurs real cost and is skipped by default/CI.
+- **Boundaries remain clear**: no AppContainer, ACL tightening, egress control or CPU quota yet.
+- UI probe adds MCP reconnect checks; host smoke is **130/130**.
 
 ## What's new in v3.4.1: proper Markdown rendering
 
@@ -125,7 +134,7 @@ The point: P0 made quality measurable, P1 made long sessions recoverable, P2 tig
 
 | Claim | How to verify |
 | :--- | :--- |
-| Runs on real Win7 SP1, not just cross-compiled | Win7 SP1 x64 VM: amd64/386 selftest **75 PASS / 0 FAIL / 2 SKIP**; see [v3.4.1 selftest](docs/win7-validation-20261204-v341.md) and [unified validation](docs/win7-validation-20261204.md) |
+| Runs on real Win7 SP1, not just cross-compiled | Win7 SP1 x64 VM: amd64/386 selftest **75 PASS / 0 FAIL / 2 SKIP**; see [v3.5.0 selftest](docs/win7-validation-20261204-v350.md) and [unified validation](docs/win7-validation-20261204.md) |
 | Bundled WebView2 Fixed 109, no Evergreen | Same VM: amd64/386 UI probe **123/123, 0 failures**; package contains `WebView2\109.0.1518.78\{x64|x86}` |
 | 32/64-bit separate delivery | Separate Setup/ZIP; 386 tested under WOW64 on Win7 x64 |
 | Ask-by-default command policy | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
@@ -140,19 +149,25 @@ The **128** UI checks are the v3.3.0 host smoke result after adding attachment d
 
 ## Eval baseline
 
-v3.1.2 established the fixed base eval; v3.4.0 adds an agent layer driven by a local scripted endpoint:
+v3.1.2 established the fixed base eval; v3.4.0 added an agent layer; v3.5.0 adds an optional live-model layer:
 
 | Metric | Result |
 | :--- | :--- |
 | Base cases | 41 |
 | Agent cases | 2 |
-| Pass / fail / skip | 43 / 0 / 0 |
+| Model cases | 1 (skipped by default) |
+| Pass / fail / skip | 43 / 0 / 1 |
 | **pass@1 (base)** | **100.0%** |
 | **pass@1 (agent)** | **100.0%** |
-| Total time | 21.14 s |
+| **pass@1 (model)** | not run (needs `-model`) |
+| Total time | ~22 s |
 
 ```bash
+# CI / default local: base + agent, 43 cases
 go run ./cmd/evalrun
+
+# Optional: add the live-model case (requires configured endpoint/key, incurs cost)
+go run ./cmd/evalrun -model
 ```
 
 The base layer is model-independent and covers file I/O, patch review, search/index, command boundaries, project memory, path guards, Go tests and diagnostics. The model layer requires an API key and runs separately.
@@ -291,7 +306,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-Current Win7 evidence: amd64 UI probe **123/123**, 386 (WOW64) UI probe **123/123**, selftest **75 PASS / 0 FAIL / 2 SKIP**. v3.4.1 selftest: [20261204-v341](docs/win7-validation-20261204-v341.md); full UI baseline: [2026-12-04 unified validation](docs/win7-validation-20261204.md).
+Current Win7 evidence: amd64 UI probe **123/123**, 386 (WOW64) UI probe **123/123**, selftest **75 PASS / 0 FAIL / 2 SKIP**. v3.5.0 selftest: [20261204-v350](docs/win7-validation-20261204-v350.md); full UI baseline: [2026-12-04 unified validation](docs/win7-validation-20261204.md).
 
 ---
 
