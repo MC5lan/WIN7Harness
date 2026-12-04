@@ -186,8 +186,115 @@ function settleReasoning(a){
   setReasonLabel(a,'思考 '+secs+'s · '+fmtNum(a.reasonChars||0)+' 字')
 }
 function resetAssistant(){assistantEl=null;currentTool={}}
-function mdInline(container,text){const re=/(\*\*[^*]+\*\*|`[^`]+`)/g;let last=0,m;while((m=re.exec(text))){if(m.index>last)container.appendChild(document.createTextNode(text.slice(last,m.index)));const tok=m[0];if(tok.indexOf('**')===0){const st=document.createElement('strong');st.textContent=tok.slice(2,-2);container.appendChild(st)}else{const c=document.createElement('code');c.textContent=tok.slice(1,-1);container.appendChild(c)}last=re.lastIndex}if(last<text.length)container.appendChild(document.createTextNode(text.slice(last)))}
-function formatMarkdownInto(container,text){container.textContent='';for(const line of String(text||'').replace(/\r\n/g,'\n').split('\n')){if(!line.trim()){const d=document.createElement('div');d.className='md-gap';d.appendChild(document.createTextNode(' '));container.appendChild(d);continue}const h=line.match(/^(#{1,4})\s+(.*)$/);if(h){const d=document.createElement('div');d.className='md-h';mdInline(d,h[2]);container.appendChild(d);continue}const ul=line.match(/^\s*[-*]\s+(.*)$/);if(ul){const d=document.createElement('div');d.className='md-li';d.appendChild(document.createTextNode('• '));mdInline(d,ul[1]);container.appendChild(d);continue}const ol=line.match(/^\s*(\d+)\.\s+(.*)$/);if(ol){const d=document.createElement('div');d.className='md-li';d.appendChild(document.createTextNode(ol[1]+'. '));mdInline(d,ol[2]);container.appendChild(d);continue}const d=document.createElement('div');d.className='md-p';mdInline(d,line);container.appendChild(d)}}
+function mdInline(container,text){
+  const s=String(text==null?'':text);
+  const re=/(`[^`\n]+`|\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|\*[^*\n]+\*|_[^_\n]+_|\[[^\]]+\]\([^)]+\))/g;
+  let last=0,m;
+  while((m=re.exec(s))){
+    if(m.index>last)container.appendChild(document.createTextNode(s.slice(last,m.index)));
+    const tok=m[0];
+    if(tok.charAt(0)==='`'){
+      const c=document.createElement('code');c.textContent=tok.slice(1,-1);container.appendChild(c);
+    }else if(tok.indexOf('**')===0||tok.indexOf('__')===0){
+      const st=document.createElement('strong');st.textContent=tok.slice(2,-2);container.appendChild(st);
+    }else if(tok.indexOf('~~')===0){
+      const d=document.createElement('del');d.textContent=tok.slice(2,-2);container.appendChild(d);
+    }else if(tok.indexOf('[')===0){
+      const mm=tok.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+      const label=mm?mm[1]:tok;
+      const url=mm?mm[2].trim():'';
+      if(/^https?:\/\//i.test(url)){
+        const a=document.createElement('a');a.textContent=label;a.href=url;a.target='_blank';a.rel='noreferrer';container.appendChild(a);
+      }else{
+        container.appendChild(document.createTextNode(label));
+      }
+    }else{
+      const em=document.createElement('em');em.textContent=tok.slice(1,-1);container.appendChild(em);
+    }
+    last=re.lastIndex;
+  }
+  if(last<s.length)container.appendChild(document.createTextNode(s.slice(last)));
+}
+function mdSplitRow(line){
+  let s=String(line||'').trim();
+  if(s.charAt(0)==='|')s=s.slice(1);
+  if(s.charAt(s.length-1)==='|')s=s.slice(0,-1);
+  return s.split('|').map(x=>x.trim());
+}
+function formatMarkdownInto(container,text){
+  container.textContent='';
+  const lines=String(text||'').replace(/\r\n/g,'\n').split('\n');
+  let i=0,para=[];
+  const flush=()=>{
+    if(!para.length)return;
+    const p=document.createElement('div');p.className='md-p';mdInline(p,para.join('\n'));container.appendChild(p);para=[];
+  };
+  while(i<lines.length){
+    const line=lines[i];
+    if(!line.trim()){
+      flush();
+      const gap=document.createElement('div');gap.className='md-gap';gap.appendChild(document.createTextNode(' '));container.appendChild(gap);i++;continue;
+    }
+    const fence=line.match(/^\s*(```+|~~~+)\s*([A-Za-z0-9_+.-]*)\s*$/);
+    if(fence){
+      flush();
+      const marker=fence[1].charAt(0),lang=fence[2]||'';
+      const buf=[];i++;
+      const close=new RegExp('^\\s*'+marker+'{3,}\\s*$');
+      while(i<lines.length&&!close.test(lines[i])){buf.push(lines[i]);i++}
+      if(i<lines.length)i++;
+      const pre=document.createElement('pre');pre.className='md-code';
+      const code=document.createElement('code');code.textContent=buf.join('\n');pre.appendChild(code);
+      if(lang){const lab=document.createElement('span');lab.className='md-lang';lab.textContent=lang;pre.appendChild(lab)}
+      container.appendChild(pre);continue;
+    }
+    const h=line.match(/^(#{1,6})\s+(.*)$/);
+    if(h){
+      flush();
+      const d=document.createElement('div');d.className='md-h md-h'+h[1].length;mdInline(d,h[2]);container.appendChild(d);i++;continue;
+    }
+    if(/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)){
+      flush();const hr=document.createElement('div');hr.className='md-hr';container.appendChild(hr);i++;continue;
+    }
+    if(/^\s*>\s?/.test(line)){
+      flush();
+      const buf=[];while(i<lines.length&&/^\s*>\s?/.test(lines[i])){buf.push(lines[i].replace(/^\s*>\s?/,''));i++}
+      const q=document.createElement('blockquote');q.className='md-quote';mdInline(q,buf.join('\n'));container.appendChild(q);continue;
+    }
+    const lm=line.match(/^\s*(?:([-*+])|(\d+)\.)\s+(.*)$/);
+    if(lm){
+      flush();
+      const list=document.createElement('div');list.className='md-list';
+      while(i<lines.length){
+        const m=lines[i].match(/^\s*(?:([-*+])|(\d+)\.)\s+(.*)$/);
+        if(!m)break;
+        const item=document.createElement('div');item.className='md-li';
+        item.appendChild(document.createTextNode(m[2]?m[2]+'. ':'• '));
+        mdInline(item,m[3]);list.appendChild(item);i++;
+      }
+      container.appendChild(list);continue;
+    }
+    if(line.indexOf('|')>=0&&i+1<lines.length&&/^\s*\|?\s*:?-{3,}/.test(lines[i+1])){
+      flush();
+      const head=mdSplitRow(line),sep=mdSplitRow(lines[i+1]);
+      if(head.length>=2&&sep.length>=2){
+        const table=document.createElement('table');table.className='md-table';
+        const thead=document.createElement('thead'),tr=document.createElement('tr');
+        head.forEach(cell=>{const th=document.createElement('th');mdInline(th,cell);tr.appendChild(th)});thead.appendChild(tr);table.appendChild(thead);
+        i+=2;const tbody=document.createElement('tbody');
+        while(i<lines.length&&lines[i].indexOf('|')>=0&&lines[i].trim()){
+          const cells=mdSplitRow(lines[i]);const row=document.createElement('tr');
+          for(let k=0;k<head.length;k++){const td=document.createElement('td');mdInline(td,cells[k]||'');row.appendChild(td)}
+          tbody.appendChild(row);i++;
+        }
+        table.appendChild(tbody);container.appendChild(table);continue;
+      }
+    }
+    para.push(line);i++;
+  }
+  flush();
+}
+
 function renderMarkdownAndFollow(a){const follow=autoScroll;if(a&&a.text)formatMarkdownInto(a.text,a.mdRaw||'');if(follow){autoScroll=true;scroll()}}
 function appendMarkdownText(a,text){a.mdRaw=(a.mdRaw||'')+text;if(!a.mdFrame)a.mdFrame=setTimeout(()=>{a.mdFrame=null;renderMarkdownAndFollow(a)},40)}
 function renderBubbleMarkdown(a){if(!a)return;if(a.mdFrame){clearTimeout(a.mdFrame);a.mdFrame=null}renderMarkdownAndFollow(a)}

@@ -958,13 +958,74 @@
   .md-h { margin: var(--sp-3) 0 var(--sp-1); font-weight: 500; font-size: var(--fs-md); line-height: var(--lh-tight); }
   .md-p { margin: 2px 0; }
   .md-li { margin: 2px 0; padding-left: var(--sp-3); }
+  .md-list { margin: var(--sp-1) 0 var(--sp-2); }
   .md-gap { height: var(--sp-2); }
+  .md-h1 { font-size: calc(var(--fs-md) * 1.28); }
+  .md-h2 { font-size: calc(var(--fs-md) * 1.12); }
+  .md-h3, .md-h4, .md-h5, .md-h6 { font-size: var(--fs-base); }
+  .md-hr { height: 1px; margin: var(--sp-3) 0; background: var(--border-subtle); }
+  .md-quote {
+    margin: var(--sp-2) 0;
+    padding: var(--sp-1) 0 var(--sp-1) var(--sp-3);
+    border-left: 3px solid var(--accent);
+    color: var(--text-secondary);
+  }
+  .md-code {
+    position: relative;
+    margin: var(--sp-2) 0;
+    padding: var(--sp-3);
+    overflow: auto;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-control);
+    background: var(--surface-sunken);
+    color: var(--text-primary);
+    font-size: .92em;
+    line-height: 1.55;
+    white-space: pre;
+  }
+  .md-code code {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: inherit;
+    white-space: pre;
+  }
+  .md-lang {
+    position: absolute;
+    top: var(--sp-1);
+    right: var(--sp-2);
+    color: var(--text-tertiary);
+    font-size: var(--fs-micro);
+    text-transform: lowercase;
+  }
+  .md-table {
+    width: 100%;
+    margin: var(--sp-2) 0;
+    border-collapse: collapse;
+    font-size: var(--fs-sm);
+  }
+  .md-table th, .md-table td {
+    padding: 4px var(--sp-2);
+    border: 1px solid var(--border-subtle);
+    text-align: left;
+    vertical-align: top;
+  }
+  .md-table th { background: var(--surface-sunken); font-weight: 500; }
+  .md-p a, .md-li a, .md-h a { color: var(--accent); text-decoration: underline; }
   .text code, .md-p code, .md-li code, .md-h code {
     padding: 1px 5px;
     border-radius: 4px;
     background: var(--accent-soft);
     color: var(--accent-hover);
     font-size: .92em;
+  }
+  .md-code code {
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font-size: inherit;
   }
 
   /* ── 输入区 ── */
