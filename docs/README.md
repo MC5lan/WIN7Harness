@@ -18,6 +18,7 @@
 | [win7-validation-20261204.md](win7-validation-20261204.md) | 2026-12-04 统一验证：自检 75/0/2 ×2，UI 123/123 ×2 |
 | [win7-validation-20261204-v320.md](win7-validation-20261204-v320.md) | v3.2.0 Win7 自检：amd64/386 均为 75/0/2 |
 | [win7-validation-20261204-v330.md](win7-validation-20261204-v330.md) | v3.3.0 Win7 自检 + 附件拖拽 UI smoke |
+| [win7-validation-20261204-v340.md](win7-validation-20261204-v340.md) | v3.4.0 Win7 自检 + Agent eval |
 | [deps-audit.md](deps-audit.md) | 依赖与许可证 |
 | [../SECURITY.md](../SECURITY.md) | 漏洞报告与数据处理 |
 

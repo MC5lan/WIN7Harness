@@ -1,7 +1,9 @@
 package eval
 
 import (
+	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -19,6 +21,16 @@ func TestCasesComplete(t *testing.T) {
 			t.Fatalf("用例编号重复：%s", c.ID)
 		}
 		seen[c.ID] = true
+	}
+}
+
+func TestRunOneAttribution(t *testing.T) {
+	c := Case{ID: "X", Name: "attribution", Kind: KindAgent, Fn: func(*Env) error {
+		return &evalFailure{Kind: "tool", Err: errors.New("tool broke")}
+	}}
+	res := runOne(c, t.TempDir())
+	if res.Status != StatusFail || res.Attribution != "tool" || !strings.Contains(res.Detail, "tool broke") {
+		t.Fatalf("attribution not propagated: %+v", res)
 	}
 }
 
