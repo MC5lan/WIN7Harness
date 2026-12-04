@@ -293,7 +293,6 @@
     document.getElementById('mAlwaysTool').hidden);
   document.getElementById('modal').classList.remove('on');
 
-  section('快捷键与设置页回归');
   window.showView('chat');
   document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', ctrlKey: true, bubbles: true }));
   check('shortcut-settings', !!$('settingspane') && !$('settingspane').hidden);
