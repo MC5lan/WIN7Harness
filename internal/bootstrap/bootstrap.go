@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"win7harness/internal/policy"
 
 	"win7harness/internal/agent"
 	"win7harness/internal/core"
@@ -167,9 +168,9 @@ func NewEngineFor(cfg *core.Config, p core.Provider, model, workDir string, opt 
 	if mode == "" {
 		mode = agent.AutoApproveDecision(cfg.AutoApprove)
 	}
-	pol := core.NewPolicyFromRules(mode, cfg.PermRules, cfg.PermDirs)
+	pol := policy.NewPolicyFromRules(mode, cfg.PermRules, cfg.PermDirs)
 	if opt.PlanMode {
-		pol.Mode = core.PermPlan
+		pol.Mode = policy.PermPlan
 	}
 	e.Policy = pol
 	e.VerifyMode = cfg.VerifyMode

@@ -62,7 +62,7 @@
 
 | 控制 | 实现位置 | 能挡住什么 | 挡不住什么 |
 |---|---|---|---|
-| 权限策略 | `internal/core/policy.go`、`internal/agent/engine.go` | deny 优先、高危命令强制确认、plan 模式只读、子代理白名单 | 用户误点允许；策略配置过宽；命令实际效果与文本不一致 |
+| 权限策略 | `internal/policy/policy.go`、`internal/agent/engine.go` | deny 优先、高危命令强制确认、plan 模式只读、子代理白名单 | 用户误点允许；策略配置过宽；命令实际效果与文本不一致 |
 | 路径守卫 | `internal/core/guard.go`、`internal/tools/fs.go` | 工作区越界确认、系统目录拒绝、UNC 确认、junction/符号链接解析、大小写冲突 | 子进程自己访问任意路径；TOCTOU；用户确认后越界 |
 | stale 守卫 | `internal/tools/stale.go` | 读过又被外部改的文件，写前要求重读/确认 | 从未读过的文件；重启后基线丢失；确认后的二次改动窗口 |
 | 命令风险分级 | `internal/core/guard.go`、`internal/tools/exec_guard.go` | 明显破坏性命令、解释器、编码执行、全盘搜索 | 变量拼接、别名、编码串、写脚本再执行等绕过；不是 AST/沙箱 |

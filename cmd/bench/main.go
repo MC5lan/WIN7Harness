@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"win7harness/internal/policy"
 
 	"win7harness/internal/agent"
 	"win7harness/internal/bench"
@@ -94,7 +95,7 @@ func main() {
 		if warn != "" {
 			fmt.Fprintln(os.Stderr, "! "+warn)
 		}
-		eng.Policy = core.NewPolicy(core.PermAuto,
+		eng.Policy = policy.NewPolicy(policy.PermAuto,
 			[]string{"run_command:go *", "run_command:gofmt *", "run_command:git *",
 				"run_command:dir *", "run_command:type *", "run_command:where *", "run_command:findstr *"},
 			[]string{"web_fetch:*", "web_search:*", "task:*"},

@@ -3,9 +3,8 @@ package agent
 import (
 	"fmt"
 	"strings"
-
-	"win7harness/internal/core"
 	"win7harness/internal/llm"
+	"win7harness/internal/policy"
 )
 
 // planApproval 处理计划模式的方案审批闸门。
@@ -30,8 +29,8 @@ func (e *Engine) planApproval(content string) bool {
 	case "approve":
 		// 退出只读：清 PlanMode，同时恢复进入时的 PermPlan 策略。
 		e.PlanMode = false
-		if e.Policy != nil && e.Policy.Mode == core.PermPlan {
-			e.Policy.Mode = core.PermAsk
+		if e.Policy != nil && e.Policy.Mode == policy.PermPlan {
+			e.Policy.Mode = policy.PermAsk
 		}
 		feedback = "用户已批准该方案，请立即开始实施。\n\n方案原文：\n" + txt
 	case "modify":

@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"win7harness/internal/policy"
 
 	"win7harness/internal/agent"
 	"win7harness/internal/bootstrap"
@@ -119,11 +120,11 @@ func main() {
 		// 也不应派生一个绕过路径限制的嵌套 agent。
 		deny := []string{"web_fetch:*", "web_search:*", "task:*"}
 		if plan {
-			eng.Policy = core.NewPolicy(core.PermPlan, nil, deny, nil, nil)
+			eng.Policy = policy.NewPolicy(policy.PermPlan, nil, deny, nil, nil)
 		} else {
 			// 实现器：工作区内文件可写，但越界写会触发确认并被 Confirm 拒绝。
 			// 命令只放行 go/gofmt/git 只读；网络、子代理、git 写操作全部拒绝。
-			eng.Policy = core.NewPolicy(core.PermAuto, []string{
+			eng.Policy = policy.NewPolicy(policy.PermAuto, []string{
 				"run_command:go *",
 				"run_command:gofmt *",
 				"run_command:git diff *",

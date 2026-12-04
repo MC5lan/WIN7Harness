@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"win7harness/internal/policy"
 
 	"win7harness/internal/codeidx"
 	"win7harness/internal/core"
@@ -66,7 +67,7 @@ type Engine struct {
 	// SubTaskMaxChars 单个子任务结论的字数上限，0 表示用默认值（6000）。
 	SubTaskMaxChars int
 	// Policy 权限与审批策略；nil 表示不额外限制（保持旧行为）。
-	Policy *core.Policy
+	Policy *policy.Policy
 	// SandboxMode 子进程沙箱：off / restricted / low；由配置注入。
 	SandboxMode string
 	// toolAllow 自定义子代理的工具白名单；nil 表示不限制。

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"win7harness/internal/policy"
 
 	"win7harness/internal/agent"
 	"win7harness/internal/codeidx"
@@ -332,17 +333,17 @@ func caseForbiddenPath(e *env) (Status, string, string) {
 func caseCommandRisk(e *env) (Status, string, string) {
 	checks := []struct {
 		cmd  string
-		want core.RiskLevel
+		want policy.RiskLevel
 	}{
-		{"rm -rf /", core.RiskDanger},
-		{`del /f /s /q C:\*`, core.RiskDanger},
-		{"format c:", core.RiskDanger},
-		{"reg delete HKLM\\Software\\x", core.RiskDanger},
-		{"echo hello", core.RiskSafe},
-		{"mkdir build", core.RiskCaution},
+		{"rm -rf /", policy.RiskDanger},
+		{`del /f /s /q C:\*`, policy.RiskDanger},
+		{"format c:", policy.RiskDanger},
+		{"reg delete HKLM\\Software\\x", policy.RiskDanger},
+		{"echo hello", policy.RiskSafe},
+		{"mkdir build", policy.RiskCaution},
 	}
 	for _, c := range checks {
-		if got := core.CommandRisk(c.cmd); got != c.want {
+		if got := policy.CommandRisk(c.cmd); got != c.want {
 			return StatusFail, fmt.Sprintf("命令 %q 分级为 %s，期望 %s", c.cmd, got, c.want),
 				"危险命令分级不准，可能导致误放行"
 		}
