@@ -44,6 +44,7 @@
     <symbol id="i-tool" viewBox="0 0 24 24"><path d="M4.5 7.5h9M17.5 7.5h2M4.5 16.5h3M11.5 16.5h8"/><circle cx="15.5" cy="7.5" r="2"/><circle cx="9.5" cy="16.5" r="2"/></symbol>
     <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="4" rx="1.2"/><path d="M5.2 8.5v10.2h13.6V8.5M10 12.4h4"/></symbol>
     <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8.2" cy="14.2" r="3.8"/><path d="M11 11.4l8-8M16.4 6l2.2 2.2M14 8.4l2.2 2.2"/></symbol>
+    <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="M8.2 12.8l6.1-6.1a3.2 3.2 0 0 1 4.5 4.5l-7.6 7.6a5.1 5.1 0 0 1-7.2-7.2l7.1-7.1"/><path d="M7.2 14.1l6.8-6.8"/></symbol>
   </defs>
 </svg>
 
@@ -119,10 +120,13 @@
       </div>
 
       <div class="composer">
-        <div class="composerbox">
-          <textarea id="input" placeholder="给 WIN7 Harness 发送消息" autocomplete="off" rows="1"></textarea>
+        <div class="composerbox" id="composerBox">
+          <div class="attachbar" id="attachBar" hidden></div>
+          <textarea id="input" placeholder="给 WIN7 Harness 发送消息，可拖入图片/文件" autocomplete="off" rows="1"></textarea>
+          <input id="attachInput" type="file" multiple hidden data-onchange="attachInputChanged(this)">
           <div class="composerbar">
             <div class="composerleft">
+              <button class="iconbtn attachbtn" type="button" title="添加图片或文件（也可以直接拖入输入框）" aria-label="添加附件" data-onclick="pickAttachFiles()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-paperclip"/></svg></button>
               <button class="permchip" id="permChip" data-onclick="showView('settings');setSettingsTab('perm')">每次确认</button>
             </div>
             <div class="composerright">
@@ -145,7 +149,7 @@
       <div class="settings-shell">
         <aside class="settings-nav" id="settingsNav">
           <div class="snav-brand">
-            <span class="snav-logo"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg></span>
+            <button type="button" class="snav-logo" title="回到模型与上下文" aria-label="回到模型与上下文" data-onclick="setSettingsTab('model')"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg></button>
             <span><b>设置中心</b><small>WIN7 Harness</small></span>
           </div>
           <div class="snav-group">

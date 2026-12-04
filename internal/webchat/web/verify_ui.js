@@ -88,6 +88,8 @@ ok('.app 仍是 grid', /\.app\s*\{[^}]*display:\s*grid/.test(css));
 ok('设置页隐藏侧栏', /body\[data-view="settings"\] \.side,\s*body\[data-view="automation"\] \.side \{ display: none; \}/.test(css));
 ok('.snavitem ≥ 15 个', (html.match(/class="snavitem/g) || []).length >= 15, (html.match(/class="snavitem/g) || []).length + ' 个');
 ok('.snav-brand 存在', /class="snav-brand"/.test(html));
+ok('设置品牌按钮可点', /<button[^>]+class="snav-logo"[^>]+data-onclick="setSettingsTab\('model'\)"/.test(html));
+ok('设置页隐藏死侧栏按钮', /body\[data-view="settings"\] \.side-open-btn/.test(css));
 ok('.navitem 三个视图', ['chat', 'automation', 'settings'].every(v => new RegExp('class="navitem[^"]*" data-view="' + v + '"').test(html)));
 ok('.ctab 三个页签', (html.match(/class="ctab/g) || []).length === 3);
 ok('状态栏未被隐藏', !/\.statusbar\s*\{[^}]*display:\s*none/.test(css));
@@ -109,6 +111,7 @@ ok('diff 片段计数', /diffCountUpdate/.test(js) && /id="diffCount"/.test(js) 
 ok('焦点陷阱', /function trapFocus/.test(js));
 ok('运行时计时', /tickElapsed/.test(js));
 ok('诊断包一键导出', /exportDiagnosticsUI/.test(js) && /id="diagDump"/.test(js) && /id="noticesMsg"/.test(js));
+ok('输入框拖拽/粘贴附件', /bindAttachmentDrop/.test(js) && /addAttachments/.test(js) && /id="attachBar"/.test(html) && /id="attachInput"/.test(html));
 ok('审批默认焦点在拒绝', /focusModal\('modal','#mCancel'\)/.test(js));
 
 // ── 8. 关键行为回归 ──

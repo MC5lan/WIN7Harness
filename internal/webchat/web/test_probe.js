@@ -45,6 +45,19 @@
   input.value = 'probe input';
   input.dispatchEvent(new Event('input', { bubbles: true }));
   check('composer-editable', !input.disabled && input.value === 'probe input', input.value);
+  check('composer-attachments', !!$('attachBar') && !!$('attachInput') && typeof addAttachments === 'function' && typeof window.attachFiles === 'function' && typeof window.sendWithAttachments === 'function');
+  try {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['probe attachment'], 'probe-note.txt', { type: 'text/plain' }));
+    $('composerBox').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    await sleep(900);
+    const chip = document.querySelector('#attachBar .attachitem');
+    check('composer-attachment-drop', !!chip, chip ? chip.textContent.trim() : 'missing chip');
+    if (chip) { const rm = chip.querySelector('.attachremove'); if (rm) rm.click(); }
+    await sleep(100);
+  } catch (e) {
+    check('composer-attachment-drop', false, String(e));
+  }
   input.value = 'probe send';
   $('send').click();
   await sleep(250);
@@ -86,6 +99,15 @@
       const exportBtn = content && content.querySelector('[data-onclick="exportDiagnosticsUI()"]');
       check('settings-notices-diagnostic-export', !!(exportBtn && $('diagDump') && $('noticesMsg')), content ? content.textContent.trim().slice(0, 120) : 'missing');
     }
+  }
+
+  const brandHome = document.querySelector('.snav-logo');
+  check('settings-brand-button', !!brandHome && brandHome.tagName === 'BUTTON', brandHome ? brandHome.tagName : 'missing');
+  if (brandHome) {
+    brandHome.click();
+    await sleep(80);
+    const active = document.querySelector('.snavitem.active');
+    check('settings-brand-home', !!active && active.dataset.tab === 'model', active ? active.dataset.tab : 'missing');
   }
 
   const composerModel = $('composerModel');

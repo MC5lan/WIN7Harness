@@ -190,6 +190,8 @@ type Backend struct {
 func (b *Backend) bind() {
 	_ = b.w.Bind("state", b.state)
 	_ = b.w.Bind("send", b.send)
+	_ = b.w.Bind("sendWithAttachments", b.sendWithAttachments)
+	_ = b.w.Bind("attachFiles", b.attachFiles)
 	_ = b.w.Bind("slash", b.slash)
 	_ = b.w.Bind("stopGeneration", b.stop)
 	_ = b.w.Bind("sessionNew", b.newSession)
@@ -440,27 +442,7 @@ func (b *Backend) sessionsView() []map[string]interface{} {
 }
 
 func (b *Backend) send(text string) (map[string]interface{}, error) {
-	text = strings.TrimSpace(text)
-	if text == "" {
-		return nil, errors.New("消息不能为空")
-	}
-	if b.eng == nil {
-		return nil, errors.New("模型尚未配置")
-	}
-	if b.eng.Running() {
-		return nil, errors.New("正在生成，请先停止或等待完成")
-	}
-	b.sessionMu.Lock()
-	if b.session != nil && (b.session.Title == "" || b.session.Title == "新会话") {
-		b.session.Title = sessionTitle(text)
-	}
-	b.sessionMu.Unlock()
-	core.Logf("webchat: send prompt (%d chars)", len([]rune(text)))
-	b.eng.Send(text)
-	if err := b.saveCurrent(); err == nil {
-		b.dispatch("sessionsChanged", b.sessionsView())
-	}
-	return map[string]interface{}{"ok": true}, nil
+	return b.sendWithAttachments(text, "[]")
 }
 
 func (b *Backend) stop() error {
