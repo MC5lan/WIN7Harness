@@ -1,4 +1,4 @@
-WIN7 Harness v3.1.2 —— 使用说明
+WIN7 Harness v3.2.0 —— 使用说明
 ================================================================
 
 一个能在 Windows 7 SP1 上跑起来的本地 AI 编程智能体。
@@ -12,8 +12,8 @@ WebView2 界面说明见 docs/webview2-ui.md；v3.0.0 已移除 GDI 自绘界面
 一、安装与升级
 ----------------------------------------------------------------
 推荐用安装包（按系统位数二选一）：
-  WIN7Harness-v3.1.2-amd64-Setup.exe   （64 位 Windows 7）
-  WIN7Harness-v3.1.2-386-Setup.exe     （32 位 Windows 7）
+  WIN7Harness-v3.2.0-amd64-Setup.exe   （64 位 Windows 7）
+  WIN7Harness-v3.2.0-386-Setup.exe     （32 位 Windows 7）
 
 双击后按向导走：
 
@@ -333,6 +333,7 @@ AGENTS.md > HARNESS.md > CLAUDE.md > .harness.md，越近的目录优先级越�
     /rename    当前会话改名；/rename 新名字 直接改
     /pin       置顶 / 取消置顶当前会话（置顶的排在最前）
     /crash     查看最近的异常报告；/crash open 打开报告目录
+               设置 → 通知 → 异常报告 → 导出诊断包，可生成含崩溃报告的 zip
     /stats     耗时与 token 归因：模型慢还是工具慢、各工具耗时、生成速度
     /find 词   跨全部会话全文检索（正文与工具输出都搜），多个词空格分隔需同时出现
     /open 序号 跳到 /find 结果里第 N 条命中所在的消息
@@ -407,9 +408,11 @@ AGENTS.md > HARNESS.md > CLAUDE.md > .harness.md，越近的目录优先级越�
       多半是缺 KB4474419（SHA-2）或系统根证书过期。
     运行日志：直接看最近 2000 行，可按 error / warn 高亮；
       可一键打开日志所在目录。
-    导出诊断包：生成 zip，含环境信息、自检结果、脱敏配置（API Key
-      只留首尾各 4 位）、日志、会话文件名与大小；不含对话正文，
-      不含工作目录里的任何文件。出问题时把这个 zip 发给支持方即可。
+    导出诊断包：在“通知 → 异常报告”里一键生成 zip，含环境信息、自检结果、
+      脱敏配置（API Key 只留首尾各 4 位）、日志、最近崩溃报告、会话文件名
+      与大小；可勾选包含 minidump。不含对话正文，不含工作目录里的任何文件，
+      也不会自动上传。出问题时把这个 zip 发给支持方即可。
+      minidump 可能含内存片段，只发给可信支持方；不需要时取消勾选。
 
 【首次配置后的自动自检】
 引导页三步走完，程序会在后台自动跑一次环境自检（不阻塞界面），
@@ -683,7 +686,8 @@ Markdown 与测量字形，其余整段复用上一帧的结果。流式输出�
   %LOCALAPPDATA%\WIN7Harness\snapshots\      文件改动快照（/undo 用，最多保留 200 步）
   %LOCALAPPDATA%\WIN7Harness\harness.log     运行日志
   %LOCALAPPDATA%\WIN7Harness\attachments\    截图/图片缓存
-  %LOCALAPPDATA%\WIN7Harness\crash\          崩溃报告
+  %LOCALAPPDATA%\WIN7Harness\crash\          崩溃报告（.txt + 可选 .dmp）
+  %LOCALAPPDATA%\WIN7Harness\exports\        一键导出的诊断包
   %LOCALAPPDATA%\WIN7Harness\eval\           评测报告
   %LOCALAPPDATA%\WIN7Harness\ca-bundle.pem   合并后的系统 CA
 
