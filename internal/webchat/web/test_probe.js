@@ -293,6 +293,30 @@
     document.getElementById('mAlwaysTool').hidden);
   document.getElementById('modal').classList.remove('on');
 
+  section('快捷键与设置页回归');
+  window.showView('chat');
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', ctrlKey: true, bubbles: true }));
+  check('shortcut-settings', !!$('settingspane') && !$('settingspane').hidden);
+  window.showView('chat');
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+  check('shortcut-palette', !!$('palette') && !$('palette').hidden);
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  check('shortcut-escape-palette', !!$('palette') && $('palette').hidden);
+  window.toggleSide(true);
+  check('sidebar-open', document.body.classList.contains('side-open'));
+  window.toggleSide(false);
+  check('sidebar-close', !document.body.classList.contains('side-open'));
+  window.showView('settings');
+  window.setSettingsTab('model');
+  const dirtyKey = $('s_key');
+  if (dirtyKey) {
+    dirtyKey.value = 'probe-dirty-key';
+    dirtyKey.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  check('settings-dirty-indicator', !!$('dirtyBadge') && !$('dirtyBadge').hidden);
+  window.clearSettingsDirty();
+  check('settings-dirty-clear', !!$('dirtyBadge') && $('dirtyBadge').hidden);
+
   const buttons = Array.from(document.querySelectorAll('button')).filter(b => !b.disabled);
   check('button-probe-count', buttons.length > 0, buttons.length);
   check('ui-errors', errors.length === 0, errors.join(' | '));

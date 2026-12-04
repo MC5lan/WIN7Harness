@@ -70,7 +70,6 @@ func TestUpdateManifestTamperRejected(t *testing.T) {
 
 func TestUpdateManifestMissingSignatureRejectedWhenKeySet(t *testing.T) {
 	m, _, pub := signedTestManifest(t)
-	m.Signature = ""
 	m.SignatureV2 = ""
 	old := UpdatePublicKey
 	UpdatePublicKey = pub
@@ -97,7 +96,6 @@ func TestSignUpdateManifestRejectsShortKey(t *testing.T) {
 
 func resignManifest(t *testing.T, m *UpdateManifest, priv ed25519.PrivateKey) {
 	t.Helper()
-	m.Signature = ""
 	m.SignatureV2 = ""
 	if err := SignUpdateManifest(m, priv); err != nil {
 		t.Fatal(err)
@@ -119,17 +117,12 @@ func checkSignedManifest(t *testing.T, m *UpdateManifest, pub, current string) e
 	return err
 }
 
-func TestSignUpdateManifestSignsBothVersions(t *testing.T) {
+func TestSignUpdateManifestSignsV2Only(t *testing.T) {
 	m, _, pub := signedTestManifest(t)
-	if m.Signature == "" || m.SignatureV2 == "" {
-		t.Fatal("应同时生成 v1/v2 签名")
+	if m.SignatureV2 == "" {
+		t.Fatal("应生成 signature_v2")
 	}
 	pubKey, _ := base64.StdEncoding.DecodeString(pub)
-	v1, _ := canonicalManifestPayload(m)
-	sig, _ := base64.StdEncoding.DecodeString(m.Signature)
-	if !ed25519.Verify(ed25519.PublicKey(pubKey), v1, sig) {
-		t.Fatal("v1 签名应能被老 canonical payload 验证")
-	}
 	v2, _ := canonicalManifestPayloadV2(m)
 	sig2, _ := base64.StdEncoding.DecodeString(m.SignatureV2)
 	if !ed25519.Verify(ed25519.PublicKey(pubKey), v2, sig2) {

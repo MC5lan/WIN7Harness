@@ -212,6 +212,10 @@ Windows 7 仍存在于老机器、内网、离线环境和专用设备上，但�
 - 配置：`%APPDATA%\Win7Harness`
 - 会话 / 日志 / 缓存：`%LOCALAPPDATA%\Win7Harness`
 
+### 启动自检
+
+安装包和便携包根目录都带 `selfcheck.bat`。双击运行会执行一次离线自检，并把 Markdown/JSON 报告写入同目录的 `selftest-report\`；出问题时把这个目录一起回传即可。
+
 ### 便携安装
 
 ```text
@@ -283,6 +287,9 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
 
 | 文档 | 说明 |
 | :--- | :--- |
+| [文档索引](docs/README.md) | 当前文档与历史版本化文档入口 |
+| [架构](docs/ARCHITECTURE.md) | 分层、Agent 状态机、工具/权限、数据目录、更新 |
+| [兼容性](docs/COMPATIBILITY.md) | Win7/Go/WebView2、安全沙箱、已知限制、验证 |
 | [使用说明](docs/使用说明.txt) | 命令、配置、安装与常见问题 |
 | [WebView2 UI](docs/webview2-ui.md) | 页面、Win7 验证与打包说明 |
 | [发布流程](docs/release-process.md) | 版本、tag、签名、Gitee 镜像与分片 |

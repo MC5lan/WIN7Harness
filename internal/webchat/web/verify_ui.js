@@ -117,7 +117,10 @@ ok('工具折叠记忆保留', /w7h\.tools\./.test(js));
 ok('发送前未配置跳设置', /请先配置模型端点与 API Key/.test(js));
 ok('slash 命令保留', /window\.slash/.test(js));
 ok('Ctrl+K 面板保留', /toLowerCase\(\)==='k'/.test(js));
+ok('Ctrl+, 设置快捷键', /e\.key===','/.test(js) && /showView\('settings'\)/.test(js));
 ok('Esc 关闭保留', /e\.key==='Escape'/.test(js));
+ok('侧栏抽屉开关', /function toggleSide/.test(js) && /body\.side-open \.side/.test(css));
+ok('设置脏值清除', /function clearSettingsDirty/.test(js) && /id="dirtyBadge"/.test(html));
 
 console.log('\n' + '─'.repeat(46));
 console.log(`通过 ${pass} · 失败 ${fail}`);

@@ -1,5 +1,8 @@
 # v1.36 密钥落盘与更新清单签名
 
+> 历史文档：P3 起 `latest.json` 只接受 `signature_v2`，v1 `signature` 兼容已移除；
+> 本文关于 v1/v2 双签的描述仅用于追溯旧版本行为。
+
 ## 1. API Key：DPAPI 加密落盘
 
 `config.json` 不再保存明文 `api_key`：

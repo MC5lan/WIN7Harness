@@ -107,7 +107,7 @@ func sign(keyPath, inPath, outPath string) {
 	if err := core.WriteFileAtomic(outPath, append(out, '\n'), 0o644); err != nil {
 		fail(err)
 	}
-	fmt.Printf("已签名 %s（signature 为 %d 字符 base64）\n", outPath, len(m.Signature))
+	fmt.Printf("已签名 %s（signature_v2 为 %d 字符 base64）\n", outPath, len(m.SignatureV2))
 }
 
 func fail(err error) {
