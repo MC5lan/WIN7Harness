@@ -20,6 +20,10 @@ type DiagOptions struct {
 	IncludeLogs   bool
 	IncludeEnv    bool
 	SessionFiles  int // 列出最近 N 个会话文件的名称与大小（不含内容）
+	// IncludeCrash 加入最近一份 crash.txt；IncludeCrashDump 再加入对应 .dmp。
+	// dump 可能包含内存片段，默认关闭，必须由用户显式勾选。
+	IncludeCrash     bool
+	IncludeCrashDump bool
 
 	// Extra 附加文件：文件名 -> 内容（v1.29 起用来塞运行指标 metrics.txt）。
 	// app 层才知道指标实例在哪，core 只负责写进 zip。
@@ -56,8 +60,33 @@ func ExportDiag(outPath string, opt DiagOptions) (string, error) {
 		}
 		_, _ = io.WriteString(w, body)
 	}
+	writeFile := func(name, src string) {
+		w, e := zw.Create(name)
+		if e != nil {
+			return
+		}
+		f, e := os.Open(src)
+		if e != nil {
+			return
+		}
+		defer f.Close()
+		_, _ = io.Copy(w, f)
+	}
 
-	write("README.txt", diagReadme())
+	if opt.IncludeCrash {
+		if reports := ListCrashReports(1); len(reports) > 0 {
+			if body, err := os.ReadFile(reports[0]); err == nil {
+				write("crash.txt", string(body))
+			}
+			if opt.IncludeCrashDump {
+				if dumps := listCrashFiles(".dmp"); len(dumps) > 0 {
+					writeFile("crash.dmp", dumps[0])
+				}
+			}
+		}
+	}
+
+	write("README.txt", diagReadme(opt))
 
 	if opt.IncludeEnv {
 		write("env.txt", envDump())
@@ -92,17 +121,38 @@ func ExportDiag(outPath string, opt DiagOptions) (string, error) {
 	return outPath, nil
 }
 
-func diagReadme() string {
-	return "WIN7 Harness 诊断包\r\n" +
-		"======================\r\n\r\n" +
-		"用途：排查“为什么在我这台机器上跑不起来”，请把整个 zip 发给支持方。\r\n\r\n" +
-		"包含：\r\n" +
-		"  env.txt               运行环境（系统版本、位数、路径）\r\n" +
-		"  checks.txt            自检结果与修复建议\r\n" +
-		"  config.redacted.json  配置（API Key 已脱敏，仅保留首尾各 4 位）\r\n" +
-		"  logs.txt              最近日志\r\n" +
-		"  sessions.txt          最近会话文件名与大小（不含对话内容）\r\n\r\n" +
-		"不包含：API Key 明文、对话正文、工作目录里的任何文件。\r\n"
+func diagReadme(opt DiagOptions) string {
+	var b strings.Builder
+	b.WriteString("WIN7 Harness 诊断包\r\n")
+	b.WriteString("======================\r\n\r\n")
+	b.WriteString("用途：排查“为什么在我这台机器上跑不起来”，请把整个 zip 发给支持方。\r\n\r\n")
+	b.WriteString("包含：\r\n")
+	if opt.IncludeEnv {
+		b.WriteString("  env.txt               运行环境（系统版本、位数、路径）\r\n")
+	}
+	if opt.IncludeChecks {
+		b.WriteString("  checks.txt            自检结果与修复建议\r\n")
+	}
+	if opt.IncludeConfig {
+		b.WriteString("  config.redacted.json  配置（API Key 已脱敏，仅保留首尾各 4 位）\r\n")
+	}
+	if opt.IncludeLogs {
+		b.WriteString("  logs.txt              最近日志\r\n")
+	}
+	if opt.SessionFiles > 0 {
+		b.WriteString("  sessions.txt          最近会话文件名与大小（不含对话内容）\r\n")
+	}
+	if opt.IncludeCrash {
+		b.WriteString("  crash.txt             最近一次异常报告\r\n")
+		if opt.IncludeCrashDump {
+			b.WriteString("  crash.dmp             minidump（可能含内存片段，按需回传）\r\n")
+		}
+	}
+	b.WriteString("\r\n不包含：API Key 明文、对话正文、工作目录里的任何文件。\r\n")
+	if opt.IncludeCrashDump {
+		b.WriteString("注意：crash.dmp 可能包含进程内存片段；只发给可信支持方。\r\n")
+	}
+	return b.String()
 }
 
 func envDump() string {

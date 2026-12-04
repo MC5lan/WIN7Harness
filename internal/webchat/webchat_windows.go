@@ -211,6 +211,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("updateRuntime", b.updateRuntime)
 	_ = b.w.Bind("usage", b.usage)
 	_ = b.w.Bind("diagnostics", b.diagnostics)
+	_ = b.w.Bind("exportDiagnostics", b.exportDiagnostics)
 	_ = b.w.Bind("workspace", b.workspace)
 	_ = b.w.Bind("extensions", b.extensions)
 	_ = b.w.Bind("automation", b.automation)
