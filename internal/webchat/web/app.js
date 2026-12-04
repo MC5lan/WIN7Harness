@@ -77,7 +77,7 @@ document.addEventListener('mouseover', e => {
 const $=id=>document.getElementById(id);
 window.onerror=(m,s,l,c,e)=>{try{window.uiError(String(m)+' @'+l+':'+c)}catch(_){}};
 const chat=$('chat'), input=$('input'), sendBtn=$('send'), stopBtn=$('stop');
-let appState={}, appSettings={}, busy=false, assistantEl=null, currentTool={}, historyLimit=120, toolOpenState={}, currentView='chat', settingsTab='model', mcpCatalog=[], runtimePending=null, sessionManagerQuery='', autoScroll=true, updateInfo=null, settingsDirty=false, sideOpen=false, elapsedTimer=null, elapsedStart=0;
+let appState={}, appSettings={}, busy=false, assistantEl=null, currentTool={}, historyLimit=120, toolOpenState={}, currentView='chat', settingsTab='model', mcpCatalog=[], runtimePending=null, sessionManagerQuery='', autoScroll=true, updateInfo=null, settingsDirty=false, sideOpen=false, elapsedTimer=null, elapsedStart=0, attachments=[], attachSessionID='';
 let pwdMode='unlock', pwdAfterSave=false, pwdVisible=false, paletteOpen=false, paletteItems=[], paletteIndex=0;
 const sessionsEl=$('sessions'), archivedBox=$('archivedBox'), archivedSessionsEl=$('archivedSessions'), archivedCount=$('archivedCount'), archiveSearch=$('archiveSearch'), sessionMenu=$('sessionMenu'), sessionSearch=$('sessionSearch');
 const TOOL_SETTINGS={
@@ -354,6 +354,8 @@ function exportSessionFromButton(){return exportSessionById(this.dataset.id)}
 function deleteSessionFromButton(){return deleteSessionByID(this.dataset.id)}
 function restoreAllFromButton(){return restoreAllArchived()}
 async function archiveSession(id,archived){hideSessionMenu();const before=appState.session_id;try{const st=await window.sessionArchive(id,archived);applyState(st);if(st.session_id!==before){renderHistory(st.history||[]);showView('chat')}else if(currentView==='settings'){renderSettings()}}catch(e){if(currentView==='chat')addMsg('WIN7 Harness','归档失败：'+e,'error');else setMsg('归档失败：'+e,'bad')}}function applyState(st){
+  if(st&&st.session_id&&attachSessionID&&st.session_id!==attachSessionID)clearAttachments();
+  if(st&&st.session_id)attachSessionID=st.session_id;
   appState=st||{};
   if($('sideModel'))$('sideModel').textContent=appState.model||'未配置模型';
   if($('sideWork')){const p=String(appState.workdir||'').replace(/[\\/]+$/,'');$('sideWork').textContent=p?p.split(/[\\/]/).pop():'未设置工作区';$('sideWork').title=appState.workdir||'点击设置工作区'}
@@ -500,7 +502,97 @@ async function init(){try{const st=await window.state()||{};appSettings=await wi
 async function refreshSideUsage(){if(!appState.ready)return;try{const u=await window.usage()||{};if(!u.ready)return;const el=$('sideUsage');if(el){const n=(u.tok_in||0)+(u.tok_out||0);el.textContent=n?fmtNum(n)+' tok':'—'}}catch(e){}}
 async function newSession(){if(busy)return;try{showView('chat');const st=await window.sessionNew();applyState(st);renderHistory(st.history);setStatus(st.ready?'就绪 · 新会话':'模型未配置');refreshSideUsage()}catch(e){setStatus('新建会话失败：'+e)}}
 async function selectSession(id){if(busy||id===appState.session_id)return;try{showView('chat');const st=await window.sessionSelect(id);applyState(st);renderHistory(st.history);setStatus(st.ready?'就绪':'模型未配置');refreshSideUsage()}catch(e){setStatus('切换会话失败：'+e)}}
-async function sendMsg(){const text=input.value.trim();if(!text||busy||!appState.ready)return;const wantModel=$('composerModel')?$('composerModel').value.trim():'';const wantEffort=$('composerEffort')?$('composerEffort').value:'auto';if(wantModel&&(wantModel!==appState.model||(wantEffort||'auto')!==(appState.reasoning_effort||'auto'))){if(!(await runtimeChanged()))return;if(!appState.ready)return}addMsg('你',text);input.value='';autoGrowInput();resetAssistant();setBusy(true);setStatus('正在发送…');try{await window.send(text)}catch(e){addMsg('WIN7 Harness','发送失败：'+e,'error');setBusy(false);setStatus('发送失败')}}
+function renderAttachments(){
+  const bar=$('attachBar');if(!bar)return;
+  if(!attachments.length){bar.hidden=true;bar.innerHTML='';return}
+  bar.hidden=false;
+  bar.innerHTML=attachments.map((a,i)=>{
+    const thumb=a.preview?`<img src="${esc(a.preview)}" alt="">`:ico(a.kind==='image'?'i-image':'i-file','ico-sm');
+    return `<span class="attachitem" title="${esc(a.path)}"><span class="attachthumb">${thumb}</span><span class="attachname">${esc(a.name)}</span><span class="attachsize">${fmtNum(a.size)} B</span><button type="button" class="attachremove" title="移除附件" aria-label="移除附件" data-onclick="removeAttachment(${i})">${ico('i-x','ico-sm')}</button></span>`;
+  }).join('');
+}
+function removeAttachment(i){
+  const a=attachments[i];if(!a)return;
+  if(a.preview)try{URL.revokeObjectURL(a.preview)}catch(e){}
+  attachments.splice(i,1);renderAttachments();
+}
+function clearAttachments(){
+  attachments.forEach(a=>{if(a.preview)try{URL.revokeObjectURL(a.preview)}catch(e){}});
+  attachments=[];renderAttachments();
+}
+function pickAttachFiles(){const el=$('attachInput');if(el)el.click()}
+function attachInputChanged(el){
+  const files=el&&el.files?Array.from(el.files):[];
+  if(el)el.value='';
+  addAttachments(files);
+}
+function fileToBase64(file){
+  return new Promise((resolve,reject)=>{
+    const r=new FileReader();
+    r.onload=()=>{const s=String(r.result||'');const i=s.indexOf(',');resolve(i>=0?s.slice(i+1):s)};
+    r.onerror=()=>reject(r.error||new Error('读取失败'));
+    r.readAsDataURL(file);
+  });
+}
+async function addAttachments(files){
+  let list=Array.from(files||[]);
+  if(!list.length)return;
+  if(list.length>8){showToast('一次最多添加 8 个附件');list=list.slice(0,8)}
+  const payload=[];let total=0;
+  for(let i=0;i<list.length;i++){
+    const f=list[i];
+    if(!f||!f.size){showToast((f&&f.name||'附件')+'：文件为空',true);continue}
+    if(f.size>8*1024*1024){showToast((f.name||'附件')+'：超过单文件 8 MB 上限',true);continue}
+    if(total+f.size>16*1024*1024){showToast('附件总大小不能超过 16 MB',true);break}
+    try{
+      const data=await fileToBase64(f);
+      payload.push({index:i,name:f.name||'attachment',data});
+      total+=f.size;
+    }catch(e){showToast((f.name||'附件')+'：读取失败',true)}
+  }
+  if(!payload.length)return;
+  setStatus('正在添加附件…');
+  try{
+    if(!window.attachFiles)throw new Error('当前版本不支持附件');
+    const res=await window.attachFiles(JSON.stringify(payload))||{};
+    let added=0;
+    (res.items||[]).forEach(it=>{
+      if(attachments.some(a=>a.path===it.path))return;
+      const f=list[it.index];
+      const preview=it.kind==='image'&&f?URL.createObjectURL(f):'';
+      attachments.push(Object.assign({},it,{preview}));
+      added++;
+    });
+    (res.errors||[]).forEach(msg=>showToast(msg,true));
+    renderAttachments();
+    setStatus('');
+    if(added)showToast('已添加 '+added+' 个附件');
+  }catch(e){
+    setStatus('');
+    showToast('添加附件失败：'+e,true);
+  }
+}
+async function sendMsg(){
+  const text=input.value.trim();
+  if((!text&&!attachments.length)||busy||!appState.ready)return;
+  const wantModel=$('composerModel')?$('composerModel').value.trim():'';
+  const wantEffort=$('composerEffort')?$('composerEffort').value:'auto';
+  if(wantModel&&(wantModel!==appState.model||(wantEffort||'auto')!==(appState.reasoning_effort||'auto'))){
+    if(!(await runtimeChanged()))return;
+    if(!appState.ready)return;
+  }
+  const refs=attachments.map(a=>({path:a.path,name:a.name,kind:a.kind}));
+  const names=attachments.map(a=>a.name).join('、');
+  addMsg('你',(text||'（附件）')+(names?'\n\n附件：'+names:''));
+  resetAssistant();setBusy(true);setStatus('正在发送…');
+  try{
+    await window.sendWithAttachments(text,JSON.stringify(refs));
+    input.value='';autoGrowInput();clearAttachments();
+  }catch(e){
+    addMsg('WIN7 Harness','发送失败：'+e,'error');
+    setBusy(false);setStatus('发送失败');
+  }
+}
 async function stopGen(){try{await window.stopGeneration();setBusy(false);setStatus('已停止');if(assistantEl)settleReasoning(assistantEl);resetAssistant()}catch(e){setBusy(false);setStatus('停止失败：'+e);if(currentView==='chat')addMsg('WIN7 Harness','停止失败：'+e,'error')}}
 function onEvent(ev){
   if(!ev||!ev.kind)return;
@@ -545,6 +637,23 @@ window.sessionState=st=>{applyState(st||{});renderHistory(appState.history||[],f
 window.diffRequest=req=>showDiff(req);
 input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){if(appSettings.send_on_enter===false&&!e.ctrlKey&&!e.metaKey)return;e.preventDefault();sendMsg()}});
 input.addEventListener('input',autoGrowInput);
+input.addEventListener('paste',e=>{
+  const dt=e.clipboardData;if(!dt)return;
+  let files=Array.from(dt.files||[]);
+  if(!files.length&&dt.items)for(const it of dt.items){if(it.kind==='file'){const f=it.getAsFile();if(f)files.push(f)}}
+  if(files.length){e.preventDefault();addAttachments(files)}
+});
+(function bindAttachmentDrop(){
+  const box=$('composerBox');if(!box)return;
+  let depth=0;
+  const hasFiles=e=>!!(e.dataTransfer&&Array.from(e.dataTransfer.types||[]).includes('Files'));
+  box.addEventListener('dragenter',e=>{if(!hasFiles(e))return;e.preventDefault();e.stopPropagation();depth++;box.classList.add('dragover')});
+  box.addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='copy';box.classList.add('dragover')});
+  box.addEventListener('dragleave',e=>{if(!hasFiles(e))return;e.preventDefault();depth=Math.max(0,depth-1);if(!depth)box.classList.remove('dragover')});
+  box.addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();e.stopPropagation();depth=0;box.classList.remove('dragover');addAttachments(e.dataTransfer.files)});
+  document.addEventListener('dragover',e=>{if(hasFiles(e))e.preventDefault()});
+  document.addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();if(!e.target.closest||!e.target.closest('#composerBox'))addAttachments(e.dataTransfer.files)});
+})();
 $('renameInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submitRename()}if(e.key==='Escape'){e.preventDefault();closeRename()}});
 // 设置页脏值：任何输入/选择变化都标记为未保存。
 document.addEventListener('input',e=>{if(e.target&&e.target.closest&&e.target.closest('#settingsContent'))markSettingsDirty()},true);
@@ -711,8 +820,8 @@ document.addEventListener('click',e=>{if(paletteOpen&&!e.target.closest('.palett
 const _sendMsg=sendMsg;
 sendMsg=async function(){
   const text=input.value.trim();
-  if(!text)return;
-  if(text.startsWith('/')){
+  if(!text&&!attachments.length)return;
+  if(!attachments.length&&text.startsWith('/')){
     try{
       const r=await window.slash(text)||{};
       input.value='';

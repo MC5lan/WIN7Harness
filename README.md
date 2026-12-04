@@ -20,7 +20,7 @@
 </p>
 
 > [!NOTE]
-> **项目状态：v3.2.0，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
+> **项目状态：v3.3.0，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
 > 使用 **MIT License**，可个人/商业使用、修改、私有部署；保留 `LICENSE` 与版权声明即可。
 > 商业支持与定制见 [COMMERCIAL.md](COMMERCIAL.md)。
 
@@ -32,21 +32,38 @@
 
 | 系统 | 安装包 | 便携包 |
 | :--- | :--- | :--- |
-| **64 位 Windows 7** | [`WIN7Harness-v3.2.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.2.0-amd64-Setup.exe) · 约 156 MB | [`WIN7Harness-v3.2.0-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.2.0-amd64-win7.zip) |
-| **32 位 Windows 7** | [`WIN7Harness-v3.2.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.2.0-386-Setup.exe) · 约 143 MB | [`WIN7Harness-v3.2.0-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.2.0-386-win7.zip) |
+| **64 位 Windows 7** | [`WIN7Harness-v3.3.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.3.0-amd64-Setup.exe) · 约 156 MB | [`WIN7Harness-v3.3.0-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.3.0-amd64-win7.zip) |
+| **32 位 Windows 7** | [`WIN7Harness-v3.3.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.3.0-386-Setup.exe) · 约 143 MB | [`WIN7Harness-v3.3.0-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.3.0-386-win7.zip) |
 
 每个 GitHub 安装包只包含**对应架构**的 exe 和 WebView2：amd64 包带 x64 运行时，386 包带 x86 运行时。没有双架构合并包，也不需要再下载另一套架构。
 
 ### Gitee（国内代码镜像）
 
-Gitee 仓库已同步源码和 `v3.2.0` tag；Release 大附件受 100 MB 限制，安装包/便携包以 GitHub 为准。
+Gitee 仓库已同步源码和 `v3.3.0` tag；Release 大附件受 100 MB 限制，安装包/便携包以 GitHub 为准。
 
 - [Gitee 镜像仓库](https://gitee.com/mc5lan/WIN7Harness)
-- [GitHub Release v3.2.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.2.0)
+- [GitHub Release v3.3.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.3.0)
 
 > 源码、版本号和许可证与 GitHub 一致；大文件下载走 GitHub，避免国内镜像附件不完整。
 
 ---
+
+## 🆕 v3.3.0：输入框支持拖拽/粘贴附件
+
+这版补上了最常用的交互缺口：不用先保存到工作区，直接把文件拖进输入框。
+
+- **拖拽**：图片、文本、日志、代码文件都可以从资源管理器拖到输入框；拖入时输入框有高亮提示。
+- **粘贴**：截图或复制的图片可以直接 `Ctrl+V` 进输入框。
+- **选择文件**：输入框左下角新增回形针按钮，支持多选。
+- **附件条**：已添加的文件显示缩略图/文件名/大小，可单独移除，不会误发。
+- **图片走多模态**：PNG/JPEG/GIF/BMP 会压缩后作为 `image_url` 发送；最多 4 张。
+- **文本内联**：UTF-8 文本最多 256 KB 会作为 `<attachment>` 块发给模型，模型不需要额外读取。
+- **其他文件**：保存到会话附件目录并在消息里给出本机路径，由模型按权限使用工具读取。
+- **限制**：单文件 8 MB、单次最多 8 个、总计 16 MB；图片仍受多模态数量和内存档位约束。
+- **隐私**：附件只保存在本机 `%LOCALAPPDATA%\Win7Harness\attachments\<会话ID>`，不会自动上传到任何服务器。
+- **设置页清理**：设置/自动化视图下隐藏无目标的侧栏按钮；设置中心齿轮改为可点击，回到“模型与上下文”。
+
+> 界面探针新增真实拖拽回归：合成一个 `File` 拖入输入框，确认附件条出现；本机 smoke 为 **128/128**。
 
 ## 🆕 v3.2.0：把“崩溃后怎么办”做成闭环
 
@@ -103,7 +120,7 @@ HTTP 自动上传仍然**刻意不做**：当前没有接收端、保留期和�
 
 | 差异化 | 怎么验证（不靠口号） |
 | :--- | :--- |
-| 真 Win7 SP1 可跑，不只是“交叉编译通过” | Win7 SP1 x64 VM：amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**；见 [v3.2.0 自检](docs/win7-validation-20261204-v320.md) 与 [2026-12-04 统一验证](docs/win7-validation-20261204.md) |
+| 真 Win7 SP1 可跑，不只是“交叉编译通过” | Win7 SP1 x64 VM：amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**；见 [v3.3.0 自检](docs/win7-validation-20261204-v330.md) 与 [2026-12-04 统一验证](docs/win7-validation-20261204.md) |
 | 自带 WebView2 Fixed 109，不装 Evergreen | 同一 VM 上 amd64/386 UI 探针 **123/123、0 failures**；完整包内含 `WebView2\109.0.1518.78\{x64|x86}` |
 | 32/64 位分架构交付 | amd64 与 386 分别有独立 Setup/ZIP；386 在 Win7 x64 的 WOW64 实测 |
 | 命令默认询问，不拿 `auto` 当安全模式 | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
@@ -112,7 +129,7 @@ HTTP 自动上传仍然**刻意不做**：当前没有接收端、保留期和�
 | 评测可复现，不是“感觉变好了” | `go run ./cmd/evalrun`：41 个 base case、pass@1 100%、约 14s |
 | 更新链路不降级 | `latest.json` 只接受 `signature_v2`；v1-only 清单拒绝 |
 
-> UI 的 **124** 项是 v3.2.0 新增诊断导出检查后的 host smoke 结果；Win7 真机基线仍记录 **123/123**。新增检查不依赖联网，下一次 Win7 交互桌面回归可直接补齐 124 证据。
+> UI 的 **128** 项是 v3.3.0 新增附件拖拽/粘贴检查后的 host smoke 结果；Win7 真机基线仍记录 **123/123**。新增检查不依赖联网，下一次 Win7 交互桌面回归可直接补齐 128 证据。
 
 ---
 
@@ -167,7 +184,7 @@ base 层不依赖模型，覆盖文件读写、补丁审阅、检索/索引、�
 | :--- | :--- |
 | 🤖 **模型** | OpenAI Chat Completions 兼容端点；支持流式、思考强度、提示缓存、模型列表拉取、自动降级。 |
 | 🛠️ **编程智能体** | 文件读写/搜索、代码索引、命令执行、测试、Git、补丁逐段审阅、长期记忆、技能包、MCP、子代理、并发任务。 |
-| 🎨 **会话 UI** | Markdown 安全渲染、emoji 工具状态、可折叠工具卡、最终结论标签、历史窗口化、自动滚动、浅色/深色/高对比主题。 |
+| 🎨 **会话 UI** | 拖拽/粘贴/选择附件、图片缩略图、Markdown 安全渲染、emoji 工具状态、可折叠工具卡、最终结论标签、历史窗口化、自动滚动、浅色/深色/高对比主题。 |
 | 🛡️ **安全** | 权限模式（ask/auto/plan）、默认询问、高危命令确认、补丁 diff 审阅、API Key DPAPI/密码加密、更新 SHA256 + Ed25519。 |
 | 💾 **部署** | 标准安装、当前用户安装、便携 U 盘模式、U 盘密码、托盘最近任务、单实例窗口激活。 |
 | 🩺 **可运维** | 77 项自检、`/doctor`、崩溃/卡顿转储、一键诊断包、用量成本、预算限制、自动验证、LSP/MCP 环境隔离。 |
@@ -333,7 +350,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-当前 Win7 证据：amd64 UI 探针 **123/123**，386（WOW64）UI 探针 **123/123**，两者自检 **75 PASS / 0 FAIL / 2 SKIP**。v3.2.0 自检见 [20261204-v320](docs/win7-validation-20261204-v320.md)，完整 UI 基线见 [2026-12-04 统一验证](docs/win7-validation-20261204.md)。
+当前 Win7 证据：amd64 UI 探针 **123/123**，386（WOW64）UI 探针 **123/123**，两者自检 **75 PASS / 0 FAIL / 2 SKIP**。v3.3.0 自检见 [20261204-v330](docs/win7-validation-20261204-v330.md)，完整 UI 基线见 [2026-12-04 统一验证](docs/win7-validation-20261204.md)。
 
 ---
 
