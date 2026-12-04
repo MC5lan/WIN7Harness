@@ -34,7 +34,9 @@ var (
 	baseURL        = "https://gitee.com/mc5lan/WIN7Harness/releases/download/v%s/"
 )
 
-const partsPerSetup = 2
+// Parts are discovered at runtime: Gitee split size can change without
+// rebuilding the bootstrap, as long as names stay .001/.002/...
+const maxParts = 64
 
 // Gitee currently chains through TrustAsia; older Win7 root stores may not
 // include the anchor. Embed the chain so the downloader still verifies HTTPS
@@ -77,10 +79,14 @@ func main() {
 		fmt.Println("已找到校验通过的安装包，跳过下载。")
 	} else {
 		_ = os.Remove(final)
-		if err := downloadParts(base, name, arch, dir); err != nil {
+		parts, err := detectParts(base, name)
+		if err != nil {
+			fail("探测分片失败："+err.Error(), *noPause)
+		}
+		if err := downloadParts(base, name, dir, parts); err != nil {
 			fail("下载失败："+err.Error(), *noPause)
 		}
-		if err := mergeAndVerify(dir, name, final, sha); err != nil {
+		if err := mergeAndVerify(dir, name, final, sha, parts); err != nil {
 			fail("校验失败："+err.Error(), *noPause)
 		}
 	}
@@ -123,12 +129,54 @@ func setConsoleUTF8() {
 	_, _, _ = setCP.Call(65001)
 }
 
-func downloadParts(base, name, arch, dir string) error {
-	for i := 1; i <= partsPerSetup; i++ {
+func detectParts(base, name string) (int, error) {
+	pool, err := x509.SystemCertPool()
+	if err != nil || pool == nil {
+		pool = x509.NewCertPool()
+	}
+	pool.AppendCertsFromPEM(giteeCA)
+	tr := &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool},
+		TLSHandshakeTimeout:   60 * time.Second,
+		ResponseHeaderTimeout: 60 * time.Second,
+		ForceAttemptHTTP2:     false,
+	}
+	client := &http.Client{Transport: tr, Timeout: 2 * time.Minute}
+	for i := 1; i <= maxParts; i++ {
+		partName := fmt.Sprintf("%s.%03d", name, i)
+		req, err := http.NewRequest(http.MethodHead, base+partName, nil)
+		if err != nil {
+			return 0, err
+		}
+		req.Header.Set("User-Agent", "WIN7Harness-Setup/"+releaseVersion)
+		resp, err := client.Do(req)
+		if err != nil {
+			return 0, err
+		}
+		resp.Body.Close()
+		switch resp.StatusCode {
+		case http.StatusOK:
+			continue
+		case http.StatusNotFound:
+			if i == 1 {
+				return 0, fmt.Errorf("没有找到分片 %s", partName)
+			}
+			return i - 1, nil
+		default:
+			return 0, fmt.Errorf("HTTP %s", resp.Status)
+		}
+	}
+	return 0, fmt.Errorf("分片数量超过 %d", maxParts)
+}
+
+func downloadParts(base, name, dir string, parts int) error {
+	for i := 1; i <= parts; i++ {
 		partName := fmt.Sprintf("%s.%03d", name, i)
 		url := base + partName
 		dst := filepath.Join(dir, partName+".download")
-		fmt.Printf("下载 %d/%d：%s\n", i, partsPerSetup, partName)
+		fmt.Printf("下载 %d/%d：%s\n", i, parts, partName)
 		if err := download(url, dst); err != nil {
 			_ = os.Remove(dst)
 			return err
@@ -238,14 +286,14 @@ func printProgress(done, total int64, start time.Time) {
 	fmt.Printf("\r[%s] %5.1f%%  %s / %s  %s/s", bar, pct, human(done), human(total), human(int64(speed)))
 }
 
-func mergeAndVerify(dir, name, final, wantSHA string) error {
+func mergeAndVerify(dir, name, final, wantSHA string, parts int) error {
 	tmp := final + ".verify"
 	out, err := os.Create(tmp)
 	if err != nil {
 		return err
 	}
 	h := sha256.New()
-	for i := 1; i <= partsPerSetup; i++ {
+	for i := 1; i <= parts; i++ {
 		part := filepath.Join(dir, fmt.Sprintf("%s.%03d", name, i))
 		in, err := os.Open(part)
 		if err != nil {
