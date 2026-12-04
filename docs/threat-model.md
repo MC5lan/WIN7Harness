@@ -70,7 +70,7 @@
 | 可选受限令牌 | `internal/tools/sandbox_windows.go` | `/sandbox restricted` 去最高权限；`low` 追加 Low IL；默认 off；创建失败回退普通子进程 | 只覆盖 run_command/run_tests/后台 task；Low IL 不能写普通工作区；MCP/hooks/LSP 未覆盖；不是 AppContainer |
 | 不可信内容标记 | `internal/agent/engine.go`、MCP/webfetch | 外部工具输出套边界，降低提示注入优先级 | 模型仍可能遵从注入；项目源码注释不全是 external |
 | 密钥保护 | `internal/core/secret_windows.go`、`portable_secret.go` | 标准模式 DPAPI；便携模式 PBKDF2+AES-256-GCM | 会话/日志加密；同用户进程读取解密后的内存；密码弱 |
-| 更新验签 | `internal/core/update.go`、`cmd/updatesign` | Ed25519 签名、`not_after`、`min_version`、`sequence`；注入公钥后拒绝 v1-only | 私钥泄露；构建机被控；未注入公钥的开发构建；无 Authenticode |
+| 更新验签 | `internal/update/update.go`、`cmd/updatesign` | Ed25519 签名、`not_after`、`min_version`、`sequence`；注入公钥后拒绝 v1-only | 私钥泄露；构建机被控；未注入公钥的开发构建；无 Authenticode |
 | 远程台 | `internal/remote/` | 局域网监听、配对码过期/失败锁定、Bearer token、可选自签 HTTPS | 默认 HTTP 可被同网嗅探；手机审批默认开启；token 有效期 7 天 |
 | MCP 环境隔离 | `internal/mcp/client.go` | 只继承 PATH/SystemRoot 等基础变量；显式 Env 才额外传入 | MCP 进程仍可读工作区/网络；npx/uvx 供应链 |
 | 崩溃/恢复 | `internal/core/journal.go`、`internal/agent/turnlog.go` | 本地崩溃报告；轮次日志回放已完成工具结果 | 日志本身含敏感内容；无远程遥测；`/goal` 子代理不写详细日志 |

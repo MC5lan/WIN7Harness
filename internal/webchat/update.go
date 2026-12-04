@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"win7harness/internal/core"
+	"win7harness/internal/update"
 )
 
 // scheduleUpdateHealth 在新进程启动后写入更新健康标记。
@@ -16,17 +17,17 @@ import (
 // 让“窗口已创建、页面已加载、引擎已初始化”成为健康条件。
 func scheduleUpdateHealth(delay time.Duration) {
 	time.AfterFunc(delay, func() {
-		if err := core.MarkUpdateHealthy(); err != nil {
+		if err := update.MarkUpdateHealthy(); err != nil {
 			core.Logf("webchat: 更新健康标记写入失败: %v", err)
 		}
 	})
 }
 
-func (b *Backend) loadUpdate() (*core.UpdateCheck, bool, error) {
+func (b *Backend) loadUpdate() (*update.UpdateCheck, bool, error) {
 	if b.cfg == nil {
 		return nil, false, errors.New("配置未加载")
 	}
-	return core.CheckUpdateAny(core.Version, b.cfg.UpdateSource, b.cfg.UpdateRepo, b.cfg.UpdateURL, core.HTTPFetcher)
+	return update.CheckUpdateAny(core.Version, b.cfg.UpdateSource, b.cfg.UpdateRepo, b.cfg.UpdateURL, update.HTTPFetcher)
 }
 
 func (b *Backend) stagedUpdatePath() string {
@@ -37,7 +38,7 @@ func (b *Backend) stagedUpdatePath() string {
 			return b.stagedUpdate
 		}
 	}
-	if p := core.PendingUpdateExe(core.UpdatesDir()); p != "" {
+	if p := update.PendingUpdateExe(update.UpdatesDir()); p != "" {
 		if _, err := os.Stat(p); err == nil {
 			b.stagedUpdate = p
 			return p
@@ -55,7 +56,7 @@ func (b *Backend) checkUpdate() map[string]interface{} {
 		"notes":                "",
 		"page_url":             "",
 		"staged":               false,
-		"install_dir_writable": core.InstallDirWritable(),
+		"install_dir_writable": update.InstallDirWritable(),
 	}
 	if err != nil {
 		out["error"] = err.Error()
@@ -81,27 +82,27 @@ func (b *Backend) downloadUpdate() (map[string]interface{}, error) {
 	if !newer || uc == nil {
 		return nil, errors.New("当前已经是最新版本")
 	}
-	if !core.InstallDirWritable() {
+	if !update.InstallDirWritable() {
 		return nil, errors.New("当前程序目录不可写（通常是“所有用户”安装或只读介质）；请使用新版安装包升级")
 	}
 	f := uc.File
 	if strings.TrimSpace(f.URL) == "" || strings.TrimSpace(f.SHA256) == "" {
 		return nil, errors.New("更新源没有当前架构的安装包或 SHA256")
 	}
-	dir := core.UpdatesDir()
-	if err := core.PrepareUpdate(dir); err != nil {
+	dir := update.UpdatesDir()
+	if err := update.PrepareUpdate(dir); err != nil {
 		return nil, err
 	}
-	newExe, err := core.DownloadUpdate(f, core.RuntimeArch(), core.HTTPFetcher)
+	newExe, err := update.DownloadUpdate(f, core.RuntimeArch(), update.HTTPFetcher)
 	if err != nil {
 		return nil, err
 	}
-	if want := core.ExeArchOfSelf(); want != "" {
-		if err := core.CheckUpdateArch(newExe, want); err != nil {
+	if want := update.ExeArchOfSelf(); want != "" {
+		if err := update.CheckUpdateArch(newExe, want); err != nil {
 			return nil, err
 		}
 	}
-	if err := core.StageUpdate(dir, newExe); err != nil {
+	if err := update.StageUpdate(dir, newExe); err != nil {
 		return nil, err
 	}
 	b.updateMu.Lock()
@@ -121,29 +122,29 @@ func (b *Backend) installUpdate() (map[string]interface{}, error) {
 	if b.eng != nil && b.eng.Running() {
 		return nil, errors.New("正在生成，先停止当前任务再安装更新")
 	}
-	if !core.InstallDirWritable() {
+	if !update.InstallDirWritable() {
 		return nil, errors.New("当前程序目录不可写；请使用新版安装包升级")
 	}
 	newExe := b.stagedUpdatePath()
 	if newExe == "" {
 		return nil, errors.New("没有已下载的更新包，请先下载更新")
 	}
-	want := core.ExeArchOfSelf()
+	want := update.ExeArchOfSelf()
 	if want == "" {
 		want = core.RuntimeArch()
 	}
-	if err := core.CheckUpdateArch(newExe, want); err != nil {
+	if err := update.CheckUpdateArch(newExe, want); err != nil {
 		return nil, err
 	}
-	exe, err := core.SelfExePath()
+	exe, err := update.SelfExePath()
 	if err != nil {
 		return nil, err
 	}
-	script, err := core.WriteApplyScript(core.UpdatesDir(), core.ApplyScript(exe, newExe, true))
+	script, err := update.WriteApplyScript(update.UpdatesDir(), update.ApplyScript(exe, newExe, true))
 	if err != nil {
 		return nil, err
 	}
-	if err := core.LaunchApply(script); err != nil {
+	if err := update.LaunchApply(script); err != nil {
 		return nil, err
 	}
 	core.Logf("webchat: update installer launched: %s", script)

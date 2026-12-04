@@ -1,4 +1,4 @@
-package core
+package update
 
 import (
 	"crypto/ed25519"
@@ -12,10 +12,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"win7harness/internal/core"
 )
 
 // —— 更新检查 ——
@@ -148,7 +148,7 @@ func ParseUpdateManifest(b []byte) (*UpdateManifest, error) {
 	if m.Version == "" {
 		return nil, errors.New("清单缺少 version 字段")
 	}
-	if _, _, _, _, err := ParseVersion(m.Version); err != nil {
+	if _, _, _, _, err := core.ParseVersion(m.Version); err != nil {
 		return nil, fmt.Errorf("清单版本号不可解析：%q", m.Version)
 	}
 	if strings.TrimSpace(m.NotAfter) != "" {
@@ -157,7 +157,7 @@ func ParseUpdateManifest(b []byte) (*UpdateManifest, error) {
 		}
 	}
 	if strings.TrimSpace(m.MinVersion) != "" {
-		if _, _, _, _, err := ParseVersion(m.MinVersion); err != nil {
+		if _, _, _, _, err := core.ParseVersion(m.MinVersion); err != nil {
 			return nil, fmt.Errorf("清单 min_version 不可解析：%q", m.MinVersion)
 		}
 	}
@@ -167,121 +167,18 @@ func ParseUpdateManifest(b []byte) (*UpdateManifest, error) {
 	return &m, nil
 }
 
-// ParseVersion 解析 x.y.z[-pre]，允许前缀 v。
-func ParseVersion(s string) (int, int, int, string, error) {
-	raw := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "v"))
-	if raw == "" {
-		return 0, 0, 0, "", errors.New("版本号为空")
-	}
-	pre := ""
-	if i := strings.IndexAny(raw, "-+"); i >= 0 {
-		pre = raw[i+1:]
-		raw = raw[:i]
-	}
-	parts := strings.Split(raw, ".")
-	if len(parts) < 2 || len(parts) > 3 {
-		return 0, 0, 0, "", fmt.Errorf("版本号应形如 1.27.0，收到 %q", s)
-	}
-	nums := [3]int{}
-	for i, p := range parts {
-		v, err := strconv.Atoi(strings.TrimSpace(p))
-		if err != nil || v < 0 {
-			return 0, 0, 0, "", fmt.Errorf("版本号含非数字段：%q", s)
-		}
-		nums[i] = v
-	}
-	return nums[0], nums[1], nums[2], pre, nil
-}
-
-// CompareVersion 比较两个版本号：a>b 返回 1，相等 0，a<b 返回 -1。
-// 预发布版本（带 -beta 之类）排在正式版之前，与常见语义一致。
-func CompareVersion(a, b string) (int, error) {
-	a1, a2, a3, apre, err := ParseVersion(a)
-	if err != nil {
-		return 0, err
-	}
-	b1, b2, b3, bpre, err := ParseVersion(b)
-	if err != nil {
-		return 0, err
-	}
-	cmp := func(x, y int) int {
-		switch {
-		case x > y:
-			return 1
-		case x < y:
-			return -1
-		}
-		return 0
-	}
-	if c := cmp(a1, b1); c != 0 {
-		return c, nil
-	}
-	if c := cmp(a2, b2); c != 0 {
-		return c, nil
-	}
-	if c := cmp(a3, b3); c != 0 {
-		return c, nil
-	}
-	switch {
-	case apre == bpre:
-		return 0, nil
-	case apre == "":
-		return 1, nil // 正式版 > 预发布
-	case bpre == "":
-		return -1, nil
-	default:
-		return comparePrerelease(apre, bpre), nil
-	}
-}
-
-// comparePrerelease 按 semver 预发布比较：按 "." 分段逐段比较，
-// 纯数字段按数值比较（beta.10 > beta.2），含字母段按字典序；
-// 数字段恒小于字母段（1 < alpha，见 semver.org §11.4.2）。
-func comparePrerelease(a, b string) int {
-	as, bs := strings.Split(a, "."), strings.Split(b, ".")
-	for i := 0; i < len(as) && i < len(bs); i++ {
-		ax, bx := as[i], bs[i]
-		an, aerr := strconv.Atoi(ax)
-		bn, berr := strconv.Atoi(bx)
-		switch {
-		case aerr == nil && berr == nil:
-			if an != bn {
-				if an > bn {
-					return 1
-				}
-				return -1
-			}
-		case aerr == nil:
-			return -1 // 数字段 < 字母段
-		case berr == nil:
-			return 1
-		default:
-			if c := strings.Compare(ax, bx); c != 0 {
-				return c
-			}
-		}
-	}
-	switch {
-	case len(as) > len(bs):
-		return 1
-	case len(as) < len(bs):
-		return -1
-	}
-	return 0
-}
-
 // UpdateFetcher 取清单的函数，注入以便测试与复用代理/TLS 设置。
 type UpdateFetcher func(url string) ([]byte, error)
 
 // HTTPFetcher 用内置 http 客户端取清单；超时 15 秒，失败不重试
 // （更新检查是后台小事，卡住主流程才叫问题）。
 func HTTPFetcher(url string) ([]byte, error) {
-	client := NetworkHTTPClient(15 * time.Second)
+	client := core.NetworkHTTPClient(15 * time.Second)
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "Win7Harness/"+Version)
+	req.Header.Set("User-Agent", "Win7Harness/"+core.Version)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -315,12 +212,12 @@ func CheckUpdate(currentVersion, manifestURL string, fetch UpdateFetcher) (*Upda
 	}
 	if strings.TrimSpace(UpdatePublicKey) == "" {
 		updateKeyWarnOnce.Do(func() {
-			Logf("update: 未配置 UpdatePublicKey，跳过清单验签（仅开发构建；正式发布请注入公钥）")
+			core.Logf("update: 未配置 UpdatePublicKey，跳过清单验签（仅开发构建；正式发布请注入公钥）")
 		})
 	} else if err := VerifyUpdateManifest(m, UpdatePublicKey); err != nil {
 		return nil, false, fmt.Errorf("更新清单验签失败：%w", err)
 	}
-	cmp, err := CompareVersion(m.Version, currentVersion)
+	cmp, err := core.CompareVersion(m.Version, currentVersion)
 	if err != nil {
 		return nil, false, err
 	}
@@ -338,7 +235,7 @@ type updateState struct {
 	Version  string `json:"version"`
 }
 
-func updateStatePath() string { return filepath.Join(LocalDataDir(), "update-state.json") }
+func updateStatePath() string { return filepath.Join(core.LocalDataDir(), "update-state.json") }
 
 func loadUpdateState() (updateState, error) {
 	b, err := os.ReadFile(updateStatePath())
@@ -367,7 +264,7 @@ func saveUpdateState(st updateState) error {
 	if err != nil {
 		return err
 	}
-	return WriteFileAtomic(p, b, 0o644)
+	return core.WriteFileAtomic(p, b, 0o644)
 }
 
 // checkUpdatePolicy 执行 TUF-lite 策略：过期时间、最低可升级版本、单调序号。
@@ -379,7 +276,7 @@ func checkUpdatePolicy(m *UpdateManifest, currentVersion string) error {
 	// 正式构建（注入了公钥）的 v2.1+ 客户端只接受带 signature_v2 的清单。
 	// 旧客户端（v2.0.x）没有这段代码，仍用 v1 完成第一次升级；删除字段降级
 	// 只对旧客户端成立，不能成为新客户端的回退路径。开发构建没有公钥，
-	// 跳过签名要求（由 internal/core/update_sign_test.go 覆盖签名路径）。
+	// 跳过签名要求（由 internal/update/sign_test.go 覆盖签名路径）。
 	if strings.TrimSpace(UpdatePublicKey) != "" && strings.TrimSpace(m.SignatureV2) == "" {
 		return errors.New("当前客户端要求更新清单带 signature_v2；v1-only 清单可能被删除保护字段后降级/重放")
 	}
@@ -393,7 +290,7 @@ func checkUpdatePolicy(m *UpdateManifest, currentVersion string) error {
 		}
 	}
 	if mv := strings.TrimSpace(m.MinVersion); mv != "" {
-		cmp, err := CompareVersion(currentVersion, mv)
+		cmp, err := core.CompareVersion(currentVersion, mv)
 		if err != nil {
 			return err
 		}
@@ -435,7 +332,7 @@ func (m *UpdateManifest) FileFor(arch string) (UpdateFile, bool) {
 }
 
 // UpdatesDir 更新包下载目录。
-func UpdatesDir() string { return filepath.Join(LocalDataDir(), "updates") }
+func UpdatesDir() string { return filepath.Join(core.LocalDataDir(), "updates") }
 
 // DownloadUpdate 下载并校验一个更新包，返回本地绝对路径。
 // 校验失败会删掉半个文件，避免用户拿一个坏 exe 去覆盖正在用的版本。
@@ -445,12 +342,12 @@ func DownloadUpdate(f UpdateFile, arch string, fetch UpdateFetcher) (string, err
 	}
 	if fetch == nil {
 		fetch = func(u string) ([]byte, error) {
-			client := NetworkHTTPClient(5 * time.Minute)
+			client := core.NetworkHTTPClient(5 * time.Minute)
 			req, err := http.NewRequest("GET", u, nil)
 			if err != nil {
 				return nil, err
 			}
-			req.Header.Set("User-Agent", "Win7Harness/"+Version)
+			req.Header.Set("User-Agent", "Win7Harness/"+core.Version)
 			resp, err := client.Do(req)
 			if err != nil {
 				return nil, err
@@ -500,7 +397,7 @@ func DownloadUpdate(f UpdateFile, arch string, fetch UpdateFetcher) (string, err
 	name := fmt.Sprintf("Win7Harness-%s-%s.exe", arch, time.Now().Format("20060102-150405"))
 	p := filepath.Join(dir, name)
 	tmp := p + ".part"
-	if err := WriteFileAtomic(tmp, data, 0o644); err != nil {
+	if err := core.WriteFileAtomic(tmp, data, 0o644); err != nil {
 		return "", err
 	}
 	if err := os.Rename(tmp, p); err != nil {

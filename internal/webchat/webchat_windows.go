@@ -25,6 +25,7 @@ import (
 	"win7harness/internal/bootstrap"
 	"win7harness/internal/core"
 	"win7harness/internal/remote"
+	"win7harness/internal/update"
 	"win7harness/internal/win32"
 )
 
@@ -181,7 +182,7 @@ type Backend struct {
 	remote   *remote.Server
 
 	updateMu     sync.Mutex
-	lastUpdate   *core.UpdateCheck
+	lastUpdate   *update.UpdateCheck
 	stagedUpdate string
 }
 

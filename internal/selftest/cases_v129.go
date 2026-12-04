@@ -14,6 +14,7 @@ import (
 	"win7harness/internal/core"
 	"win7harness/internal/coreutil"
 	"win7harness/internal/remote"
+	"win7harness/internal/update"
 )
 
 // v1.29 四批能力的自检用例（ST71 起）。
@@ -405,7 +406,7 @@ func caseTaskQueue(e *env) (Status, string, string) {
 // ST76 更新暂存与架构校验：架构不对不许换，暂存路径要能读回。
 func caseUpdateStage(e *env) (Status, string, string) {
 	dir := e.path("updates")
-	if err := core.PrepareUpdate(dir); err != nil {
+	if err := update.PrepareUpdate(dir); err != nil {
 		return StatusFail, "更新目录创建失败", err.Error()
 	}
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
@@ -420,38 +421,38 @@ func caseUpdateStage(e *env) (Status, string, string) {
 	if err := os.WriteFile(amd, fakePE(0x8664), 0o644); err != nil {
 		return StatusFail, "写入 amd64 样本失败", err.Error()
 	}
-	if a, err := core.ExeArch(x86); err != nil || a != "386" {
+	if a, err := update.ExeArch(x86); err != nil || a != "386" {
 		return StatusFail, "386 架构识别错误", fmt.Sprintf("%q %v", a, err)
 	}
-	if a, err := core.ExeArch(amd); err != nil || a != "amd64" {
+	if a, err := update.ExeArch(amd); err != nil || a != "amd64" {
 		return StatusFail, "amd64 架构识别错误", fmt.Sprintf("%q %v", a, err)
 	}
-	if err := core.CheckUpdateArch(x86, "386"); err != nil {
+	if err := update.CheckUpdateArch(x86, "386"); err != nil {
 		return StatusFail, "架构一致却报错", err.Error()
 	}
-	if err := core.CheckUpdateArch(x86, "amd64"); err == nil {
+	if err := update.CheckUpdateArch(x86, "amd64"); err == nil {
 		return StatusFail, "架构不一致仍放行", "换错包会直接起不来"
 	}
 	bad := e.path("fake_bad.exe")
 	_ = os.WriteFile(bad, []byte("not a pe"), 0o644)
-	if err := core.CheckUpdateArch(bad, "386"); err == nil {
+	if err := update.CheckUpdateArch(bad, "386"); err == nil {
 		return StatusFail, "非 PE 文件被当成可替换包", ""
 	}
 
 	// 暂存：登记的是即将替换的包，读回必须存在；文件被删了就不再提示。
-	if err := core.StageUpdate(dir, amd); err != nil {
+	if err := update.StageUpdate(dir, amd); err != nil {
 		return StatusFail, "暂存失败", err.Error()
 	}
-	if got := core.PendingUpdateExe(dir); got != amd {
+	if got := update.PendingUpdateExe(dir); got != amd {
 		return StatusFail, "暂存路径读回不一致", got
 	}
 	_ = os.Remove(amd)
-	if got := core.PendingUpdateExe(dir); got != "" {
+	if got := update.PendingUpdateExe(dir); got != "" {
 		return StatusFail, "包已不存在仍报待替换", got
 	}
 
 	// 回滚脚本：必须含等待、回滚、放弃三条路径，且不依赖 PowerShell（Win7 可能被策略拦）。
-	script := core.ApplyScript(`C:\tools\harness.exe`, `C:\tools\updates\new.exe`, true)
+	script := update.ApplyScript(`C:\tools\harness.exe`, `C:\tools\updates\new.exe`, true)
 	for _, want := range []string{":wait", ":rollback", ":giveup", `start "" "%TARGET%"`} {
 		if !strings.Contains(script, want) {
 			return StatusFail, "回滚脚本缺关键片段", want

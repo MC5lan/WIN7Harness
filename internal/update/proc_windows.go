@@ -1,6 +1,6 @@
 //go:build windows
 
-package core
+package update
 
 import "syscall"
 
