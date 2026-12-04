@@ -37,15 +37,14 @@
 
 每个 GitHub 安装包只包含**对应架构**的 exe 和 WebView2：amd64 包带 x64 运行时，386 包带 x86 运行时。没有双架构合并包，也不需要再下载另一套架构。
 
-### Gitee（国内镜像）
+### Gitee（国内代码镜像）
 
-Gitee Release 单附件限制 100 MB，所以提供一个很小的**引导下载器**：
+Gitee 仓库已同步源码和 `v3.2.0` tag；Release 大附件受 100 MB 限制，安装包/便携包以 GitHub 为准。
 
-- [`WIN7Harness-Gitee-Downloader.exe`](https://gitee.com/mc5lan/WIN7Harness/releases/download/v3.2.0/WIN7Harness-Gitee-Downloader.exe)（约 5 MB）
-- 双击后自动识别 64/32 位，从 Gitee 下载对应 Setup 分片，校验 SHA-256，然后启动安装程序。
-- 也提供手工分片包：`...-Setup.exe.001/.002`、`...-win7.zip.001/.002/.003`，合并脚本见 Gitee Release 的 `JOIN-amd64.bat` / `JOIN-386.bat`。
+- [Gitee 镜像仓库](https://gitee.com/mc5lan/WIN7Harness)
+- [GitHub Release v3.2.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.2.0)
 
-> Gitee 与 GitHub 使用同一份源码和同一套版本号；GitHub 是主发布页，Gitee 为国内下载镜像。
+> 源码、版本号和许可证与 GitHub 一致；大文件下载走 GitHub，避免国内镜像附件不完整。
 
 ---
 
