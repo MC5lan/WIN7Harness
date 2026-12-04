@@ -5,26 +5,23 @@ import (
 	"fmt"
 )
 
-// enforceRoundLimit 处理单次请求的工具轮数上限：到点先问用户是否翻倍，
-// 用户拒绝或没有确认通道时才停止。
-func (e *Engine) enforceRoundLimit(round int, limit *int) bool {
-	if *limit <= 0 || round < *limit {
+// enforceRoundLimit 检查本轮是否还能继续。
+//
+// P1 起不再弹窗询问“是否翻倍”：上限本身由 roundLimit() 按 token 预算
+// 动态计算，撞顶就停，结果都保留，用户发“继续”即可开始新一轮。
+func (e *Engine) enforceRoundLimit(round int) bool {
+	limit := e.roundLimit()
+	if limit <= 0 || round < limit {
 		return true
 	}
-	note := fmt.Sprintf("已连续执行 %d 轮工具调用，达到上限。", round)
-	if e.Confirm != nil && e.Confirm("继续执行？", note+"\n\n继续会消耗更多 token；也可以先停下看结果。") {
-		*limit += *limit
-		e.emit(Event{Kind: "notice", Text: fmt.Sprintf("%s已延长到 %d 轮。", note, *limit)})
-		return true
-	}
+	e.emit(Event{Kind: "budget", Text: fmt.Sprintf("已暂停：本次请求达到轮次/预算上限（%d 轮）。结果都保留，发「继续」可开始新一轮。", limit)})
 	e.emit(Event{Kind: "error", Err: true,
-		Text: fmt.Sprintf("已暂停：本次请求执行了 %d 轮工具调用，达到上限（%d 轮）。"+
-			"结果都还在，发一句「继续」就能接着做；也可以在设置里把上限调大。", round, e.roundLimit())})
+		Text: fmt.Sprintf("已暂停：本次请求执行到第 %d 轮，达到当前预算允许的上限（%d 轮）。结果都还在，发一句「继续」就能接着做；也可以在设置里调整预算或轮数上限。", round, limit)})
 	return false
 }
 
-// preflightTurn 在每轮模型调用前做取消、预算与自动压缩检查。
-// 返回 false 表示本轮应停止。
+// preflightTurn 在每轮模型调用前做取消与预算检查。
+// 自动压缩已移到显式的 phaseCompact 状态，便于把“要压缩”写进 turnlog。
 func (e *Engine) preflightTurn(ctx context.Context, round int) bool {
 	e.turnState.setRound(round + 1)
 	if ctx.Err() != nil {
@@ -39,10 +36,6 @@ func (e *Engine) preflightTurn(ctx context.Context, round int) bool {
 		return false
 	} else if note != "" {
 		e.emit(Event{Kind: "notice", Text: note})
-	}
-	// 自动压缩：接近上下文水线就先压缩早期对话。
-	if e.compactIfNeeded(ctx) {
-		e.emit(Event{Kind: "notice", Text: "上下文已自动压缩（早期对话转摘要），token 用量已重置。"})
 	}
 	return true
 }

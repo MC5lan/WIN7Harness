@@ -21,6 +21,7 @@ const (
 	turnEventMessage    = "assistant_message"
 	turnEventToolCall   = "tool_call"
 	turnEventToolResult = "tool_result"
+	turnEventPhase      = "phase"
 	turnEventEnd        = "turn_end"
 )
 
@@ -35,6 +36,9 @@ type TurnEvent struct {
 	ToolName   string       `json:"tool_name,omitempty"`
 	Args       string       `json:"args,omitempty"`
 	Err        bool         `json:"err,omitempty"`
+	// Phase/Round 只用于 phase 事件：记录显式状态机的迁移点。
+	Phase string `json:"phase,omitempty"`
+	Round int    `json:"round,omitempty"`
 }
 
 // TurnLog 是单个会话、单轮的日志文件句柄。
@@ -127,6 +131,9 @@ func (l *TurnLog) Start(user llm.Message) error {
 	if err := os.MkdirAll(filepath.Dir(l.Path), 0o755); err != nil {
 		return err
 	}
+	l.mu.Lock()
+	l.seq = 0
+	l.mu.Unlock()
 	// 新的一轮必须从干净文件开始；否则上一轮中断的旧事件会混进来。
 	f, err := os.OpenFile(l.Path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 	if err != nil {
@@ -160,6 +167,11 @@ func (l *TurnLog) ToolCall(id, name, args string) error {
 func (l *TurnLog) ToolResult(id, name, out string, isErr bool) error {
 	m := llm.Message{Role: "tool", ToolCallID: id, Name: name, Content: out}
 	return l.appendEvent(TurnEvent{Kind: turnEventToolResult, Message: &m, ToolCallID: id, ToolName: name, Err: isErr})
+}
+
+// Phase 记录一次状态机迁移。phase 事件不进入模型历史，只用于恢复展示。
+func (l *TurnLog) Phase(phase loopPhase, round int) error {
+	return l.appendEvent(TurnEvent{Kind: turnEventPhase, Phase: phase.String(), Round: round})
 }
 
 // Finish 先写 turn_end 再删文件。即使删除失败，LoadTurnLog 也会把
@@ -197,8 +209,11 @@ func LoadTurnLog(dir, convID string) (*TurnLogData, error) {
 		}
 		out.Events = append(out.Events, ev)
 	}
-	// 只有最后一条合法事件是 turn_end 才算完整；turn_end 之后的坏行不影响。
-	out.Complete = len(out.Events) > 0 && out.Events[len(out.Events)-1].Kind == turnEventEnd
+	// 正常收尾会写 turn_end；如果崩溃恰好发生在 done 事件之后、删除文件之前，
+	// 也把它视为完整，避免把已经跑完的一轮误报成“中断”。
+	out.Complete = len(out.Events) > 0 &&
+		(out.Events[len(out.Events)-1].Kind == turnEventEnd ||
+			(out.Events[len(out.Events)-1].Kind == turnEventPhase && out.Events[len(out.Events)-1].Phase == string(phaseDone)))
 	return out, nil
 }
 
@@ -225,6 +240,32 @@ func (d *TurnLogData) LastTool() string {
 		}
 	}
 	return ""
+}
+
+// LastPhase 返回最后一个显式状态；没有 phase 事件时返回空串。
+func (d *TurnLogData) LastPhase() loopPhase {
+	if d == nil {
+		return ""
+	}
+	for i := len(d.Events) - 1; i >= 0; i-- {
+		if d.Events[i].Kind == turnEventPhase {
+			return loopPhase(d.Events[i].Phase)
+		}
+	}
+	return ""
+}
+
+// LastRound 返回最后一个 phase 事件记录的轮次。
+func (d *TurnLogData) LastRound() int {
+	if d == nil {
+		return 0
+	}
+	for i := len(d.Events) - 1; i >= 0; i-- {
+		if d.Events[i].Kind == turnEventPhase {
+			return d.Events[i].Round
+		}
+	}
+	return 0
 }
 
 // BuildResumeHistory 用详细日志重建引擎历史：
@@ -385,6 +426,12 @@ func (e *Engine) logToolCall(id, name, args string) {
 func (e *Engine) logToolResult(id, name, out string, isErr bool) {
 	if l := e.turnLogger(); l != nil {
 		_ = l.ToolResult(id, name, out, isErr)
+	}
+}
+
+func (e *Engine) logPhase(phase loopPhase, round int) {
+	if l := e.turnLogger(); l != nil {
+		_ = l.Phase(phase, round)
 	}
 }
 
