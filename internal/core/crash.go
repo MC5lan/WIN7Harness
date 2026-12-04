@@ -29,6 +29,7 @@ type RunMark struct {
 	CleanExit   bool      `json:"clean_exit"`
 	ExitCode    int       `json:"exit_code"`
 	CrashReport string    `json:"crash_report,omitempty"`
+	CrashDump   string    `json:"crash_dump,omitempty"`
 }
 
 func runMarkPath() string { return filepath.Join(LocalDataDir(), "last_run.json") }
@@ -83,6 +84,12 @@ func WriteCrashReport(kind, detail string) (string, error) {
 	name := fmt.Sprintf("crash-%s-%09d.txt", time.Now().Format("20060102-150405"), time.Now().UnixNano()%1000000000)
 	path := filepath.Join(CrashDir(), name)
 
+	// 先尝试 minidump：失败不影响文本报告；它可能包含内存片段，默认只留在本机。
+	dumpPath, dumpErr := WriteCrashDump(kind)
+	if dumpErr != nil {
+		Logf("minidump 写入失败: %v", dumpErr)
+	}
+
 	var b strings.Builder
 	fmt.Fprintf(&b, "WIN7 Harness 异常报告\r\n")
 	fmt.Fprintf(&b, "时间: %s\r\n", time.Now().Format("2006-01-02 15:04:05"))
@@ -97,6 +104,11 @@ func WriteCrashReport(kind, detail string) (string, error) {
 	for _, line := range LogTail(300) {
 		b.WriteString(line + "\r\n")
 	}
+	if dumpPath != "" {
+		fmt.Fprintf(&b, "\r\n----- minidump -----\r\n%s\r\n", dumpPath)
+	} else if dumpErr != nil {
+		fmt.Fprintf(&b, "\r\n----- minidump -----\r\n写入失败：%v\r\n", dumpErr)
+	}
 	if err := WriteFileAtomic(path, []byte(b.String()), 0o644); err != nil {
 		return "", err
 	}
@@ -108,6 +120,9 @@ func WriteCrashReport(kind, detail string) (string, error) {
 		_ = json.Unmarshal(data, &m)
 	}
 	m.CrashReport = path
+	if dumpPath != "" {
+		m.CrashDump = dumpPath
+	}
 	if data, err := json.MarshalIndent(m, "", "  "); err == nil {
 		_ = WriteFileAtomic(runMarkPath(), data, 0o644)
 	}
@@ -116,21 +131,26 @@ func WriteCrashReport(kind, detail string) (string, error) {
 
 // ListCrashReports 返回最近的崩溃报告路径（新→旧）。
 func ListCrashReports(limit int) []string {
+	out := listCrashFiles(".txt")
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out
+}
+
+func listCrashFiles(suffix string) []string {
 	ents, err := os.ReadDir(CrashDir())
 	if err != nil {
 		return nil
 	}
 	var out []string
 	for _, e := range ents {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".txt") {
+		if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), suffix) {
 			continue
 		}
 		out = append(out, filepath.Join(CrashDir(), e.Name()))
 	}
 	sort.Sort(sort.Reverse(sort.StringSlice(out)))
-	if limit > 0 && len(out) > limit {
-		out = out[:limit]
-	}
 	return out
 }
 
@@ -139,11 +159,13 @@ func PruneCrashReports(keep int) int {
 	if keep <= 0 {
 		keep = 10
 	}
-	list := ListCrashReports(0)
 	removed := 0
-	for i := keep; i < len(list); i++ {
-		if err := os.Remove(list[i]); err == nil {
-			removed++
+	for _, suffix := range []string{".txt", ".dmp"} {
+		list := listCrashFiles(suffix)
+		for i := keep; i < len(list); i++ {
+			if err := os.Remove(list[i]); err == nil {
+				removed++
+			}
 		}
 	}
 	return removed
