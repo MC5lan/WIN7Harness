@@ -142,8 +142,8 @@ func main() {
 		fail(fmt.Sprintf("写入清单失败：%v", err))
 	}
 
-	fmt.Printf("已生成 %s\n  version=%s sequence=%d not_after=%s files=%d signature=%d chars signature_v2=%d chars\n",
-		*out, ver, m.Sequence, m.NotAfter, len(m.Files), len(m.Signature), len(m.SignatureV2))
+	fmt.Printf("已生成 %s\n  version=%s sequence=%d not_after=%s files=%d signature_v2=%d chars\n",
+		*out, ver, m.Sequence, m.NotAfter, len(m.Files), len(m.SignatureV2))
 	for _, arch := range []string{"amd64", "386"} {
 		fmt.Printf("  %-5s %d bytes  sha256=%s\n", arch, m.Files[arch].Size, m.Files[arch].SHA256)
 	}

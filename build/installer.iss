@@ -114,6 +114,7 @@ Source: "{#MySourceDir}\NOTICE"; DestDir: "{app}"; Flags: ignoreversion skipifso
 Source: "{#MySourceDir}\COMMERCIAL.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#MySourceDir}\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#MySourceDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "{#MySourceDir}\selfcheck.bat"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 #if MyArch == "386"
 Source: "{#MySourceDir}\WebView2\{#MyWebView2Version}\x86\*"; DestDir: "{app}\WebView2\{#MyWebView2Version}\x86"; Flags: recursesubdirs createallsubdirs ignoreversion
 #else
