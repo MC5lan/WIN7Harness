@@ -9,6 +9,8 @@ body:
         感谢报告。请先确认：**不要粘贴 API Key、会话正文、完整 config.json**。
         安全漏洞请走 [Security Advisories](https://github.com/MC5lan/WIN7Harness/security/advisories/new)，不要开公开 Issue。
 
+        **崩溃/卡死**：打开「设置 → 通知 → 异常报告 → 导出诊断包」，按需勾选 minidump，把生成的 zip 拖进 Issue。不要只贴一段“它崩了”。
+
   - type: input
     id: version
     attributes:
@@ -90,8 +92,8 @@ body:
   - type: input
     id: crash
     attributes:
-      label: /crash 报告路径（可选）
-      description: 如果程序崩溃或卡死，执行 `/crash` 后贴出生成的报告路径
+      label: 诊断包/崩溃报告（可选）
+      description: 设置 → 通知 → 异常报告 → 导出诊断包；把 zip 附到 Issue。不要粘贴 Key、会话正文或完整 config.json
 
   - type: checkboxes
     id: privacy

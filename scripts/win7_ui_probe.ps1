@@ -1,4 +1,4 @@
-# Win7 真机/VM 上的 WebView2 UI 探针。
+﻿# Win7 真机/VM 上的 WebView2 UI 探针。
 # 使用内置 test_probe.js：启动产品 exe，等待页面把报告写到 WIN7H_WEBCHAT_TEST_REPORT。
 # 用法：
 #   powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 -Exe dist\WIN7Harness-amd64.exe -OutDir D:\win7-validation\amd64
@@ -61,7 +61,7 @@ if (-not (Test-Path $reportFull)) {
   throw "60 秒内没有收到 UI 探针报告。检查 exe 是否能启动、运行时版本与 %LOCALAPPDATA% 权限。"
 }
 
-$raw = Get-Content -Raw $reportFull
+$raw = [IO.File]::ReadAllText($reportFull)
 $ok = [regex]::IsMatch($raw, '"ok"\s*:\s*true')
 $failures = [regex]::Match($raw, '"failures"\s*:\s*\[([\s\S]*?)\]').Groups[1].Value
 $checkCount = [regex]::Match($raw, '"checks"\s*:\s*\[([\s\S]*?)\]\s*,\s*"failures"').Groups[1].Value

@@ -227,6 +227,14 @@ Windows 7 仍存在于老机器、内网、离线环境和专用设备上，但�
 
 安装包和便携包根目录都带 `selfcheck.bat`。双击运行会执行一次离线自检，并把 Markdown/JSON 报告写入同目录的 `selftest-report\`；出问题时把这个目录一起回传即可。
 
+### 遇到崩溃/卡死
+
+打开 **设置 → 通知 → 异常报告 → 导出诊断包**，按需勾选“包含 minidump”。程序会生成 zip 并自动打开 `%LOCALAPPDATA%\Win7Harness\exports`；把这个 zip 附到 Issue/聊天窗口即可。
+
+- 默认包含脱敏配置、日志、自检与最近崩溃报告；**不自动上传**。
+- `crash.dmp` 可能包含内存片段，只发给可信支持方；不需要时取消勾选。
+- 不要直接在 Issue 里粘贴 API Key、会话正文或完整 `config.json`。
+
 ### 便携安装
 
 ```text
