@@ -59,7 +59,8 @@ $partsMap = @{}
 foreach ($name in $big) {
   $path = Join-Path $dir $name
   if (-not (Test-Path $path)) { throw "missing asset: $name" }
-  $partsMap[$name] = @(Split-ReleaseFile $path (90 * 1024 * 1024))
+  # 80MB: Gitee 附件上限 100MB，保留余量；Setup 仍是 2 片，兼容下载器写死的 partsPerSetup=2。
+  $partsMap[$name] = @(Split-ReleaseFile $path (80 * 1024 * 1024))
 }
 
 function Write-JoinScript([string]$Out, [string[]]$Targets) {
@@ -139,7 +140,8 @@ foreach ($n in $upload) {
   $f = Join-Path $dir $n
   if (-not (Test-Path $f)) { Write-Host "missing $n"; continue }
   if ($existing -contains $n) { Write-Host "skip existing $n"; continue }
-  $resp = & curl.exe --ssl-no-revoke -sS -X POST -F "access_token=$env:GITEE_TOKEN" -F "file=@$f" "$api/releases/$($release.id)/attach_files" 2>&1
+  Write-Host "uploading $n ($([math]::Round((Get-Item $f).Length / 1MB, 1)) MB)"
+  $resp = & curl.exe --ssl-no-revoke -sS --connect-timeout 30 --max-time 900 --retry 2 --retry-delay 5 -X POST -F "access_token=$env:GITEE_TOKEN" -F "file=@$f" "$api/releases/$($release.id)/attach_files" 2>&1
   if ($LASTEXITCODE -ne 0) { throw "upload $n failed: $resp" }
   $j = ($resp -join '') | ConvertFrom-Json
   Write-Host "uploaded $($j.name)"
