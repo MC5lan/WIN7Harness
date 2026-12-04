@@ -92,4 +92,4 @@ powershell -ExecutionPolicy Bypass -File scripts\ui_regression.ps1
 
 ## 许可证
 
-提交即表示你同意以 [Apache License 2.0](LICENSE) 授权你的贡献。
+提交即表示你同意以 [MIT License](LICENSE) 授权你的贡献。

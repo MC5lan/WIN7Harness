@@ -14,14 +14,14 @@
 </p>
 
 <p align="center">
-  <b>把现代 AI 编程智能体带回 Windows 7 SP1。</b><br>
+  <b>把现代 AI 编程智能体带到 Windows 7 SP1。</b><br>
   静态 Go 核心 + 随包分发的 WebView2 Fixed 109 界面；不装系统 Evergreen、.NET 或 Electron。<br>
   32/64 位分架构安装包，单架构单文件下载。
 </p>
 
 > [!NOTE]
-> **项目状态：v3.1.2，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
-> 使用 **Apache License 2.0**，可个人/商业使用、修改、私有部署；保留 `LICENSE` / `NOTICE` 即可。
+> **项目状态：v3.2.0，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
+> 使用 **MIT License**，可个人/商业使用、修改、私有部署；保留 `LICENSE` 与版权声明即可。
 > 商业支持与定制见 [COMMERCIAL.md](COMMERCIAL.md)。
 
 ---
@@ -32,16 +32,16 @@
 
 | 系统 | 安装包 | 便携包 |
 | :--- | :--- | :--- |
-| **64 位 Windows 7** | [`WIN7Harness-v3.1.2-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.2-amd64-Setup.exe) · 约 156 MB | [`WIN7Harness-v3.1.2-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.2-amd64-win7.zip) |
-| **32 位 Windows 7** | [`WIN7Harness-v3.1.2-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.2-386-Setup.exe) · 约 143 MB | [`WIN7Harness-v3.1.2-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.1.2-386-win7.zip) |
+| **64 位 Windows 7** | [`WIN7Harness-v3.2.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.2.0-amd64-Setup.exe) · 约 156 MB | [`WIN7Harness-v3.2.0-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.2.0-amd64-win7.zip) |
+| **32 位 Windows 7** | [`WIN7Harness-v3.2.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.2.0-386-Setup.exe) · 约 143 MB | [`WIN7Harness-v3.2.0-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.2.0-386-win7.zip) |
 
-每个 GitHub 安装包只包含**对应架构**的 exe 和 WebView2；不需要再下载另一套架构，也不存在双架构合并包。
+每个 GitHub 安装包只包含**对应架构**的 exe 和 WebView2：amd64 包带 x64 运行时，386 包带 x86 运行时。没有双架构合并包，也不需要再下载另一套架构。
 
 ### Gitee（国内镜像）
 
-Gitee Release 单附件限制 100 MB，所以使用**一个很小的引导下载器**：
+Gitee Release 单附件限制 100 MB，所以提供一个很小的**引导下载器**：
 
-- [`WIN7Harness-Gitee-Downloader.exe`](https://gitee.com/mc5lan/WIN7Harness/releases/download/v3.1.2/WIN7Harness-Gitee-Downloader.exe)（约 5 MB）
+- [`WIN7Harness-Gitee-Downloader.exe`](https://gitee.com/mc5lan/WIN7Harness/releases/download/v3.2.0/WIN7Harness-Gitee-Downloader.exe)（约 5 MB）
 - 双击后自动识别 64/32 位，从 Gitee 下载对应 Setup 分片，校验 SHA-256，然后启动安装程序。
 - 也提供手工分片包：`...-Setup.exe.001/.002`、`...-win7.zip.001/.002/.003`，合并脚本见 Gitee Release 的 `JOIN-amd64.bat` / `JOIN-386.bat`。
 
@@ -49,55 +49,77 @@ Gitee Release 单附件限制 100 MB，所以使用**一个很小的引导下载
 
 ---
 
-## ⚡ 一分钟了解
+## 🆕 v3.2.0：把“崩溃后怎么办”做成闭环
 
-| | |
+这版不是只修一个按钮，而是把**本地可观测、用户可操作、维护者可复现**连成一条链路：
+
+- **本地 minidump**：Windows 崩溃时在 `data/crash/` 同时写文本报告和 `.dmp`，使用系统 `MiniDumpWriteDump`，不引入 Win8+ API；旧报告清理同时覆盖两类文件。
+- **一键诊断包**：设置 → 通知 → 异常报告 → “导出诊断包”。生成 zip 后自动打开 `%LOCALAPPDATA%\Win7Harness\exports`，用户直接拖进 Issue/聊天窗口。
+- **默认不碰隐私**：zip 包含脱敏配置、日志、自检、最近崩溃报告；minidump 可勾选、默认勾选但可取消，**绝不自动上传**。
+- **失败有反馈**：导出成功显示 zip 路径，失败显示错误；不再出现“点了没反应”。
+- **Win7 探针兼容**：`win7_ui_probe.ps1` 加 UTF-8 BOM，移除 PowerShell 3.0+ 的 `Get-Content -Raw`，Win7 自带 PowerShell 2.0 也能跑。
+- **维护成本低**：README、Issue 模板、CHANGELOG、验证脚本同步更新；不需要自建崩溃接收服务器。
+
+诊断包内容：
+
+```text
+%LOCALAPPDATA%\Win7Harness\exports\harness-diag-<时间>.zip
+  crash.txt             最近一次崩溃报告
+  crash.dmp             可选 minidump（可能含内存片段）
+  env.txt               系统、架构、路径
+  checks.txt            77 项自检结果
+  config.redacted.json  API Key 已脱敏
+  logs.txt              最近日志
+  sessions.txt          会话文件名与大小（不含正文）
+  README.txt            说明与隐私提示
+```
+
+HTTP 自动上传仍然**刻意不做**：当前没有接收端、保留期和限流策略，手动回传 zip 对用户和维护者都更划算。以后若做，必须是每次显式同意、默认不上传 dump。
+
+---
+
+## 🧭 最近迭代：P0 → P4
+
+这不是一次性重构。每一步都配套测试、CI 或 Win7 真机/VM 证据，避免“功能写完但不可验证”。
+
+| 阶段 | 交付 | 可验证结果 | PR |
+| :--- | :--- | :--- | :--- |
+| **P0 基线** | 41 个 base eval case、pass@1、token 估算、CommandContext 清理 | `go run ./cmd/evalrun`：41/41，pass@1 100% | [#19](https://github.com/MC5lan/WIN7Harness/pull/19) |
+| **P1 可恢复** | 显式 Agent 状态机、turnlog phase、`/resume`、预算轮次、无进展检测、输出投影 | `go test ./internal/agent`；断点恢复测试 | [#20](https://github.com/MC5lan/WIN7Harness/pull/20) |
+| **UI 重构** | WorkBuddy 风格界面、全窗口设置、工具轮次折叠、会话恢复交互 | 前端回归与 UI 探针 | [#21](https://github.com/MC5lan/WIN7Harness/pull/21) |
+| **P2 默认安全** | 默认询问、只读白名单、危险命令扩展、junction 越界测试 | `go test ./internal/policy`；命令边界用例 | [#22](https://github.com/MC5lan/WIN7Harness/pull/22) |
+| **P3 分发** | 移除 v1 更新签名、文档入口、`selfcheck.bat`、前端回归 | CI 双架构构建；离线自检 | [#23](https://github.com/MC5lan/WIN7Harness/pull/23) |
+| **core 拆分** | 抽出 `internal/update`、`internal/policy`、`internal/session` | 子包测试全绿；`internal/core` 依赖下降 | [#24](https://github.com/MC5lan/WIN7Harness/pull/24) [#25](https://github.com/MC5lan/WIN7Harness/pull/25) [#26](https://github.com/MC5lan/WIN7Harness/pull/26) |
+| **Win7 统一验证** | 修复 toolCard SVG 崩溃、PS2 探针兼容，归档统一报告 | amd64/386 自检 **75/0/2**；UI **123/123** | [#27](https://github.com/MC5lan/WIN7Harness/pull/27) |
+| **P4 可观测** | 可验证差异化、两周发布节奏、known-limitations 更新 | README/发布流程落地 | [#28](https://github.com/MC5lan/WIN7Harness/pull/28) |
+| **P4 minidump** | `MiniDumpWriteDump`、崩溃报告记录 dump 路径、旧 dump 清理 | Go 单测；Win7 产物构建 | [#29](https://github.com/MC5lan/WIN7Harness/pull/29) |
+| **P4 诊断包** | 一键 zip、脱敏配置/日志/自检、可选 dump、自动打开目录 | core 测试；前端静态检查 | [#30](https://github.com/MC5lan/WIN7Harness/pull/30) |
+| **P4 收尾** | 导出反馈、Win7 探针兼容、README/Issue 模板、CHANGELOG | host UI smoke **124/124**；CI 全绿 | [#31](https://github.com/MC5lan/WIN7Harness/pull/31) [#32](https://github.com/MC5lan/WIN7Harness/pull/32) |
+
+**读法**：P0 先让质量有数字，P1 让长任务能恢复，P2 把默认权限收紧，P3 把更新/自检做成可分发产品，P4 把崩溃和诊断做成用户自己能完成的动作。
+
+---
+
+## ✅ 可验证的差异
+
+| 差异化 | 怎么验证（不靠口号） |
 | :--- | :--- |
-| **是什么** | 本地 AI 编程智能体：读代码、改文件、跑命令、跑测试、看 diff、提交 Git，带会话与工具审批。 |
-| **跑在哪** | Windows 7 SP1 及以上；Win10/11 共用同一套二进制。 |
-| **模型** | 任何 OpenAI Chat Completions 兼容端点：OpenCode Go、DeepSeek、Moonshot、GLM、通义、Ollama、LM Studio、vLLM、llama.cpp server 等。 |
-| **界面** | 随包 WebView2 Fixed 109；暖纸/深色主题、Markdown、emoji 工具状态、可折叠工具轮次、长会话窗口化。 |
-| **安全** | 权限审批、高危确认、补丁逐段审阅、API Key 加密、更新签名/哈希校验。 |
-| **不适合** | 容器级隔离、多租户 SaaS、无人值守执行未知代码；它首先是一个本地开发者工具。 |
+| 真 Win7 SP1 可跑，不只是“交叉编译通过” | Win7 SP1 x64 VM：amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**；见 [v3.2.0 自检](docs/win7-validation-20261204-v320.md) 与 [2026-12-04 统一验证](docs/win7-validation-20261204.md) |
+| 自带 WebView2 Fixed 109，不装 Evergreen | 同一 VM 上 amd64/386 UI 探针 **123/123、0 failures**；完整包内含 `WebView2\109.0.1518.78\{x64|x86}` |
+| 32/64 位分架构交付 | amd64 与 386 分别有独立 Setup/ZIP；386 在 Win7 x64 的 WOW64 实测 |
+| 命令默认询问，不拿 `auto` 当安全模式 | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
+| 崩溃/断点可恢复 | `/resume` 重建 turnlog；`go test ./internal/agent -run TestRecover` |
+| 崩溃后可一键取证 | 设置 → 通知 → 异常报告 → 导出诊断包；core 测试验证 zip 内容；不自动上传 |
+| 评测可复现，不是“感觉变好了” | `go run ./cmd/evalrun`：41 个 base case、pass@1 100%、约 14s |
+| 更新链路不降级 | `latest.json` 只接受 `signature_v2`；v1-only 清单拒绝 |
+
+> UI 的 **124** 项是 v3.2.0 新增诊断导出检查后的 host smoke 结果；Win7 真机基线仍记录 **123/123**。新增检查不依赖联网，下一次 Win7 交互桌面回归可直接补齐 124 证据。
 
 ---
 
-## 🖼️ 界面预览
+## 🧪 评测基线
 
-<p align="center">
-  <img src="assets/screenshots/webui-chat-light.png" alt="浅色对话界面" width="49%">
-  <img src="assets/screenshots/webui-chat-dark.png" alt="深色对话界面" width="49%">
-</p>
-<p align="center"><sub>流式对话、思考过程、工具轮次与最终结论分层展示</sub></p>
-
-<p align="center">
-  <img src="assets/screenshots/webui-settings-light.png" alt="设置页浅色" width="49%">
-  <img src="assets/screenshots/webui-settings-dark.png" alt="设置页深色" width="49%">
-</p>
-<p align="center"><sub>v3.1.1 起设置页使用全窗口布局，导航与内容不再挤在主区域</sub></p>
-
-<p align="center">
-  <img src="assets/screenshots/webui-onboarding.png" alt="Windows 7 SP1 欢迎引导" width="70%">
-</p>
-<p align="center"><sub>真实 Windows 7 SP1 上的首次启动引导</sub></p>
-
----
-
-## ✨ v3.1.2 更新
-
-- **修复桌面快捷方式**：安装器不再在安装完成阶段误删刚创建的 `WIN7 Harness.lnk`；勾选桌面快捷方式后会正常保留。
-- **修复会话不自动滚动**：聊天区现在是独立滚动容器；Markdown 增量重渲染后仍跟随到底部。用户主动向上滚动时不会被强行拉回。
-- **设置页全窗口**：点击设置/自动化后隐藏主侧栏，设置导航 + 内容占满窗口；新增设置中心标题和更宽的内容区。
-- **Gitee 一键引导器**：自动识别架构、下载分片、校验 SHA-256，并兼容 Win7 旧根证书库。
-- **细节修复**：工具轮次折叠记忆、历史窗口展开、确认弹窗选项、托盘最近任务菜单继续保留。
-
-完整变更见 [CHANGELOG.md](CHANGELOG.md)。
-
----
-
-## 📊 评测基线（base 层）
-
-v3.1.2 首次可复现基线（2026-12-04）：
+v3.1.2 首次固定 base 基线，v3.2.0 继续沿用同一套任务与评分：
 
 | 指标 | 结果 |
 | :--- | :--- |
@@ -105,8 +127,6 @@ v3.1.2 首次可复现基线（2026-12-04）：
 | 通过 / 失败 / 跳过 | 41 / 0 / 0 |
 | **pass@1（base）** | **100.0%** |
 | 总耗时 | 14.17 s |
-
-运行方式：
 
 ```bash
 go run ./cmd/evalrun
@@ -133,6 +153,7 @@ base 层不依赖模型，覆盖文件读写、补丁审阅、检索/索引、�
 /context   上下文与压缩情况
 /model     切换模型
 /dir       工作区
+/resume    恢复上次中断的轮次
 /update    检查更新
 /selftest  离线自检
 ```
@@ -148,10 +169,36 @@ base 层不依赖模型，覆盖文件读写、补丁审阅、检索/索引、�
 | 🤖 **模型** | OpenAI Chat Completions 兼容端点；支持流式、思考强度、提示缓存、模型列表拉取、自动降级。 |
 | 🛠️ **编程智能体** | 文件读写/搜索、代码索引、命令执行、测试、Git、补丁逐段审阅、长期记忆、技能包、MCP、子代理、并发任务。 |
 | 🎨 **会话 UI** | Markdown 安全渲染、emoji 工具状态、可折叠工具卡、最终结论标签、历史窗口化、自动滚动、浅色/深色/高对比主题。 |
-| 🛡️ **安全** | 权限模式（ask/auto/plan）、高危命令确认、补丁 diff 审阅、API Key DPAPI/密码加密、更新 SHA256 + Ed25519。 |
+| 🛡️ **安全** | 权限模式（ask/auto/plan）、默认询问、高危命令确认、补丁 diff 审阅、API Key DPAPI/密码加密、更新 SHA256 + Ed25519。 |
 | 💾 **部署** | 标准安装、当前用户安装、便携 U 盘模式、U 盘密码、托盘最近任务、单实例窗口激活。 |
-| 🩺 **可运维** | 77 项自检、`/doctor`、崩溃/卡顿转储、诊断包脱敏、用量成本、预算限制、自动验证、LSP/MCP 环境隔离。 |
+| 🩺 **可运维** | 77 项自检、`/doctor`、崩溃/卡顿转储、一键诊断包、用量成本、预算限制、自动验证、LSP/MCP 环境隔离。 |
 | 📴 **离线** | 本地模型不需要云 Key；程序不内置遥测，只在你配置端点、检查更新或使用远程 MCP 时联网。 |
+
+---
+
+## 🩺 崩溃与诊断
+
+### 本地优先
+
+- 未捕获 panic / 致命错误：写 `data/crash/crash-*.txt`，Windows 上同时尝试 `crash-*.dmp`。
+- 报告记录版本、架构、运行环境、恢复提示和 dump 路径；不含对话正文。
+- 旧报告按数量/时间清理，避免长期运行把磁盘塞满。
+
+### 用户怎么回传
+
+1. 打开 **设置 → 通知 → 异常报告**。
+2. 点 **导出诊断包**；需要更深现场时勾选 **包含 minidump**。
+3. 程序生成 zip 并打开 `%LOCALAPPDATA%\Win7Harness\exports`。
+4. 把 zip 附到 Issue/聊天窗口，不要只贴“它崩了”。
+
+> `crash.dmp` 可能包含进程内存片段。只发给可信支持方；不需要时取消勾选。程序不会自动上传任何诊断数据。
+
+### 维护者怎么定位
+
+- 先看 `checks.txt` 与 `env.txt`，区分环境问题、配置问题和代码问题。
+- 再看 `crash.txt` 的 panic 栈和 `logs.txt` 的最后阶段。
+- 需要复现内存现场时，才让用户提供 `crash.dmp`。
+- Win7 问题优先用 `scripts/win7_validation.ps1` / `scripts/win7_ui_probe.ps1` 在真机复验。
 
 ---
 
@@ -161,8 +208,11 @@ base 层不依赖模型，覆盖文件读写、补丁审阅、检索/索引、�
 flowchart LR
   UI["WebView2 Fixed 109 界面"]
   RT["随包 WebView2 运行时"]
-  CORE["配置 · 会话 · 快照"]
-  AGENT["Agent 循环"]
+  CORE["配置 · 路径 · 存储基座"]
+  SESSION["会话 · turnlog · 快照"]
+  POLICY["权限 · 命令风险"]
+  UPDATE["更新 · 签名 · 回滚"]
+  AGENT["Agent 状态机"]
   TOOLS["28+ 工具"]
   LLM["OpenAI 兼容端点"]
   FS["文件 · Git · 测试"]
@@ -173,11 +223,15 @@ flowchart LR
   AGENT --> TOOLS
   AGENT --> LLM
   CORE --> UI
+  CORE --> SESSION
+  SESSION --> AGENT
+  POLICY --> AGENT
+  UPDATE --> UI
   TOOLS --> FS
   TOOLS --> MCP
 ```
 
-静态 Go exe 负责配置、会话、工具和 Agent 循环；WebView2 只负责界面。程序不依赖系统 WebView2 Evergreen、.NET 或 Electron。
+静态 Go exe 负责配置、会话、工具和 Agent 循环；WebView2 只负责界面。程序不依赖系统 WebView2 Evergreen、.NET 或 Electron。最近的 core 拆分把更新、权限和会话从 `internal/core` 抽成独立子包，降低耦合，也让测试边界更清楚。
 
 ---
 
@@ -189,17 +243,6 @@ Windows 7 仍存在于老机器、内网、离线环境和专用设备上，但�
 - **自带浏览器运行时**：随包 WebView2 Fixed 109，不要求系统安装 Evergreen。
 - **可离线/可内网**：本地模型、私有 OpenAI 兼容网关、企业代理与补充 CA 都能接入。
 - **可诊断**：自检、端点诊断、一键诊断包（可选 minidump）、Win7 VM 验证脚本，而不是“打不开就重装”。
-
-### 可验证的差异
-
-| 差异化 | 怎么验证（不靠口号） |
-| :--- | :--- |
-| 真 Win7 SP1 可跑，不只是“交叉编译通过” | Win7 SP1 x64 VM：amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**；见 [2026-12-04 统一验证](docs/win7-validation-20261204.md) |
-| 自带 WebView2 Fixed 109，不装 Evergreen | 同一 VM 上 amd64/386 UI 探针 **123/123、0 failures**；完整包内含 `WebView2\109.0.1518.78\{x64|x86}` |
-| 32/64 位分架构交付 | amd64 与 386 分别有独立 Setup/ZIP；386 在 Win7 x64 的 WOW64 实测 |
-| 命令默认询问，不拿 `auto` 当安全模式 | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
-| 崩溃/断点可恢复 | `/resume` 重建 turnlog；`go test ./internal/agent -run TestRecover` |
-| 评测可复现，不是“感觉变好了” | `go run ./cmd/evalrun`：41 个 base case、pass@1 100%、约 14s |
 
 ### 兼容性
 
@@ -227,14 +270,6 @@ Windows 7 仍存在于老机器、内网、离线环境和专用设备上，但�
 
 安装包和便携包根目录都带 `selfcheck.bat`。双击运行会执行一次离线自检，并把 Markdown/JSON 报告写入同目录的 `selftest-report\`；出问题时把这个目录一起回传即可。
 
-### 遇到崩溃/卡死
-
-打开 **设置 → 通知 → 异常报告 → 导出诊断包**，按需勾选“包含 minidump”。程序会生成 zip 并自动打开 `%LOCALAPPDATA%\Win7Harness\exports`；把这个 zip 附到 Issue/聊天窗口即可。
-
-- 默认包含脱敏配置、日志、自检与最近崩溃报告；**不自动上传**。
-- `crash.dmp` 可能包含内存片段，只发给可信支持方；不需要时取消勾选。
-- 不要直接在 Issue 里粘贴 API Key、会话正文或完整 `config.json`。
-
 ### 便携安装
 
 ```text
@@ -256,7 +291,8 @@ X:\WIN7Harness\
 ## ⬆️ 更新与安全
 
 - 默认更新源：GitHub Releases + `SHA256SUMS.txt` 校验；可配置 GitHub `owner/repo`。
-- 可选签名清单：Ed25519 `latest.json`，客户端校验 `signature_v2`、有效期、最低版本和 SHA256。
+- 签名清单：Ed25519 `latest.json`，客户端校验 `signature_v2`、有效期、最低版本和 SHA256。
+- v3.x 已移除 v1-only 兼容路径；只接受 `signature_v2`，避免旧清单降级。
 - 更新只下载并暂存，不直接覆盖运行中的 exe；安装失败会回滚。
 - 程序目录不可写（所有用户安装/只读介质）时，提示使用安装包升级。
 - 不内置遥测；诊断包会脱敏 Key、URL 和 MCP 命令。
@@ -298,7 +334,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-当前 Win7 证据：amd64 UI 探针 **123/123**，386（WOW64）UI 探针 **123/123**，两者自检 **75 PASS / 0 FAIL / 2 SKIP**。详见 [2026-12-04 统一验证](docs/win7-validation-20261204.md)。
+当前 Win7 证据：amd64 UI 探针 **123/123**，386（WOW64）UI 探针 **123/123**，两者自检 **75 PASS / 0 FAIL / 2 SKIP**。v3.2.0 自检见 [20261204-v320](docs/win7-validation-20261204-v320.md)，完整 UI 基线见 [2026-12-04 统一验证](docs/win7-validation-20261204.md)。
 
 ---
 
@@ -345,7 +381,7 @@ docs/                 使用说明、设计、审计与兼容性文档
 
 ## 📄 授权
 
-本项目使用 **Apache License 2.0**：允许个人与商业使用、修改、私有部署、二次分发；保留 [LICENSE](LICENSE)、[NOTICE](NOTICE) 与版权声明，修改过的文件附显著变更说明。不得使用项目名称/图标暗示官方背书。商业支持见 [COMMERCIAL.md](COMMERCIAL.md)。
+本项目使用 **MIT License**：允许个人与商业使用、修改、私有部署、二次分发；保留 [LICENSE](LICENSE) 与版权声明即可。不得使用项目名称/图标暗示官方背书。第三方组件仍遵循各自许可证，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。商业支持见 [COMMERCIAL.md](COMMERCIAL.md)。
 
 第三方组件与构建工具许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
