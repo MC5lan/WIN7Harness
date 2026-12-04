@@ -301,6 +301,21 @@ func (b *Backend) notices() map[string]interface{} {
 	}
 }
 
+// exportDiagnostics 生成一键诊断包；includeDump=false 时只带文本报告，
+// 避免默认把可能含内存片段的 minidump 发给支持方。
+func (b *Backend) exportDiagnostics(includeDump bool) (string, error) {
+	opt := core.DefaultDiagOptions()
+	opt.IncludeCrash = true
+	opt.IncludeCrashDump = includeDump
+	p, err := core.ExportDiag("", opt)
+	if err != nil {
+		return "", err
+	}
+	// 打开所在目录，用户可以直接拖进 Issue/聊天窗口；打开失败不影响导出结果。
+	_ = win32.ShellOpen(filepath.Dir(p))
+	return p, nil
+}
+
 func (b *Backend) openKnown(kind string) error {
 	var path string
 	switch strings.ToLower(strings.TrimSpace(kind)) {
