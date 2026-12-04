@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"win7harness/internal/policy"
+	"win7harness/internal/session"
 
 	"win7harness/internal/agent"
 	"win7harness/internal/codeidx"
@@ -356,11 +357,11 @@ func caseSnapshotRestore(e *env) (Status, string, string) {
 	if err := os.WriteFile(p, []byte("v1-original"), 0o644); err != nil {
 		return StatusFail, "准备文件失败：" + err.Error(), ""
 	}
-	before := core.SnapshotCount()
-	if err := core.SnapshotFile(p); err != nil {
+	before := session.SnapshotCount()
+	if err := session.SnapshotFile(p); err != nil {
 		return StatusFail, "快照失败：" + err.Error(), "回滚能力不可用，改坏文件将无法恢复"
 	}
-	after := core.SnapshotCount()
+	after := session.SnapshotCount()
 	// 快照目录最多保留 200 条：到顶之后每新增一条会裁掉最旧一条，计数不变。
 	// 因此不能把"计数增加"当作落盘判据（老机器上跑过几轮自检就会到顶，从而假失败），
 	// 真正的判据是下面这次还原能不能成功。
@@ -370,14 +371,14 @@ func caseSnapshotRestore(e *env) (Status, string, string) {
 	// 绝不碰用户既有快照
 	defer func() {
 		if !restored {
-			core.DiscardLastSnapshot()
+			session.DiscardLastSnapshot()
 		}
 	}()
 
 	if err := os.WriteFile(p, []byte("v2-modified"), 0o644); err != nil {
 		return StatusFail, "写入修改失败：" + err.Error(), ""
 	}
-	ok, err := core.RestoreLatestFor(p)
+	ok, err := session.RestoreLatestFor(p)
 	if err != nil {
 		return StatusFail, "还原失败：" + err.Error(), "快照文件可能被安全软件删除"
 	}
@@ -478,20 +479,20 @@ func caseCheckpoints(e *env) (Status, string, string) {
 		return StatusFail, "预置文件失败：" + err.Error(), "检查工作区权限"
 	}
 	// 两次改动：a 被覆盖、b 新建
-	if err := core.SnapshotFile(a); err != nil {
+	if err := session.SnapshotFile(a); err != nil {
 		return StatusFail, "快照失败：" + err.Error(), "检查数据目录可写性"
 	}
 	if err := os.WriteFile(a, []byte("v2"), 0o644); err != nil {
 		return StatusFail, "改写失败：" + err.Error(), "检查工作区权限"
 	}
-	if err := core.SnapshotFile(b); err != nil {
+	if err := session.SnapshotFile(b); err != nil {
 		return StatusFail, "快照失败：" + err.Error(), "检查数据目录可写性"
 	}
 	if err := os.WriteFile(b, []byte("new"), 0o644); err != nil {
 		return StatusFail, "新建失败：" + err.Error(), "检查工作区权限"
 	}
 
-	cps := core.ListCheckpoints(5)
+	cps := session.ListCheckpoints(5)
 	if len(cps) < 2 {
 		return StatusFail, fmt.Sprintf("清单只有 %d 条（期望 ≥2）", len(cps)),
 			"快照没有落盘，检查数据目录/snapshots"
@@ -500,7 +501,7 @@ func caseCheckpoints(e *env) (Status, string, string) {
 		return StatusFail, "最新一条不是 b.txt，排序有误：" + cps[0].Path, "检查 ListCheckpoints 排序"
 	}
 
-	done, err := core.RewindSteps(2)
+	done, err := session.RewindSteps(2)
 	if err != nil {
 		return StatusFail, "回退失败：" + err.Error(), "检查快照文件是否完整"
 	}

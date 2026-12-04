@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"win7harness/internal/session"
 
 	"win7harness/internal/core"
 )
@@ -135,9 +136,9 @@ func Run(opt Options) *Report {
 		} else {
 			_ = os.Unsetenv("WIN7HARNESS_HOME")
 		}
-		core.SetCurrentConv("")
+		session.SetCurrentConv("")
 	}()
-	core.SetCurrentConv("")
+	session.SetCurrentConv("")
 	rep := &Report{
 		Version: core.Version,
 		OS:      osName(),

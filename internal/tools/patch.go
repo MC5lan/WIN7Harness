@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"win7harness/internal/session"
 
 	"win7harness/internal/core"
 )
@@ -367,7 +368,7 @@ func commitPatchWrites(ctx *Context, dry bool, catalog hunkCatalogT, previews []
 	rollback := func() []string {
 		var failed []string
 		for i := len(done) - 1; i >= 0; i-- {
-			if ok, err := core.RestoreLatestFor(done[i]); err != nil || !ok {
+			if ok, err := session.RestoreLatestFor(done[i]); err != nil || !ok {
 				failed = append(failed, done[i])
 				continue
 			}
@@ -387,11 +388,11 @@ func commitPatchWrites(ctx *Context, dry bool, catalog hunkCatalogT, previews []
 			return Result{}, writeErr(fmt.Errorf("创建目录失败（%s）：%v", w.path, err))
 		}
 		// 快照失败就不写：快照是唯一的后悔药，吞掉它再去写等于裸奔。
-		if err := core.SnapshotFile(w.path); err != nil {
+		if err := session.SnapshotFile(w.path); err != nil {
 			return Result{}, writeErr(fmt.Errorf("写前快照失败（%s）：%v，已中止", w.path, err))
 		}
 		if err := core.WriteFileAtomic(w.path, encoded[i], 0o644); err != nil {
-			core.DiscardLastSnapshot()
+			session.DiscardLastSnapshot()
 			return Result{}, writeErr(fmt.Errorf("写入 %s 失败：%v", filepath.Base(w.path), err))
 		}
 		noteRead(ctx, w.path)

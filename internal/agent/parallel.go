@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"win7harness/internal/session"
 
 	"win7harness/internal/core"
 	"win7harness/internal/llm"
@@ -234,7 +235,7 @@ func MergeWritesWithBase(root string, runs []*isolatedRun, before map[string]str
 			}
 			// 覆盖前快照：并行合并的改动也要能 /undo 回滚。
 			if _, err := os.Stat(dst); err == nil {
-				_ = core.SnapshotFile(dst)
+				_ = session.SnapshotFile(dst)
 			}
 			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 				rep.Notes = append(rep.Notes, "创建目录失败："+err.Error())

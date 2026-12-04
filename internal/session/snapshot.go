@@ -1,4 +1,4 @@
-package core
+package session
 
 import (
 	"crypto/sha256"
@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"win7harness/internal/core"
 )
 
 // 文件快照：对标 Codex / Claude Code 的编辑回滚能力。
@@ -39,7 +40,7 @@ var (
 )
 
 // SnapshotsDir 快照目录。
-func SnapshotsDir() string { return filepath.Join(LocalDataDir(), "snapshots") }
+func SnapshotsDir() string { return filepath.Join(core.LocalDataDir(), "snapshots") }
 
 const (
 	snapshotRetain      = 200       // 每个会话保留条数
@@ -308,7 +309,7 @@ func SnapshotFile(path string) error {
 		return err
 	}
 	// 元数据走原子写：撕裂的一半 json 会让整条快照静默消失（/undo 少一步）。
-	if err := WriteFileAtomic(filepath.Join(dir, id+".json"), body, 0o644); err != nil {
+	if err := core.WriteFileAtomic(filepath.Join(dir, id+".json"), body, 0o644); err != nil {
 		return err
 	}
 	// 当前会话每次写都做局部保留；全局字节上限/孤儿清理按 64 次或 1 分钟节流。
@@ -409,7 +410,7 @@ func UndoLast() (UndoResult, error) {
 		if err := os.MkdirAll(filepath.Dir(meta.Path), 0o755); err != nil {
 			return res, err
 		}
-		if err := WriteFileAtomic(meta.Path, data, 0o644); err != nil {
+		if err := core.WriteFileAtomic(meta.Path, data, 0o644); err != nil {
 			return res, err
 		}
 	} else {
@@ -485,7 +486,7 @@ func RestoreLatestFor(path string) (bool, error) {
 			if int64(len(data)) < meta.Size {
 				return false, fmt.Errorf("快照文件不完整（期望 %d 字节，实得 %d），已中止", meta.Size, len(data))
 			}
-			if err := WriteFileAtomic(abs, data, 0o644); err != nil {
+			if err := core.WriteFileAtomic(abs, data, 0o644); err != nil {
 				return false, err
 			}
 		} else {
@@ -522,7 +523,7 @@ func rewriteMeta(e snapshotEntry) error {
 	if err != nil {
 		return err
 	}
-	return WriteFileAtomic(e.jsonPath, body, 0o644)
+	return core.WriteFileAtomic(e.jsonPath, body, 0o644)
 }
 
 // pruneConvSnapshots 只处理当前会话目录的保留条数，避免每次写文件都全树扫描。
@@ -569,7 +570,7 @@ func pruneConvSnapshots(root, conv string, keep int) {
 				// 锚文件读不到时宁可暂时超保留数，也不能造出断链 same_as。
 				continue
 			}
-			_ = WriteFileAtomic(promo.bakPath, data, 0o644)
+			_ = core.WriteFileAtomic(promo.bakPath, data, 0o644)
 			promo.meta.SameAs = ""
 			if promo.meta.SHA256 == "" {
 				promo.meta.SHA256 = v.meta.SHA256
@@ -672,7 +673,7 @@ func pruneSnapshots(root string, keep int) {
 				promo := entries[p]
 				// 锚的 .bak 复制为 promo 的 .bak
 				if data, err := os.ReadFile(v.bakPath); err == nil {
-					_ = WriteFileAtomic(promo.bakPath, data, 0o644)
+					_ = core.WriteFileAtomic(promo.bakPath, data, 0o644)
 					promo.meta.SameAs = ""
 					if promo.meta.SHA256 == "" {
 						promo.meta.SHA256 = v.meta.SHA256
