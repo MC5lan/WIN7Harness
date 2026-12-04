@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"win7harness/internal/core"
+	"win7harness/internal/update"
 	"win7harness/internal/webchat"
 	"win7harness/internal/win32"
 )
@@ -76,7 +77,7 @@ func main() {
 	} else {
 		core.Logf("Go 堆软上限: 由 GOMEMLIMIT 环境变量控制")
 	}
-	if core.UpdatePublicKey != "" {
+	if update.UpdatePublicKey != "" {
 		core.Logf("更新清单验签: 已启用公钥")
 	} else {
 		core.Logf("更新清单验签: 未配置公钥（开发构建）")

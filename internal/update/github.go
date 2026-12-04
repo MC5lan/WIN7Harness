@@ -1,6 +1,6 @@
 //go:build windows
 
-package core
+package update
 
 import (
 	"encoding/hex"
@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"win7harness/internal/core"
 )
 
 // GitHub Releases 更新源（v1.40.2）。
@@ -86,7 +87,7 @@ func normalizeTag(tag string) string {
 
 // IsNewerGitHubRelease 比较 Release tag 与当前版本。
 func IsNewerGitHubRelease(current, tag string) bool {
-	cmp, err := CompareVersion(normalizeTag(tag), current)
+	cmp, err := core.CompareVersion(normalizeTag(tag), current)
 	if err != nil {
 		// 版本格式异常时不猜：字符串不同才提示，避免误报“已是最新”。
 		return normalizeTag(tag) != "" && normalizeTag(tag) != current
@@ -192,7 +193,7 @@ func githubAssetURL(rel *GitHubRelease, name string) string {
 func verifyGitHubManifest(current string, rel *GitHubRelease, sums UpdateFile, fetch UpdateFetcher) error {
 	if strings.TrimSpace(UpdatePublicKey) == "" {
 		updateKeyWarnOnce.Do(func() {
-			Logf("update: 未配置 UpdatePublicKey，GitHub 更新仅校验 SHA256SUMS（仅开发构建）")
+			core.Logf("update: 未配置 UpdatePublicKey，GitHub 更新仅校验 SHA256SUMS（仅开发构建）")
 		})
 		return nil
 	}
@@ -217,9 +218,9 @@ func verifyGitHubManifest(current string, rel *GitHubRelease, sums UpdateFile, f
 	if normalizeTag(m.Version) != normalizeTag(rel.TagName) {
 		return fmt.Errorf("latest.json 版本 %q 与 Release tag %q 不一致", m.Version, rel.TagName)
 	}
-	mf, ok := m.FileFor(RuntimeArch())
+	mf, ok := m.FileFor(core.RuntimeArch())
 	if !ok {
-		return fmt.Errorf("latest.json 缺少 %s 架构", RuntimeArch())
+		return fmt.Errorf("latest.json 缺少 %s 架构", core.RuntimeArch())
 	}
 	if len(mf.SHA256) != 64 {
 		return errors.New("latest.json 的 SHA256 不是 64 位十六进制")
@@ -247,20 +248,20 @@ func CheckUpdateAny(current, source, repo, manifestURL string, fetch UpdateFetch
 	}
 	source = strings.ToLower(strings.TrimSpace(source))
 	if source == "" {
-		source = UpdateSourceGitHub
+		source = core.UpdateSourceGitHub
 	}
-	if source == UpdateSourceManifest {
+	if source == core.UpdateSourceManifest {
 		m, newer, err := CheckUpdate(current, manifestURL, fetch)
 		if err != nil || !newer {
 			return nil, false, err
 		}
-		f, ok := m.Files[RuntimeArch()]
+		f, ok := m.Files[core.RuntimeArch()]
 		if !ok {
-			return nil, false, fmt.Errorf("更新清单缺少 %s 架构", RuntimeArch())
+			return nil, false, fmt.Errorf("更新清单缺少 %s 架构", core.RuntimeArch())
 		}
 		return &UpdateCheck{Version: m.Version, Notes: m.ShortNotes(), PageURL: m.PageURL, File: f, Source: source}, true, nil
 	}
-	if source != UpdateSourceGitHub {
+	if source != core.UpdateSourceGitHub {
 		return nil, false, fmt.Errorf("未知更新源 %q", source)
 	}
 	rel, err := FetchGitHubLatest(repo, fetch)
@@ -270,7 +271,7 @@ func CheckUpdateAny(current, source, repo, manifestURL string, fetch UpdateFetch
 	if !IsNewerGitHubRelease(current, rel.TagName) {
 		return nil, false, nil
 	}
-	f, err := GitHubUpdateFile(rel, RuntimeArch(), fetch)
+	f, err := GitHubUpdateFile(rel, core.RuntimeArch(), fetch)
 	if err != nil {
 		return nil, false, err
 	}

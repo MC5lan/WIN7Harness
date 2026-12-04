@@ -17,6 +17,7 @@ import (
 	"win7harness/internal/codeidx"
 	"win7harness/internal/core"
 	"win7harness/internal/remote"
+	"win7harness/internal/update"
 )
 
 // v1.27 用例：手机指挥台、定时任务、目录守护、更新检查、索引缓存、字号与主题。
@@ -224,10 +225,10 @@ func caseRemoteConsole(e *env) (Status, string, string) {
 func caseUpdateCheck(e *env) (Status, string, string) {
 	// 自检用的是本地 unsigned fixture；正式构建注入了 UpdatePublicKey 时，
 	// 这里临时清空公钥，避免 ST58 被自己的验签策略误杀。签名路径由
-	// internal/core/update_sign_test.go 覆盖。
-	oldKey := core.UpdatePublicKey
-	core.UpdatePublicKey = ""
-	defer func() { core.UpdatePublicKey = oldKey }()
+	// internal/update/sign_test.go 覆盖。
+	oldKey := update.UpdatePublicKey
+	update.UpdatePublicKey = ""
+	defer func() { update.UpdatePublicKey = oldKey }()
 
 	// 载荷要大于实现的最小体积阈值（1024 字节），否则会被当成"下错了文件"。
 	payload := make([]byte, 4096)
@@ -251,17 +252,17 @@ func caseUpdateCheck(e *env) (Status, string, string) {
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
 
-	m, newer, err := core.CheckUpdate("1.27.0", ts.URL+"/latest.json", core.HTTPFetcher)
+	m, newer, err := update.CheckUpdate("1.27.0", ts.URL+"/latest.json", update.HTTPFetcher)
 	if err != nil {
 		return StatusFail, "清单拉取失败", err.Error()
 	}
 	if !newer || m.Version != "9.9.9" {
 		return StatusFail, "新版本未识别", fmt.Sprintf("newer=%v version=%s", newer, m.Version)
 	}
-	if _, newer2, _ := core.CheckUpdate("9.9.9", ts.URL+"/latest.json", core.HTTPFetcher); newer2 {
+	if _, newer2, _ := update.CheckUpdate("9.9.9", ts.URL+"/latest.json", update.HTTPFetcher); newer2 {
 		return StatusFail, "同版本被误判为可更新", "9.9.9 对比 9.9.9 仍提示更新"
 	}
-	if _, _, err := core.CheckUpdate("1.27.0", ts.URL+"/bad.json", core.HTTPFetcher); err == nil {
+	if _, _, err := update.CheckUpdate("1.27.0", ts.URL+"/bad.json", update.HTTPFetcher); err == nil {
 		return StatusFail, "坏清单未报错", "非法 JSON 被当成有效清单"
 	}
 
@@ -272,12 +273,12 @@ func caseUpdateCheck(e *env) (Status, string, string) {
 	if _, ok := m.FileFor("arm64"); ok {
 		return StatusFail, "不存在的架构被匹配", "arm64 不该命中"
 	}
-	if _, err := core.DownloadUpdate(f, "amd64", core.HTTPFetcher); err != nil {
+	if _, err := update.DownloadUpdate(f, "amd64", update.HTTPFetcher); err != nil {
 		return StatusFail, "正确摘要下载失败", err.Error()
 	}
 	bad := f
 	bad.SHA256 = strings.Repeat("0", 64)
-	if _, err := core.DownloadUpdate(bad, "amd64", core.HTTPFetcher); err == nil {
+	if _, err := update.DownloadUpdate(bad, "amd64", update.HTTPFetcher); err == nil {
 		return StatusFail, "错误摘要未被拦截", "哈希不匹配仍返回成功"
 	}
 	return StatusPass, "更新检查与下载校验正确",

@@ -1,4 +1,4 @@
-package core
+package update
 
 import (
 	"crypto/ed25519"

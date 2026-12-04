@@ -10,8 +10,8 @@
 //	... -base-url https://gitee.com/OWNER/REPO/releases/download/v1.38.2
 //
 // 私钥只从环境变量读取（-key-from-env 指定变量名），不落盘、不出现在命令行，
-// 避免进程列表与构建日志泄漏。签名必须走 core.SignUpdateManifest，保证与
-// 客户端 core.VerifyUpdateManifest 使用完全相同的 canonical payload。
+// 避免进程列表与构建日志泄漏。签名必须走 update.SignUpdateManifest，保证与
+// 客户端 update.VerifyUpdateManifest 使用完全相同的 canonical payload。
 package main
 
 import (
@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"win7harness/internal/core"
+	"win7harness/internal/update"
 )
 
 func main() {
@@ -68,12 +69,12 @@ func main() {
 		notes = strings.TrimSpace(string(b))
 	}
 
-	m := &core.UpdateManifest{
+	m := &update.UpdateManifest{
 		Version:     ver,
 		Notes:       notes,
 		PageURL:     page,
 		PublishedAt: time.Now().UTC().Format(time.RFC3339),
-		Files:       map[string]core.UpdateFile{},
+		Files:       map[string]update.UpdateFile{},
 	}
 	if *validDays > 0 {
 		m.NotAfter = time.Now().AddDate(0, 0, *validDays).UTC().Format(time.RFC3339)
@@ -111,7 +112,7 @@ func main() {
 		if size == 0 {
 			fail(fmt.Sprintf("%s 是空文件", path))
 		}
-		m.Files[arch] = core.UpdateFile{
+		m.Files[arch] = update.UpdateFile{
 			URL:    assetBase + "/" + name,
 			SHA256: hex.EncodeToString(h.Sum(nil)),
 			Size:   size,
@@ -126,7 +127,7 @@ func main() {
 	if err != nil || len(priv) != ed25519.PrivateKeySize {
 		fail(fmt.Sprintf("环境变量 %s 不是合法的 Ed25519 base64 私钥（应为 64 字节）", *keyEnv))
 	}
-	if err := core.SignUpdateManifest(m, ed25519.PrivateKey(priv)); err != nil {
+	if err := update.SignUpdateManifest(m, ed25519.PrivateKey(priv)); err != nil {
 		fail(fmt.Sprintf("签名失败：%v", err))
 	}
 

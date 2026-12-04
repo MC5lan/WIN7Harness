@@ -297,7 +297,7 @@ type Caps struct {
   验证了“落盘无明文 Key、旧明文自动迁移、支持包无密文、签名清单通过、
   篡改版本/缺签名被拒”。
 - 注入测试公钥构建的 amd64 包也能通过 `-selftest --offline`（ST58 内部临时清空公钥，
-  签名路径由 `internal/core/update_sign_test.go` 覆盖）。
+  签名路径由 `internal/update/sign_test.go` 覆盖）。
 - 渲染/消息循环：host `scripts/ui_regression.ps1` 15/15 通过；
   `scripts/lifecycle_check.ps1` 4/4 通过。
 - DPI 矩阵（host，`WIN7H_FORCE_DPI`）：1.0 15/15、1.5 15/15；1.25 有
