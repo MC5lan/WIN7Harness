@@ -119,6 +119,8 @@ type Engine struct {
 
 	// fail 记录连续失败，用于拦住"同一调用反复重试"。
 	fail failureTracker
+	// progress 检测成功但无新产物的重复调用。
+	progress progressTracker
 
 	// reads 跟踪本会话读过/写过的文件，供工具写前做 stale 校验。
 	// 每个 Engine 独立；Reset/切换会话时清空，不跨会话误伤。
@@ -175,6 +177,7 @@ func (e *Engine) Reset() {
 	// 避免以后新增字段时漏掉某一个状态桶。
 	e.sessionState.reset()
 	e.fail.reset()
+	e.progress.reset()
 	if e.reads != nil {
 		e.reads.Reset()
 	}
@@ -260,29 +263,56 @@ func (e *Engine) emit(ev Event) {
 }
 
 // DefaultToolRounds 是主 Agent 单次请求的默认工具轮数上限。
-// 以前默认 0 = 不限制，失败计数又会被任意成功调用清零，长任务/跑飞模型
-// 可以无限消耗 token。120 轮足够覆盖大型重构，撞顶时会先问用户是否翻倍。
+// 它只是“防跑飞”的最后一道硬网；实际轮次上限还会按 BudgetTokens 计算，
+// 预算越小，允许的轮次越少。撞顶直接停止，不再弹窗要求用户翻倍。
 const DefaultToolRounds = 120
 
-// roundLimit 返回本引擎的单次请求工具轮数上限；0 表示使用默认上限。
+// roundLimit 返回本引擎的单次请求工具轮数上限。
 //
 // 子 Agent 恒用 maxRound（必须封顶，否则一个跑飞的子代理能烧掉主预算）；
 // 主 Agent 用 MaxToolRounds，未设置时回落到 DefaultToolRounds。
-//
-// 过去这里是硬编码 40 且到点直接报错停止。做稍大一点的重构必然撞顶：
-// 一次"读文件 → 改 → 跑构建 → 修"就是好几轮，40 轮只够动十几个文件。
-// 真正的护栏仍然是预算（MaxCost / BudgetTokens）和"同一错误反复出现"的拦截；
-// 轮数只是最后一道防跑飞网，撞顶会询问用户而不是直接失败。
+// 如果用户配置了 token 预算，则用“剩余预算 / 平均每轮 token”再算一个上限，
+// 取两者较小值——这就是“按预算计算”，不靠弹窗延长。
 func (e *Engine) roundLimit() int {
+	hard := DefaultToolRounds
 	if e.maxRound > 0 {
-		return e.maxRound
+		hard = e.maxRound
+	} else if e.MaxToolRounds > 0 {
+		hard = e.MaxToolRounds
 	}
-	if e.MaxToolRounds > 0 {
-		return e.MaxToolRounds
+	if budget := e.budgetRoundLimit(); budget > 0 && budget < hard {
+		return budget
 	}
-	return DefaultToolRounds
+	return hard
 }
 
+// budgetRoundLimit 用当前预算与历史平均消耗估算还能跑几轮。
+// 没配置 token 预算时返回 0，表示不额外限制（花费预算仍由 CheckBudget 拦）。
+func (e *Engine) budgetRoundLimit() int {
+	bs := e.Budget()
+	if bs.LimitTokens <= 0 {
+		return 0
+	}
+	used := bs.TokIn + bs.TokOut
+	remaining := bs.LimitTokens - used
+	if remaining <= 0 {
+		return 1
+	}
+	perRound := 8000 // 没有历史样本时的保守估计
+	if bs.Turns > 0 {
+		if avg := used / bs.Turns; avg >= 1000 && avg <= 50000 {
+			perRound = avg
+		}
+	}
+	rounds := remaining / perRound
+	if rounds < 1 {
+		rounds = 1
+	}
+	return rounds
+}
+
+// loop 是显式状态机：thinking → tool → thinking / await → done，
+// 接近上下文预算时插入 compact。每次迁移都写入 turnlog，崩溃后可恢复。
 func (e *Engine) loop(ctx context.Context) {
 	e.mu.Lock()
 	e.runCtx = ctx
@@ -290,45 +320,79 @@ func (e *Engine) loop(ctx context.Context) {
 	// 自动验证的重试次数按"这一轮用户请求"计数，不能跨请求累积，
 	// 否则用户第二次发消息时就永远轮不到验证了。
 	verifyTries := 0
-	limit := e.roundLimit()
-	for round := 0; ; round++ {
-		if !e.enforceRoundLimit(round, &limit) {
-			return
-		}
-		if !e.preflightTurn(ctx, round) {
-			return
-		}
+	round := 0
+	phase := phaseThinking
+	var turn modelTurn
+	e.logPhase(phase, round)
 
-		msgs := e.buildContext()
-		turn := e.callModelTurn(ctx, msgs)
-		content, reasoning, calls := turn.content, turn.reasoning, turn.calls
-		usage, err := turn.usage, turn.err
-		finishReason := turn.finishReason
-
-		if err != nil {
-			e.handleModelError(ctx, turn)
-			return
-		}
-
-		// finish_reason=length 表示输出被 max_tokens 截断：工具参数可能只有半截，
-		// 继续执行 write_file/edit_file 会写入残缺内容。这里丢弃本轮工具调用，
-		// 只保留已生成正文，并明确提示用户。
-		if finishReason == "length" {
-			e.handleLengthFinish(turn)
-			return
-		}
-
-		e.appendAssistant(content, reasoning, calls)
-
-		e.addUsage(usage)
-		if len(calls) == 0 {
-			if e.finishTurn(ctx, turn, &verifyTries) {
-				continue
+	for {
+		switch phase {
+		case phaseThinking:
+			if !e.enforceRoundLimit(round) {
+				e.logPhase(phaseDone, round)
+				return
 			}
+			if !e.preflightTurn(ctx, round) {
+				e.logPhase(phaseDone, round)
+				return
+			}
+			if e.compactNeeded() {
+				phase = phaseCompact
+				break
+			}
+
+			msgs := e.buildContext()
+			turn = e.callModelTurn(ctx, msgs)
+			if turn.err != nil {
+				e.handleModelError(ctx, turn)
+				e.logPhase(phaseDone, round)
+				return
+			}
+			// finish_reason=length 表示输出被 max_tokens 截断：工具参数可能只有半截，
+			// 继续执行 write_file/edit_file 会写入残缺内容。这里丢弃本轮工具调用，
+			// 只保留已生成正文，并明确提示用户。
+			if turn.finishReason == "length" {
+				e.handleLengthFinish(turn)
+				e.logPhase(phaseDone, round)
+				return
+			}
+
+			e.appendAssistant(turn.content, turn.reasoning, turn.calls)
+			e.addUsage(turn.usage)
+			if len(turn.calls) == 0 {
+				phase = phaseAwait
+			} else {
+				phase = phaseTool
+			}
+
+		case phaseCompact:
+			if e.compactIfNeeded(ctx) {
+				e.emit(Event{Kind: "notice", Text: "上下文已自动压缩（早期对话转摘要），token 用量已重置"})
+			}
+			phase = phaseThinking
+
+		case phaseTool:
+			e.executeToolRound(ctx, turn.calls)
+			round++
+			phase = phaseThinking
+
+		case phaseAwait:
+			if e.finishTurn(ctx, turn, &verifyTries) {
+				round++
+				phase = phaseThinking
+			} else {
+				phase = phaseDone
+			}
+
+		case phaseDone:
+			e.logPhase(phase, round)
+			return
+
+		default:
+			e.emit(Event{Kind: "error", Err: true, Text: "内部错误：未知的 Agent 循环状态 " + phase.String()})
 			return
 		}
-
-		e.executeToolRound(ctx, calls)
+		e.logPhase(phase, round)
 	}
 }
 
@@ -345,6 +409,10 @@ func (e *Engine) execTool(name, rawArgs string) (string, string) {
 		return Diagnose(name, out).Format(out) + hint, detail
 	}
 	e.fail.reset()
+	if warn := e.progress.observe(name, rawArgs, out); warn != "" {
+		e.emit(Event{Kind: "notice", Text: warn})
+		out += "\n\n" + warn
+	}
 	return out, detail
 }
 
@@ -518,6 +586,7 @@ func (e *Engine) summarizeToolOutput(name, raw string) string {
 	if raw == "" {
 		return ""
 	}
+	raw = projectToolOutput(name, raw)
 	limit := tools.DefaultToolOutputBudget
 	if strings.EqualFold(name, "run_tests") || strings.EqualFold(name, "run_command") {
 		limit = 10000

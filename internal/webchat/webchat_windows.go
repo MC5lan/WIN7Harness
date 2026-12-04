@@ -314,6 +314,22 @@ func (b *Backend) attachSession(e *agent.Engine, rec *sessionRecord) {
 	// 快照按会话隔离；不设置的话所有会话都会落到 _none，
 	// 撤销时可能恢复另一个会话的文件。
 	core.SetCurrentConv(rec.ID)
+	// 上次异常退出留下的 turnlog：只提示，不自动改历史；用户输入 /resume 再恢复。
+	if e.TurnLogDir != "" {
+		if phase, tool, ok := agent.PendingTurnLog(e.TurnLogDir, rec.ID); ok {
+			msg := "上次任务在 " + phase + " 状态中断"
+			if tool != "" {
+				msg += "（最后工具：" + tool + "）"
+			}
+			msg += "；输入 /resume 继续。"
+			if !strings.Contains(b.note, "输入 /resume") {
+				if strings.TrimSpace(b.note) != "" {
+					b.note += "\n"
+				}
+				b.note += msg
+			}
+		}
+	}
 }
 
 func (b *Backend) saveCurrent() error {

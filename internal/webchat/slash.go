@@ -18,7 +18,7 @@ type slashResult struct {
 const slashHelp = `可用命令：
 /help · /new · /settings · /model · /dir · /workspace
 /doctor · /selftest · /diagnostics · /update · /status · /usage · /cost
-/context · /perm · /remote · /theme · /compare · /export
+/context · /perm · /remote · /theme · /compare · /export · /resume
 也可以直接输入 /自定义命令（来自 .harness/commands 或全局 commands 目录）。`
 
 // slash keeps the most-used local commands out of the model request and
@@ -60,6 +60,17 @@ func (b *Backend) slash(text string) slashResult {
 		return slashResult{Handled: true, Action: "settings:look"}
 	case "/compare":
 		return slashResult{Handled: true, Action: "settings:compare"}
+	case "/resume":
+		if b.eng == nil {
+			return slashResult{Handled: true, Text: "模型尚未配置，无法恢复任务。"}
+		}
+		ok, note := b.eng.RecoverTurnLog()
+		if !ok {
+			return slashResult{Handled: true, Text: note}
+		}
+		return slashResult{Handled: true, Send: "继续上次中断的任务。\n" + note +
+			"\n请先核对当前代码与文件的真实状态，确认哪些已经完成、哪些还差，再从中断处继续；" +
+			"已完成的工具结果直接复用，结果未知的工具不要假定它已执行或未执行。"}
 	case "/export":
 		rec := b.activeSession()
 		if rec == nil {
