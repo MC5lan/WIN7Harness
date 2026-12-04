@@ -20,6 +20,7 @@
 | [win7-validation-20261204-v330.md](win7-validation-20261204-v330.md) | v3.3.0 Win7 自检 + 附件拖拽 UI smoke |
 | [win7-validation-20261204-v340.md](win7-validation-20261204-v340.md) | v3.4.0 Win7 自检 + Agent eval |
 | [win7-validation-20261204-v341.md](win7-validation-20261204-v341.md) | v3.4.1 Win7 自检 + Markdown UI smoke |
+| [win7-validation-20261204-v350.md](win7-validation-20261204-v350.md) | v3.5.0 Win7 自检 + MCP/沙箱 |
 | [deps-audit.md](deps-audit.md) | 依赖与许可证 |
 | [../SECURITY.md](../SECURITY.md) | 漏洞报告与数据处理 |
 

@@ -90,6 +90,7 @@ ok('.snavitem ≥ 15 个', (html.match(/class="snavitem/g) || []).length >= 15, 
 ok('.snav-brand 存在', /class="snav-brand"/.test(html));
 ok('设置品牌按钮可点', /<button[^>]+class="snav-logo"[^>]+data-onclick="setSettingsTab\('model'\)"/.test(html));
 ok('设置页隐藏死侧栏按钮', /body\[data-view="settings"\] \.side-open-btn/.test(css));
+ok('MCP 重连入口', /reloadMCPUI/.test(js) && /window\.reloadMCP/.test(js));
 ok('.navitem 三个视图', ['chat', 'automation', 'settings'].every(v => new RegExp('class="navitem[^"]*" data-view="' + v + '"').test(html)));
 ok('.ctab 三个页签', (html.match(/class="ctab/g) || []).length === 3);
 ok('状态栏未被隐藏', !/\.statusbar\s*\{[^}]*display:\s*none/.test(css));

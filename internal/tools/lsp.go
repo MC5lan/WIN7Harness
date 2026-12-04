@@ -36,7 +36,7 @@ func lspPoolKey(root, cmd string, args []string) string {
 }
 
 // getLSPClient 按 root + 命令复用语言服务器；同一 root 的请求串行执行。
-func getLSPClient(ctx context.Context, cmd string, args []string, root string) (string, *lspEntry, error) {
+func getLSPClient(ctx context.Context, cmd string, args []string, root, sandboxMode string) (string, *lspEntry, error) {
 	key := lspPoolKey(root, cmd, args)
 	now := time.Now()
 
@@ -65,7 +65,7 @@ func getLSPClient(ctx context.Context, cmd string, args []string, root string) (
 			go oldest.client.Close()
 		}
 	}
-	client, err := lsp.Start(ctx, cmd, args, root)
+	client, err := lsp.Start(ctx, cmd, args, root, sandboxMode)
 	if err != nil {
 		return "", nil, err
 	}
@@ -146,7 +146,7 @@ func runLSP(ctx *Context, args map[string]interface{}) (Result, error) {
 	}
 	startCtx, cancel := context.WithTimeout(baseCtx, 30*time.Second)
 	defer cancel()
-	key, entry, err := getLSPClient(startCtx, cmd, cmdArgs, root)
+	key, entry, err := getLSPClient(startCtx, cmd, cmdArgs, root, ctx.SandboxMode)
 	if err != nil {
 		return Result{}, err
 	}
