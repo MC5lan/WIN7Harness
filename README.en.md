@@ -18,7 +18,7 @@
 </p>
 
 > [!NOTE]
-> **Status: v3.4.0, actively maintained.** Chinese is the primary documentation language. MIT licensed; commercial use is allowed under the license.
+> **Status: v3.4.1, actively maintained.** Chinese is the primary documentation language. MIT licensed; commercial use is allowed under the license.
 
 ---
 
@@ -28,21 +28,30 @@
 
 | Platform | Installer | Portable |
 | :--- | :--- | :--- |
-| **Windows 7 x64** | [`WIN7Harness-v3.4.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.0-amd64-Setup.exe) (~156 MB) | [`...-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.0-amd64-win7.zip) |
-| **Windows 7 x86** | [`WIN7Harness-v3.4.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.0-386-Setup.exe) (~143 MB) | [`...-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.0-386-win7.zip) |
+| **Windows 7 x64** | [`WIN7Harness-v3.4.1-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.1-amd64-Setup.exe) (~156 MB) | [`...-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.1-amd64-win7.zip) |
+| **Windows 7 x86** | [`WIN7Harness-v3.4.1-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.1-386-Setup.exe) (~143 MB) | [`...-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.1-386-win7.zip) |
 
 Each installer contains only the matching EXE and WebView2 runtime. There is no combined dual-architecture package.
 
 ### Gitee (China code mirror)
 
-The Gitee repository mirrors the source and the `v3.4.0` tag. Large release attachments remain on GitHub because Gitee limits each attachment to 100 MB.
+The Gitee repository mirrors the source and the `v3.4.1` tag. Large release attachments remain on GitHub because Gitee limits each attachment to 100 MB.
 
 - [Gitee mirror](https://gitee.com/mc5lan/WIN7Harness)
-- [GitHub Release v3.4.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.4.0)
+- [GitHub Release v3.4.1](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.4.1)
 
 > Source, version and license match GitHub; download large binaries from GitHub to avoid incomplete mirror attachments.
 
 ---
+
+## What's new in v3.4.1: proper Markdown rendering
+
+- Fenced code blocks (``` and ~~~) with language label, preserved whitespace and horizontal scrolling.
+- Block syntax: headings, ordered/unordered lists, blockquotes, horizontal rules and tables.
+- Inline syntax: bold, italic, strikethrough, inline code and http(s) links.
+- Safe rendering: builds DOM with `textContent`; model output is never treated as HTML. Links are limited to http(s).
+- Streaming still batches deltas every 40ms, preserving auto-scroll and long-answer behavior.
+- UI probe adds code-block/heading/table checks; host smoke is **129/129**.
 
 ## What's new in v3.4.0: agent-level eval
 
@@ -116,7 +125,7 @@ The point: P0 made quality measurable, P1 made long sessions recoverable, P2 tig
 
 | Claim | How to verify |
 | :--- | :--- |
-| Runs on real Win7 SP1, not just cross-compiled | Win7 SP1 x64 VM: amd64/386 selftest **75 PASS / 0 FAIL / 2 SKIP**; see [v3.4.0 selftest](docs/win7-validation-20261204-v340.md) and [unified validation](docs/win7-validation-20261204.md) |
+| Runs on real Win7 SP1, not just cross-compiled | Win7 SP1 x64 VM: amd64/386 selftest **75 PASS / 0 FAIL / 2 SKIP**; see [v3.4.1 selftest](docs/win7-validation-20261204-v341.md) and [unified validation](docs/win7-validation-20261204.md) |
 | Bundled WebView2 Fixed 109, no Evergreen | Same VM: amd64/386 UI probe **123/123, 0 failures**; package contains `WebView2\109.0.1518.78\{x64|x86}` |
 | 32/64-bit separate delivery | Separate Setup/ZIP; 386 tested under WOW64 on Win7 x64 |
 | Ask-by-default command policy | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
@@ -282,7 +291,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-Current Win7 evidence: amd64 UI probe **123/123**, 386 (WOW64) UI probe **123/123**, selftest **75 PASS / 0 FAIL / 2 SKIP**. v3.4.0 selftest: [20261204-v340](docs/win7-validation-20261204-v340.md); full UI baseline: [2026-12-04 unified validation](docs/win7-validation-20261204.md).
+Current Win7 evidence: amd64 UI probe **123/123**, 386 (WOW64) UI probe **123/123**, selftest **75 PASS / 0 FAIL / 2 SKIP**. v3.4.1 selftest: [20261204-v341](docs/win7-validation-20261204-v341.md); full UI baseline: [2026-12-04 unified validation](docs/win7-validation-20261204.md).
 
 ---
 

@@ -118,6 +118,7 @@ ok('审批默认焦点在拒绝', /focusModal\('modal','#mCancel'\)/.test(js));
 section('关键行为回归');
 ok('自动滚动保护保留', /autoScroll=chat\.scrollTop\+chat\.clientHeight>=chat\.scrollHeight-40/.test(js));
 ok('流式渲染保留', /renderMarkdownAndFollow/.test(js));
+ok('Markdown 代码块/表格', /md-code/.test(js) && /md-table/.test(js) && /md-quote/.test(js));
 ok('工具折叠记忆保留', /w7h\.tools\./.test(js));
 ok('发送前未配置跳设置', /请先配置模型端点与 API Key/.test(js));
 ok('slash 命令保留', /window\.slash/.test(js));
