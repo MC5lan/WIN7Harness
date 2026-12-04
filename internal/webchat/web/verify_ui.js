@@ -52,6 +52,7 @@ const jsIcons = [...js.matchAll(/ico\('(i-[a-z]+)'/g)].map(m => m[1]);
 const jsIcons2 = [...js.matchAll(/return '(i-[a-z]+)'/g)].map(m => m[1]);
 const missing = [...new Set([...jsIcons, ...jsIcons2])].filter(n => !html.includes('id="' + n + '"'));
 ok('JS 引用的图标都已定义', missing.length === 0, missing.join(','));
+ok('SVG 字符串不直接 appendChild', !/appendChild\(ico\(/.test(js));
 
 // ── 4. 令牌体系 ──
 section('设计令牌');
