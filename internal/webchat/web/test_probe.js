@@ -279,6 +279,11 @@
   window.agentEvent({ kind: 'turn_end', usage: { total_tokens: 1 } });
   check('markdown-bold', document.querySelectorAll('.msg:not(.toolmsg) .bubble strong').length > 0,
     document.querySelectorAll('.msg:not(.toolmsg) .bubble strong').length);
+  const mdProbe = document.createElement('div');
+  formatMarkdownInto(mdProbe, '## 标题\n\n```go\nfmt.Println("x")\n```\n\n| a | b |\n| --- | --- |\n| 1 | 2 |');
+  const codeProbe = mdProbe.querySelector('.md-code code');
+  check('markdown-blocks', !!mdProbe.querySelector('.md-h') && !!codeProbe && codeProbe.textContent.indexOf('fmt.Println') >= 0 && !!mdProbe.querySelector('.md-table'),
+    codeProbe ? codeProbe.textContent : 'missing code');
 
   window.showView('chat');
   window.renderHistory([{ role: 'WIN7 Harness', text: 'start' }]);

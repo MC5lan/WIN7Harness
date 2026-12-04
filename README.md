@@ -20,7 +20,7 @@
 </p>
 
 > [!NOTE]
-> **项目状态：v3.4.0，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
+> **项目状态：v3.4.1，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
 > 使用 **MIT License**，可个人/商业使用、修改、私有部署；保留 `LICENSE` 与版权声明即可。
 > 商业支持与定制见 [COMMERCIAL.md](COMMERCIAL.md)。
 
@@ -32,21 +32,32 @@
 
 | 系统 | 安装包 | 便携包 |
 | :--- | :--- | :--- |
-| **64 位 Windows 7** | [`WIN7Harness-v3.4.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.0-amd64-Setup.exe) · 约 156 MB | [`WIN7Harness-v3.4.0-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.0-amd64-win7.zip) |
-| **32 位 Windows 7** | [`WIN7Harness-v3.4.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.0-386-Setup.exe) · 约 143 MB | [`WIN7Harness-v3.4.0-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.0-386-win7.zip) |
+| **64 位 Windows 7** | [`WIN7Harness-v3.4.1-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.1-amd64-Setup.exe) · 约 156 MB | [`WIN7Harness-v3.4.1-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.1-amd64-win7.zip) |
+| **32 位 Windows 7** | [`WIN7Harness-v3.4.1-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.1-386-Setup.exe) · 约 143 MB | [`WIN7Harness-v3.4.1-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.1-386-win7.zip) |
 
 每个 GitHub 安装包只包含**对应架构**的 exe 和 WebView2：amd64 包带 x64 运行时，386 包带 x86 运行时。没有双架构合并包，也不需要再下载另一套架构。
 
 ### Gitee（国内代码镜像）
 
-Gitee 仓库已同步源码和 `v3.4.0` tag；Release 大附件受 100 MB 限制，安装包/便携包以 GitHub 为准。
+Gitee 仓库已同步源码和 `v3.4.1` tag；Release 大附件受 100 MB 限制，安装包/便携包以 GitHub 为准。
 
 - [Gitee 镜像仓库](https://gitee.com/mc5lan/WIN7Harness)
-- [GitHub Release v3.4.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.4.0)
+- [GitHub Release v3.4.1](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.4.1)
 
 > 源码、版本号和许可证与 GitHub 一致；大文件下载走 GitHub，避免国内镜像附件不完整。
 
 ---
+
+## 🆕 v3.4.1：会话 Markdown 完整渲染
+
+修掉“聊天里 Codex/模型输出看起来像纯文本”的问题：
+
+- **围栏代码块**：``` 和 ~~~ 都支持，保留语言标签，`pre` 横向滚动，不再把反引号当正文。
+- **块级语法**：标题、无序/有序列表、引用、分隔线、表格。
+- **行内语法**：粗体、斜体、删除线、行内代码、http(s) 链接。
+- **安全渲染**：全部用 DOM `textContent` 构建，不把模型输出当 HTML；链接只接受 http(s)。
+- **流式不丢**：仍按 40ms 合并增量重绘，长回答和自动滚动行为保留。
+- UI 探针新增代码块/标题/表格检查，host smoke 为 **129/129**。
 
 ## 🆕 v3.4.0：Agent 层评测
 
@@ -131,7 +142,7 @@ HTTP 自动上传仍然**刻意不做**：当前没有接收端、保留期和�
 
 | 差异化 | 怎么验证（不靠口号） |
 | :--- | :--- |
-| 真 Win7 SP1 可跑，不只是“交叉编译通过” | Win7 SP1 x64 VM：amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**；见 [v3.4.0 自检](docs/win7-validation-20261204-v340.md) 与 [2026-12-04 统一验证](docs/win7-validation-20261204.md) |
+| 真 Win7 SP1 可跑，不只是“交叉编译通过” | Win7 SP1 x64 VM：amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**；见 [v3.4.1 自检](docs/win7-validation-20261204-v341.md) 与 [2026-12-04 统一验证](docs/win7-validation-20261204.md) |
 | 自带 WebView2 Fixed 109，不装 Evergreen | 同一 VM 上 amd64/386 UI 探针 **123/123、0 failures**；完整包内含 `WebView2\109.0.1518.78\{x64|x86}` |
 | 32/64 位分架构交付 | amd64 与 386 分别有独立 Setup/ZIP；386 在 Win7 x64 的 WOW64 实测 |
 | 命令默认询问，不拿 `auto` 当安全模式 | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
@@ -363,7 +374,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-当前 Win7 证据：amd64 UI 探针 **123/123**，386（WOW64）UI 探针 **123/123**，两者自检 **75 PASS / 0 FAIL / 2 SKIP**。v3.4.0 自检见 [20261204-v340](docs/win7-validation-20261204-v340.md)，完整 UI 基线见 [2026-12-04 统一验证](docs/win7-validation-20261204.md)。
+当前 Win7 证据：amd64 UI 探针 **123/123**，386（WOW64）UI 探针 **123/123**，两者自检 **75 PASS / 0 FAIL / 2 SKIP**。v3.4.1 自检见 [20261204-v341](docs/win7-validation-20261204-v341.md)，完整 UI 基线见 [2026-12-04 统一验证](docs/win7-validation-20261204.md)。
 
 ---
 
