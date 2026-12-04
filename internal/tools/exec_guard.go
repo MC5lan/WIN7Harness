@@ -32,6 +32,19 @@ func guardBroadCommand(cmdline string) error {
 	case (strings.Contains(low, "get-childitem") || strings.Contains(low, "gci ")) &&
 		(strings.Contains(low, "-recurse") || strings.Contains(low, " -r ")):
 		broad = true
+	case strings.Contains(low, "robocopy ") &&
+		(strings.Contains(low, " /s") || strings.Contains(low, " /e") ||
+			strings.Contains(low, " /mir") || strings.Contains(low, " /purge")):
+		broad = true
+	case strings.Contains(low, "forfiles ") &&
+		(strings.Contains(low, " /s") || strings.Contains(low, " /c")):
+		broad = true
+	case strings.Contains(low, "cipher ") && strings.Contains(low, " /w"):
+		broad = true
+	case strings.Contains(low, "takeown ") && strings.Contains(low, " /f"):
+		broad = true
+	case strings.Contains(low, "sdelete "):
+		broad = true
 	}
 	if !broad {
 		return nil
