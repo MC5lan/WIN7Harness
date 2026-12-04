@@ -364,7 +364,6 @@ type contextCacheState struct {
 	ctxMu     sync.Mutex
 	ctxAt     time.Time
 	ctxMsgs   int
-	ctxChars  int
 	ctxTokens int
 }
 
@@ -372,7 +371,6 @@ func (s *contextCacheState) reset() {
 	s.ctxMu.Lock()
 	s.ctxAt = time.Time{}
 	s.ctxMsgs = 0
-	s.ctxChars = 0
 	s.ctxTokens = 0
 	s.ctxMu.Unlock()
 }
