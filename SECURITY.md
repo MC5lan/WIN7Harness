@@ -21,6 +21,12 @@ https://github.com/MC5lan/WIN7Harness/security/advisories/new
 - 会话、附件、快照、日志、代码索引
 - 可选的远程指挥台配对 token、MCP 凭据
 
+## 命令执行
+
+- `auto` 模式只自动放行只读白名单（如 `dir`、`type`、`where`、`git status`、`go version`）；未知命令和写命令默认询问用户。
+- 删除/覆盖/提权类命令（`del /s`、`rd /s`、`robocopy /MIR`、`takeown`、`sdelete`、`cipher /w`、`icacls /grant` 等）按高危处理。
+- `run_command` 的工作区外 `cwd`、全盘递归搜索、UNC 路径都会先确认或直接拒绝；无法确认时 fail-closed。
+
 ## 建议
 
 - 不要在公共仓库提交 `config.json`、`data/`、`sessions/`、`keys/`、更新私钥。

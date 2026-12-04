@@ -1,4 +1,6 @@
-// Command evolve 是 WIN7 Harness 自迭代（RSI-lite）的无界面入口。
+// Command evolve 是 WIN7 Harness 自迭代（RSI-lite）的开发工具，不进入交付包：
+// build-release.ps1 / release.yml 只构建 Win7Harness 与 Gitee 引导器，
+// 需要时用 `go run ./cmd/evolve` 单独运行。
 //
 // Stage 0 只做影子迭代：候选合入 rsi/auto，不动 main。
 // 用法示例：
