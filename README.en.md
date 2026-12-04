@@ -33,13 +33,14 @@
 
 Each installer contains only the matching EXE and WebView2 runtime. There is no combined dual-architecture package.
 
-### Gitee (China mirror)
+### Gitee (China code mirror)
 
-Gitee limits each release attachment to 100 MB. Use the small bootstrap:
+The Gitee repository mirrors the source and the `v3.2.0` tag. Large release attachments remain on GitHub because Gitee limits each attachment to 100 MB.
 
-- [`WIN7Harness-Gitee-Downloader.exe`](https://gitee.com/mc5lan/WIN7Harness/releases/download/v3.2.0/WIN7Harness-Gitee-Downloader.exe) (~5 MB)
-- It detects 64/32-bit Windows, downloads the matching Setup parts from Gitee, verifies SHA-256, and starts the installer.
-- Manual `.001/.002/.003` parts and `JOIN-*.bat` helpers are also published in the Gitee Release.
+- [Gitee mirror](https://gitee.com/mc5lan/WIN7Harness)
+- [GitHub Release v3.2.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.2.0)
+
+> Source, version and license match GitHub; download large binaries from GitHub to avoid incomplete mirror attachments.
 
 ---
 
