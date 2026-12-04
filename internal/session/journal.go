@@ -1,4 +1,4 @@
-package core
+package session
 
 import (
 	"encoding/hex"
@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"win7harness/internal/core"
 )
 
 // 崩溃与断电恢复（轮次日志）。
@@ -164,7 +165,7 @@ func (j *Journal) writeLocked(convID string, e JournalEntry) error {
 	}
 	p := j.journalPath(convID)
 	tmp := p + ".tmp." + time.Now().Format("150405.000000")
-	if err := WriteFileAtomic(tmp, data, 0o644); err != nil {
+	if err := core.WriteFileAtomic(tmp, data, 0o644); err != nil {
 		return err
 	}
 	if err := os.Rename(tmp, p); err != nil {

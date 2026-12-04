@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"win7harness/internal/session"
 
 	"win7harness/internal/agent"
 	"win7harness/internal/codeidx"
@@ -66,9 +67,9 @@ func caseCrashRecovery(e *env) (Status, string, string) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return StatusFail, "建日志目录失败：" + err.Error(), "检查磁盘权限"
 	}
-	j := core.NewJournal(dir)
+	j := session.NewJournal(dir)
 	conv := "st_conv_1"
-	if err := j.Begin(core.JournalEntry{
+	if err := j.Begin(session.JournalEntry{
 		ConvID:    conv,
 		UserText:  "把 report 目录下的 csv 合成一张表",
 		Model:     "test-model",
@@ -82,7 +83,7 @@ func caseCrashRecovery(e *env) (Status, string, string) {
 	}
 
 	// 模拟"没走 Finish 就掉电"：新建一个实例重新判读，等价于重启。
-	j2 := core.NewJournal(dir)
+	j2 := session.NewJournal(dir)
 	pend, err := j2.Pending()
 	if err != nil {
 		return StatusFail, "判读未完成轮次失败：" + err.Error(), "检查 Journal.Pending 的解析"
@@ -91,12 +92,12 @@ func caseCrashRecovery(e *env) (Status, string, string) {
 		return StatusFail, fmt.Sprintf("应发现 1 条未完成轮次，实得 %d", len(pend)),
 			"检查 Pending 是否按 Finished 标记过滤"
 	}
-	notice := core.RecoveryNotice(pend[0])
+	notice := session.RecoveryNotice(pend[0])
 	if !strings.Contains(notice, "csv") {
 		return StatusFail, "恢复提示里看不到原始意图：" + notice,
 			"检查 RecoveryNotice 是否带上 UserText 摘要"
 	}
-	prompt := core.RecoveryPrompt(pend[0])
+	prompt := session.RecoveryPrompt(pend[0])
 	if !strings.Contains(prompt, "run_command") {
 		return StatusFail, "续做提示里丢失了最后一步工具：" + prompt,
 			"检查 RecoveryPrompt 是否带上 LastTool"
@@ -106,7 +107,7 @@ func caseCrashRecovery(e *env) (Status, string, string) {
 	if err := j2.Finish(conv); err != nil {
 		return StatusFail, "收尾失败：" + err.Error(), "检查 Journal.Finish"
 	}
-	if left, _ := core.NewJournal(dir).Pending(); len(left) != 0 {
+	if left, _ := session.NewJournal(dir).Pending(); len(left) != 0 {
 		return StatusFail, "已收尾的轮次仍被判为未完成", "检查 Finished 标记的写入与判读"
 	}
 	return StatusPass, "断电恢复链路完好：能定位未完成轮次并给出续做提示", ""

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+	"win7harness/internal/session"
 
 	"win7harness/internal/core"
 )
@@ -343,12 +344,12 @@ func runWriteFile(ctx *Context, args map[string]interface{}) (Result, error) {
 		return Result{}, err
 	}
 	// 写前快照失败不写：快照是唯一的后悔药，吞掉它再写等于裸奔。
-	if err := core.SnapshotFile(p); err != nil {
+	if err := session.SnapshotFile(p); err != nil {
 		return Result{}, fmt.Errorf("写前快照失败：%v——已中止（未写文件）", err)
 	}
 	if err := core.WriteFileAtomic(p, data, 0o644); err != nil {
 		// 写失败：原子写保证原文件没被动过，把这条快照撤掉，别污染 /undo 栈
-		core.DiscardLastSnapshot()
+		session.DiscardLastSnapshot()
 		return Result{}, fmt.Errorf("写入失败（原文件未改动）：%v", err)
 	}
 	verb := "创建"
@@ -422,11 +423,11 @@ func runEditFile(ctx *Context, args map[string]interface{}) (Result, error) {
 		return Result{}, err
 	}
 	// 写前快照失败不写：快照是唯一的后悔药。
-	if err := core.SnapshotFile(p); err != nil {
+	if err := session.SnapshotFile(p); err != nil {
 		return Result{}, fmt.Errorf("写前快照失败：%v——已中止（未改文件）", err)
 	}
 	if err := core.WriteFileAtomic(p, data, 0o644); err != nil {
-		core.DiscardLastSnapshot()
+		session.DiscardLastSnapshot()
 		return Result{}, fmt.Errorf("写入失败（原文件未改动）：%v", err)
 	}
 	noteRead(ctx, p)
@@ -806,7 +807,7 @@ func runDelete(ctx *Context, args map[string]interface{}) (Result, error) {
 	}
 	if !st.IsDir() {
 		// 删除前快照失败不删：删了就没了，快照是唯一的后悔药。
-		if err := core.SnapshotFile(p); err != nil {
+		if err := session.SnapshotFile(p); err != nil {
 			return Result{}, fmt.Errorf("删除前快照失败：%v——已中止", err)
 		}
 		if err := os.Remove(p); err != nil {

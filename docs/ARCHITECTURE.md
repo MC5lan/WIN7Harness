@@ -17,7 +17,8 @@ WebView2 Fixed 109 UI
           ├─ internal/llm  OpenAI 兼容客户端、TLS/代理、流式、重试
           ├─ internal/tools 文件/命令/Git/测试/索引/MCP/技能
           ├─ internal/update 更新清单、签名、GitHub/Gitee 源、下载/替换
-          └─ internal/core 配置、策略、快照、日志、会话、路径与通用基础
+          ├─ internal/session 会话索引、轮次日志、快照/撤销、checkpoint
+          └─ internal/core 配置、路径、存储基座与通用基础
 ```
 
 ### Agent 状态机

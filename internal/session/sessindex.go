@@ -3,7 +3,7 @@
 // 为什么放在 core 而不是 app：会话文件结构是"磁盘契约"，
 // 手机端（远程 API）、/find、以及自检都需要读它；
 // 放在 app（windows tag 包）里就没法在 Linux 上跑自检。
-package core
+package session
 
 import (
 	"compress/gzip"
@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"win7harness/internal/core"
 )
 
 // SessionBrief 会话摘要，够手机端列表显示。
@@ -80,7 +81,7 @@ func readSessionScan(dir, id string, keepFrom, keepMax int) (*sessScanResult, in
 			if zerr != nil {
 				// 声明 gzip 却解不开：记日志并让下一个候选接上，别拿压缩字节去 json 解析
 				_ = f.Close()
-				Logf("会话 %s%s 疑似损坏（gzip 头：%v），尝试下一个候选文件", id, ext, zerr)
+				core.Logf("会话 %s%s 疑似损坏（gzip 头：%v），尝试下一个候选文件", id, ext, zerr)
 				continue
 			}
 			rc = &capReadCloser{r: zr, u: multiCloser{zr, f}, max: maxDecompressedBytes}
@@ -88,7 +89,7 @@ func readSessionScan(dir, id string, keepFrom, keepMax int) (*sessScanResult, in
 		res, perr := scanSessionLite(rc, keepFrom, keepMax)
 		_ = rc.Close()
 		if perr != nil {
-			Logf("会话 %s%s 解析失败：%v（尝试下一个候选文件）", id, ext, perr)
+			core.Logf("会话 %s%s 解析失败：%v（尝试下一个候选文件）", id, ext, perr)
 			continue
 		}
 		return res, st.Size(), nil
@@ -161,8 +162,8 @@ func saveSessionIndexCache(dir string, entries map[string]sessionIndexCacheEntry
 		return
 	}
 	// 缓存是加速层，写失败不影响列表；用原子写避免半截 JSON。
-	if err := WriteFileAtomic(sessionIndexCachePath(dir), b, 0o600); err != nil {
-		Logf("会话索引缓存写入失败：%v", err)
+	if err := core.WriteFileAtomic(sessionIndexCachePath(dir), b, 0o600); err != nil {
+		core.Logf("会话索引缓存写入失败：%v", err)
 	}
 }
 
