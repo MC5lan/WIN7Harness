@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"context"
 	"os/exec"
 	"strings"
 )
@@ -9,7 +10,16 @@ import (
 // GitRun 在工作目录 dir 执行一条 git 命令，返回合并后的标准输出。
 // 用于 /diff、/commit 等本地版本管理操作，不经过模型。
 func GitRun(dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+	return GitRunContext(context.Background(), dir, args...)
+}
+
+// GitRunContext 与 GitRun 相同，但允许调用方用 ctx 取消 git 子进程。
+// 新增代码优先用它；旧调用点保持 GitRun 兼容。
+func GitRunContext(ctx context.Context, dir string, args ...string) (string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	hideWindow(cmd)
 	var out, errb bytes.Buffer

@@ -3,6 +3,7 @@
 package mcp
 
 import (
+	"context"
 	"fmt"
 	"os/exec"
 	"strconv"
@@ -14,7 +15,7 @@ import (
 
 // killProcessTreePS 按 PID 树收割（MCP 的 npx/uvx 经常派生孙进程）。
 func killProcessTreePS(pid int) {
-	c := exec.Command("taskkill", "/F", "/T", "/PID", strconv.Itoa(pid))
+	c := exec.CommandContext(context.Background(), "taskkill", "/F", "/T", "/PID", strconv.Itoa(pid))
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	_ = c.Run()
 }
@@ -68,7 +69,7 @@ func newMCPCommand(command string, args []string) (*exec.Cmd, error) {
 	// .exe/.com 直接起，跳过 cmd 层
 	lower := strings.ToLower(cmd)
 	if strings.HasSuffix(lower, ".exe") || strings.HasSuffix(lower, ".com") {
-		return exec.Command(cmd, args...), nil
+		return exec.CommandContext(context.Background(), cmd, args...), nil
 	}
 	parts := make([]string, 0, len(args)+1)
 	parts = append(parts, quoteForCmd(cmd))
@@ -78,7 +79,7 @@ func newMCPCommand(command string, args []string) (*exec.Cmd, error) {
 	// 整行再包一层引号："... "x y" ... "
 	// /s 剥离外层首尾引号后，内层引号保留，.cmd 拿到的就是正确拆分的参数。
 	line := `""` + strings.Join(parts, " ") + `""`
-	return exec.Command("cmd.exe", "/d", "/s", "/c", line), nil
+	return exec.CommandContext(context.Background(), "cmd.exe", "/d", "/s", "/c", line), nil
 }
 
 // quoteForCmd 含空格或 & | < > ^ 的参数加双引号（此类字符在双引号内是字面量）。

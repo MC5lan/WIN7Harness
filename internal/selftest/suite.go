@@ -108,7 +108,9 @@ func (e *env) path(name string) string { return filepath.Join(e.workDir, name) }
 // core.Load() 读到的就是沙箱里的默认配置。
 func Run(opt Options) *Report {
 	if opt.Timeout <= 0 {
-		opt.Timeout = 30 * time.Second
+		// P0 起评测基线含 40+ 个用例，其中 Go 测试/诊断在旧机上可能超过 30s；
+		// 给一个能覆盖完整 base 层的上限，避免把“慢”误判为“卡死”。
+		opt.Timeout = 90 * time.Second
 	}
 	// 先准备沙箱数据目录
 	ownDataDir := false

@@ -32,7 +32,7 @@ func TestResetClearsAllComponentState(t *testing.T) {
 	e.promptStats = []PromptSection{{ID: "x"}}
 	e.promptTotal, e.prefixChars, e.prefixBreaks = 1, 2, 3
 	e.promptPrefixHash, e.lastPrompt = "h", "p"
-	e.ctxMsgs, e.ctxChars, e.ctxTokens = 1, 2, 3
+	e.ctxMsgs, e.ctxTokens = 1, 2
 	e.ctxAt = time.Now()
 	e.turnLog = &TurnLog{}
 	e.board = &TaskBoard{}
@@ -67,7 +67,7 @@ func TestResetClearsAllComponentState(t *testing.T) {
 	if e.promptStats != nil || e.promptTotal != 0 || e.lastPrompt != "" || e.promptPrefixHash != "" || e.prefixBreaks != 0 {
 		t.Fatalf("prompt state not cleared: %v", &e.promptState)
 	}
-	if !e.ctxAt.IsZero() || e.ctxMsgs != 0 || e.ctxChars != 0 || e.ctxTokens != 0 {
+	if !e.ctxAt.IsZero() || e.ctxMsgs != 0 || e.ctxTokens != 0 {
 		t.Fatalf("context cache not cleared: %v", &e.contextCacheState)
 	}
 	if e.turnLog != nil {

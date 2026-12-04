@@ -385,7 +385,7 @@ func applyPatchFile(dir, patch string) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("git", "apply", "--whitespace=nowarn", abs)
+	cmd := exec.CommandContext(context.Background(), "git", "apply", "--whitespace=nowarn", abs)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -450,7 +450,7 @@ func printStatus(repo, base, target string) {
 }
 
 func gitText(repo string, args ...string) string {
-	cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+	cmd := exec.CommandContext(context.Background(), "git", append([]string{"-C", repo}, args...)...)
 	out, err := cmd.Output()
 	if err != nil {
 		return ""

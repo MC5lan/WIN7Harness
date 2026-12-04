@@ -6,6 +6,7 @@ package selftest
 // 取向与 v1.24 一致：造真实数据走主路径，断言可观测结果；不依赖网络与模型。
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -99,7 +100,7 @@ func caseGitFlow(e *env) (Status, string, string) {
 	}
 	defer os.RemoveAll(dir)
 	run := func(args ...string) (string, error) {
-		cmd := exec.Command("git", args...)
+		cmd := exec.CommandContext(context.Background(), "git", args...)
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(),
 			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")

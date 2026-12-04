@@ -51,36 +51,6 @@ func (e *Engine) contextTokenLimit() int {
 	return limit
 }
 
-func estimateChars(msgs []llm.Message) int {
-	total := 0
-	for i := range msgs {
-		total += messageSize(&msgs[i])
-	}
-	return total
-}
-
-// messageSize 估算一条消息的字符成本；图片 data URL 按字符数计入——
-// 此前完全不计 Parts，多图长会话会低估上下文几个数量级，
-// 该压缩时压不动，或每轮带着几百 KB 请求体硬塞进 32 位地址空间。
-func messageSize(m *llm.Message) int {
-	// Reasoning 只保留在本地 UI，不会发回模型，也不计入上下文预算。
-	l := len(m.Content) + 40
-	for _, tc := range m.ToolCalls {
-		l += len(tc.Function.Arguments) + 20
-	}
-	for _, p := range m.Parts {
-		switch p.Type {
-		case "image_url":
-			if p.ImageURL != nil {
-				l += len(p.ImageURL.URL)
-			}
-		default:
-			l += len(p.Text)
-		}
-	}
-	return l
-}
-
 // compactIfNeeded 在上下文接近预算时自动压缩，返回是否发生压缩。
 func (e *Engine) compactIfNeeded(ctx context.Context) bool {
 	e.mu.Lock()
@@ -235,7 +205,7 @@ func (e *Engine) Compact(ctx context.Context) (string, error) {
 	e.mu.Unlock()
 	e.turnState.incCompact()
 
-	return fmt.Sprintf("已压缩 %d 条早期对话（%d 字符 → 剩余 %d 条）", len(old), estimateChars(old), len(kept)), nil
+	return fmt.Sprintf("已压缩 %d 条早期对话（约 %d tokens → 剩余 %d 条）", len(old), estimateMessagesTokens(old), len(kept)), nil
 }
 
 // compactTranscriptChars 是送给摘要模型的转录字符上限。
@@ -265,19 +235,19 @@ func clip(s string, n int) string {
 	return s
 }
 
-// Stats 返回上下文消息条数与估算字符数，供 /status 展示。
+// Stats 返回上下文消息条数与估算 token 数，供 /status 展示。
 func (e *Engine) Stats() (int, int) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return len(e.Messages), estimateChars(e.Messages)
+	return len(e.Messages), estimateMessagesTokens(e.Messages)
 }
 
-// ContextInfo 返回上下文占用（条数/字符/token）、窗口与预算，供 /context 与界面展示。
+// ContextInfo 返回上下文占用（条数/token）、窗口与预算，供 /context 与界面展示。
 // 结果缓存 500ms：侧栏每帧都会调用，不能每帧遍历全部历史做 token 估算。
-func (e *Engine) ContextInfo() (msgs, chars, histTokens, window, limit int) {
+func (e *Engine) ContextInfo() (msgs, histTokens, window, limit int) {
 	e.ctxMu.Lock()
 	if !e.ctxAt.IsZero() && time.Since(e.ctxAt) < 500*time.Millisecond {
-		msgs, chars, histTokens = e.ctxMsgs, e.ctxChars, e.ctxTokens
+		msgs, histTokens = e.ctxMsgs, e.ctxTokens
 		e.ctxMu.Unlock()
 		window = e.contextWindow()
 		limit = e.contextTokenLimit()
@@ -287,24 +257,23 @@ func (e *Engine) ContextInfo() (msgs, chars, histTokens, window, limit int) {
 
 	e.mu.Lock()
 	msgs = len(e.Messages)
-	chars = estimateChars(e.Messages)
 	histTokens = estimateMessagesTokens(e.Messages)
 	e.mu.Unlock()
 
 	e.ctxMu.Lock()
-	e.ctxAt, e.ctxMsgs, e.ctxChars, e.ctxTokens = time.Now(), msgs, chars, histTokens
+	e.ctxAt, e.ctxMsgs, e.ctxTokens = time.Now(), msgs, histTokens
 	e.ctxMu.Unlock()
 	window = e.contextWindow()
 	limit = e.contextTokenLimit()
 	return
 }
 
-// ToolDefsStats 返回本轮工具定义数量与估算字符数。
-func (e *Engine) ToolDefsStats() (n, chars int) {
+// ToolDefsStats 返回本轮工具定义数量与估算 token 数。
+func (e *Engine) ToolDefsStats() (n, tokens int) {
 	defs := e.toolDefsForTurn()
 	for _, d := range defs {
 		n++
-		chars += len(d.Function.Name) + len(d.Function.Description) + len(d.Function.Parameters)
+		tokens += estimateTokens(d.Function.Name) + estimateTokens(d.Function.Description) + estimateTokens(string(d.Function.Parameters))
 	}
 	return
 }

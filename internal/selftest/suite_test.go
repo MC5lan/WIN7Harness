@@ -13,7 +13,7 @@ func TestRunSuite(t *testing.T) {
 	rep := Run(Options{
 		WorkDir: t.TempDir(),
 		DataDir: t.TempDir(),
-		Timeout: 20 * time.Second,
+		Timeout: 90 * time.Second,
 	})
 	t.Log("\n" + rep.Text())
 
