@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"win7harness/internal/policy"
 
 	"win7harness/internal/agent"
 	"win7harness/internal/core"
@@ -105,7 +106,7 @@ func caseBackgroundTasks(e *env) (Status, string, string) {
 // ST46 审批策略：deny 优先、allow 命中、ask 默认、plan 只读、目录白名单。
 func casePermPolicy(e *env) (Status, string, string) {
 	outsideDir := filepath.Join(filepath.Dir(e.workDir), "harness-allowed")
-	pol := core.NewPolicyFromRules("ask", []string{
+	pol := policy.NewPolicyFromRules("ask", []string{
 		"allow:run_command:git status",
 		"deny:run_command:format *",
 		"ask:write_file:*.env",
@@ -116,14 +117,14 @@ func casePermPolicy(e *env) (Status, string, string) {
 		tool   string
 		target string
 		write  bool
-		danger core.RiskLevel
+		danger policy.RiskLevel
 		want   string
 	}{
-		{"命中 allow", "run_command", "git status --short", true, core.RiskSafe, "allow"},
-		{"命中 deny", "run_command", "format C: /q", true, core.RiskDanger, "deny"},
-		{"默认 ask", "write_file", filepath.Join(e.workDir, "a.txt"), true, core.RiskSafe, "ask"},
-		{"只读放行", "read_file", filepath.Join(e.workDir, "a.txt"), false, core.RiskSafe, "allow"},
-		{"越界未白名单", "write_file", filepath.Join(filepath.Dir(e.workDir), "elsewhere", "b.txt"), true, core.RiskSafe, "ask"},
+		{"命中 allow", "run_command", "git status --short", true, policy.RiskSafe, "allow"},
+		{"命中 deny", "run_command", "format C: /q", true, policy.RiskDanger, "deny"},
+		{"默认 ask", "write_file", filepath.Join(e.workDir, "a.txt"), true, policy.RiskSafe, "ask"},
+		{"只读放行", "read_file", filepath.Join(e.workDir, "a.txt"), false, policy.RiskSafe, "allow"},
+		{"越界未白名单", "write_file", filepath.Join(filepath.Dir(e.workDir), "elsewhere", "b.txt"), true, policy.RiskSafe, "ask"},
 	}
 	for _, c := range cases {
 		if got := pol.Decide(c.tool, c.target, c.write, c.danger, e.workDir).Kind; got != c.want {
@@ -133,7 +134,7 @@ func casePermPolicy(e *env) (Status, string, string) {
 	}
 
 	// auto 模式下才看得出白名单的作用：工作区内放行、越界问、越界但在白名单里放行。
-	autoPol := core.NewPolicyFromRules("auto", nil, []string{outsideDir})
+	autoPol := policy.NewPolicyFromRules("auto", nil, []string{outsideDir})
 	autoCases := []struct {
 		name   string
 		target string
@@ -144,18 +145,18 @@ func casePermPolicy(e *env) (Status, string, string) {
 		{"越界但在白名单", filepath.Join(outsideDir, "c.txt"), "allow"},
 	}
 	for _, c := range autoCases {
-		if got := autoPol.Decide("write_file", c.target, true, core.RiskSafe, e.workDir).Kind; got != c.want {
+		if got := autoPol.Decide("write_file", c.target, true, policy.RiskSafe, e.workDir).Kind; got != c.want {
 			return StatusFail, fmt.Sprintf("auto 模式 %s：判定 %s（期望 %s）", c.name, got, c.want),
 				"目录白名单要能放开工作区外的指定目录"
 		}
 	}
 
 	// plan 模式：写操作一律拒绝，只读仍放行。
-	pol.Mode = core.PermPlan
-	if got := pol.Decide("write_file", filepath.Join(e.workDir, "x.txt"), true, core.RiskSafe, e.workDir).Kind; got != "deny" {
+	pol.Mode = policy.PermPlan
+	if got := pol.Decide("write_file", filepath.Join(e.workDir, "x.txt"), true, policy.RiskSafe, e.workDir).Kind; got != "deny" {
 		return StatusFail, "计划模式下写操作判定为 " + got, "只读模式必须拦住写盘"
 	}
-	if got := pol.Decide("read_file", filepath.Join(e.workDir, "x.txt"), false, core.RiskSafe, e.workDir).Kind; got != "allow" {
+	if got := pol.Decide("read_file", filepath.Join(e.workDir, "x.txt"), false, policy.RiskSafe, e.workDir).Kind; got != "allow" {
 		return StatusFail, "计划模式下只读操作判定为 " + got, "只读模式不应拦住读操作"
 	}
 
@@ -163,8 +164,8 @@ func casePermPolicy(e *env) (Status, string, string) {
 	if _, err := pol.Add("deny", "run_command:del *"); err != nil {
 		return StatusFail, "加规则失败：" + err.Error(), "检查 Policy.Add 的规则规范化"
 	}
-	back := core.NewPolicyFromRules("ask", pol.FlatRules(), nil)
-	if got := back.Decide("run_command", "del /s /q d", true, core.RiskSafe, e.workDir).Kind; got != "deny" {
+	back := policy.NewPolicyFromRules("ask", pol.FlatRules(), nil)
+	if got := back.Decide("run_command", "del /s /q d", true, policy.RiskSafe, e.workDir).Kind; got != "deny" {
 		return StatusFail, "规则写盘再读回后失效（判定 " + got + "）", "FlatRules 与 SplitPermRules 的格式必须可往返"
 	}
 	return StatusPass, fmt.Sprintf("%d 条判定场景与规则往返全部符合预期", len(cases)+3), ""

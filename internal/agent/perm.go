@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"win7harness/internal/policy"
 
 	"win7harness/internal/core"
 	"win7harness/internal/tools"
@@ -67,11 +68,11 @@ func patchPaths(args map[string]interface{}) []string {
 }
 
 // permRisk 只对命令做风险分级，其它工具的风险由策略模式与写类标记决定。
-func permRisk(name string, args map[string]interface{}) core.RiskLevel {
+func permRisk(name string, args map[string]interface{}) policy.RiskLevel {
 	if name == "run_command" {
-		return core.CommandRisk(tools.Get(args, "command"))
+		return policy.CommandRisk(tools.Get(args, "command"))
 	}
-	return core.RiskSafe
+	return policy.RiskSafe
 }
 
 // permDetail 是确认框正文：把"到底要干什么"写清楚，用户才敢点确定。
@@ -132,20 +133,20 @@ func (e *Engine) setToolAllow(list []string) {
 // 危险命令不需要第二层"安全模式"开关（旧 safe_mode 字段已删除，配置里的同名键被静默忽略）。
 func AutoApproveDecision(autoApprove bool) string {
 	if autoApprove {
-		return core.PermAuto
+		return policy.PermAuto
 	}
-	return core.PermAsk
+	return policy.PermAsk
 }
 
 // PermSummary 给界面展示单行状态（状态栏用）。
-func PermSummary(p *core.Policy) string {
+func PermSummary(p *policy.Policy) string {
 	if p == nil {
 		return "策略：默认"
 	}
 	switch p.Mode {
-	case core.PermAuto:
+	case policy.PermAuto:
 		return "策略：auto"
-	case core.PermPlan:
+	case policy.PermPlan:
 		return "策略：plan"
 	default:
 		return "策略：ask"

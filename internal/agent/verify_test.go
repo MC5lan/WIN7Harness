@@ -7,9 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"win7harness/internal/core"
 	"win7harness/internal/llm"
+	"win7harness/internal/policy"
 )
 
 func TestVerifyEnabledSwitch(t *testing.T) {
@@ -53,7 +52,7 @@ func TestMarkWriteOnlyForWriteTools(t *testing.T) {
 }
 
 func TestAutoVerifyAskModeRequiresOneTimeApproval(t *testing.T) {
-	e := &Engine{Policy: &core.Policy{Mode: core.PermAsk}}
+	e := &Engine{Policy: &policy.Policy{Mode: policy.PermAsk}}
 	asks := 0
 	e.Confirm = func(title, detail string) bool {
 		asks++
@@ -69,12 +68,12 @@ func TestAutoVerifyAskModeRequiresOneTimeApproval(t *testing.T) {
 		t.Fatalf("应只询问一次，实际 %d 次", asks)
 	}
 
-	denied := &Engine{Policy: &core.Policy{Mode: core.PermAsk}, Confirm: func(string, string) bool { return false }}
+	denied := &Engine{Policy: &policy.Policy{Mode: policy.PermAsk}, Confirm: func(string, string) bool { return false }}
 	if denied.autoVerifyApproved() {
 		t.Fatal("用户拒绝后不应执行自动验证")
 	}
 
-	auto := &Engine{Policy: &core.Policy{Mode: core.PermAuto}}
+	auto := &Engine{Policy: &policy.Policy{Mode: policy.PermAuto}}
 	if !auto.autoVerifyApproved() {
 		t.Fatal("auto 模式不应额外询问")
 	}

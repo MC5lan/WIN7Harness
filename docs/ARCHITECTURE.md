@@ -36,7 +36,7 @@ WebView2 Fixed 109 UI
 
 - `internal/tools/registry.go` 定义工具元数据、读写/执行属性与并行安全性。
 - `internal/core/guard.go` 做命令风险分级：只读白名单直接放行，未知/写命令默认询问，高危命令拒绝或强制确认。
-- `internal/core/policy.go` 实现 ask / auto / plan、allow/deny/ask 规则与目录白名单。
+- `internal/policy/policy.go` 实现 ask / auto / plan、allow/deny/ask 规则与目录白名单。
 - 文件路径先 `Clean` 再 `EvalSymlinks`，junction/符号链接越界按工作区外处理。
 
 ### 上下文与输出

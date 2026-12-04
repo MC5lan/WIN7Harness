@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"win7harness/internal/policy"
 
 	"win7harness/internal/core"
 	"win7harness/internal/tools"
@@ -103,7 +104,7 @@ func (e *Engine) runVerify(ctx context.Context) tools.VerifyResult {
 // auto 模式是用户显式选择“自动跑构建/测试”，不再额外弹框；
 // ask 模式代表用户希望执行类操作逐个确认，因此第一次验证前问一次。
 func (e *Engine) autoVerifyApproved() bool {
-	if e.Policy == nil || e.Policy.Mode != core.PermAsk {
+	if e.Policy == nil || e.Policy.Mode != policy.PermAsk {
 		return true
 	}
 	if e.turnState.trusted() {
