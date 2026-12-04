@@ -68,6 +68,10 @@ func TestEngineLoopWritesTurnLog(t *testing.T) {
 	var kinds []string
 	var toolOut string
 	for _, ev := range data.Events {
+		// phase 是 P1 新增的状态机事件，不参与原来的消息顺序断言。
+		if ev.Kind == turnEventPhase {
+			continue
+		}
 		kinds = append(kinds, ev.Kind)
 		if ev.Kind == turnEventToolResult && ev.Message != nil {
 			toolOut = ev.Message.Content
