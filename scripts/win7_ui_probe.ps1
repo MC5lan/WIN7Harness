@@ -1,4 +1,4 @@
-﻿# Win7 真机/VM 上的 WebView2 UI 探针。
+# Win7 真机/VM 上的 WebView2 UI 探针。
 # 使用内置 test_probe.js：启动产品 exe，等待页面把报告写到 WIN7H_WEBCHAT_TEST_REPORT。
 # 用法：
 #   powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 -Exe dist\WIN7Harness-amd64.exe -OutDir D:\win7-validation\amd64
@@ -25,14 +25,14 @@ if (-not $isWin7 -and -not $AllowNonWin7) {
   throw "当前系统不是 Windows 7/2008 R2（$($os.ToString())）。真机验证请直接在 Win7 SP1 上运行；开发机 smoke 请加 -AllowNonWin7。"
 }
 
-if ([string]::IsNullOrWhiteSpace($OutDir)) { $OutDir = Join-Path (Get-Location) "win7-ui-probe" }
+if ((-not $OutDir -or $OutDir.Trim() -eq "")) { $OutDir = Join-Path (Get-Location) "win7-ui-probe" }
 if (-not (Test-Path $OutDir)) { New-Item -ItemType Directory -Force -Path $OutDir | Out-Null }
 $outFull = (Resolve-Path $OutDir).Path
 
-if ([string]::IsNullOrWhiteSpace($Report)) { $Report = Join-Path $outFull "webview2-ui-probe-$exeName.json" }
+if ((-not $Report -or $Report.Trim() -eq "")) { $Report = Join-Path $outFull "webview2-ui-probe-$exeName.json" }
 $reportFull = $Report
 
-if ([string]::IsNullOrWhiteSpace($Runtime)) {
+if ((-not $Runtime -or $Runtime.Trim() -eq "")) {
   if ($exeName -match "386|x86") { $arch = "x86" } else { $arch = "x64" }
   $Runtime = Join-Path $exeDir ("WebView2\109.0.1518.78\" + $arch)
 }

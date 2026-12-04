@@ -209,7 +209,7 @@ function toolCard(t,name,args,open,key){
   n.innerHTML=ico(toolIcon(name),'ico-sm')+'<span class="tlabel">'+esc(name||'tool')+'</span>';
   const pv=document.createElement('span');pv.className='tpreview';pv.textContent=args||'';
   const st=document.createElement('span');st.className='tstatus';
-  h.appendChild(n);h.appendChild(pv);h.appendChild(st);h.appendChild(ico('i-chevron','ico-sm chev'));
+  h.appendChild(n);h.appendChild(pv);h.appendChild(st);h.insertAdjacentHTML('beforeend',ico('i-chevron','ico-sm chev'));
   card.appendChild(h);
   const body=document.createElement('div');body.className='tbody';card.appendChild(body);
   if(args){const a=document.createElement('div');a.className='targs';a.textContent=args;body.appendChild(a)}
