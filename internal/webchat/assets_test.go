@@ -33,7 +33,8 @@ func TestRenderIndexHTMLInjectsSplitAssetsAndCSP(t *testing.T) {
 	if strings.Contains(html, ` onclick="`) {
 		t.Fatal("index.html 不应再保留内联 onclick")
 	}
-	if !strings.Contains(html, "color-scheme:light") {
+	// CSS 允许 `color-scheme: light` 带空格；只验证变量已被注入，不锁死格式。
+	if !strings.Contains(html, "color-scheme: light") && !strings.Contains(html, "color-scheme:light") {
 		t.Fatal("app.css 没有注入")
 	}
 	if !strings.Contains(html, "function onEvent") {
