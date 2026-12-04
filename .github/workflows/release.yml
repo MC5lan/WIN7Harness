@@ -71,7 +71,7 @@ jobs:
           $version = (Select-String -Path internal/core/config.go -Pattern '^const Version = "([^"]+)"').Matches[0].Groups[1].Value
           $wv = (Get-ChildItem dist\WebView2 -Directory | Select-Object -First 1).Name
           $runtimes = @{ amd64 = "x64"; "386" = "x86" }
-          $shared = @("win7harness.ico", "README.txt", "README.md", "LICENSE", "NOTICE", "COMMERCIAL.md", "THIRD_PARTY_NOTICES.md", "version.txt", "make-portable.bat")
+          $shared = @("win7harness.ico", "README.txt", "README.md", "LICENSE", "NOTICE", "COMMERCIAL.md", "THIRD_PARTY_NOTICES.md", "version.txt", "make-portable.bat", "selfcheck.bat")
           foreach ($arch in @("amd64", "386")) {
             $stage = Join-Path "dist" "pkg-$arch"
             Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue

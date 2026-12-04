@@ -45,11 +45,8 @@ type UpdateManifest struct {
 	MinVersion string                `json:"min_version,omitempty"` // 当前版本低于它时拒绝升级
 	Sequence   int64                 `json:"sequence,omitempty"`    // 单调递增，防重放
 	Files      map[string]UpdateFile `json:"files"`
-	// Signature 是 Ed25519 对 canonicalManifestPayload（v1，仅老字段）的签名，
-	// 保证 v2.0.3 及更老客户端仍能验签。
-	Signature string `json:"signature,omitempty"`
 	// SignatureV2 是对包含 TUF-lite 字段的 v2 payload 的签名。
-	// 新客户端优先验它；旧客户端只认 Signature。
+	// P3 起只接受 signature_v2；v1 signature 兼容分支已移除。
 	SignatureV2 string `json:"signature_v2,omitempty"`
 }
 
@@ -64,32 +61,10 @@ var updateKeyWarnOnce sync.Once
 // 且 github.com 的连通性优于 raw.githubusercontent.com。
 const DefaultManifestURL = "https://github.com/MC5lan/WIN7Harness/releases/latest/download/latest.json"
 
-// canonicalManifestPayload 只序列化被签名保护的字段：
-// 版本、说明、页面、发布时间与各架构文件（URL/SHA256/大小）。
-// 不包含 Signature 本身，避免自引用；json.Marshal 对 map key 排序，
+// canonicalManifestPayloadV2 序列化被签名保护的字段：版本、说明、页面、
+// 发布时间、TUF-lite 元数据与各架构文件（URL/SHA256/大小）。
+// 不包含签名本身，避免自引用；json.Marshal 对 map key 排序，
 // 因此发布端与客户端得到完全一致的字节。
-func canonicalManifestPayload(m *UpdateManifest) ([]byte, error) {
-	if m == nil {
-		return nil, errors.New("更新清单为空")
-	}
-	type payload struct {
-		Version     string                `json:"version"`
-		Notes       string                `json:"notes,omitempty"`
-		PageURL     string                `json:"page_url,omitempty"`
-		PublishedAt string                `json:"published_at,omitempty"`
-		Files       map[string]UpdateFile `json:"files"`
-	}
-	return json.Marshal(payload{
-		Version:     m.Version,
-		Notes:       m.Notes,
-		PageURL:     m.PageURL,
-		PublishedAt: m.PublishedAt,
-		Files:       m.Files,
-	})
-}
-
-// canonicalManifestPayloadV2 在 v1 字段之外加入 TUF-lite 元数据。
-// 老客户端仍用 v1 payload 验 Signature；新客户端用 v2 payload 验 SignatureV2。
 func canonicalManifestPayloadV2(m *UpdateManifest) ([]byte, error) {
 	if m == nil {
 		return nil, errors.New("更新清单为空")
@@ -117,27 +92,21 @@ func canonicalManifestPayloadV2(m *UpdateManifest) ([]byte, error) {
 }
 
 // SignUpdateManifest 用发布私钥给清单签名。发布工具 cmd/updatesign 使用。
-// 同时生成 v1（老客户端）与 v2（含 TUF-lite 字段）两份签名。
+// 只生成 v2（含 TUF-lite 字段）签名；v1 signature 兼容分支已移除。
 func SignUpdateManifest(m *UpdateManifest, priv ed25519.PrivateKey) error {
 	if len(priv) != ed25519.PrivateKeySize {
 		return errors.New("Ed25519 私钥长度不正确")
 	}
-	payload, err := canonicalManifestPayload(m)
+	payload, err := canonicalManifestPayloadV2(m)
 	if err != nil {
 		return err
 	}
-	m.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(priv, payload))
-	payload2, err := canonicalManifestPayloadV2(m)
-	if err != nil {
-		return err
-	}
-	m.SignatureV2 = base64.StdEncoding.EncodeToString(ed25519.Sign(priv, payload2))
+	m.SignatureV2 = base64.StdEncoding.EncodeToString(ed25519.Sign(priv, payload))
 	return nil
 }
 
 // VerifyUpdateManifest 用公钥验证清单签名。
-// 有 signature_v2 时优先验 v2（包含 TUF-lite 字段）；否则按 v1 校验，
-// 但清单若包含 TUF-lite 字段却没有 signature_v2，直接拒绝。
+// P3 起只接受 signature_v2；缺失时直接拒绝，不再回退到 v1 signature。
 func VerifyUpdateManifest(m *UpdateManifest, pubKey string) error {
 	pubKey = strings.TrimSpace(pubKey)
 	if pubKey == "" {
@@ -152,19 +121,12 @@ func VerifyUpdateManifest(m *UpdateManifest, pubKey string) error {
 	}
 
 	sigText := strings.TrimSpace(m.SignatureV2)
-	payload, err := canonicalManifestPayloadV2(m)
 	if sigText == "" {
-		if m.NotAfter != "" || m.MinVersion != "" || m.Sequence != 0 {
-			return errors.New("更新清单包含扩展字段但没有 signature_v2")
-		}
-		sigText = strings.TrimSpace(m.Signature)
-		payload, err = canonicalManifestPayload(m)
+		return errors.New("更新清单缺少 signature_v2（v1 signature 兼容已移除）")
 	}
+	payload, err := canonicalManifestPayloadV2(m)
 	if err != nil {
 		return err
-	}
-	if sigText == "" {
-		return errors.New("更新清单没有 signature/signature_v2 字段")
 	}
 	sig, err := base64.StdEncoding.DecodeString(sigText)
 	if err != nil || len(sig) != ed25519.SignatureSize {
