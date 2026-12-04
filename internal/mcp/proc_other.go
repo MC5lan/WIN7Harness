@@ -3,6 +3,7 @@
 package mcp
 
 import (
+	"context"
 	"fmt"
 	"os/exec"
 )
@@ -13,7 +14,7 @@ func newMCPCommand(command string, args []string) (*exec.Cmd, error) {
 	if command == "" {
 		return nil, fmt.Errorf("命令为空")
 	}
-	return exec.Command(command, args...), nil
+	return exec.CommandContext(context.Background(), command, args...), nil
 }
 
 func hideMCPWindow(cmd *exec.Cmd) {}
