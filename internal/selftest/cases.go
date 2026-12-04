@@ -627,8 +627,8 @@ func caseIndexIncremental(e *env) (Status, string, string) {
 
 // caseEvalBaseline 跑一遍评测基线，确认用例集能执行且全部通过。
 func caseEvalBaseline(e *env) (Status, string, string) {
-	if n := len(eval.Cases()); n < 9 {
-		return StatusFail, fmt.Sprintf("评测用例只有 %d 个（期望 ≥9）", n), "检查 eval.Cases"
+	if n := len(eval.Cases()); n < 30 {
+		return StatusFail, fmt.Sprintf("评测用例只有 %d 个（期望 ≥30）", n), "检查 eval.Cases"
 	}
 	root := filepath.Join(e.workDir, "st_eval")
 	defer os.RemoveAll(root)

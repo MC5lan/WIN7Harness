@@ -7,8 +7,8 @@ import (
 
 func TestCasesComplete(t *testing.T) {
 	cs := Cases()
-	if len(cs) < 9 {
-		t.Fatalf("用例数 %d 少于 9", len(cs))
+	if len(cs) < 30 {
+		t.Fatalf("用例数 %d 少于 30", len(cs))
 	}
 	seen := map[string]bool{}
 	for _, c := range cs {
@@ -37,6 +37,12 @@ func TestRunAllBasePass(t *testing.T) {
 	}
 	if s := rep.Score(); s < 0.99 {
 		t.Fatalf("通过率偏低：%.2f", s)
+	}
+	if rep.PassAt1 <= 0 || rep.PassAt1 != rep.Score() {
+		t.Fatalf("pass@1 未正确写入：field=%.3f score=%.3f", rep.PassAt1, rep.Score())
+	}
+	if rep.BasePassAt1 <= 0 {
+		t.Fatalf("base pass@1 未正确写入：%.3f", rep.BasePassAt1)
 	}
 	if rep.Markdown() == "" {
 		t.Fatal("报告为空")
