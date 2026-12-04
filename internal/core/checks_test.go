@@ -98,6 +98,38 @@ func TestExportDiagContainsFilesAndRedacts(t *testing.T) {
 	}
 }
 
+func TestExportDiagIncludesCrashAndDump(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("WIN7HARNESS_HOME", dir)
+	if err := os.MkdirAll(CrashDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(CrashDir(), "crash-test.txt"), []byte("panic detail"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(CrashDir(), "crash-test.dmp"), []byte("dump bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opt := DefaultDiagOptions()
+	opt.IncludeCrash = true
+	opt.IncludeCrashDump = true
+	out := filepath.Join(dir, "crash-diag.zip")
+	p, err := ExportDiag(out, opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := zipNames(t, p)
+	if !names["crash.txt"] || !names["crash.dmp"] {
+		t.Fatalf("诊断包缺少崩溃文件: %v", names)
+	}
+	if got := zipRead(t, p, "crash.txt"); !strings.Contains(got, "panic detail") {
+		t.Fatalf("crash.txt 内容不对: %q", got)
+	}
+	if got := zipRead(t, p, "crash.dmp"); got != "dump bytes" {
+		t.Fatalf("crash.dmp 内容不对: %q", got)
+	}
+}
+
 func TestLogTailAndRotate(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("WIN7HARNESS_HOME", dir)
