@@ -106,6 +106,14 @@ Suggested updates: KB2533623, KB4474419, KB4490628, KB3140245 (TLS / root certif
 - No built-in telemetry; diagnostic bundles redact keys, URLs and MCP commands.
 - Read [the threat model](docs/threat-model.md) and [known limitations](docs/known-limitations.md) before deploying in sensitive environments.
 
+## Crash diagnostics
+
+If the app crashes or hangs, open **Settings → Notifications → Crash reports → Export diagnostics bundle**, optionally include the minidump, and attach the resulting zip to the issue. The app opens `%LOCALAPPDATA%\Win7Harness\exports` automatically.
+
+- The bundle contains redacted config, logs, selftest results and the latest crash report; it is **never uploaded automatically**.
+- `crash.dmp` may contain process memory fragments; share it only with trusted support and uncheck it when unnecessary.
+- Do not paste API keys, chat contents or the full `config.json` into a public issue.
+
 ---
 
 ## Build and test
@@ -131,7 +139,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 `
   -OutDir D:\win7-validation\amd64
 ```
 
-Current Win7 evidence: amd64 UI probe **116/116**, 386 (WOW64) UI probe **116/116**, selftest **75 PASS / 0 FAIL / 2 SKIP**. Details: [docs/win7-validation.md](docs/win7-validation.md).
+Current Win7 evidence: amd64 UI probe **123/123**, 386 (WOW64) UI probe **123/123**, selftest **75 PASS / 0 FAIL / 2 SKIP**. Details: [docs/win7-validation.md](docs/win7-validation.md).
 
 ---
 

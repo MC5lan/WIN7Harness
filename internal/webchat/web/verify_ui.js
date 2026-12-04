@@ -108,7 +108,7 @@ ok('始终允许二次确认', /alwaysArmed/.test(js));
 ok('diff 片段计数', /diffCountUpdate/.test(js) && /id="diffCount"/.test(js) || /diffCountUpdate/.test(js));
 ok('焦点陷阱', /function trapFocus/.test(js));
 ok('运行时计时', /tickElapsed/.test(js));
-ok('诊断包一键导出', /exportDiagnosticsUI/.test(js) && /id="diagDump"/.test(js));
+ok('诊断包一键导出', /exportDiagnosticsUI/.test(js) && /id="diagDump"/.test(js) && /id="noticesMsg"/.test(js));
 ok('审批默认焦点在拒绝', /focusModal\('modal','#mCancel'\)/.test(js));
 
 // ── 8. 关键行为回归 ──
