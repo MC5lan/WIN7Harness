@@ -1,4 +1,4 @@
-package core
+package update
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"win7harness/internal/core"
 )
 
 // 自更新闭环：v1.28 之前 /update 只做到"下载 + 校验 SHA256"，
@@ -64,7 +65,7 @@ func InstallMode() string {
 }
 
 func detectInstallMode() string {
-	if PortableMode() {
+	if core.PortableMode() {
 		return "portable"
 	}
 	if exe, err := SelfExePath(); err == nil {
@@ -143,7 +144,7 @@ const applyWaitTries = 30
 const updateHealthFile = "update-healthy.txt"
 
 // UpdateHealthPath 返回健康标记文件路径（与替换脚本共用）。
-func UpdateHealthPath() string { return filepath.Join(LocalDataDir(), updateHealthFile) }
+func UpdateHealthPath() string { return filepath.Join(core.LocalDataDir(), updateHealthFile) }
 
 // MarkUpdateHealthy 由新版本在主循环稳定运行几秒后调用。
 // 写入版本与时间，便于替换脚本判断“新版本真的起来了”。
@@ -152,8 +153,8 @@ func MarkUpdateHealthy() error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	data := []byte(Version + "\r\n" + time.Now().Format(time.RFC3339) + "\r\n")
-	return WriteFileAtomic(p, data, 0o644)
+	data := []byte(core.Version + "\r\n" + time.Now().Format(time.RFC3339) + "\r\n")
+	return core.WriteFileAtomic(p, data, 0o644)
 }
 
 // ApplyScript 生成 Windows 替换脚本。
@@ -239,7 +240,7 @@ func WriteApplyScript(dir, script string) (string, error) {
 	}
 	name := fmt.Sprintf("apply-%d.bat", time.Now().UnixNano())
 	p := filepath.Join(dir, name)
-	if err := WriteFileAtomic(p, []byte(script), 0o644); err != nil {
+	if err := core.WriteFileAtomic(p, []byte(script), 0o644); err != nil {
 		return "", err
 	}
 	return p, nil
@@ -344,7 +345,7 @@ func StageUpdate(dir, newExe string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	return WriteFileAtomic(filepath.Join(dir, "pending_update.txt"), []byte(newExe), 0o644)
+	return core.WriteFileAtomic(filepath.Join(dir, "pending_update.txt"), []byte(newExe), 0o644)
 }
 
 // PendingUpdateExe 读回上次登记的待替换包路径（不存在返回空串）。
@@ -446,4 +447,9 @@ func RevertScript(exePath string, relaunch bool) string {
 	b.WriteString("del \"%~f0\" >nul 2>&1\r\n")
 	b.WriteString("exit /b 2\r\n")
 	return b.String()
+}
+
+func fileExists(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && !st.IsDir()
 }

@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	"win7harness/internal/core"
+	"win7harness/internal/update"
 )
 
 func main() {
@@ -90,11 +91,11 @@ func sign(keyPath, inPath, outPath string) {
 	if err != nil {
 		fail(err)
 	}
-	m, err := core.ParseUpdateManifest(body)
+	m, err := update.ParseUpdateManifest(body)
 	if err != nil {
 		fail(fmt.Errorf("清单解析失败：%v", err))
 	}
-	if err := core.SignUpdateManifest(m, ed25519.PrivateKey(priv)); err != nil {
+	if err := update.SignUpdateManifest(m, ed25519.PrivateKey(priv)); err != nil {
 		fail(err)
 	}
 	out, err := json.MarshalIndent(m, "", "  ")

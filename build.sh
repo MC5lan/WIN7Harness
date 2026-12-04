@@ -71,7 +71,7 @@ mkdir -p "$DIST"
 BUILD_TIME=$(date +%Y%m%d-%H%M)
 LDFLAGS="-s -w -H=windowsgui -X main.buildTime=$BUILD_TIME"
 if [ -n "${UPDATE_PUBKEY:-}" ]; then
-  LDFLAGS="$LDFLAGS -X win7harness/internal/core.UpdatePublicKey=$UPDATE_PUBKEY"
+  LDFLAGS="$LDFLAGS -X win7harness/internal/update.UpdatePublicKey=$UPDATE_PUBKEY"
   echo "      更新清单验签：已注入公钥"
 else
   if [ "${REQUIRE_SIGNED:-0}" = "1" ]; then

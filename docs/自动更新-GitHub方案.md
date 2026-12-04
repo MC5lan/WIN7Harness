@@ -44,9 +44,9 @@
 
 ## 代码位置
 
-- `internal/core/update_github.go`：Release 发现、仓库校验、SHA256SUMS 解析、
+- `internal/update/github.go`：Release 发现、仓库校验、SHA256SUMS 解析、
   版本比较、统一的 `CheckUpdateAny`。
 - `internal/app/v127.go`：启动检查与后台自动下载/暂存。
 - `internal/app/cmd_v129.go`：`/update apply` 走统一更新源。
 - `internal/app/settings_page.go`、`pages.go`：设置界面与保存。
-- `internal/core/update_github_test.go`：URL 注入、哈希解析、版本比较、fail-closed 单测。
+- `internal/update/github_test.go`：URL 注入、哈希解析、版本比较、fail-closed 单测。

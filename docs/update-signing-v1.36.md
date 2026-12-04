@@ -101,10 +101,10 @@ UPDATE_PUBKEY=$(cat keys/update_public.key) ./build.sh
 REQUIRE_SIGNED=1 UPDATE_PUBKEY=$(cat keys/update_public.key) ./build.sh
 ```
 
-- 注入了公钥：`CheckUpdate` 强制验签；清单缺 `signature` 或签名不匹配直接拒绝。
+- 注入了公钥：`CheckUpdate` 强制验签；清单缺 `signature_v2` 或签名不匹配直接拒绝。
 - 未注入公钥：仅开发构建，跳过验签并在日志里写一次：
   `update: 未配置 UpdatePublicKey，跳过清单验签（仅开发构建；正式发布请注入公钥）`。
-- 公钥通过 `-ldflags -X win7harness/internal/core.UpdatePublicKey=...` 写入二进制；
+- 公钥通过 `-ldflags -X win7harness/internal/update.UpdatePublicKey=...` 写入二进制；
   换密钥必须重新发布客户端，不能让清单自己带一个“信任哪个公钥”的字段。
 
 ### 下载链路
@@ -120,7 +120,7 @@ REQUIRE_SIGNED=1 UPDATE_PUBKEY=$(cat keys/update_public.key) ./build.sh
   - 保存后 config.json 不含明文 Key；
   - 旧明文配置保存后迁移；
   - 支持包不含密文/明文。
-- `internal/core/update_sign_test.go`：
+- `internal/update/sign_test.go`：
   - 正确签名可更新；
   - 篡改版本被拒；
   - 配了公钥但清单缺签名被拒；

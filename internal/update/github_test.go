@@ -1,6 +1,6 @@
 //go:build windows
 
-package core
+package update
 
 import (
 	"crypto/ed25519"
@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"win7harness/internal/core"
 )
 
 func TestGitHubLatestURLRejectsInjection(t *testing.T) {
@@ -96,7 +97,7 @@ func TestGitHubManifestSignature(t *testing.T) {
 	defer func() { UpdatePublicKey = old }()
 
 	m := &UpdateManifest{Version: "2.0.3", Files: map[string]UpdateFile{
-		RuntimeArch(): {URL: "https://x/exe", SHA256: sum, Size: 1},
+		core.RuntimeArch(): {URL: "https://x/exe", SHA256: sum, Size: 1},
 	}}
 	if err := SignUpdateManifest(m, priv); err != nil {
 		t.Fatal(err)
