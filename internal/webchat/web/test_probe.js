@@ -82,6 +82,10 @@
     const controlCount = content ? content.querySelectorAll('input, select, textarea, button').length : 0;
     const readOnlyPage = name === 'workspace' || name === 'usage';
     check('settings-controls-' + name, controlCount > 0 || readOnlyPage, controlCount);
+    if (name === 'notices') {
+      const exportBtn = content && content.querySelector('[data-onclick="exportDiagnosticsUI()"]');
+      check('settings-notices-diagnostic-export', !!(exportBtn && $('diagDump') && $('noticesMsg')), content ? content.textContent.trim().slice(0, 120) : 'missing');
+    }
   }
 
   const composerModel = $('composerModel');
