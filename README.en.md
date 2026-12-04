@@ -18,7 +18,7 @@
 </p>
 
 > [!NOTE]
-> **Status: v3.3.0, actively maintained.** Chinese is the primary documentation language. MIT licensed; commercial use is allowed under the license.
+> **Status: v3.4.0, actively maintained.** Chinese is the primary documentation language. MIT licensed; commercial use is allowed under the license.
 
 ---
 
@@ -28,21 +28,31 @@
 
 | Platform | Installer | Portable |
 | :--- | :--- | :--- |
-| **Windows 7 x64** | [`WIN7Harness-v3.3.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.3.0-amd64-Setup.exe) (~156 MB) | [`...-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.3.0-amd64-win7.zip) |
-| **Windows 7 x86** | [`WIN7Harness-v3.3.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.3.0-386-Setup.exe) (~143 MB) | [`...-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.3.0-386-win7.zip) |
+| **Windows 7 x64** | [`WIN7Harness-v3.4.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.0-amd64-Setup.exe) (~156 MB) | [`...-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.0-amd64-win7.zip) |
+| **Windows 7 x86** | [`WIN7Harness-v3.4.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.0-386-Setup.exe) (~143 MB) | [`...-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.4.0-386-win7.zip) |
 
 Each installer contains only the matching EXE and WebView2 runtime. There is no combined dual-architecture package.
 
 ### Gitee (China code mirror)
 
-The Gitee repository mirrors the source and the `v3.3.0` tag. Large release attachments remain on GitHub because Gitee limits each attachment to 100 MB.
+The Gitee repository mirrors the source and the `v3.4.0` tag. Large release attachments remain on GitHub because Gitee limits each attachment to 100 MB.
 
 - [Gitee mirror](https://gitee.com/mc5lan/WIN7Harness)
-- [GitHub Release v3.3.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.3.0)
+- [GitHub Release v3.4.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.4.0)
 
 > Source, version and license match GitHub; download large binaries from GitHub to avoid incomplete mirror attachments.
 
 ---
+
+## What's new in v3.4.0: agent-level eval
+
+The previous 41 base cases mostly checked individual tools. v3.4.0 adds real agent-loop scenarios:
+
+- **A01 build from scratch**: a scripted local OpenAI-compatible endpoint drives the Agent to create `go.mod`, `hello.go` and a test file, run `go test ./...`, then external verification checks the workspace.
+- **A02 fix a failing test**: the Agent reads a deliberately broken Go file, edits it, runs tests, and an independent verifier confirms the result.
+- **No external model**: the mock endpoint runs in-process; no API key or network required, so CI can run it deterministically.
+- **Failure attribution**: reports distinguish `tool`, `agent` and `timeout` failures instead of treating every red case as “the model is bad”.
+- **Report upgrade**: `evalrun` prints base / agent / model pass@1. Current suite: **43 cases (41 base + 2 agent), 100%, ~21s**.
 
 ## What's new in v3.3.0: drag, drop and paste attachments
 
@@ -106,13 +116,13 @@ The point: P0 made quality measurable, P1 made long sessions recoverable, P2 tig
 
 | Claim | How to verify |
 | :--- | :--- |
-| Runs on real Win7 SP1, not just cross-compiled | Win7 SP1 x64 VM: amd64/386 selftest **75 PASS / 0 FAIL / 2 SKIP**; see [v3.3.0 selftest](docs/win7-validation-20261204-v330.md) and [unified validation](docs/win7-validation-20261204.md) |
+| Runs on real Win7 SP1, not just cross-compiled | Win7 SP1 x64 VM: amd64/386 selftest **75 PASS / 0 FAIL / 2 SKIP**; see [v3.4.0 selftest](docs/win7-validation-20261204-v340.md) and [unified validation](docs/win7-validation-20261204.md) |
 | Bundled WebView2 Fixed 109, no Evergreen | Same VM: amd64/386 UI probe **123/123, 0 failures**; package contains `WebView2\109.0.1518.78\{x64|x86}` |
 | 32/64-bit separate delivery | Separate Setup/ZIP; 386 tested under WOW64 on Win7 x64 |
 | Ask-by-default command policy | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
 | Crash/interruption recovery | `/resume` rebuilds turnlog; `go test ./internal/agent -run TestRecover` |
 | One-click crash evidence | Export bundle from Notifications; core test verifies zip contents; no auto-upload |
-| Reproducible eval, not vibes | `go run ./cmd/evalrun`: 41 base cases, pass@1 100%, ~14s |
+| Reproducible eval, not vibes | `go run ./cmd/evalrun`: 41 base + 2 agent = 43 cases, base/agent pass@1 100%, ~21s |
 | No update downgrade | `latest.json` requires `signature_v2`; v1-only manifests are rejected |
 
 The **128** UI checks are the v3.3.0 host smoke result after adding attachment drag/paste checks. The archived Win7 baseline remains **123/123**; the new checks are offline and can be included in the next interactive Win7 run.
@@ -121,14 +131,16 @@ The **128** UI checks are the v3.3.0 host smoke result after adding attachment d
 
 ## Eval baseline
 
-v3.1.2 established the fixed base eval; v3.2.0 keeps the same tasks and scoring:
+v3.1.2 established the fixed base eval; v3.4.0 adds an agent layer driven by a local scripted endpoint:
 
 | Metric | Result |
 | :--- | :--- |
 | Base cases | 41 |
-| Pass / fail / skip | 41 / 0 / 0 |
+| Agent cases | 2 |
+| Pass / fail / skip | 43 / 0 / 0 |
 | **pass@1 (base)** | **100.0%** |
-| Total time | 14.17 s |
+| **pass@1 (agent)** | **100.0%** |
+| Total time | 21.14 s |
 
 ```bash
 go run ./cmd/evalrun
@@ -270,7 +282,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-Current Win7 evidence: amd64 UI probe **123/123**, 386 (WOW64) UI probe **123/123**, selftest **75 PASS / 0 FAIL / 2 SKIP**. v3.3.0 selftest: [20261204-v330](docs/win7-validation-20261204-v330.md); full UI baseline: [2026-12-04 unified validation](docs/win7-validation-20261204.md).
+Current Win7 evidence: amd64 UI probe **123/123**, 386 (WOW64) UI probe **123/123**, selftest **75 PASS / 0 FAIL / 2 SKIP**. v3.4.0 selftest: [20261204-v340](docs/win7-validation-20261204-v340.md); full UI baseline: [2026-12-04 unified validation](docs/win7-validation-20261204.md).
 
 ---
 
