@@ -3,6 +3,7 @@
 package tools
 
 import (
+	"context"
 	"os/exec"
 	"syscall"
 )
@@ -21,7 +22,7 @@ func (w sinkWriter) Write(p []byte) (int, error) {
 
 func startBgProc(cmdline, cwd string, sink func([]byte), sandboxMode string) (*bgProc, error) {
 	_ = sandboxMode
-	cmd := exec.Command("/bin/sh", "-c", cmdline)
+	cmd := exec.CommandContext(context.Background(), "/bin/sh", "-c", cmdline)
 	if cwd != "" {
 		cmd.Dir = cwd
 	}

@@ -3,6 +3,7 @@
 package evolve
 
 import (
+	"context"
 	"os/exec"
 	"strconv"
 )
@@ -13,5 +14,5 @@ func killProcessTree(pid int) {
 	if pid <= 0 {
 		return
 	}
-	_ = exec.Command("taskkill", "/PID", strconv.Itoa(pid), "/T", "/F").Run()
+	_ = exec.CommandContext(context.Background(), "taskkill", "/PID", strconv.Itoa(pid), "/T", "/F").Run()
 }

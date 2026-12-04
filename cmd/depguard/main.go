@@ -19,6 +19,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -164,7 +165,7 @@ func main() {
 	if goBin == "" {
 		goBin = "go"
 	}
-	cmd := exec.Command(goBin, "list", "-m", "-json", "all")
+	cmd := exec.CommandContext(context.Background(), goBin, "list", "-m", "-json", "all")
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {

@@ -6,6 +6,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -93,7 +94,7 @@ func main() {
 	}
 
 	fmt.Println("正在启动安装程序，请按向导完成安装……")
-	cmd := exec.Command(final)
+	cmd := exec.CommandContext(context.Background(), final)
 	cmd.Dir = dir
 	if err := cmd.Start(); err != nil {
 		fail("启动安装程序失败："+err.Error(), *noPause)

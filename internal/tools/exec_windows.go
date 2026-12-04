@@ -177,6 +177,9 @@ func mergeEnvWindows(groups ...[]string) []string {
 	return out
 }
 
+// 这里刻意用 exec.Command 而不是 CommandContext：CommandContext 在取消时
+// 只杀直接子进程 cmd.exe，runShellMode 依赖 cmd.exe 存活来枚举并收掉整棵
+// 进程树（taskkill /T / Job Object）；提前杀掉 cmd.exe 会留下孤儿进程。
 func shellCommand(cmdline string) *exec.Cmd {
 	cmd := exec.Command("cmd.exe")
 	cmd.SysProcAttr = &syscall.SysProcAttr{

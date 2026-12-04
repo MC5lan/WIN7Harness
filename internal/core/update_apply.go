@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -368,7 +369,7 @@ func LaunchApply(script string) error {
 	if script == "" {
 		return errors.New("脚本路径为空")
 	}
-	cmd := exec.Command("cmd", "/c", "start", "", script)
+	cmd := exec.CommandContext(context.Background(), "cmd", "/c", "start", "", script)
 	cmd.SysProcAttr = hiddenProcAttr()
 	return cmd.Start()
 }

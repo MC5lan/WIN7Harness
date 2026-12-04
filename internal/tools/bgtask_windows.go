@@ -3,6 +3,7 @@
 package tools
 
 import (
+	"context"
 	"os/exec"
 	"strconv"
 	"sync"
@@ -127,7 +128,7 @@ func (p *bgProc) kill() {
 // 不自己枚举子进程：Win7 上没有 "GetChildProcessList" 这类 API，
 // 走 WMI 太重且慢；taskkill /T 就是为这件事做的，且系统一定有。
 func killProcessTree(pid int) {
-	c := exec.Command("taskkill", "/F", "/T", "/PID", strconv.Itoa(pid))
+	c := exec.CommandContext(context.Background(), "taskkill", "/F", "/T", "/PID", strconv.Itoa(pid))
 	// 静默执行：本程序是 GUI 子系统，直接跑控制台程序会闪一个黑框。
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 	_ = c.Run()
