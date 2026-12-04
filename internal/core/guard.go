@@ -176,7 +176,8 @@ var dangerPatterns = []string{
 	"cipher /w", "vssadmin delete", "bcdedit",
 	"reg delete", "reg add hklm", "net user", "net localgroup",
 	"shutdown", "taskkill /f /im explorer",
-	"takeown /f", "icacls /reset", "attrib -r -s -h /s",
+	"takeown", "takeown /f", "icacls /reset", "attrib -r -s -h /s",
+	"sdelete",
 	// 联接点/符号链接制造：本身不“危险”，但它是越界写入系统目录的跳板。
 	"mklink", "fsutil", "junction ", "create-shortcut",
 	// 编码/混淆执行：无法静态解读其意图，一律按破坏性处理。
@@ -239,14 +240,130 @@ func CommandRisk(cmd string) RiskLevel {
 			return RiskCaution
 		}
 	}
-	// 写操作类命令。go build 只产出构建缓存/目标文件，不删改源码，
-	// 保持在 Safe，避免 auto 模式下每次构建都弹窗；go test 由 run_tests 工具负责。
-	for _, p := range []string{"del ", "copy ", "move ", "ren ", "mkdir", "echo >", ">", "git push", "npm install", "reg add", "start "} {
-		if strings.Contains(low, p) {
+	// P2 起默认拒绝“未知命令静默执行”：只有明确的只读白名单（以及
+	// go build/test/vet 这类本地构建）保持 Safe，其余一律抬到 Caution 让用户确认。
+	if hasRedirect(low) {
+		return RiskCaution
+	}
+	segs := cmdSegments(low)
+	if len(segs) == 0 {
+		return RiskCaution
+	}
+	for _, f := range segs {
+		if !readOnlyCommand(f) {
 			return RiskCaution
 		}
 	}
 	return RiskSafe
+}
+
+// hasRedirect 识别输出重定向。只读命令一旦带 > / >> 就会写文件，必须确认。
+func hasRedirect(low string) bool {
+	return strings.Contains(low, ">")
+}
+
+// readOnlyCommand 判定一个命令段是否属于只读白名单。
+// 这是 auto 模式下唯一可以直接放行的集合；写命令、未知命令都返回 false。
+func readOnlyCommand(f []string) bool {
+	if len(f) == 0 {
+		return false
+	}
+	base := cmdBase(f[0])
+	args := f[1:]
+	switch base {
+	case "dir", "type", "where", "findstr", "fc", "comp", "tree", "more",
+		"tasklist", "systeminfo", "ipconfig", "whoami", "hostname", "ver", "vol",
+		"echo", "cd", "pushd", "popd", "exit":
+		return true
+	case "git":
+		return gitReadOnly(args)
+	case "go":
+		return goReadOnly(args)
+	case "node", "python", "python3", "py":
+		return len(args) > 0 && (args[0] == "--version" || args[0] == "-V" || args[0] == "-v")
+	case "wevtutil":
+		return hasArg(args, "qe") || hasArg(args, "query")
+	case "sc":
+		return hasArg(args, "query") || hasArg(args, "qc")
+	case "schtasks":
+		return hasArg(args, "/query")
+	case "bitsadmin":
+		return hasArg(args, "/list") || hasArg(args, "/info") || hasArg(args, "/getacl")
+	}
+	return false
+}
+
+func goReadOnly(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	switch args[0] {
+	case "version", "list", "doc":
+		return true
+	case "env":
+		// go env -w / -u 会改用户级 go env 配置，不是只读。
+		return !hasArg(args[1:], "-w") && !hasArg(args[1:], "-u")
+	}
+	// build/test/vet 会写缓存/产物，且可通过 -o / -exec 等参数写到别处；
+	// 不再当成只读白名单；Agent 应优先用 run_tests / diagnostics 工具。
+	return false
+}
+
+func gitReadOnly(args []string) bool {
+	i := 0
+	for i < len(args) {
+		a := args[i]
+		if !strings.HasPrefix(a, "-") {
+			break
+		}
+		switch a {
+		case "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env":
+			i += 2
+		default:
+			i++
+		}
+	}
+	if i >= len(args) {
+		return false
+	}
+	sub, rest := args[i], args[i+1:]
+	// 只读 git 子命令也可能通过 --output 写文件。
+	if hasArgPrefix(rest, "--output") {
+		return false
+	}
+	switch sub {
+	case "status", "diff", "log", "show", "rev-parse", "ls-files",
+		"describe", "blame", "shortlog", "reflog":
+		return true
+	case "remote":
+		if len(rest) == 0 {
+			return true
+		}
+		switch rest[0] {
+		case "-v", "--verbose", "show", "get-url":
+			return true
+		}
+		return false
+	case "branch":
+		for _, a := range rest {
+			switch a {
+			case "-a", "-r", "-v", "-vv", "--all", "--list", "--show-current",
+				"--contains", "--merged", "--no-merged", "--points-at":
+			default:
+				return false
+			}
+		}
+		return true
+	case "tag":
+		return len(rest) == 0 || hasArg(rest, "-l") || hasArg(rest, "--list")
+	case "config":
+		return hasArg(rest, "--get") || hasArg(rest, "--get-all") || hasArg(rest, "--list") || hasArg(rest, "-l")
+	case "clean":
+		return hasDashFlag(rest, 'n', "--dry-run")
+	case "stash":
+		return len(rest) > 0 && (rest[0] == "list" || rest[0] == "show")
+	}
+	return false
 }
 
 // shellExpansionRisk 识别 cmd.exe 会二次解释的写法。
@@ -360,6 +477,22 @@ func destructiveBySwitches(low string) bool {
 			if hasArg(args, "delete") {
 				return true
 			}
+		case "robocopy":
+			// /MIR /PURGE 会删除目标端多余文件；/MOV /MOVE 会搬走源文件。
+			if hasArg(args, "/mir") || hasArg(args, "/purge") ||
+				hasAnyArg(args, "/mov", "/move") {
+				return true
+			}
+		case "cipher":
+			if hasArgPrefix(args, "/w") {
+				return true
+			}
+		case "icacls":
+			if hasArgPrefix(args, "/reset") || hasArgPrefix(args, "/grant") || hasArgPrefix(args, "/deny") {
+				return true
+			}
+		case "takeown", "sdelete":
+			return true
 		}
 	}
 	return false
@@ -385,6 +518,9 @@ func cautionByCommand(low string) bool {
 			if hasArg(args, "config") || hasArg(args, "create") || hasArg(args, "stop") {
 				return true
 			}
+		case "robocopy", "forfiles", "cipher", "icacls", "attrib":
+			// 复制、遍历执行、加密/改 ACL/改属性都可能改盘，至少确认。
+			return true
 		}
 	}
 	return false
@@ -459,6 +595,24 @@ func cmdSegments(low string) [][]string {
 func hasArg(args []string, want string) bool {
 	for _, a := range args {
 		if a == want {
+			return true
+		}
+	}
+	return false
+}
+
+func hasAnyArg(args []string, wants ...string) bool {
+	for _, want := range wants {
+		if hasArg(args, want) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasArgPrefix(args []string, prefix string) bool {
+	for _, a := range args {
+		if strings.HasPrefix(a, prefix) {
 			return true
 		}
 	}
