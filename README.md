@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/github/v/release/MC5lan/WIN7Harness?style=flat-square&color=E0663B" alt="Latest release">
   <img src="https://img.shields.io/github/stars/MC5lan/WIN7Harness?style=flat-square&color=FFB300" alt="Stars">
   <img src="https://github.com/MC5lan/WIN7Harness/actions/workflows/ci.yml/badge.svg" alt="CI">
-  <img src="https://img.shields.io/github/license/MC5lan/WIN7Harness?style=flat-square&color=blue" alt="License">
+  <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License: MIT">
   <a href="https://gitee.com/mc5lan/WIN7Harness"><img src="https://img.shields.io/badge/Gitee-镜像-C71D23?style=flat-square&logo=gitee" alt="Gitee 镜像"></a>
 </p>
 
