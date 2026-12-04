@@ -7,7 +7,7 @@
   <img alt="Go 1.20.14" src="https://img.shields.io/badge/Go-1.20.14-00ADD8?style=flat-square&logo=go">
   <img alt="Latest release" src="https://img.shields.io/github/v/release/MC5lan/WIN7Harness?style=flat-square&color=E0663B">
   <img alt="CI" src="https://github.com/MC5lan/WIN7Harness/actions/workflows/ci.yml/badge.svg">
-  <img alt="License" src="https://img.shields.io/github/license/MC5lan/WIN7Harness?style=flat-square&color=blue">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square">
   <a href="https://gitee.com/mc5lan/WIN7Harness"><img alt="Gitee mirror" src="https://img.shields.io/badge/Gitee-mirror-C71D23?style=flat-square&logo=gitee"></a>
 </p>
 
