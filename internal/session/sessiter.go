@@ -1,4 +1,4 @@
-package core
+package session
 
 // 会话文件的流式解析器。
 //
