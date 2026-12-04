@@ -24,7 +24,7 @@ function Invoke-Gitee([string]$Method, [string]$Path) {
 }
 
 function Split-ReleaseFile([string]$Path, [int]$ChunkBytes) {
-  $parts = Get-ChildItem -Path (Split-Path $Path -Parent) -Filter ([System.IO.Path]::GetFileName($Path) + '.*') -File
+  $parts = @(Get-ChildItem -Path (Split-Path $Path -Parent) -Filter ([System.IO.Path]::GetFileName($Path) + '.*') -File | Where-Object { $_.Name -match '\.\d{3}$' })
   if ($parts.Count -gt 0) { return @($parts | Sort-Object Name) }
   $in = [System.IO.File]::OpenRead($Path)
   $buf = New-Object byte[] (4 * 1024 * 1024)
@@ -59,8 +59,8 @@ $partsMap = @{}
 foreach ($name in $big) {
   $path = Join-Path $dir $name
   if (-not (Test-Path $path)) { throw "missing asset: $name" }
-  # 20MB: 小分片更容易通过 Gitee 附件上传；引导器按运行时发现的片数下载。
-  $partsMap[$name] = @(Split-ReleaseFile $path (20 * 1024 * 1024))
+  # 80MB: 控制附件总数；引导器按运行时发现的片数下载。
+  $partsMap[$name] = @(Split-ReleaseFile $path (80 * 1024 * 1024))
 }
 
 function Write-JoinScript([string]$Out, [string[]]$Targets) {

@@ -24,7 +24,7 @@ for name in "${BIG[@]}"; do
   if compgen -G "$path.*" >/dev/null; then
     echo "parts exist: $name"
   else
-    split -b 20m --numeric-suffixes=1 --suffix-length=3 "$path" "$path."
+    split -b 80m --numeric-suffixes=1 --suffix-length=3 "$path" "$path."
     echo "split: $name"
   fi
 done
