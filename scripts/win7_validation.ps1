@@ -218,7 +218,7 @@ if ($Bench) {
     } else {
         if ($BaseURL) { $env:BENCH_BASE_URL = $BaseURL }
         if ($Model) { $env:BENCH_MODEL = $Model }
-        $baseline = Join-Path $repo "docs\bench-baseline-v2.1.0-win7.json"
+        $baseline = Join-Path $repo "docs\bench-baseline-v3.5.0-win7.json"
         $benchOut = Join-Path $OutDir "bench"
         $benchArgs = @("-baseline", $baseline, "-gate", "-out", $benchOut)
         if ($Go) {
