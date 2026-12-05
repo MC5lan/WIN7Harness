@@ -172,7 +172,8 @@ UI 的 124–130 项新增检查目前只有 host smoke；bench 的 v3.5.0 模�
 | `go test ./...` | 全绿 | 含 webchat 新增单测 |
 | UI 静态检查 `verify_ui.js` | **68 / 0** | 开发机 |
 | 绑定审计 `scripts/audit_ui.js` | **0 致命 / 1 提示** | 提示为历史遗留 `send` 绑定 |
-| WebView2 Fixed 109 UI 探针 | **212 / 212，0 errors** | 开发机，使用随包 109.0.1518.78 x64 |
+| WebView2 Fixed 109 UI 探针（amd64） | **212 / 212，0 errors** | 开发机，使用随包 109.0.1518.78 x64 |
+| WebView2 Fixed 109 UI 探针（386 WOW64） | **212 / 212，0 errors** | 开发机，使用随包 109.0.1518.78 x86 |
 | 关闭收托盘 | `WM_CLOSE` 后进程存活、窗口隐藏 | 托盘图标就绪后实测 |
 | 全屏切换 | 启动全屏/退出恢复原窗口状态 | Fixed 109 探针覆盖 |
 | Win7 SP1 真机/VM | **未跑** | 不能把上表当 Win7 证据 |
