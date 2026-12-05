@@ -42,7 +42,7 @@ WebView2 Fixed 109 UI
 
 ### 上下文与输出
 
-- `internal/agent/tokenize.go` 估算 CJK/ASCII token；`compact.go` 用 token 预算，不再用字符数。
+- `internal/agent/tokenize.go` 估算 CJK/ASCII token，并导出 `EstimateTokens` 等 API；`compact.go` 用 token 预算与真实 usage 校准，不再用字符数。详见 [token-budget.md](token-budget.md)。
 - 工具输出按类型投影（编译错误定位、grep 去重、测试统计），再交给通用摘要/artifact 落盘。
 
 ## 3. 数据目录

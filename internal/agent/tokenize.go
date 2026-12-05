@@ -10,6 +10,10 @@ const (
 	tokensPerASCIIChar = 3.6
 )
 
+// EstimateTokens 是 estimateTokens 的导出版本，供 app/UI 与测试直接调用。
+// 它是保守估算，不是任何具体模型的 BPE 词表。
+func EstimateTokens(s string) int { return estimateTokens(s) }
+
 func isCJK(r rune) bool {
 	switch {
 	case r >= 0x2E80 && r <= 0x9FFF: // CJK 部首、标点、汉字

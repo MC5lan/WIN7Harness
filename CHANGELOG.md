@@ -6,6 +6,14 @@
 > `docs/使用说明.txt` 整理；v1.33.0 之后主要依据使用说明的版本章节归纳。
 > 没有对应文档的版本（v1.12.0–v1.15.0、v1.18.0）不臆造内容，只标注缺口。
 
+## [Unreleased]
+
+### token 预算口径
+
+- 导出 `agent.EstimateTokens`，明确 token 估算 API，避免“零命中”式误读；新增导出版本单测。
+- 新增 `docs/token-budget.md`：说明 CJK/ASCII 估算、真实 `prompt_tokens` 校准、已知偏差，以及为何不内嵌各模型 BPE 词表。
+- 更新 `known-limitations.md` / `ARCHITECTURE.md` / `docs/README.md`：把“需要真实 tokenizer”的旧口径改为“保守估算 + 校准”，真实 BPE 需先确定目标模型与词表。
+
 ## [3.5.0] - 2026-12-04
 
 ### MCP 与安全加固

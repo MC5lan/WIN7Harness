@@ -14,6 +14,7 @@
 | [release-process.md](release-process.md) | 版本、tag、签名、Gitee 镜像与分片 |
 | [threat-model.md](threat-model.md) | 信任边界、攻击者能力与缓解 |
 | [known-limitations.md](known-limitations.md) | 沙箱、远程台、MCP、更新与 UI 当前缺口 |
+| [token-budget.md](token-budget.md) | token 估算、真实 usage 校准，以及不内嵌 BPE 词表的原因 |
 | [win7-validation.md](win7-validation.md) | 真机/VM 判定口径、脚本与证据 |
 | [win7-validation-20261204.md](win7-validation-20261204.md) | 2026-12-04 统一验证：自检 75/0/2 ×2，UI 123/123 ×2 |
 | [win7-validation-20261204-v320.md](win7-validation-20261204-v320.md) | v3.2.0 Win7 自检：amd64/386 均为 75/0/2 |
