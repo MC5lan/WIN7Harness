@@ -99,6 +99,39 @@ func TestComparisonMarkdownMentionsDelta(t *testing.T) {
 	}
 }
 
+func TestCheckBaselineMatchesAndWarnsVersion(t *testing.T) {
+	tasks := []Task{{ID: "a"}, {ID: "b"}}
+	base := reportWith("a", "b")
+	base.Version = "2.1.0"
+	base.Model = "deepseek-flash"
+
+	warns, errs := CheckBaseline(base, tasks, "3.5.0")
+	if len(errs) != 0 {
+		t.Fatalf("任务集一致时不应有 error：%v", errs)
+	}
+	if len(warns) != 1 || !strings.Contains(warns[0], "不一致") {
+		t.Fatalf("版本漂移应产生 warning：%v", warns)
+	}
+	if warns, errs = CheckBaseline(base, tasks, "2.1.0"); len(warns) != 0 || len(errs) != 0 {
+		t.Fatalf("版本一致时不应报警：warn=%v err=%v", warns, errs)
+	}
+}
+
+func TestCheckBaselineRejectsBrokenTaskSet(t *testing.T) {
+	tasks := []Task{{ID: "a"}, {ID: "b"}}
+	base := reportWith("a")
+	base.Results = append(base.Results, Result{ID: "a", Status: "pass"})
+	base.Results = append(base.Results, Result{ID: "ghost", Status: "pass"})
+
+	_, errs := CheckBaseline(base, tasks, "v1")
+	joined := strings.Join(errs, "\n")
+	for _, want := range []string{"缺少任务 b", "重复任务 a", "未知任务 ghost"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("缺少错误 %q：\n%s", want, joined)
+		}
+	}
+}
+
 // 仓库里的公开基线与内置任务集必须对得上；任务改名/新增而基线没更新时，
 // gate 会报“缺失任务”，这个测试提前把问题挡在提交前。
 func TestPublishedBaselineMatchesTasks(t *testing.T) {
