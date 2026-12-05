@@ -1,0 +1,389 @@
+=== ui-local === 
+--- free space --- 
+ Volume in drive C has no label.
+ Volume Serial Number is A4BD-F4EA
+
+ Directory of C:\
+
+11/30/2026  11:01 AM    <DIR>          dist
+11/19/2026  08:12 PM    <DIR>          go1.20
+11/19/2026  08:14 PM    <DIR>          gocache
+11/19/2026  08:36 PM    <DIR>          gocache386
+11/19/2026  08:20 PM    <DIR>          gopath
+07/14/2009  11:20 AM    <DIR>          PerfLogs
+11/08/2026  06:52 PM    <DIR>          Program Files
+07/14/2009  12:57 PM    <DIR>          Program Files (x86)
+11/08/2026  06:52 PM    <DIR>          Users
+11/08/2026  06:53 PM             3,104 vboxpostinstall.log
+12/06/2026  01:28 AM    <DIR>          w7h-v360
+11/19/2026  08:13 PM    <DIR>          w7hsrc
+11/13/2026  07:15 PM    <DIR>          w7t
+11/22/2026  06:16 PM    <DIR>          wh-onboard
+11/22/2026  04:49 PM    <DIR>          wh-stress
+11/08/2026  08:10 PM    <DIR>          win7agent
+12/04/2026  01:21 PM    <DIR>          win7val
+11/08/2026  06:54 PM    <DIR>          Windows
+               1 File(s)          3,104 bytes
+              17 Dir(s)  44,647,018,496 bytes free
+        1 file(s) copied.
+        1 file(s) copied.
+Z:\v360\WebView2\109.0.1518.78\x64\109.0.1518.78.manifest
+Z:\v360\WebView2\109.0.1518.78\x64\augloop_client.dll
+Z:\v360\WebView2\109.0.1518.78\x64\concrt140.dll
+Z:\v360\WebView2\109.0.1518.78\x64\d3dcompiler_47.dll
+Z:\v360\WebView2\109.0.1518.78\x64\delegatedWebFeatures.sccd
+Z:\v360\WebView2\109.0.1518.78\x64\dual_engine_adapter_x64.dll
+Z:\v360\WebView2\109.0.1518.78\x64\dwritemin.dll
+Z:\v360\WebView2\109.0.1518.78\x64\Edge.dat
+Z:\v360\WebView2\109.0.1518.78\x64\EdgeWebView.dat
+Z:\v360\WebView2\109.0.1518.78\x64\eventlog_provider.dll
+Z:\v360\WebView2\109.0.1518.78\x64\ffmpeg.dll
+Z:\v360\WebView2\109.0.1518.78\x64\icudtl.dat
+Z:\v360\WebView2\109.0.1518.78\x64\learning_tools.dll
+Z:\v360\WebView2\109.0.1518.78\x64\libEGL.dll
+Z:\v360\WebView2\109.0.1518.78\x64\libGLESv2.dll
+Z:\v360\WebView2\109.0.1518.78\x64\libsmartscreenn.dll
+Z:\v360\WebView2\109.0.1518.78\x64\LICENSE.txt
+Z:\v360\WebView2\109.0.1518.78\x64\microsoft_apis.dll
+Z:\v360\WebView2\109.0.1518.78\x64\microsoft_shell_integration.dll
+Z:\v360\WebView2\109.0.1518.78\x64\mip_core.dll
+Z:\v360\WebView2\109.0.1518.78\x64\mip_protection_sdk.dll
+Z:\v360\WebView2\109.0.1518.78\x64\mojo_core.dll
+Z:\v360\WebView2\109.0.1518.78\x64\msedge.dll
+Z:\v360\WebView2\109.0.1518.78\x64\msedge.dll.sig
+Z:\v360\WebView2\109.0.1518.78\x64\msedgewebview2.exe
+Z:\v360\WebView2\109.0.1518.78\x64\msedgewebview2.exe.sig
+Z:\v360\WebView2\109.0.1518.78\x64\msedge_100_percent.pak
+Z:\v360\WebView2\109.0.1518.78\x64\msedge_200_percent.pak
+Z:\v360\WebView2\109.0.1518.78\x64\msedge_elf.dll
+Z:\v360\WebView2\109.0.1518.78\x64\msedge_wer.dll
+Z:\v360\WebView2\109.0.1518.78\x64\mspdf.dll
+Z:\v360\WebView2\109.0.1518.78\x64\msvcp140.dll
+Z:\v360\WebView2\109.0.1518.78\x64\msvcp140_codecvt_ids.dll
+Z:\v360\WebView2\109.0.1518.78\x64\nacl_irt_x86_64.nexe
+Z:\v360\WebView2\109.0.1518.78\x64\notification_helper.exe
+Z:\v360\WebView2\109.0.1518.78\x64\oneauth.dll
+Z:\v360\WebView2\109.0.1518.78\x64\oneds.dll
+Z:\v360\WebView2\109.0.1518.78\x64\onnxruntime.dll
+Z:\v360\WebView2\109.0.1518.78\x64\onramp.dll
+Z:\v360\WebView2\109.0.1518.78\x64\prefs_enclave_x64.dll
+Z:\v360\WebView2\109.0.1518.78\x64\resources.pak
+Z:\v360\WebView2\109.0.1518.78\x64\show_third_party_software_licenses.bat
+Z:\v360\WebView2\109.0.1518.78\x64\telclient.dll
+Z:\v360\WebView2\109.0.1518.78\x64\v8_context_snapshot.bin
+Z:\v360\WebView2\109.0.1518.78\x64\vccorlib140.dll
+Z:\v360\WebView2\109.0.1518.78\x64\vcruntime140.dll
+Z:\v360\WebView2\109.0.1518.78\x64\vcruntime140_1.dll
+Z:\v360\WebView2\109.0.1518.78\x64\vk_swiftshader.dll
+Z:\v360\WebView2\109.0.1518.78\x64\vk_swiftshader_icd.json
+Z:\v360\WebView2\109.0.1518.78\x64\vulkan-1.dll
+Z:\v360\WebView2\109.0.1518.78\x64\wdag.dll
+Z:\v360\WebView2\109.0.1518.78\x64\wns_push_client.dll
+Z:\v360\WebView2\109.0.1518.78\x64\EBWebView\x64\EmbeddedBrowserWebView.dll
+Z:\v360\WebView2\109.0.1518.78\x64\EBWebView\x86\EmbeddedBrowserWebView.dll
+Z:\v360\WebView2\109.0.1518.78\x64\edge_feedback\camera_mf_trace.wprp
+Z:\v360\WebView2\109.0.1518.78\x64\edge_feedback\mf_trace.wprp
+Z:\v360\WebView2\109.0.1518.78\x64\Extensions\external_extensions.json
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\af.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\am.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\ar.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\as.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\az.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\bg.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\bn-IN.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\bs.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\ca-Es-VALENCIA.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\ca.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\cs.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\cy.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\da.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\de.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\el.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\en-GB.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\en-US.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\es-419.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\es.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\et.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\eu.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\fa.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\fi.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\fil.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\fr-CA.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\fr.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\ga.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\gd.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\gl.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\gu.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\he.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\hi.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\hr.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\hu.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\id.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\is.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\it.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\ja.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\ka.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\kk.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\km.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\kn.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\ko.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\kok.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\lb.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\lo.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\lt.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\lv.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\mi.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\mk.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\ml.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\mr.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\ms.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\mt.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\nb.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\ne.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\nl.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\nn.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\or.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\pa.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\pl.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\pt-BR.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\pt-PT.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\qu.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\ro.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\ru.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\sk.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\sl.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\sq.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\sr-Cyrl-BA.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\sr-Latn-RS.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\sr.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\sv.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\ta.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\te.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\th.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\tr.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\tt.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\ug.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\uk.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\ur.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\vi.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\zh-CN.pak
+Z:\v360\WebView2\109.0.1518.78\x64\Locales\zh-TW.pak
+Z:\v360\WebView2\109.0.1518.78\x64\MEIPreload\manifest.json
+Z:\v360\WebView2\109.0.1518.78\x64\MEIPreload\preloaded_data.pb
+Z:\v360\WebView2\109.0.1518.78\x64\Notifications\SoftLandingAssetDark.gif
+Z:\v360\WebView2\109.0.1518.78\x64\Notifications\SoftLandingAssetLight.gif
+Z:\v360\WebView2\109.0.1518.78\x64\PdfPreview\PdfPreviewHandler.dll
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\manifest.json
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Mu\Advertising
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Mu\Analytics
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Mu\CompatExceptions
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Mu\Content
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Mu\Cryptomining
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Mu\Entities
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Mu\Fingerprinting
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Mu\LICENSE
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Mu\Other
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Mu\Social
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Mu\TransparentAdvertisers
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Sigma\Advertising
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Sigma\Analytics
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Sigma\Content
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Sigma\Cryptomining
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Sigma\Entities
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Sigma\Fingerprinting
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Sigma\LICENSE
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Sigma\Other
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Sigma\Social
+Z:\v360\WebView2\109.0.1518.78\x64\Trust Protection Lists\Sigma\Staging
+Z:\v360\WebView2\109.0.1518.78\x64\WidevineCdm\manifest.json
+Z:\v360\WebView2\109.0.1518.78\x64\WidevineCdm\_platform_specific\win_x64\widevinecdm.dll
+Z:\v360\WebView2\109.0.1518.78\x64\WidevineCdm\_platform_specific\win_x64\widevinecdm.dll.sig
+Z:\v360\WebView2\109.0.1518.78\x86\109.0.1518.78.manifest
+Z:\v360\WebView2\109.0.1518.78\x86\augloop_client.dll
+Z:\v360\WebView2\109.0.1518.78\x86\concrt140.dll
+Z:\v360\WebView2\109.0.1518.78\x86\d3dcompiler_47.dll
+Z:\v360\WebView2\109.0.1518.78\x86\delegatedWebFeatures.sccd
+Z:\v360\WebView2\109.0.1518.78\x86\dual_engine_adapter_x64.dll
+Z:\v360\WebView2\109.0.1518.78\x86\dual_engine_adapter_x86.dll
+Z:\v360\WebView2\109.0.1518.78\x86\dwritemin.dll
+Z:\v360\WebView2\109.0.1518.78\x86\Edge.dat
+Z:\v360\WebView2\109.0.1518.78\x86\EdgeWebView.dat
+Z:\v360\WebView2\109.0.1518.78\x86\eventlog_provider.dll
+Z:\v360\WebView2\109.0.1518.78\x86\ffmpeg.dll
+Z:\v360\WebView2\109.0.1518.78\x86\icudtl.dat
+Z:\v360\WebView2\109.0.1518.78\x86\learning_tools.dll
+Z:\v360\WebView2\109.0.1518.78\x86\libEGL.dll
+Z:\v360\WebView2\109.0.1518.78\x86\libGLESv2.dll
+Z:\v360\WebView2\109.0.1518.78\x86\libsmartscreenn.dll
+Z:\v360\WebView2\109.0.1518.78\x86\LICENSE.txt
+Z:\v360\WebView2\109.0.1518.78\x86\microsoft_apis.dll
+Z:\v360\WebView2\109.0.1518.78\x86\microsoft_shell_integration.dll
+Z:\v360\WebView2\109.0.1518.78\x86\mip_core.dll
+Z:\v360\WebView2\109.0.1518.78\x86\mip_protection_sdk.dll
+Z:\v360\WebView2\109.0.1518.78\x86\mojo_core.dll
+Z:\v360\WebView2\109.0.1518.78\x86\msedge.dll
+Z:\v360\WebView2\109.0.1518.78\x86\msedge.dll.sig
+Z:\v360\WebView2\109.0.1518.78\x86\msedgewebview2.exe
+Z:\v360\WebView2\109.0.1518.78\x86\msedgewebview2.exe.sig
+Z:\v360\WebView2\109.0.1518.78\x86\msedge_100_percent.pak
+Z:\v360\WebView2\109.0.1518.78\x86\msedge_200_percent.pak
+Z:\v360\WebView2\109.0.1518.78\x86\msedge_elf.dll
+Z:\v360\WebView2\109.0.1518.78\x86\msedge_wer.dll
+Z:\v360\WebView2\109.0.1518.78\x86\mspdf.dll
+Z:\v360\WebView2\109.0.1518.78\x86\msvcp140.dll
+Z:\v360\WebView2\109.0.1518.78\x86\msvcp140_codecvt_ids.dll
+Z:\v360\WebView2\109.0.1518.78\x86\nacl64.exe
+Z:\v360\WebView2\109.0.1518.78\x86\nacl_irt_x86_32.nexe
+Z:\v360\WebView2\109.0.1518.78\x86\nacl_irt_x86_64.nexe
+Z:\v360\WebView2\109.0.1518.78\x86\notification_helper.exe
+Z:\v360\WebView2\109.0.1518.78\x86\oneauth.dll
+Z:\v360\WebView2\109.0.1518.78\x86\oneds.dll
+Z:\v360\WebView2\109.0.1518.78\x86\onnxruntime.dll
+Z:\v360\WebView2\109.0.1518.78\x86\onramp.dll
+Z:\v360\WebView2\109.0.1518.78\x86\resources.pak
+Z:\v360\WebView2\109.0.1518.78\x86\show_third_party_software_licenses.bat
+Z:\v360\WebView2\109.0.1518.78\x86\telclient.dll
+Z:\v360\WebView2\109.0.1518.78\x86\v8_context_snapshot.bin
+Z:\v360\WebView2\109.0.1518.78\x86\vccorlib140.dll
+Z:\v360\WebView2\109.0.1518.78\x86\vcruntime140.dll
+Z:\v360\WebView2\109.0.1518.78\x86\vk_swiftshader.dll
+Z:\v360\WebView2\109.0.1518.78\x86\vk_swiftshader_icd.json
+Z:\v360\WebView2\109.0.1518.78\x86\vulkan-1.dll
+Z:\v360\WebView2\109.0.1518.78\x86\wns_push_client.dll
+Z:\v360\WebView2\109.0.1518.78\x86\EBWebView\x86\EmbeddedBrowserWebView.dll
+Z:\v360\WebView2\109.0.1518.78\x86\edge_feedback\camera_mf_trace.wprp
+Z:\v360\WebView2\109.0.1518.78\x86\edge_feedback\mf_trace.wprp
+Z:\v360\WebView2\109.0.1518.78\x86\Extensions\external_extensions.json
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\af.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\am.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\ar.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\as.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\az.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\bg.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\bn-IN.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\bs.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\ca-Es-VALENCIA.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\ca.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\cs.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\cy.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\da.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\de.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\el.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\en-GB.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\en-US.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\es-419.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\es.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\et.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\eu.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\fa.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\fi.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\fil.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\fr-CA.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\fr.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\ga.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\gd.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\gl.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\gu.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\he.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\hi.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\hr.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\hu.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\id.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\is.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\it.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\ja.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\ka.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\kk.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\km.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\kn.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\ko.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\kok.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\lb.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\lo.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\lt.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\lv.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\mi.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\mk.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\ml.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\mr.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\ms.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\mt.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\nb.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\ne.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\nl.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\nn.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\or.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\pa.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\pl.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\pt-BR.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\pt-PT.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\qu.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\ro.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\ru.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\sk.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\sl.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\sq.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\sr-Cyrl-BA.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\sr-Latn-RS.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\sr.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\sv.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\ta.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\te.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\th.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\tr.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\tt.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\ug.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\uk.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\ur.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\vi.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\zh-CN.pak
+Z:\v360\WebView2\109.0.1518.78\x86\Locales\zh-TW.pak
+Z:\v360\WebView2\109.0.1518.78\x86\MEIPreload\manifest.json
+Z:\v360\WebView2\109.0.1518.78\x86\MEIPreload\preloaded_data.pb
+Z:\v360\WebView2\109.0.1518.78\x86\Notifications\SoftLandingAssetDark.gif
+Z:\v360\WebView2\109.0.1518.78\x86\Notifications\SoftLandingAssetLight.gif
+Z:\v360\WebView2\109.0.1518.78\x86\PdfPreview\PdfPreviewHandler.dll
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\manifest.json
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Mu\Advertising
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Mu\Analytics
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Mu\CompatExceptions
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Mu\Content
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Mu\Cryptomining
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Mu\Entities
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Mu\Fingerprinting
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Mu\LICENSE
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Mu\Other
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Mu\Social
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Mu\TransparentAdvertisers
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Sigma\Advertising
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Sigma\Analytics
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Sigma\Content
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Sigma\Cryptomining
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Sigma\Entities
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Sigma\Fingerprinting
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Sigma\LICENSE
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Sigma\Other
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Sigma\Social
+Z:\v360\WebView2\109.0.1518.78\x86\Trust Protection Lists\Sigma\Staging
+Z:\v360\WebView2\109.0.1518.78\x86\WidevineCdm\manifest.json
+Z:\v360\WebView2\109.0.1518.78\x86\WidevineCdm\_platform_specific\win_x86\widevinecdm.dll
+Z:\v360\WebView2\109.0.1518.78\x86\WidevineCdm\_platform_specific\win_x86\widevinecdm.dll.sig
+341 File(s) copied
+--- copied --- 
+UI probe: ok=True checks=215 failures=0
+Report: C:\w7h-v360\ui-local-amd64\webview2-ui-probe-WIN7Harness-amd64.exe.json
+Summary: C:\w7h-v360\ui-local-amd64\webview2-ui-probe-WIN7Harness-amd64.exe.md
+ui-local-amd64-exit=0 
+C:\w7h-v360\ui-local-amd64\webview2-ui-probe-WIN7Harness-amd64.exe.json
+        1 file(s) copied.
+C:\w7h-v360\ui-local-amd64\webview2-ui-probe-WIN7Harness-amd64.exe.md
+        1 file(s) copied.
+UI probe: ok=True checks=215 failures=0
+Report: C:\w7h-v360\ui-local-386\webview2-ui-probe-WIN7Harness-386.exe.json
+Summary: C:\w7h-v360\ui-local-386\webview2-ui-probe-WIN7Harness-386.exe.md
+ui-local-386-exit=0 
+C:\w7h-v360\ui-local-386\webview2-ui-probe-WIN7Harness-386.exe.json
+        1 file(s) copied.
+C:\w7h-v360\ui-local-386\webview2-ui-probe-WIN7Harness-386.exe.md
+        1 file(s) copied.
+ALLDONE 
