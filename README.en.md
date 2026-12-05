@@ -169,10 +169,11 @@ go run ./cmd/evalrun -model
 result covers tooling and the Agent loop, not end-to-end model capability; A03 is skipped
 by default/CI and is not folded into that number.
 
-**bench is the separate model-layer gate**: 22 Go fixtures. Its latest real Win7 run was
-v2.1.0 (22/22, deepseek-flash, 258.2s, 2026-11-30); v3.5.0 has not been re-run. Without
-`BENCH_BASE_URL` / `BENCH_API_KEY`, public CI only validates baseline structure and the
-task set; it does not produce a model score.
+**bench is the separate model-layer gate**: 22 Go fixtures. Its latest real Win7 SP1 VM
+run was v2.1.0 (22/22, deepseek-flash, 258.2s, 2026-11-30). v3.5.0 was re-run on
+2026-12-05 on local Windows (not a Win7 VM) with opencode-go / deepseek-v4.1-flash:
+22/22, 1196.6s, ~992k tokens. Without `BENCH_BASE_URL` / `BENCH_API_KEY`, public CI only
+validates baseline structure and the task set; it does not produce a model score.
 
 ---
 

@@ -14,7 +14,7 @@ Windows 7 SP1 x86/x64 是产品承诺的核心，但 GitHub Actions 的 `windows
 1. 读取真实 OS 版本、build、Service Pack、CPU 架构；
 2. 校验产品 exe 是否存在并计算 SHA-256；
 3. 跑 `selftest_run.exe`（默认 77 项），解析 PASS/FAIL/SKIP/TOTAL；
-4. 可选跑 `cmd/bench` 的 22 个任务，并对照 `docs/bench-baseline-v2.1.0-win7.json`；
+4. 可选跑 `cmd/bench` 的 22 个任务，并对照 `docs/bench-baseline-v3.5.0-win7.json`；
 5. 输出 `win7-validation.json` / `win7-validation.md` 和完整 stdout/stderr 日志。
 
 `win7_verified:true` 只在**真实 Win7 SP1 + 产品 exe 存在 + selftest 通过 +（可选）bench 通过**时出现。
@@ -55,7 +55,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 `
   -Build -Exe dist\WIN7Harness-amd64.exe -OutDir D:\win7-validation\amd64
 ```
 
-如果脚本被单独复制到 Win7 的 `C:\win7val`，用 `-Repo` 指向仓库根，脚本才能找到 `dist\version.txt` 和 `docs\bench-baseline-v2.1.0-win7.json`：
+如果脚本被单独复制到 Win7 的 `C:\win7val`，用 `-Repo` 指向仓库根，脚本才能找到 `dist\version.txt` 和 `docs\bench-baseline-v3.5.0-win7.json`：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File C:\win7val\win7_validation.ps1 `
