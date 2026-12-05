@@ -63,7 +63,7 @@ function runInline(el, attr, event){
     return runInlineStatements(code, el, event);
   }catch(err){ console.error('inline handler error', attr, err); return false; }
 }
-for(const [attr, ev] of [['data-onclick','click'],['data-oninput','input'],['data-onchange','change'],['data-onkeydown','keydown']]){
+for(const [attr, ev] of [['data-onclick','click'],['data-ondblclick','dblclick'],['data-oninput','input'],['data-onchange','change'],['data-onkeydown','keydown']]){
   document.addEventListener(ev, e => {
     const el = e.target && e.target.closest ? e.target.closest('['+attr+']') : null;
     if(el && runInline(el, attr, e)) e.preventDefault();
@@ -131,12 +131,12 @@ function scroll(){if(autoScroll)chat.scrollTop=chat.scrollHeight}
 chat.addEventListener('scroll',()=>{autoScroll=chat.scrollTop+chat.clientHeight>=chat.scrollHeight-40});
 function setBusy(v){
   busy=v;sendBtn.hidden=!!v;sendBtn.disabled=!!v;stopBtn.hidden=!v;stopBtn.disabled=!v;input.disabled=!!v;
-  input.placeholder=appState.ready?'给 WIN7 Harness 发送消息':'请先在设置中配置模型端点与 API Key';
+  input.placeholder=appState.ready?'有什么要我做的？直接说就行（@ 引用文件 · / 调指令 · Enter 发送）':'还没配置模型——先在设置里填好端点和 API Key，就能开始';
   for(const id of ['composerModel','composerEffort']){const el=$(id);if(el)el.disabled=!!v}
   const pane=$('chatpane');if(pane)pane.classList.toggle('working',!!v);
   const bar=$('statusbar');if(bar)bar.classList.toggle('is-busy',!!v);
   if(v){elapsedStart=Date.now();if(!elapsedTimer)elapsedTimer=setInterval(tickElapsed,1000);startTaskPolling()}
-  else{if(elapsedTimer){clearInterval(elapsedTimer);elapsedTimer=null}elapsedStart=0;stopTaskPolling();refreshTaskBoard()}
+  else{if(elapsedTimer){clearInterval(elapsedTimer);elapsedStart=0;elapsedTimer=null}stopTaskPolling();refreshTaskBoard();focusComposer()}
 }
 function tickElapsed(){
   if(!busy||!elapsedStart)return;
@@ -147,7 +147,9 @@ function tickElapsed(){
 }
 function setStatus(s){
   const el=$('status');if(!el)return;
-  const t=s||'';
+  let t=s||'';
+  // 空闲时别留一条空白状态栏：给一句人话。
+  if(!t&&appState&&appState.ready&&!busy)t='就绪 · 随时可以开工';
   el.dataset.base=t;
   el.textContent=t;
   const bar=$('statusbar');
@@ -175,7 +177,20 @@ function addMsg(role,text,cls){
   b.appendChild(who);b.appendChild(tx);d.appendChild(av);d.appendChild(b);chat.appendChild(d);scroll();
   return {root:d,text:tx}
 }
-function ensureAssistant(){if(assistantEl)return assistantEl;assistantEl=addMsg('WIN7 Harness','');assistantEl.text.remove();assistantEl.text=document.createElement('div');assistantEl.text.className='text';assistantEl.root.querySelector('.bubble').appendChild(assistantEl.text);return assistantEl}
+function ensureAssistant(){
+  if(assistantEl)return assistantEl;
+  assistantEl=addMsg('WIN7 Harness','');
+  assistantEl.text.remove();
+  assistantEl.text=document.createElement('div');assistantEl.text.className='text';
+  const b=assistantEl.root.querySelector('.bubble');
+  b.appendChild(assistantEl.text);
+  // 等第一个 token 时先给三个点，避免出现「空气泡」。
+  const th=document.createElement('div');th.className='thinking';th.setAttribute('aria-hidden','true');
+  th.innerHTML='<i></i><i></i><i></i>';
+  b.appendChild(th);assistantEl.thinking=th;
+  return assistantEl
+}
+function clearThinking(a){if(a&&a.thinking){try{a.thinking.remove()}catch(e){}a.thinking=null}}
 // 思考过程：折叠为一行摘要（耗时 + 字数），展开才看内容。
 function ensureReasoning(a){
   if(a.reason)return a.reason;
@@ -197,7 +212,7 @@ function settleReasoning(a){
   const secs=a.reasonStart?((Date.now()-a.reasonStart)/1000).toFixed(1):'0.0';
   setReasonLabel(a,'思考 '+secs+'s · '+fmtNum(a.reasonChars||0)+' 字')
 }
-function resetAssistant(){assistantEl=null;currentTool={}}
+function resetAssistant(){clearThinking(assistantEl);assistantEl=null;currentTool={}}
 function mdInline(container,text){
   const s=String(text==null?'':text);
   const re=/(`[^`\n]+`|\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|\*[^*\n]+\*|_[^_\n]+_|\[[^\]]+\]\([^)]+\))/g;
@@ -307,7 +322,7 @@ function formatMarkdownInto(container,text){
   flush();
 }
 
-function renderMarkdownAndFollow(a){const follow=autoScroll;if(a&&a.text)formatMarkdownInto(a.text,a.mdRaw||'');if(follow){autoScroll=true;scroll()}}
+function renderMarkdownAndFollow(a){const follow=autoScroll;clearThinking(a);if(a&&a.text)formatMarkdownInto(a.text,a.mdRaw||'');if(follow){autoScroll=true;scroll()}}
 function appendMarkdownText(a,text){a.mdRaw=(a.mdRaw||'')+text;if(!a.mdFrame)a.mdFrame=setTimeout(()=>{a.mdFrame=null;renderMarkdownAndFollow(a)},40)}
 function renderBubbleMarkdown(a){if(!a)return;if(a.mdFrame){clearTimeout(a.mdFrame);a.mdFrame=null}renderMarkdownAndFollow(a)}
 function toolKey(key){return appState.session_id+':'+key}
@@ -337,7 +352,7 @@ function toolCard(t,name,args,open,key){
 }
 function startToolRound(ev,id){
   // 一轮工具调用独占一条消息：之前的思考/正文收尾，下一轮内容会新建气泡。
-  renderBubbleMarkdown(assistantEl);if(assistantEl){settleReasoning(assistantEl);assistantEl=null}
+  renderBubbleMarkdown(assistantEl);if(assistantEl){settleReasoning(assistantEl);clearThinking(assistantEl);assistantEl=null}
   const row=document.createElement('div');row.className='msg toolmsg';
   const av=document.createElement('div');av.className='avatar bot';
   const bubble=document.createElement('div');bubble.className='bubble';
@@ -420,7 +435,7 @@ async function answerConfirm(ok){
     try{await window.diffResult(sel)}catch(e){}
   }else{try{await window.confirmResult(!!ok)}catch(e){}}
 }
-function sessionRow(s,archived){const d=document.createElement('div');d.className='session'+(archived?' archived':'')+(s.id===appState.session_id?' active':'');d.title=(s.title||'新会话')+'\n右键'+(archived?'可恢复':'可归档');const label=document.createElement('span');label.className='session-title';label.textContent=s.title||'新会话';d.appendChild(label);if(archived){const restore=document.createElement('button');restore.className='session-restore';restore.textContent='恢复';restore.onclick=e=>{e.stopPropagation();archiveSession(s.id,false)};d.appendChild(restore)}d.onclick=()=>selectSession(s.id);d.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();showSessionMenu(s,e.clientX,e.clientY)};return d}
+function sessionRow(s,archived){const d=document.createElement('div');d.className='session'+(archived?' archived':'')+(s.id===appState.session_id?' active':'');d.title=(s.title||'新会话')+'\n单击打开 · 双击改名 · 右键'+(archived?'可恢复':'可归档');const label=document.createElement('span');label.className='session-title';label.textContent=s.title||'新会话';d.appendChild(label);if(archived){const restore=document.createElement('button');restore.className='session-restore';restore.textContent='恢复';restore.onclick=e=>{e.stopPropagation();archiveSession(s.id,false)};d.appendChild(restore)}d.onclick=()=>selectSession(s.id);d.ondblclick=e=>{e.preventDefault();e.stopPropagation();showRename(s)};d.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();showSessionMenu(s,e.clientX,e.clientY)};return d}
 function renderSessions(){
   const list=appState.sessions||[];
   const active=list.filter(s=>!s.archived);
@@ -798,6 +813,7 @@ function renderHistory(hist,keepScroll){
     const a=addMsg(m.role||'WIN7 Harness',m.text||'');
     if(m.reasoning){const r=ensureReasoning(a);r.open=false;a.reasonChars=m.reasoning.length;setReasonLabel(a,'思考过程 · '+fmtNum(m.reasoning.length)+' 字');a.reasonText.textContent=m.reasoning}
     for(let ti=0;ti<(m.tools||[]).length;ti++)addHistoryTool(m.tools[ti],appState.session_id+':'+i+':'+ti)
+    if(m.role!=='user'&&m.role!=='你'&&String(m.text||'').trim())addMsgActions(a);
   }
   setEmpty(list.length===0);
   if(keepScroll)chat.scrollTop=chat.scrollHeight-oldH+oldT;else chat.scrollTop=chat.scrollHeight;
@@ -820,14 +836,93 @@ function cycleTheme(){
   if(appSettings){appSettings.theme=next;markSettingsDirty()}
   showToast('主题：'+({light:'浅色 · 暖纸',dark:'深色 · 暖炭',hc:'高对比'}[next])+'（保存设置后固定）')
 }
-function markSettingsDirty(){if(settingsDirty)return;settingsDirty=true;const b=$('dirtyBadge');if(b)b.hidden=false}
-function clearSettingsDirty(){settingsDirty=false;const b=$('dirtyBadge');if(b)b.hidden=true}
+function markSettingsDirty(){if(settingsDirty)return;settingsDirty=true;const b=$('dirtyBadge');if(b)b.hidden=false;syncSaveButton()}
+function clearSettingsDirty(){settingsDirty=false;const b=$('dirtyBadge');if(b)b.hidden=true;syncSaveButton()}
+// 没改动就不让点保存：保存会重建当前会话，空点一次纯属折腾。
+function syncSaveButton(){
+  const b=$('settingsSave');if(!b)return;
+  b.disabled=!settingsDirty;
+  b.title=settingsDirty?'保存当前修改（Ctrl+S）':'还没有改动，改了再保存';
+}
 function toggleSide(open){
   sideOpen=!!open;
   document.body.classList.toggle('side-open',sideOpen);
   const sc=$('sideScrim');if(sc)sc.hidden=!sideOpen
 }
 function fillPrompt(text){if(!input)return;input.value=text;input.focus();try{input.setSelectionRange(text.length,text.length)}catch(e){}autoGrowInput()}
+// 懒人路径：双击起手建议 = 填入并立刻发送；未配置模型时 sendMsg 会自己把人带去设置页。
+function sendPrompt(text){if(!text)return;if(!input)return;input.value=text;autoGrowInput();sendMsg()}
+// 少一次点击：回到对话、切换会话、答完之后，光标自己回到输入框。
+function focusComposer(){
+  if(!input||input.disabled||busy)return;
+  if(currentView!=='chat')return;
+  if(paletteOpen)return;
+  if(document.querySelector('.modal.on'))return;
+  try{input.focus({preventScroll:true})}catch(e){try{input.focus()}catch(_){}}
+}
+// 复制：优先剪贴板 API，WebView2 里失败就退回 execCommand。
+function copyText(s){
+  const t=String(s==null?'':s);
+  if(!t)return Promise.resolve(false);
+  const legacy=()=>{
+    try{
+      const ta=document.createElement('textarea');
+      ta.value=t;ta.setAttribute('readonly','');
+      ta.style.position='fixed';ta.style.top='-1000px';ta.style.opacity='0';
+      document.body.appendChild(ta);ta.select();
+      const done=document.execCommand('copy');
+      ta.remove();return !!done;
+    }catch(e){return false}
+  };
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      return navigator.clipboard.writeText(t).then(()=>true,()=>legacy());
+    }
+  }catch(e){}
+  return Promise.resolve(legacy());
+}
+function bubbleText(a){
+  if(a&&a.mdRaw)return String(a.mdRaw);
+  const el=a&&a.text;
+  if(!el)return '';
+  return String(el.innerText||el.textContent||'');
+}
+function addMsgActions(a){
+  if(!a||!a.root)return;
+  const b=a.root.querySelector('.bubble');if(!b||b.querySelector('.msg-actions'))return;
+  const bar=document.createElement('div');bar.className='msg-actions';
+  const btn=document.createElement('button');btn.type='button';btn.textContent='复制';
+  btn.addEventListener('click',()=>{
+    copyText(bubbleText(a)).then(ok=>showToast(ok?'已复制到剪贴板':'复制失败，请手动选中',!ok)).catch(()=>showToast('复制失败，请手动选中',true));
+  });
+  bar.appendChild(btn);b.appendChild(bar);
+}
+function copyLastAnswer(){
+  const list=Array.from(document.querySelectorAll('#chat .msg:not(.toolmsg):not(.user)'));
+  const last=list[list.length-1];
+  const t=last&&last.querySelector('.text');
+  if(!t||!t.textContent.trim()){showToast('还没有回答可以复制',true);return}
+  copyText(t.textContent).then(ok=>showToast(ok?'已复制最后一条回答':'复制失败，请手动选中',!ok)).catch(()=>showToast('复制失败，请手动选中',true));
+}
+// 全屏 / 窗口：启动默认全屏，按钮或 F11 切回进入全屏前的窗口状态。
+function applyFullscreenState(full){
+  const b=$('fsBtn');if(!b)return;
+  b.textContent=full?'窗口':'全屏';
+  b.title=full?'退出全屏，回到原来的窗口状态（F11）':'全屏（F11）';
+  document.body.classList.toggle('is-fullscreen',!!full);
+}
+async function toggleFullscreen(){
+  if(typeof window.toggleWindowFullscreen!=='function'){showToast('当前版本不支持全屏切换',true);return}
+  try{
+    const r=await window.toggleWindowFullscreen()||{};
+    if(r.error){showToast(String(r.error),true);return}
+    applyFullscreenState(!!r.fullscreen);
+  }catch(e){showToast('切换全屏失败：'+e,true)}
+}
+async function syncFullscreenState(){
+  if(typeof window.windowFullscreenState!=='function')return;
+  try{applyFullscreenState(!!((await window.windowFullscreenState()||{}).fullscreen))}catch(e){}
+}
 function autoGrowInput(){if(!input)return;input.style.height='auto';input.style.height=Math.min(200,input.scrollHeight)+'px'}
 function showView(view){
   if(isToolTab(view)){showView('settings');setSettingsTab(view);return}
@@ -843,19 +938,20 @@ function showView(view){
   else if(view==='assistants'){$('title').textContent='助理与专家';renderAssistants()}
   else{const list=appState.sessions||[];const a=list.find(s=>s.id===appState.session_id);$('title').textContent=(a&&a.title)||'会话'}
   toggleSide(false);
-  syncTop()
+  syncTop();
+  if(view==='chat')setTimeout(focusComposer,0)
 }
 function openSettingsTab(tab){showView('settings');setSettingsTab(tab)}
 function setChatTab(tab){if(tab==='chat')showView('chat');else openSettingsTab(tab)}
 function setSettingsTab(tab){if(settingsTab!==tab){captureSettings();settingsTab=tab}renderSettings()}
-function providerChanged(){const id=$('s_provider')&&$('s_provider').value;const p=(appSettings.providers||[]).find(x=>x.id===id);if(!p)return;if($('s_base'))$('s_base').value=p.base_url||'';if($('s_model'))$('s_model').value=p.model||'';populateSettingsModels()}
+function providerChanged(){const id=$('s_provider')&&$('s_provider').value;const p=(appSettings.providers||[]).find(x=>x.id===id);if(!p)return;if($('s_base'))$('s_base').value=p.base_url||'';if($('s_model'))$('s_model').value=p.model||'';populateSettingsModels();markSettingsDirty()}
 function gv(id,fallback){const e=$(id);return e?e.value:fallback}
 function gc(id){const e=$(id);return !!(e&&e.checked)}
 function nm(id,fallback){const n=parseFloat(gv(id,''));return isNaN(n)?fallback:n}
 function ni(id,fallback){const n=parseInt(gv(id,''),10);return isNaN(n)?fallback:n}
 function splitLines(s){return String(s||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}
-async function pickWorkDir(){try{const p=await window.browseWorkDir();if(p&&$('s_workdir'))$('s_workdir').value=p}catch(e){setMsg('选择目录失败：'+e,'bad')}}
-async function pickCA(){try{const p=await window.browseCA();if(p&&$('s_tlsca'))$('s_tlsca').value=p}catch(e){setMsg('选择证书失败：'+e,'bad')}}
+async function pickWorkDir(){try{const p=await window.browseWorkDir();if(p&&$('s_workdir')){$('s_workdir').value=p;markSettingsDirty()}}catch(e){setMsg('选择目录失败：'+e,'bad')}}
+async function pickCA(){try{const p=await window.browseCA();if(p&&$('s_tlsca')){$('s_tlsca').value=p;markSettingsDirty()}}catch(e){setMsg('选择证书失败：'+e,'bad')}}
 function captureSettings(){
  if(!appSettings)appSettings={};
  switch(settingsTab){
@@ -867,7 +963,7 @@ function captureSettings(){
   case 'auto': appSettings.verify_mode=gv('s_verify',appSettings.verify_mode||'auto');appSettings.max_sub_tasks=ni('s_maxtasks',appSettings.max_sub_tasks||3);break;
  }
 }
-function settingsModelHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>接入方式 <small>OpenAI Chat Completions 兼容端点</small></h2><div class="sgrid"><div class="sfield"><label>提供方</label><select id="s_provider" data-onchange="providerChanged()">${selOpts((p.providers||[]).map(x=>[x.id,x.name]),p.provider_id)}</select><span class="help">切换提供方会载入它自己的 Base URL、模型和 Key 状态。</span></div><div class="sfield"><label>API Key</label><div class="srow"><input id="s_key" type="password" autocomplete="off" class="flex1" placeholder="${p.has_key?'已配置；留空保持，填写覆盖':'尚未配置'}"><button type="button" id="s_keyToggle" data-onclick="toggleKeyVisible()">显示</button></div><label class="check p0"><input id="s_clear_key" type="checkbox">清除已保存的 Key</label></div><div class="sfield"><label>Base URL</label><input id="s_base" value="${esc(p.base_url)}" placeholder="https://api.example.com/v1"></div><div class="sfield"><label>模型 ID</label><div class="srow"><input id="s_model" value="${esc(p.model)}" placeholder="模型 ID" class="flex1"><button data-onclick="refreshModelsUI()">拉取模型</button></div><input id="s_modelFilter" class="mt10" type="search" autocomplete="off" placeholder="过滤已获取的模型 ID…" data-oninput="filterModelsUI()"><select id="s_modelList" class="mt10" title="已获取的模型：选择即可填入模型 ID" data-onchange="settingsModelSelected()"></select><span class="help">可从端点的 /models 拉取列表；下拉选择会填入上方模型 ID，仍可手输自定义 ID。</span><div id="s_modelCatalog" class="help mt10"></div></div><div class="sfield"><label>默认工作目录</label><div class="srow"><input id="s_workdir" value="${esc(p.work_dir)}" placeholder="C:\\Users\\me\\project" class="flex1"><button data-onclick="pickWorkDir()">选择</button></div><span class="help">新会话/Agent 的默认工作区；留空保持当前值。</span></div></div><div class="divider"></div><div class="sgrid"><div class="sfield"><label>创造力（温度）</label><select id="s_temp">${presetOpts([[0,'0.0 · 稳定精确'],[0.2,'0.2 · 很稳健'],[0.3,'0.3 · 稳健'],[0.5,'0.5 · 平衡'],[0.7,'0.7 · 稍微灵活'],[1,'1.0 · 发散'],[1.3,'1.3 · 很有创意'],[1.5,'1.5 · 高创意'],[2,'2.0 · 最大发散']],p.temperature)}</select><span class="help">越低越稳定，越高越发散；不确定就选 0.5–0.7。</span></div><div class="sfield"><label>单次回复长度</label><select id="s_maxtok">${presetOpts([[1024,'1,024 · 短回答'],[2048,'2,048 · 简短'],[4096,'4,096 · 常规'],[8192,'8,192 · 默认'],[16384,'16,384 · 长回答'],[32768,'32,768 · 很长'],[65536,'65,536 · 超长']],p.max_tokens)}</select><span class="help">单次回复最多生成多少 token；越大越容易写长文，但更慢、更贵。</span></div><div class="sfield"><label>记忆窗口（上下文）</label><select id="s_ctx">${presetOpts([[0,'自动（128K）'],[32768,'32K · 轻量'],[65536,'64K · 常规'],[128000,'128K · DeepSeek/GLM'],[131072,'128K · Qwen'],[200000,'200K · Claude'],[262144,'256K · Kimi'],[524288,'512K'],[1048576,'1M · Gemini/GPT']],p.context_window)}</select><span class="help">按模型实际支持的窗口选择；不确定就选自动。</span></div><div class="sfield"><label>工具定义 profile</label><select id="s_toolprofile">${selOpts([['auto','auto（按窗口）'],['core','core（精简）'],['full','full（全部）'],['plan','plan（只读）']],p.tool_profile)}</select></div><div class="sfield"><label>提示缓存</label><select id="s_promptcache">${selOpts([['auto','auto'],['off','off'],['anthropic','anthropic cache_control']],p.prompt_cache)}</select></div><div class="sfield"><label>思考强度</label><select id="s_effort">${selOpts([['auto','自动'],['low','低'],['medium','中'],['high','高']],p.reasoning_effort||'auto')}</select></div><div class="sfield"><label>工具调用轮数上限</label><select id="s_maxrounds">${presetOpts([[0,'自动（120 轮）'],[20,'20 轮 · 快速'],[40,'40 轮 · 常规'],[60,'60 轮'],[80,'80 轮'],[120,'120 轮 · 推荐'],[160,'160 轮'],[240,'240 轮 · 长任务']],p.max_tool_rounds)}</select><span class="help">一次任务最多允许多少轮“思考 → 调工具”；复杂任务可调高。</span></div></div><div class="sfield mt14" ><label>用户全局指令</label><textarea id="s_sysprompt" placeholder="回答用中文，先给结论，不要寒暄…">${esc(p.system_prompt)}</textarea></div></div>`}
+function settingsModelHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>接入方式 <small>OpenAI Chat Completions 兼容端点</small></h2><div class="sgrid"><div class="sfield"><label>提供方</label><select id="s_provider" data-onchange="providerChanged()">${selOpts((p.providers||[]).map(x=>[x.id,x.name]),p.provider_id)}</select><span class="help">切换提供方会载入它自己的 Base URL、模型和 Key 状态。</span></div><div class="sfield"><label class="lbl"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-key"/></svg>API Key<span class="req">*</span></label><div class="srow"><input id="s_key" type="password" autocomplete="off" class="flex1" placeholder="${p.has_key?'已配置；留空保持，填写覆盖':'尚未配置'}"><button type="button" id="s_keyToggle" data-onclick="toggleKeyVisible()">显示</button></div><label class="check p0"><input id="s_clear_key" type="checkbox">清除已保存的 Key</label></div><div class="sfield"><label class="lbl">Base URL<span class="req">*</span></label><input id="s_base" value="${esc(p.base_url)}" placeholder="https://api.example.com/v1"></div><div class="sfield"><label class="lbl">模型 ID<span class="req">*</span></label><div class="srow"><input id="s_model" value="${esc(p.model)}" placeholder="模型 ID" class="flex1"><button data-onclick="refreshModelsUI()">拉取模型</button></div><input id="s_modelFilter" class="mt10" type="search" autocomplete="off" placeholder="过滤已获取的模型 ID…" data-oninput="filterModelsUI()"><select id="s_modelList" class="mt10" title="已获取的模型：选择即可填入模型 ID" data-onchange="settingsModelSelected()"></select><span class="help">可从端点的 /models 拉取列表；下拉选择会填入上方模型 ID，仍可手输自定义 ID。</span><div id="s_modelCatalog" class="help mt10"></div></div><div class="sfield"><label class="lbl"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>默认工作目录</label><div class="srow"><input id="s_workdir" value="${esc(p.work_dir)}" placeholder="C:\\Users\\me\\project" class="flex1"><button data-onclick="pickWorkDir()">选择</button></div><span class="help">新会话/Agent 的默认工作区；留空保持当前值。</span></div></div><div class="divider"></div><div class="sgrid"><div class="sfield"><label>创造力（温度）</label><select id="s_temp">${presetOpts([[0,'0.0 · 稳定精确'],[0.2,'0.2 · 很稳健'],[0.3,'0.3 · 稳健'],[0.5,'0.5 · 平衡'],[0.7,'0.7 · 稍微灵活'],[1,'1.0 · 发散'],[1.3,'1.3 · 很有创意'],[1.5,'1.5 · 高创意'],[2,'2.0 · 最大发散']],p.temperature)}</select><span class="help">越低越稳定，越高越发散；不确定就选 0.5–0.7。</span></div><div class="sfield"><label>单次回复长度</label><select id="s_maxtok">${presetOpts([[1024,'1,024 · 短回答'],[2048,'2,048 · 简短'],[4096,'4,096 · 常规'],[8192,'8,192 · 默认'],[16384,'16,384 · 长回答'],[32768,'32,768 · 很长'],[65536,'65,536 · 超长']],p.max_tokens)}</select><span class="help">单次回复最多生成多少 token；越大越容易写长文，但更慢、更贵。</span></div><div class="sfield"><label>记忆窗口（上下文）</label><select id="s_ctx">${presetOpts([[0,'自动（128K）'],[32768,'32K · 轻量'],[65536,'64K · 常规'],[128000,'128K · DeepSeek/GLM'],[131072,'128K · Qwen'],[200000,'200K · Claude'],[262144,'256K · Kimi'],[524288,'512K'],[1048576,'1M · Gemini/GPT']],p.context_window)}</select><span class="help">按模型实际支持的窗口选择；不确定就选自动。</span></div><div class="sfield"><label>工具定义 profile</label><select id="s_toolprofile">${selOpts([['auto','auto（按窗口）'],['core','core（精简）'],['full','full（全部）'],['plan','plan（只读）']],p.tool_profile)}</select></div><div class="sfield"><label>提示缓存</label><select id="s_promptcache">${selOpts([['auto','auto'],['off','off'],['anthropic','anthropic cache_control']],p.prompt_cache)}</select></div><div class="sfield"><label>思考强度</label><select id="s_effort">${selOpts([['auto','自动'],['low','低'],['medium','中'],['high','高']],p.reasoning_effort||'auto')}</select></div><div class="sfield"><label>工具调用轮数上限</label><select id="s_maxrounds">${presetOpts([[0,'自动（120 轮）'],[20,'20 轮 · 快速'],[40,'40 轮 · 常规'],[60,'60 轮'],[80,'80 轮'],[120,'120 轮 · 推荐'],[160,'160 轮'],[240,'240 轮 · 长任务']],p.max_tool_rounds)}</select><span class="help">一次任务最多允许多少轮“思考 → 调工具”；复杂任务可调高。</span></div></div><div class="sfield mt14" ><label>用户全局指令</label><textarea id="s_sysprompt" placeholder="回答用中文，先给结论，不要寒暄…">${esc(p.system_prompt)}</textarea></div></div>`}
 function settingsLookHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>外观与交互 <small>与 GDI 暖纸 / 深色 / 高对比主题同源</small></h2><div class="sgrid"><div class="sfield"><label>主题</label><select id="s_theme" data-onchange="previewTheme(this.value)">${selOpts([['light','浅色 · 暖纸'],['dark','深色 · 暖炭'],['hc','高对比']],p.theme)}</select></div><div class="sfield"><label>对话字号</label><select id="s_fontscale">${presetOpts([[80,'80% · 紧凑'],[90,'90%'],[100,'100% · 默认'],[110,'110%'],[125,'125% · 舒适'],[150,'150%'],[175,'175%'],[200,'200% · 最大']],p.font_scale)}</select><span class="help">只调整聊天内容字号，不改变 Windows 系统 DPI。</span></div><div class="sfield"><label>差异预览</label><select id="s_diff">${selOpts([['off','关闭'],['large','大块变更'],['always','始终']],p.diff_preview)}</select></div></div><div class="sgrid mt12" ><label class="check"><input id="s_sendenter" type="checkbox" ${p.send_on_enter?'checked':''}>Enter 发送，Shift+Enter 换行</label><label class="check"><input id="s_think" type="checkbox" ${p.show_thinking?'checked':''}>显示思考过程</label><label class="check"><input id="s_costboard" type="checkbox" ${p.cost_board?'checked':''}>在状态栏显示成本</label><label class="check"><input id="s_lowmem" type="checkbox" ${p.low_memory?'checked':''}>低内存模式</label><label class="check"><input id="s_reasoning" type="checkbox" ${p.reasoning_on?'checked':''}>默认开启推理内容</label></div><div class="divider"></div><p class="help">WebView2 页使用同一套暖纸色板和珊瑚强调色；主题保存后立即预览。</p></div>`}
 function settingsPermHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>权限与审批 <small>程序侧闸门，优先于模型提示词</small></h2><div class="sgrid"><div class="sfield"><label>审批模式</label><select id="s_permmode">${selOpts([['ask','每次确认'],['auto','自动执行'],['plan','只读计划']],p.perm_mode)}</select><span class="help">auto 仍会对删除、复制、解释器等高危操作逐次确认。</span></div><div class="sfield"><label>子进程沙箱</label><select id="s_sandbox">${selOpts([['off','off（兼容）'],['restricted','restricted（推荐，去最高权限）'],['low','low（Low IL，只读）']],p.sandbox_mode)}</select></div></div><label class="check pt12" ><input id="s_autoapprove" type="checkbox" ${p.auto_approve?'checked':''}>自动放行低风险操作</label><div class="sgrid one mt12" ><div class="sfield"><label>权限规则（每行一条）</label><textarea id="s_permrules" placeholder="allow:run_command:go *&#10;deny:run_command:rm -rf *">${esc(p.perm_rules)}</textarea></div><div class="sfield"><label>额外可写目录（每行一条）</label><textarea id="s_permdirs">${esc(p.perm_dirs)}</textarea></div></div></div>`}
 function settingsNetworkHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>网络与证书</h2><div class="sgrid"><div class="sfield"><label>代理</label><select id="s_proxymode">${selOpts([['system','跟随系统'],['direct','直连'],['manual','手动']],p.proxy_mode)}</select></div><div class="sfield"><label>手动代理</label><input id="s_proxyurl" value="${esc(p.proxy_url)}" placeholder="http://127.0.0.1:7890"></div><div class="sfield"><label>补充根证书（PEM）</label><div class="srow"><input id="s_tlsca" value="${esc(p.tls_extra_ca)}" placeholder="C:\\\\certs\\\\corp-root.pem" class="flex1"><button data-onclick="pickCA()">选择证书</button></div></div><div class="sfield"><label>网络超时</label><select id="s_timeout">${presetOpts([[30,'30 秒 · 快速失败'],[60,'1 分钟'],[120,'2 分钟'],[300,'5 分钟 · 默认'],[600,'10 分钟'],[900,'15 分钟']],p.timeout_sec)}</select><span class="help">连接模型端点或下载资源的超时时间；网络慢可适当调高。</span></div></div><label class="check pt12" ><input id="s_tlsinsecure" type="checkbox" ${p.tls_insecure?'checked':''}>跳过 TLS 证书校验（仅排障）</label></div><div class="settings-card"><h2>更新</h2><div class="sgrid"><div class="sfield"><label>更新源</label><select id="s_updsource">${selOpts([['github','GitHub Releases'],['manifest','签名清单']],p.update_source)}</select></div><div class="sfield"><label>GitHub 仓库</label><input id="s_updrepo" value="${esc(p.update_repo)}" placeholder="owner/repo"></div><div class="sfield"><label>清单地址</label><input id="s_updurl" value="${esc(p.update_url)}" placeholder="https://…/latest.json"></div></div><div class="sgrid mt12" ><label class="check"><input id="s_updcheck" type="checkbox" ${p.check_update_on_start?'checked':''}>启动时检查更新</label><label class="check"><input id="s_updauto" type="checkbox" ${p.auto_download_update?'checked':''}>发现新版本时自动下载</label></div></div><div class="settings-card"><h2>远程指挥台</h2><div class="sgrid"><div class="sfield"><label>端口</label><input id="s_remoteport" type="number" min="1" max="65535" value="${esc(p.remote_port)}"></div><div class="sfield"><label>访问范围</label><select id="s_remotelan">${selOpts([['0','仅本机 127.0.0.1'],['1','局域网（手机可访问）']],p.remote_lan?'1':'0')}</select></div></div><label class="check pt12" ><input id="s_remote" type="checkbox" ${p.remote_enabled?'checked':''}>启用远程指挥台</label><label class="check"><input id="s_remotehttps" type="checkbox" ${p.remote_https?'checked':''}>使用自签 HTTPS</label><label class="check"><input id="s_remoteapproval" type="checkbox" ${p.remote_approval?'checked':''}>把高危确认同步推到手机</label><p class="help">默认关闭；打开局域网监听前请确认 Wi-Fi 与防火墙环境。</p></div>`}
@@ -876,9 +972,9 @@ function settingsAutoHTML(){const p=appSettings||{},hooks=p.hooks||[];const rows
 function settingsToolsHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>关于</h2><div class="sgrid"><div class="sfield"><label>版本</label><div class="aboutline">WIN7 Harness v${esc(p.version)}</div></div><div class="sfield"><label>WebView2 运行时</label><div class="aboutline">${esc(p.runtime)}</div></div><div class="sfield"><label>配置文件</label><div class="aboutline">${esc(p.config_path)}</div></div></div><div class="divider"></div><p class="help">工作区、扩展、用量、诊断、通知、并列比较和远程指挥台已纳入设置页统一管理。</p><div class="settings-actions mt12" ><button data-onclick="showView('chat')">返回对话</button></div></div>`}
 function fmtNum(n){n=Number(n||0);if(n>=1e9)return (n/1e9).toFixed(1)+'B';if(n>=1e6)return (n/1e6).toFixed(1)+'M';if(n>=1e3)return (n/1e3).toFixed(1)+'k';return String(n)}
 function money(n){return '$'+(Number(n||0)).toFixed(4)}
-async function renderUsage(){const c=sectionTarget('usageContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取用量…</div>';try{const u=await window.usage()||{};if(!u.ready){c.innerHTML='<div class="settings-card"><h2>用量与成本</h2><p class="help">'+esc(u.note||'尚未配置模型或没有可用引擎。')+'</p></div>';return}const tools=u.tool_stats||[];const toolRows=tools.map(t=>`<tr><td><code class="txt-accent2">${esc(t.name)}</code></td><td>${t.calls}</td><td>${t.fails}</td><td>${t.avg_ms}ms</td><td>${t.max_ms}ms</td><td>${t.total_ms}ms</td></tr>`).join('')||'<tr><td colspan="6" class="txt-muted">还没有工具调用数据。</td></tr>';c.innerHTML=`<div class="settings-card"><h2>本会话总览</h2><div class="sgrid three"><div class="sfield"><label>估算费用</label><div class="aboutline stat-accent" >${money(u.cost)}</div><span class="help">未命中缓存时约 ${money(u.cost_plain)}</span></div><div class="sfield"><label>模型调用</label><div class="aboutline stat" >${u.turns}</div><span class="help">轮次</span></div><div class="sfield"><label>token</label><div class="aboutline stat" >${fmtNum(u.tok_in+u.tok_out)}</div><span class="help">${fmtNum(u.tok_in)} 输入 / ${fmtNum(u.tok_out)} 输出</span></div></div><div class="sgrid mt14" ><div class="sfield"><label>提示缓存</label><div class="aboutline">${((u.hit_rate||0)*100).toFixed(0)}% 累计 · 最近 ${((u.last_hit||0)*100).toFixed(0)}%</div><span class="help">缓存命中 ${fmtNum(u.cached)} token</span></div><div class="sfield"><label>上下文</label><div class="aboutline">稳定前缀 ${fmtNum(u.prefix_chars)} / ${fmtNum(u.prefix_total)} chars · 压缩 ${u.compact_count||0} 次</div></div><div class="sfield"><label>模型路由</label><div class="aboutline">${u.router_on?'开启':'关闭'}${u.fast_model?' · '+esc(u.fast_model):''}</div><span class="help">快速 ${u.fast_turns||0} 轮 · 子代理 ${u.sub_turns||0} 轮</span></div></div><div class="divider"></div><div class="sgrid"><div class="sfield"><label>耗时归因</label><div class="aboutline">${esc(u.break_line||'—')}</div></div><div class="sfield"><label>吞吐</label><div class="aboutline">${esc(u.throughput||'—')}</div></div></div></div><div class="settings-card"><h2>工具耗时 <small>按总耗时排序</small></h2><div class="overflow-auto"><table class="usage-table"><thead><tr><th>工具</th><th>调用</th><th>失败</th><th>平均</th><th>最大</th><th>总计</th></tr></thead><tbody>${toolRows}</tbody></table></div></div>`;setUsageMsg('')}catch(e){c.innerHTML='<div class="settings-card"><h2>用量读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
+async function renderUsage(){const c=sectionTarget('usageContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取用量…</div>';try{const u=await window.usage()||{};if(!u.ready){c.innerHTML='<div class="settings-card"><h2>用量与成本</h2><p class="help">'+esc(u.note||'尚未配置模型或没有可用引擎。')+'</p></div>';return}const tools=u.tool_stats||[];const toolRows=tools.map(t=>`<tr><td><code class="txt-accent2">${esc(t.name)}</code></td><td>${t.calls}</td><td>${t.fails}</td><td>${t.avg_ms}ms</td><td>${t.max_ms}ms</td><td>${t.total_ms}ms</td></tr>`).join('')||'<tr><td colspan="6" class="txt-muted">还没有工具调用数据。</td></tr>';c.innerHTML=`<div class="settings-card"><h2>本会话总览</h2><div class="sgrid three"><div class="sfield"><label>估算费用</label><div class="aboutline stat-accent" >${money(u.cost)}</div><span class="help">未命中缓存时约 ${money(u.cost_plain)}</span></div><div class="sfield"><label>模型调用</label><div class="aboutline stat" >${u.turns}</div><span class="help">轮次</span></div><div class="sfield"><label>token</label><div class="aboutline stat" >${fmtNum(u.tok_in+u.tok_out)}</div><span class="help">${fmtNum(u.tok_in)} 输入 / ${fmtNum(u.tok_out)} 输出</span></div></div><div class="sgrid mt14" ><div class="sfield"><label>提示缓存</label><div class="aboutline">${((u.hit_rate||0)*100).toFixed(0)}% 累计 · 最近 ${((u.last_hit||0)*100).toFixed(0)}%</div><span class="help">缓存命中 ${fmtNum(u.cached)} token</span></div><div class="sfield"><label>上下文</label><div class="aboutline">稳定前缀 ${fmtNum(u.prefix_chars)} / ${fmtNum(u.prefix_total)} chars · 压缩 ${u.compact_count||0} 次</div></div><div class="sfield"><label>模型路由</label><div class="aboutline">${u.router_on?'开启':'关闭'}${u.fast_model?' · '+esc(u.fast_model):''}</div><span class="help">快速 ${u.fast_turns||0} 轮 · 子代理 ${u.sub_turns||0} 轮</span></div></div><div class="divider"></div><div class="sgrid"><div class="sfield"><label>耗时归因</label><div class="aboutline">${esc(u.break_line||'—')}</div></div><div class="sfield"><label>吞吐</label><div class="aboutline">${esc(u.throughput||'—')}</div></div></div></div><div class="settings-card"><h2>工具耗时 <small>按总耗时排序</small></h2><div class="overflow-auto"><table class="usage-table"><thead><tr><th>工具</th><th>调用</th><th>失败</th><th>平均</th><th>最大</th><th>总计</th></tr></thead><tbody>${toolRows}</tbody></table></div></div><p id="usageMsg" class="settings-foot"></p>`;setUsageMsg('')}catch(e){c.innerHTML='<div class="settings-card"><h2>用量读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
 function setUsageMsg(s){const e=$('usageMsg');if(e)e.textContent=s||''}
-function renderDiagnosticIntro(){const c=sectionTarget('diagnosticsContent');if(!c)return;c.innerHTML='<div class="settings-card"><h2>离线自检</h2><p class="help">在客户机当前环境中运行 77 项自检，覆盖沙箱、工具、权限、索引、后台任务、远程台和更新校验。自检不会调用模型，可能创建一个临时工作区。</p><div class="settings-actions mt12" ><button data-onclick="runDiagnostics()">运行自检</button></div></div>'}
+function renderDiagnosticIntro(){const c=sectionTarget('diagnosticsContent');if(!c)return;c.innerHTML='<div class="settings-card"><h2>离线自检</h2><p class="help">在客户机当前环境中运行 77 项自检，覆盖沙箱、工具、权限、索引、后台任务、远程台和更新校验。自检不会调用模型，可能创建一个临时工作区。</p><div class="settings-actions mt12" ><button id="diagBtn" class="primary" data-onclick="runDiagnostics()">运行自检</button></div></div>'}
 async function runDiagnostics(){const btn=$('diagBtn');const refresh=$('settingsRefresh');if(btn)btn.disabled=true;if(refresh)refresh.disabled=true;const c=sectionTarget('diagnosticsContent');if(c)c.innerHTML='<div class="settings-card">正在运行自检，请稍候…</div>';try{const r=await window.diagnostics()||{};if(c)c.innerHTML=`<div class="settings-card"><h2>自检结果 <small>${r.ok?'通过':'有失败'}</small></h2><div class="sgrid three"><div class="sfield"><label>通过</label><div class="aboutline stat-ok" >${r.pass}</div></div><div class="sfield"><label>失败</label><div class="aboutline stat-bad" >${r.fail}</div></div><div class="sfield"><label>跳过 / 总计</label><div class="aboutline stat" >${r.skip} / ${r.total}</div></div></div></div><div class="settings-card"><h2>明细</h2><pre class="diag-pre">${esc(r.text)}</pre></div>`}catch(e){if(c)c.innerHTML='<div class="settings-card"><h2>自检失败</h2><p class="help">'+esc(e)+'</p></div>'}finally{if(btn)btn.disabled=false;if(refresh)refresh.disabled=false}}
 async function renderWorkspace(){const c=sectionTarget('workspaceContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取工作区…</div>';try{const w=await window.workspace()||{};const rows=(w.entries||[]).map(e=>`<tr><td>${ico(e.dir?'i-folder':'i-file','ico-sm')} ${esc(e.name)}</td><td>${e.dir?'目录':fmtNum(e.size)+' B'}</td><td>${esc(e.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">目录为空或不可读。</td></tr>';const wg=appState.workgroups||{};const wgroups=wg.groups||[];const grow=wgroups.map(g=>`<tr><td>${esc(g.name)}</td><td>${esc(g.workdir)}</td><td>${g.current?'当前':''}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">还没有工作区分组。</td></tr>';c.innerHTML=`<div class="settings-card"><h2>工作区 <small>${esc(w.workdir)}</small></h2><div class="sgrid"><div class="sfield"><label>Git</label><div class="aboutline">${w.git_ok?'已检测':'未检测到 Git 或不是仓库'}</div></div><div class="sfield"><label>配置文件</label><div class="aboutline">${esc(w.config)}</div></div></div>${w.git_ok?`<pre class="diag-pre mt12" >${esc(w.git)}</pre>`:''}</div><div class="settings-card"><h2>顶层文件 <small>最多显示 200 项</small></h2><table class="usage-table"><thead><tr><th>名称</th><th>大小</th><th>修改</th></tr></thead><tbody>${rows}</tbody></table></div><div class="settings-card"><h2>工作区分组 <small>${wgroups.length} 个 · 当前 ${esc(wg.current||'未分组')}</small></h2><table class="usage-table"><thead><tr><th>分组</th><th>工作目录</th><th>状态</th></tr></thead><tbody>${grow}</tbody></table><div class="settings-actions mt10"><button class="primary" data-onclick="openWorkspaceManager()">管理工作区分组</button></div><p class="help">每个分组绑定一个目录；切换分组会切换引擎工作区，打开会话时自动回到对应目录。</p></div>`;setMsgTo('workspaceMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>工作区读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
 function setMsgTo(id,s,cls){const e=$(id);if(e){e.textContent=s||'';e.className='settings-foot'+(cls?' '+cls:'')}}
@@ -1049,7 +1145,7 @@ async function exportResearch(id){
   try{
     const r=await window.researchReport(id)||{};
     const body=document.createElement('div');formatMarkdownInto(body,r.markdown||'');
-    const path=await window.exportResearch(id,body.innerHTML);
+    const path=await window.researchExport(id,body.innerHTML);
     if(path)showToast('已导出：'+path);
   }catch(e){showToast('导出失败：'+e,true)}
 }
@@ -1057,13 +1153,13 @@ async function exportResearchReport(){
   if(!currentResearchID)return;
   try{
     const html=$('researchReportBody')?$('researchReportBody').innerHTML:'';
-    const path=await window.exportResearch(currentResearchID,html);
+    const path=await window.researchExport(currentResearchID,html);
     if(path)showToast('已导出：'+path);
   }catch(e){showToast('导出失败：'+e,true)}
 }
 function deleteResearchFromButton(){return deleteResearch(this.dataset.id)}
 async function deleteResearch(id){
-  try{const v=await window.deleteResearch(id)||{};renderResearchData(v);showToast('已删除报告')}
+  try{const v=await window.researchDelete(id)||{};renderResearchData(v);showToast('已删除报告')}
   catch(e){setMsgTo('researchMsg','删除失败：'+e,'bad')}
 }
 function clipText(s,n){s=String(s||'');const r=Array.from(s);return r.length>n?r.slice(0,n).join('')+'…':s}
@@ -1169,7 +1265,7 @@ function refreshUpdateCard(){const c=$('updateCard');if(c)c.outerHTML=updateCard
 async function checkUpdateUI(){updateInfo={checking:true};refreshUpdateCard();try{const r=await window.checkUpdate()||{};updateInfo=Object.assign({},r,{checked:true});refreshUpdateCard();if(r.newer)showToast('发现新版本 '+(r.version||''))}catch(e){updateInfo={error:'检查失败：'+e,checked:true};refreshUpdateCard()}}
 async function downloadUpdateUI(){if(updateInfo)updateInfo.downloading=true;refreshUpdateCard();try{const r=await window.downloadUpdate()||{};updateInfo=Object.assign({},updateInfo,{downloading:false,staged:true,version:r.version||updateInfo.version});refreshUpdateCard();showToast('更新包已下载并通过校验')}catch(e){updateInfo=Object.assign({},updateInfo,{downloading:false,error:'下载失败：'+e});refreshUpdateCard()}}
 function cancelUpdateInstall(){if(updateInfo)updateInfo.confirmInstall=false;refreshUpdateCard()}
-async function installUpdateUI(confirmed){if(!updateInfo||!updateInfo.staged)return;if(!confirmed){updateInfo.confirmInstall=true;refreshUpdateCard();return}updateInfo.installing=true;refreshUpdateCard();try{await window.installUpdate()}catch(e){updateInfo=Object.assign({},updateInfo,{installing:false,error:'安装失败：'+e});refreshUpdateCard()}}async function openKnown(kind){try{if(!await window.openKnown(kind))setMsgTo('noticesMsg','打开失败','bad')}catch(e){setMsgTo('noticesMsg','打开失败：'+e,'bad')}}
+async function installUpdateUI(confirmed){if(!updateInfo||!updateInfo.staged)return;if(!confirmed){updateInfo.confirmInstall=true;refreshUpdateCard();return}updateInfo.installing=true;refreshUpdateCard();try{await window.installUpdate()}catch(e){updateInfo=Object.assign({},updateInfo,{installing:false,error:'安装失败：'+e});refreshUpdateCard()}}async function openKnown(kind){try{if(!await window.openKnownPath(kind))setMsgTo('noticesMsg','打开失败','bad')}catch(e){setMsgTo('noticesMsg','打开失败：'+e,'bad')}}
 async function renderCompare(left,right){const c=sectionTarget('compareContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取会话…</div>';try{const d=await window.compareSessions(left||'',right||'')||{};const opts=(d.sessions||[]).map(s=>`<option value="${esc(s.id)}" ${s.id===(left||d.active)?'selected':''}>${esc(s.title||'新会话')} · ${esc(s.updated)}</option>`).join('');const rightID=right||(d.right&&d.right.id)||'';const optsR=(d.sessions||[]).map(s=>`<option value="${esc(s.id)}" ${s.id===rightID?'selected':''}>${esc(s.title||'新会话')} · ${esc(s.updated)}</option>`).join('');const pane=(x,label)=>{if(!x)return `<div class="settings-card compare-col"><h2>${label}</h2><p class="help">没有选择会话。</p></div>`;const msgs=(x.messages||[]).map(m=>`<div class="compare-msg"><b>${esc(m.role)}</b>${esc(m.text)}</div>`).join('')||'<p class="help">空会话。</p>';return `<div class="settings-card compare-col"><h2>${esc(x.title||'新会话')} <small>${esc(label)}</small></h2>${msgs}</div>`};c.innerHTML=`<div class="settings-card"><div class="sgrid"><div class="sfield"><label>左侧会话</label><select id="cmpLeft">${opts}</select></div><div class="sfield"><label>右侧会话</label><select id="cmpRight">${optsR}</select></div></div><div class="settings-actions mt10" ><button class="primary" data-onclick="cmpLoad()">比较</button></div></div><div class="compare-grid">${pane(d.left,'左侧')}${pane(d.right,'右侧')}</div>`}catch(e){c.innerHTML='<div class="settings-card"><h2>会话读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
 async function cmpLoad(){const l=$('cmpLeft')?$('cmpLeft').value:'';const r=$('cmpRight')?$('cmpRight').value:'';await renderCompare(l,r)}
 function qrHTML(q){if(!q||!q.length)return '';return `<div class="qr">${q.map(row=>`<div class="qrrow">${row.map(on=>`<div class="qrcell ${on?'on':'off'}"></div>`).join('')}</div>`).join('')}</div>`}
@@ -1188,18 +1284,18 @@ function sectionTarget(id){return currentView==='settings'?ensureToolSection(id)
   if(sub)sub.textContent=tool?'读取当前状态；此分区无需保存':(SETTINGS_SUBS[settingsTab]||'模型、上下文、界面、安全、网络与工具');
   document.querySelectorAll('.snavitem').forEach(b=>b.classList.toggle('active',b.dataset.tab===settingsTab))
 }
-function renderSettings(){const c=$('settingsContent');if(!c)return;const tool=TOOL_SETTINGS[settingsTab];updateSettingsActions(tool);setMsg('');if(tool){c.replaceChildren(ensureToolSection(tool.content));tool.render();return}if(!appSettings||!appSettings.providers){c.innerHTML='<div class="settings-card">设置加载失败。</div>';return}switch(settingsTab){case 'look':c.innerHTML=settingsLookHTML();break;case 'perm':c.innerHTML=settingsPermHTML();break;case 'network':c.innerHTML=settingsNetworkHTML();break;case 'budget':c.innerHTML=settingsBudgetHTML();break;case 'auto':c.innerHTML=settingsAutoHTML();break;case 'tools':c.innerHTML=settingsToolsHTML();break;default:c.innerHTML=settingsModelHTML();populateSettingsModels()}}function refreshSettingsSection(){renderSettings()}
+function renderSettings(){const c=$('settingsContent');if(!c)return;const tool=TOOL_SETTINGS[settingsTab];updateSettingsActions(tool);syncSaveButton();setMsg('');if(tool){c.replaceChildren(ensureToolSection(tool.content));tool.render();return}if(!appSettings||!appSettings.providers){c.innerHTML='<div class="settings-card">设置加载失败。</div>';return}switch(settingsTab){case 'look':c.innerHTML=settingsLookHTML();break;case 'perm':c.innerHTML=settingsPermHTML();break;case 'network':c.innerHTML=settingsNetworkHTML();break;case 'budget':c.innerHTML=settingsBudgetHTML();break;case 'auto':c.innerHTML=settingsAutoHTML();break;case 'tools':c.innerHTML=settingsToolsHTML();break;default:c.innerHTML=settingsModelHTML();populateSettingsModels()}}function refreshSettingsSection(){renderSettings()}
 function collectProviderModels(){const providers=appSettings.providers||[];const active=providers.find(p=>p.id===appSettings.provider_id)||providers[0];const list=[];for(const m of [...(active&&active.models||[]),appState.model,active&&active.model]){if(m&&!list.includes(m))list.push(m)}return list}
 function populateRuntime(){const sel=$('composerModel');if(!sel)return;const models=collectProviderModels();sel.innerHTML=models.length?models.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join(''):'<option value="">（未获取模型，点右侧刷新）</option>';sel.value=appState.model||models[0]||'';sel.title=models.length?('已获取 '+models.length+' 个模型'):'尚未从端点获取模型';const eff=$('composerEffort');if(eff)eff.value=appState.reasoning_effort||appSettings.reasoning_effort||'auto'}
 function renderSettingsModelOptions(){const sel=$('s_modelList');if(!sel)return;const q=(($('s_modelFilter')||{}).value||'').toLowerCase().trim();const all=collectProviderModels();const models=q?all.filter(m=>m.toLowerCase().includes(q)):all;const current=$('s_model')&&$('s_model').value.trim();sel.innerHTML=models.length?models.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join(''):'<option value="">（没有匹配的模型）</option>';sel.value=models.includes(current)?current:(models[0]||'');sel.disabled=!models.length;const cat=$('s_modelCatalog');if(cat){cat.textContent=all.length?('已获取 '+all.length+' 个模型'+(q?'，匹配 '+models.length+' 个':'')+'：'+models.slice(0,12).join('、')+(models.length>12?' … 更多':'')):'尚未获取模型；点“拉取模型”从 /models 获取，或手动填写模型 ID。'}}
 function populateSettingsModels(){renderSettingsModelOptions()}
 function filterModelsUI(){renderSettingsModelOptions()}
-function settingsModelSelected(){const sel=$('s_modelList'),input=$('s_model');if(sel&&input&&sel.value){input.value=sel.value}}
-async function refreshModelsUI(){if(busy)return;try{const r=await window.fetchModels()||{};const list=r.models||[];const p=(appSettings.providers||[]).find(x=>x.id===appSettings.provider_id);if(p)p.models=list;populateRuntime();populateSettingsModels();showToast(list.length?('已获取 '+list.length+' 个模型'):'端点未返回模型；请检查 Base URL / Key，或手动填写模型 ID')}catch(e){const cat=$('s_modelCatalog');if(cat)cat.textContent='拉取模型失败：'+e;showToast('拉取模型失败：'+e)}}async function runtimeChanged(){if(runtimePending)return runtimePending;if(busy)return false;const model=$('composerModel')?$('composerModel').value.trim():'';const effort=$('composerEffort')?$('composerEffort').value:'auto';runtimePending=(async()=>{try{const st=await window.updateRuntime(model,effort);applyState(st);if(appSettings){appSettings.model=st.model||model;appSettings.reasoning_effort=st.reasoning_effort||effort;const p=(appSettings.providers||[]).find(x=>x.id===appSettings.provider_id);if(p)p.model=appSettings.model}setStatus('');refreshSideUsage();return true}catch(e){setStatus('切换失败：'+e);if(currentView==='chat')addMsg('WIN7 Harness','切换失败：'+e,'error');return false}})();try{return await runtimePending}finally{runtimePending=null}}
-function addHook(){captureSettings();const ev=gv('hook_event','post_tool'),m=gv('hook_match','*').trim()||'*',cmd=gv('hook_cmd','').trim();if(!cmd){setMsg('钩子命令不能为空','bad');return}appSettings.hooks=appSettings.hooks||[];appSettings.hooks.push({event:ev,match:m,command:cmd,timeout:30});renderSettings();setMsg('已添加钩子，保存设置后生效','ok')}
-function removeHook(i){captureSettings();if(!appSettings.hooks)return;appSettings.hooks.splice(i,1);renderSettings()}
+function settingsModelSelected(){const sel=$('s_modelList'),input=$('s_model');if(sel&&input&&sel.value){input.value=sel.value;markSettingsDirty()}}
+async function refreshModelsUI(){if(busy)return;try{const r=await window.fetchModels()||{};const list=r.models||[];const p=(appSettings.providers||[]).find(x=>x.id===appSettings.provider_id);if(p)p.models=list;populateRuntime();populateSettingsModels();markSettingsDirty();showToast(list.length?('已获取 '+list.length+' 个模型'):'端点未返回模型；请检查 Base URL / Key，或手动填写模型 ID')}catch(e){const cat=$('s_modelCatalog');if(cat)cat.textContent='拉取模型失败：'+e;showToast('拉取模型失败：'+e)}}async function runtimeChanged(){if(runtimePending)return runtimePending;if(busy)return false;const model=$('composerModel')?$('composerModel').value.trim():'';const effort=$('composerEffort')?$('composerEffort').value:'auto';runtimePending=(async()=>{try{const st=await window.updateRuntime(model,effort);applyState(st);if(appSettings){appSettings.model=st.model||model;appSettings.reasoning_effort=st.reasoning_effort||effort;const p=(appSettings.providers||[]).find(x=>x.id===appSettings.provider_id);if(p)p.model=appSettings.model}setStatus('');refreshSideUsage();return true}catch(e){setStatus('切换失败：'+e);if(currentView==='chat')addMsg('WIN7 Harness','切换失败：'+e,'error');return false}})();try{return await runtimePending}finally{runtimePending=null}}
+function addHook(){captureSettings();markSettingsDirty();const ev=gv('hook_event','post_tool'),m=gv('hook_match','*').trim()||'*',cmd=gv('hook_cmd','').trim();if(!cmd){setMsg('钩子命令不能为空','bad');return}appSettings.hooks=appSettings.hooks||[];appSettings.hooks.push({event:ev,match:m,command:cmd,timeout:30});renderSettings();setMsg('已添加钩子，保存设置后生效','ok')}
+function removeHook(i){captureSettings();if(!appSettings.hooks)return;appSettings.hooks.splice(i,1);markSettingsDirty();renderSettings()}
 async function saveSettingsForm(){captureSettings();const payload=Object.assign({},appSettings,{hooks:appSettings.hooks||[]});try{const st=await window.saveSettings(payload);appSettings=await window.settings()||appSettings;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);clearSettingsDirty();renderSettings();setMsg('设置已保存。注意：当前会话已重建。','ok')}catch(e){setMsg('保存失败：'+e,'bad')}}
-async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(!st.ready)setStatus(st.note||'模型尚未配置');else setStatus('');showView('chat');refreshSideUsage();refreshBell();refreshTaskBoard();const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();openSettingsTab('perm')})}catch(e){setStatus('初始化失败：'+e)}}
+async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(!st.ready)setStatus(st.note||'模型尚未配置');else setStatus('');showView('chat');refreshSideUsage();refreshBell();refreshTaskBoard();syncFullscreenState();const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();openSettingsTab('perm')})}catch(e){setStatus('初始化失败：'+e)}}
 async function refreshSideUsage(){if(!appState.ready)return;try{const u=await window.usage()||{};if(!u.ready)return;const el=$('sideUsage');if(el){const n=(u.tok_in||0)+(u.tok_out||0);el.textContent=n?fmtNum(n)+' tok':'—'}}catch(e){}}
 async function newSession(){if(busy)return;try{showView('chat');const st=await window.sessionNew();applyState(st);const cur=(st.workgroups&&st.workgroups.current)||defaultGroup||'';if(cur&&st.session_id){const st2=await window.sessionGroup(st.session_id,cur);applyState(st2);renderHistory(st2.history)}else renderHistory(st.history);setStatus(st.ready?'就绪 · 新会话':'模型未配置');refreshSideUsage()}catch(e){setStatus('新建会话失败：'+e)}}
 async function selectSession(id){if(busy||id===appState.session_id)return;try{showView('chat');const st=await window.sessionSelect(id);applyState(st);renderHistory(st.history);setStatus(st.ready?'就绪':'模型未配置');refreshSideUsage()}catch(e){setStatus('切换会话失败：'+e)}}
@@ -1403,9 +1499,9 @@ async function stopGen(){try{await window.stopGeneration();setBusy(false);setSta
 function onEvent(ev){
   if(!ev||!ev.kind)return;
   switch(ev.kind){
-    case 'content':{const a=ensureAssistant();if(a.reason)settleReasoning(a);appendMarkdownText(a,ev.text||'');scroll();break}
-    case 'reasoning':{const a=ensureAssistant();const r=ensureReasoning(a);appendText(a.reasonText,ev.text||'');a.reasonChars=(a.reasonChars||0)+String(ev.text||'').length;setReasonLabel(a,'思考中…');setStatus('思考中…');scroll();break}
-    case 'tool_start':{const id=ev.id||('t'+Math.random());startToolRound(ev,id);setStatus('运行工具：'+(ev.name||''));scroll();break}
+    case 'content':{const a=ensureAssistant();clearThinking(a);if(a.reason)settleReasoning(a);appendMarkdownText(a,ev.text||'');scroll();break}
+    case 'reasoning':{const a=ensureAssistant();clearThinking(a);const r=ensureReasoning(a);appendText(a.reasonText,ev.text||'');a.reasonChars=(a.reasonChars||0)+String(ev.text||'').length;setReasonLabel(a,'思考中…');setStatus('思考中…');scroll();break}
+    case 'tool_start':{const id=ev.id||('t'+Math.random());startToolRound(ev,id);setStatus('正在运行 '+(ev.name||'工具'));scroll();break}
     case 'tool_end':{
       const card=currentTool[ev.id];
       if(card){
@@ -1413,7 +1509,7 @@ function onEvent(ev){
         setToolStatus(card,ev.err?'bad':'ok',ev.err?'失败':(ev.dur_ms?(ev.dur_ms/1000).toFixed(1)+'s':'完成'));
         if(ev.detail){const d=document.createElement('div');d.className='tdetail';d.textContent=ev.detail;(card.querySelector('.tbody')||card).appendChild(d)}
       }
-      setStatus(ev.err?'工具失败：'+(ev.name||''):'工具完成');
+      setStatus((ev.name||'工具')+(ev.err?' 失败':' 完成'));
       if(ev.name==='todo_write'||ev.name==='task'||ev.name==='task_list')refreshTaskBoard();
       scroll();break
     }
@@ -1423,9 +1519,11 @@ function onEvent(ev){
       if(assistantEl)renderBubbleMarkdown(assistantEl);
       if(assistantEl){
         settleReasoning(assistantEl);
+        clearThinking(assistantEl);
         const b=assistantEl.root.querySelector('.bubble');
-        if(b&&!b.querySelector('.final-label')){const lab=document.createElement('div');lab.className='final-label';lab.innerHTML=ico('i-check','ico-sm')+'<span>结论</span>';b.insertBefore(lab,b.firstChild)}
-        assistantEl.root.classList.add('final')
+        if(b&&!b.querySelector('.final-label')){const lab=document.createElement('div');lab.className='final-label';lab.innerHTML=ico('i-check','ico-sm')+'<span>回答</span>';b.insertBefore(lab,b.firstChild)}
+        assistantEl.root.classList.add('final');
+        addMsgActions(assistantEl);
       }
       resetAssistant();
       if(currentView==='settings'&&settingsTab==='usage')renderUsage();
@@ -1576,6 +1674,8 @@ function paletteCommands(){
   return [
     {label:'新建会话',hint:'新会话',run:()=>newSession()},
     {label:'对话',hint:'返回当前会话',run:()=>showView('chat')},
+    {label:'复制最后一条回答',hint:'不用鼠标选中',run:()=>copyLastAnswer()},
+    {label:'切换主题',hint:'浅色 / 深色 / 高对比',run:()=>cycleTheme()},
     {label:'助理与专家',hint:'技能 / 子代理 / MCP',run:()=>showView('assistants')},
     {label:'自动化',hint:'定时任务 / 目录守护',run:()=>showView('automation')},
     {label:'设置 · 模型与上下文',hint:'端点 / Key / 模型',run:()=>openSettingsTab('model')},
@@ -1626,7 +1726,16 @@ saveSettingsForm=async function(){
   try{appSettings=await window.settings()||appSettings;ensurePortableControls()}catch(e){}
 };
 document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&String(e.key||'').toLowerCase()==='s'){
+    e.preventDefault();
+    if(currentView!=='settings'){showToast('只有设置页需要保存');return}
+    if(TOOL_SETTINGS[settingsTab]){showToast('这个分区是只读的，刷新即可');return}
+    if(!settingsDirty){showToast('没有需要保存的修改');return}
+    saveSettingsForm();
+    return;
+  }
   if((e.ctrlKey||e.metaKey)&&String(e.key||'').toLowerCase()==='k'){e.preventDefault();if(paletteOpen)closePalette();else openPalette();return}
+  if(e.key==='F11'){e.preventDefault();toggleFullscreen();return}
   if(paletteOpen){
     if(e.key==='Escape'){e.preventDefault();closePalette()}
     else if(e.key==='ArrowDown'){e.preventDefault();paletteMove(1)}
@@ -1671,7 +1780,16 @@ sendMsg=async function(){
     }catch(e){addMsg('WIN7 Harness','命令执行失败：'+e,'error')}
     return;
   }
-  if(!appState.ready){showView('settings');setSettingsTab('model');showToast('请先配置模型端点与 API Key');return}
+  if(!appState.ready){showView('settings');setSettingsTab('model');showToast('还没配置模型，先填端点和 API Key');focusFirstMissing();return}
   return _sendMsg();
 };
+// 未配置时把人直接放到第一个还空着的必填框上：少一次点击、少一次找。
+function focusFirstMissing(){
+  setTimeout(()=>{
+    const base=$('s_base'),model=$('s_model'),key=$('s_key');
+    const target=(base&&!base.value.trim())?base:((model&&!model.value.trim())?model:(key||base));
+    if(!target)return;
+    try{target.focus();if(target.select)target.select()}catch(e){}
+  },60);
+}
 init().then(afterStartup);

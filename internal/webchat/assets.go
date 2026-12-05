@@ -5,6 +5,7 @@ package webchat
 import (
 	"crypto/rand"
 	_ "embed"
+	"encoding/base64"
 	"encoding/hex"
 	"strconv"
 	"strings"
@@ -27,13 +28,20 @@ var indexJS string
 //go:embed web/test_probe.js
 var testProbeJS string
 
+//go:embed web/logo.png
+var logoPNG []byte
+
 // renderIndexHTML 把拆分后的 CSS/JS 和一次性 nonce 注入模板。这样开发时能分别
 // 读文件、运行时仍是单个 SetHtml，不需要为 WebView 起本地 HTTP 服务。
+// logo.png 与 build/win7harness.ico 同源（tools/gen_icon.go 画的是同一张图），
+// 所以界面里的品牌标记和窗口/任务栏图标完全一致；CSP 只放行 data: 图片，因此内联。
 func renderIndexHTML() string {
+	logo := "data:image/png;base64," + base64.StdEncoding.EncodeToString(logoPNG)
 	return strings.NewReplacer(
 		"{{APP_CSS}}", indexCSS,
 		"{{APP_JS}}", indexJS,
 		"{{APP_NONCE}}", pageNonce(),
+		"{{APP_LOGO}}", logo,
 	).Replace(indexHTMLTemplate)
 }
 
