@@ -157,6 +157,7 @@ func (b *Backend) saveSettings(f settingsForm) (map[string]interface{}, error) {
 		}
 		cfg.WorkDir = wd
 		b.workDir = wd
+		b.syncCurrentGroupWorkDir(wd)
 	}
 
 	cfg.Theme = choose(f.Theme, []string{"light", "dark", "hc"}, "light")

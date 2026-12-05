@@ -417,6 +417,14 @@ func (st *WatchStore) SetEnabled(id string, on bool, now time.Time) (*WatchRule,
 	return nil, false
 }
 
+// Rules 返回规则切片的浅拷贝，供后台轮询线程遍历；
+// 规则的增删仍由 Store 锁保护，遍历时不会踩到切片扩容。
+func (st *WatchStore) Rules() []*WatchRule {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return append([]*WatchRule(nil), st.Items...)
+}
+
 // Poll 对一条规则做一次轮询，返回是否触发与（合并后的）变更明细。
 //
 // 语义是"静默窗口"而不是简单的限流：
@@ -425,7 +433,13 @@ func (st *WatchStore) SetEnabled(id string, on bool, now time.Time) (*WatchRule,
 // 用户看到的是"我明明放了文件它却不动"。
 // 所以这里改成：变化先并进 pending，等连续 debounce 秒没有新变化再一次性触发。
 func (st *WatchStore) Poll(rule *WatchRule, now time.Time) (bool, DiffResult) {
-	if rule == nil || !rule.Enabled {
+	if rule == nil {
+		return false, DiffResult{}
+	}
+	st.mu.Lock()
+	enabled := rule.Enabled
+	st.mu.Unlock()
+	if !enabled {
 		return false, DiffResult{}
 	}
 	// 快照本身可能很慢（几万个文件）：不放锁里扫文件系统，

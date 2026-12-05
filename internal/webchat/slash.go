@@ -15,6 +15,30 @@ type slashResult struct {
 	Send    string `json:"send,omitempty"`
 }
 
+// slashList 给输入框的 "/" 候选面板提供命令清单。
+// 内置命令固定在前，自定义命令来自 .harness/commands 与全局目录。
+func (b *Backend) slashList() []map[string]interface{} {
+	entries := []struct{ name, desc string }{
+		{"/help", "显示可用命令"}, {"/new", "新建会话"}, {"/settings", "设置"},
+		{"/model", "模型与上下文"}, {"/dir", "工作目录"}, {"/workspace", "工作区"},
+		{"/doctor", "自检与诊断"}, {"/selftest", "自检"}, {"/diagnostics", "诊断"},
+		{"/update", "检查更新"}, {"/status", "状态与用量"}, {"/usage", "用量"},
+		{"/cost", "成本"}, {"/context", "上下文设置"}, {"/perm", "权限设置"},
+		{"/remote", "远程指挥台"}, {"/theme", "主题"}, {"/compare", "并列比较"},
+		{"/export", "导出会话"}, {"/resume", "恢复中断任务"},
+	}
+	out := make([]map[string]interface{}, 0, len(entries)+8)
+	for _, e := range entries {
+		out = append(out, map[string]interface{}{"name": e.name, "desc": e.desc, "scope": "builtin"})
+	}
+	for _, c := range commands.Scan(b.workDir) {
+		out = append(out, map[string]interface{}{
+			"name": "/" + c.Name, "desc": c.Desc, "scope": c.Scope,
+		})
+	}
+	return out
+}
+
 const slashHelp = `可用命令：
 /help · /new · /settings · /model · /dir · /workspace
 /doctor · /selftest · /diagnostics · /update · /status · /usage · /cost
