@@ -53,7 +53,7 @@ bench 是真实模型端到端门（22 个 Go fixture）。公开 CI 没有凭�
 `-check-baseline`，校验基线结构与任务集；它会提示版本漂移，但不会把 warning 当成失败：
 
 ```powershell
-go run ./cmd/bench -check-baseline -baseline docs/bench-baseline-v2.1.0-win7.json
+go run ./cmd/bench -check-baseline -baseline docs/bench-baseline-v3.5.0-win7.json
 ```
 
 发布前若配置了 `BENCH_BASE_URL` / `BENCH_API_KEY`，应重跑并刷新基线：
@@ -63,7 +63,7 @@ $env:BENCH_BASE_URL = "https://your-endpoint/v1"
 $env:BENCH_API_KEY  = "..."   # 只放环境变量，不要写进命令行或仓库
 go run ./cmd/bench `
   -model deepseek-flash `
-  -baseline docs/bench-baseline-v2.1.0-win7.json `
+  -baseline docs/bench-baseline-v3.5.0-win7.json `
   -gate -out bench-out `
   -write-baseline docs/bench-baseline-v<新版本>-win7.json
 ```

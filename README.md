@@ -187,9 +187,11 @@ go run ./cmd/evalrun -model
 **口径**：对外引用请写“离线套件 43/43；真实模型未跑”。43/100% 只代表工具链和
 Agent 循环可复现，不代表端到端模型能力；A03 默认/CI 跳过，不混进这个数字。
 
-**bench 是独立的模型层门**：22 个 Go fixture，最近一次真实 Win7 运行是 v2.1.0
-（22/22，deepseek-flash，258.2s，2026-11-30）；v3.5.0 尚未重跑。公开 CI 没有
-`BENCH_BASE_URL` / `BENCH_API_KEY` 时只校验基线结构与任务集，不产生模型成绩。
+**bench 是独立的模型层门**：22 个 Go fixture。Win7 SP1 VM 上最近一次真实运行是
+v2.1.0（22/22，deepseek-flash，258.2s，2026-11-30）；v3.5.0 已于 2026-12-05 用
+opencode-go / deepseek-v4.1-flash 在本机 Windows（非 Win7 VM）重跑：22/22，
+1196.6s，约 99.2 万 token。公开 CI 没有 `BENCH_BASE_URL` / `BENCH_API_KEY` 时
+只校验基线结构与任务集，不产生模型成绩。
 
 ---
 
