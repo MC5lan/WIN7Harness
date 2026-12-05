@@ -52,6 +52,58 @@ func TestMessageJSONWithImage(t *testing.T) {
 	}
 }
 
+func TestMessageUnmarshalContentArray(t *testing.T) {
+	// 会话磁盘往返：Marshal 写出 content 数组，Unmarshal 必须能读回，
+	// 否则整条带图会话会被判定为损坏并从侧栏消失。
+	src := Message{
+		Role:    "user",
+		Content: "这张图是什么",
+		Parts:   []Part{ImagePart("data:image/png;base64,AAA")},
+	}
+	b, err := json.Marshal(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got Message
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatalf("反序列化 content 数组失败：%v（%s）", err, string(b))
+	}
+	if got.Role != "user" || got.Content != "这张图是什么" {
+		t.Fatalf("文本段未还原：%+v", got)
+	}
+	if len(got.Parts) != 1 || got.Parts[0].ImageURL == nil || got.Parts[0].ImageURL.URL != "data:image/png;base64,AAA" {
+		t.Fatalf("图片段未还原：%+v", got.Parts)
+	}
+}
+
+func TestMessageUnmarshalPlainAndNull(t *testing.T) {
+	var got Message
+	if err := json.Unmarshal([]byte(`{"role":"assistant","content":"普通文本"}`), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Content != "普通文本" || got.Parts != nil {
+		t.Fatalf("普通字符串解析异常：%+v", got)
+	}
+	var toolOnly Message
+	if err := json.Unmarshal([]byte(`{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"read_file","arguments":"{}"}}]}`), &toolOnly); err != nil {
+		t.Fatalf("content=null 应允许：%v", err)
+	}
+	if toolOnly.Content != "" || len(toolOnly.ToolCalls) != 1 {
+		t.Fatalf("工具消息解析异常：%+v", toolOnly)
+	}
+}
+
+func TestMessageUnmarshalPromptCache(t *testing.T) {
+	raw := `{"role":"system","content":[{"type":"text","text":"稳定前缀","cache_control":{"type":"ephemeral"}}]}`
+	var got Message
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Content != "稳定前缀" || !got.Cache {
+		t.Fatalf("缓存标记未还原：%+v", got)
+	}
+}
+
 func TestMessageJSONImageOnly(t *testing.T) {
 	// 只有图片、没有文本时不能生成空的 text 段
 	m := Message{Role: "user", Parts: []Part{ImagePart("data:image/png;base64,BBB")}}
