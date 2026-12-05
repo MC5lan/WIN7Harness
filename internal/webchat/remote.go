@@ -59,7 +59,9 @@ func (b *Backend) startRemote() (map[string]interface{}, error) {
 		return remote.Status{Version: core.Version, Model: b.model, WorkDir: b.workDir, Busy: busy, Note: note}
 	})
 	srv.SetSubmit(func(c remote.Command) {
-		if b.eng == nil || b.eng.Running() {
+		b.runGate.Lock()
+		defer b.runGate.Unlock()
+		if b.eng == nil || b.eng.Running() || b.schedBusy.Load() {
 			core.Logf("webchat: remote command ignored (engine busy/unavailable)")
 			return
 		}

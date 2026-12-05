@@ -241,6 +241,7 @@
   .top {
     grid-column: 2;
     grid-row: 1;
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -314,6 +315,7 @@
     .top { padding: 0 var(--sp-3); }
     .chat { width: calc(100% - 32px); }
     .composer { padding-left: var(--sp-3); padding-right: var(--sp-3); }
+    .ai-note { display: none; }
     .top-title { font-size: var(--fs-base); }
   }
 }
@@ -523,6 +525,16 @@
     font-weight: 500;
     letter-spacing: .06em;
   }
+  .side-manage {
+    min-height: 22px;
+    padding: 0 var(--sp-2);
+    border: 1px solid transparent;
+    border-radius: var(--r-control);
+    background: transparent;
+    color: var(--text-tertiary);
+    font-size: var(--fs-micro);
+  }
+  .side-manage:hover { border-color: var(--border-subtle); background: var(--surface-raised); color: var(--accent); }
 
   /* ── 会话列表 ── */
   #sessions { flex: 1; min-height: 0; overflow: auto; }
@@ -1038,6 +1050,7 @@
     padding: var(--sp-3) var(--sp-5) var(--sp-4);
   }
   .composerbox {
+    position: relative;
     width: 100%;
     max-width: var(--read-w);
     margin: 0 auto;
@@ -1132,6 +1145,243 @@
     font-size: var(--fs-micro);
   }
   .permchip:hover, .modelchip:hover { border-color: var(--accent); color: var(--accent); background: var(--surface-page); }
+  .groupchip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 180px;
+    min-height: 28px;
+    padding: 0 var(--sp-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-pill);
+    background: var(--surface-page);
+    color: var(--text-secondary);
+    font-size: var(--fs-micro);
+  }
+  .groupchip:hover { border-color: var(--accent); color: var(--accent); }
+  .groupchip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .groupchip .chev { width: 11px; height: 11px; color: var(--text-tertiary); transition: transform var(--dur-fast) var(--ease); }
+  .groupchip.open .chev { transform: rotate(180deg); }
+
+  /* 选择分组下拉：搜索 + 列表 + 新建/选择文件夹 */
+  .groupmenu {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 6px);
+    z-index: 36;
+    width: 286px;
+    max-width: calc(100vw - 24px);
+    padding: var(--sp-2);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-panel);
+    background: var(--surface-overlay);
+    box-shadow: var(--shadow-3);
+  }
+  .groupmenu[hidden] { display: none; }
+  .groupmenu-search {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    height: 30px;
+    padding: 0 var(--sp-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-control);
+    background: var(--surface-page);
+    color: var(--text-tertiary);
+  }
+  .groupmenu-search input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: var(--fs-sm);
+  }
+  .groupmenu-list { max-height: 238px; overflow: auto; padding: var(--sp-2) 0; }
+  .groupmenu-item {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    width: 100%;
+    min-height: 32px;
+    padding: 0 var(--sp-2);
+    border: 0;
+    border-radius: var(--r-control);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--fs-sm);
+    text-align: left;
+  }
+  .groupmenu-item:hover, .groupmenu-item.current { background: var(--surface-sunken); color: var(--text-primary); }
+  .groupmenu-item .gname { flex: none; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .groupmenu-item small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-tertiary); font-size: var(--fs-micro); text-align: right; }
+  .groupmenu-item .ico { flex: none; color: var(--text-tertiary); }
+  .groupmenu-item.current .ico { color: var(--accent); }
+  .groupmenu-empty { padding: var(--sp-2); color: var(--text-tertiary); font-size: var(--fs-micro); }
+  .groupmenu-foot {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-top: var(--sp-2);
+    border-top: 1px solid var(--border-subtle);
+  }
+  .groupmenu-foot button {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--sp-2);
+    min-height: 30px;
+    padding: 0 var(--sp-2);
+    border: 0;
+    border-radius: var(--r-control);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--fs-sm);
+  }
+  .groupmenu-foot button:hover { background: var(--surface-sunken); color: var(--accent); }
+
+  /* 分组标题：会话按工作目录分组展示 */
+  .grouphead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3) 2px;
+    color: var(--text-tertiary);
+    font-size: var(--fs-micro);
+  }
+  .grouphead b { font-weight: 500; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .groupcount { flex: none; font-variant-numeric: tabular-nums; }
+  .grouphead.switchable { cursor: pointer; border-radius: var(--r-control); }
+  .grouphead.switchable:hover { background: var(--surface-raised); color: var(--text-primary); }
+  .grouphead.switchable:hover b { color: var(--accent); }
+
+  /* 工作区分组管理 */
+  .workspace-dialog { width: min(680px, calc(100vw - 32px)); }
+  .wsgrouplist { max-height: 240px; overflow: auto; margin-top: var(--sp-3); border: 1px solid var(--border-subtle); border-radius: var(--r-control); }
+  .wsgrouplist:empty { display: none; }
+  .wsgrouplist .help { padding: var(--sp-3); }
+  .wsgrouprow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    padding: var(--sp-2) var(--sp-3);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .wsgrouprow:last-child { border-bottom: 0; }
+  .wsgrouprow.current { background: var(--surface-sunken); }
+  .wsgroupmeta { min-width: 0; }
+  .wsgroupmeta b { display: block; font-size: var(--fs-sm); font-weight: 500; color: var(--text-primary); }
+  .wsgroupmeta small { display: block; margin-top: 2px; color: var(--text-tertiary); font-size: var(--fs-micro); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wsgroupactions { display: flex; gap: var(--sp-1); flex: none; }
+  .wsgroupactions button { min-height: 26px; font-size: var(--fs-micro); }
+
+  /* @ 上下文条 */
+  .mentionbar { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding-bottom: var(--sp-2); }
+  .mentionbar[hidden] { display: none; }
+  .mentionchip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    max-width: 240px;
+    min-height: 26px;
+    padding: 1px 2px 1px var(--sp-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-pill);
+    background: var(--surface-sunken);
+    color: var(--text-secondary);
+    font-size: var(--fs-micro);
+  }
+  .mentionchip .mentionkind { color: var(--accent); }
+  .mentionchip .attachname { max-width: 170px; }
+
+  /* @ / / 候选面板：浮在输入框上方 */
+  .assistpanel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 6px);
+    z-index: 35;
+    max-height: 236px;
+    overflow: auto;
+    padding: var(--sp-1);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-control);
+    background: var(--surface-overlay);
+    box-shadow: var(--shadow-3);
+  }
+  .assistpanel[hidden] { display: none; }
+  .aitem {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    width: 100%;
+    min-height: 30px;
+    padding: 0 var(--sp-2);
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--fs-sm);
+    text-align: left;
+  }
+  .aitem:hover, .aitem.sel { background: var(--surface-sunken); color: var(--text-primary); }
+  .aitem span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .aitem small { flex: none; color: var(--text-tertiary); font-size: var(--fs-micro); }
+
+  /* 通知铃与气泡 */
+  .bellbtn { position: relative; }
+  .bellbadge {
+    position: absolute;
+    right: 0;
+    top: 0;
+    min-width: 16px;
+    height: 15px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--surface-page);
+    font-size: var(--fs-micro);
+    line-height: 15px;
+    text-align: center;
+  }
+  .bellbadge[hidden] { display: none; }
+  .noticepop {
+    position: absolute;
+    right: var(--sp-5);
+    top: calc(var(--top-h) - 4px);
+    z-index: 45;
+    width: min(380px, calc(100vw - 24px));
+    padding: var(--sp-3);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-panel);
+    background: var(--surface-overlay);
+    box-shadow: var(--shadow-3);
+  }
+  .noticepop[hidden] { display: none; }
+  .noticepop h4 { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); }
+  .notice-row {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-2);
+    width: 100%;
+    padding: var(--sp-2);
+    margin-bottom: 4px;
+    border: 0;
+    border-radius: var(--r-control);
+    background: var(--surface-sunken);
+    color: var(--text-secondary);
+    font-size: var(--fs-micro);
+    text-align: left;
+  }
+  .notice-row:hover { background: var(--surface-raised); color: var(--text-primary); }
+  .notice-row .ico { flex: none; color: var(--accent); }
+  .notice-empty { color: var(--text-tertiary); font-size: var(--fs-micro); line-height: 1.6; }
+  .notice-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }
+  .ai-note { flex: none; margin-left: var(--sp-3); color: var(--text-tertiary); font-size: var(--fs-micro); }
 
   .modelwrap { position: relative; display: inline-flex; align-items: center; }
   .modelwrap::after {
@@ -1484,6 +1734,8 @@
   .actions-left, .actions-right { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 
   .rename-dialog { width: min(440px, 100%); }
+  .run-dialog { width: min(760px, 100%); }
+  .run-dialog .modalbody { max-height: 62vh; overflow: auto; }
   .rename-dialog .modalbody { padding: var(--sp-4) var(--sp-5); }
   .rename-dialog input { width: 100%; }
   .rename-error { min-height: 18px; padding-top: var(--sp-2); color: var(--status-bad); font-size: var(--fs-micro); }

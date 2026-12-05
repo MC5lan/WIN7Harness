@@ -33,6 +33,8 @@
     <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/></symbol>
     <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.4" r="3.4"/><path d="M5.4 19.6c.7-4 3.1-5.9 6.6-5.9s5.9 1.9 6.6 5.9"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.5 17.5h11l-1.4-2.2V10a4.1 4.1 0 0 0-8.2 0v5.3z"/><path d="M10 20h4"/></symbol>
+    <symbol id="i-at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.6"/><path d="M15.6 8.4v4.7a2.2 2.2 0 0 0 4.4 0V12a8 8 0 1 0-3.1 6.3"/></symbol>
     <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4.5" y="7.5" width="15" height="11" rx="2.6"/><path d="M12 4v3.5M8.8 12.2v.1M15.2 12.2v.1M9.8 15.6h4.4"/></symbol>
     <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7.4 10.2l2.3 2-2.3 2M12.4 14.2h4.2"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3.8h7.6L18 8.2v12H6z"/><path d="M13.6 3.8v4.4H18"/><path d="M9 13h6M9 16.4h4"/></symbol>
@@ -65,7 +67,7 @@
       <input id="sessionSearch" type="search" placeholder="搜索会话" autocomplete="off" data-oninput="renderSessions()">
     </div>
 
-    <div class="sidehead"><h4>会话</h4></div>
+    <div class="sidehead"><h4>分组</h4><button class="side-manage" type="button" data-onclick="openWorkspaceManager()" title="管理工作区分组">管理</button></div>
     <div id="sessions"></div>
 
     <details class="archivedbox" id="archivedBox" hidden>
@@ -98,8 +100,10 @@
         <button class="ctab" data-ctab="workspace" data-onclick="setChatTab('workspace')">工作区</button>
       </div>
       <button class="cmdbtn" data-onclick="openPalette()" title="命令面板"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg><kbd>Ctrl K</kbd></button>
+      <button class="iconbtn bellbtn" id="bellBtn" data-onclick="toggleNotices()" title="通知" aria-label="通知"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span class="bellbadge" id="bellBadge" hidden></span></button>
       <button class="iconbtn" data-onclick="cycleTheme()" title="切换主题" aria-label="切换主题"><svg class="ico" aria-hidden="true"><use href="#i-theme"/></svg></button>
     </div>
+    <div class="noticepop" id="noticePop" hidden></div>
   </header>
 
   <main class="main">
@@ -122,12 +126,24 @@
       <div class="composer">
         <div class="composerbox" id="composerBox">
           <div class="attachbar" id="attachBar" hidden></div>
-          <textarea id="input" placeholder="给 WIN7 Harness 发送消息，可拖入图片/文件" autocomplete="off" rows="1"></textarea>
+          <div class="mentionbar" id="mentionBar" hidden></div>
+          <textarea id="input" placeholder="给 WIN7 Harness 发送消息；@ 添加上下文，/ 调用指令" autocomplete="off" rows="1"></textarea>
           <input id="attachInput" type="file" multiple hidden data-onchange="attachInputChanged(this)">
+          <div class="assistpanel" id="assistPanel" hidden></div>
+          <div class="groupmenu" id="groupMenu" hidden>
+            <div class="groupmenu-search"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg><input id="groupSearch" type="search" placeholder="搜索分组" autocomplete="off" data-oninput="renderGroupMenu()"></div>
+            <div class="groupmenu-list" id="groupMenuList"></div>
+            <div class="groupmenu-foot">
+              <button type="button" data-onclick="newGroupFromMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-plus"/></svg>新建分组</button>
+              <button type="button" data-onclick="pickLocalFolderGroup()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>选择本地文件夹</button>
+            </div>
+          </div>
           <div class="composerbar">
             <div class="composerleft">
               <button class="iconbtn attachbtn" type="button" title="添加图片或文件（也可以直接拖入输入框）" aria-label="添加附件" data-onclick="pickAttachFiles()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-paperclip"/></svg></button>
-              <button class="permchip" id="permChip" data-onclick="showView('settings');setSettingsTab('perm')">每次确认</button>
+              <button class="iconbtn attachbtn" type="button" title="@ 添加上下文（文件 / 会话 / 技能）" aria-label="添加上下文" data-onclick="openAssist('@')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-at"/></svg></button>
+              <button class="groupchip" id="groupChip" type="button" title="选择分组（对应工作目录）" data-onclick="toggleGroupMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg><span id="groupChipLabel">选择分组</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+              <button class="permchip" id="permChip" title="点击切换权限；右键打开权限设置" data-onclick="cyclePermMode()">每次确认</button>
             </div>
             <div class="composerright">
               <span class="modelwrap"><select class="runtimesel" id="composerModel" title="当前模型：从已获取的模型列表切换" data-onchange="runtimeChanged()"></select></span>
@@ -140,7 +156,7 @@
         </div>
         <div class="statusbar" id="statusbar" role="status" aria-live="polite">
           <div class="statusleft"><span class="statusdot" aria-hidden="true"></span><span id="status">准备中…</span></div>
-          <span id="usage" class="status-right"></span>
+          <span id="usage" class="status-right"></span><span class="ai-note">内容由 AI 生成，请核实重要信息</span>
         </div>
       </div>
     </div>
@@ -284,6 +300,49 @@
       <div class="actions-left"></div>
       <div class="actions-right"><button data-onclick="closeRename()">取消</button><button class="primary" data-onclick="submitRename()">保存</button></div>
     </div>
+  </div>
+</div>
+
+<div class="modal" id="groupModal">
+  <div class="dialog rename-dialog" role="dialog" aria-modal="true" aria-labelledby="groupTitle">
+    <h3 id="groupTitle">移动到分组</h3>
+    <div class="modalbody">
+      <p class="help">一个分组绑定一个工作目录。新分组留空目录时沿用当前工作区。</p>
+      <div class="sfield"><label for="groupInput">分组名</label><input id="groupInput" maxlength="40" list="groupOptions" placeholder="例如：win7"><datalist id="groupOptions"></datalist></div>
+      <div class="sfield mt10"><label for="groupDirInput">工作目录</label><div class="srow"><input id="groupDirInput" class="flex1" placeholder="留空表示沿用当前目录"><button type="button" data-onclick="pickGroupDir()">选择</button></div></div>
+      <div class="rename-error" id="groupError" role="alert"></div>
+    </div>
+    <div class="actions">
+      <div class="actions-left"><button id="groupRemoveBtn" class="ghost" data-onclick="removeGroup()" hidden>删除该分组</button><button class="ghost" data-onclick="clearGroup()">移出分组</button></div>
+      <div class="actions-right"><button data-onclick="closeGroup()">取消</button><button class="primary" data-onclick="submitGroup()">保存</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="workspaceModal">
+  <div class="dialog workspace-dialog" role="dialog" aria-modal="true" aria-labelledby="workspaceTitle">
+    <h3 id="workspaceTitle">工作区分组</h3>
+    <div class="modalbody">
+      <p class="help">每个分组绑定一个工作目录；切换分组会切换引擎工作区，会话会记住自己属于哪个目录。</p>
+      <div class="wsgrouplist" id="workspaceGroupList"></div>
+      <div class="sgrid mt12">
+        <div class="sfield"><label for="wsGroupName">分组名</label><input id="wsGroupName" maxlength="40" placeholder="例如：win7"></div>
+        <div class="sfield"><label for="wsGroupDir">工作目录</label><div class="srow"><input id="wsGroupDir" class="flex1" placeholder="C:\\projects\\win7"><button type="button" data-onclick="pickWorkspaceDir()">选择</button></div></div>
+      </div>
+      <div class="rename-error" id="wsGroupError" role="alert"></div>
+    </div>
+    <div class="actions">
+      <div class="actions-left"><button class="ghost" data-onclick="resetWorkspaceForm()">新建分组</button></div>
+      <div class="actions-right"><button data-onclick="closeWorkspaceManager()">关闭</button><button class="primary" data-onclick="saveWorkspaceGroup()">保存分组</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="runModal">
+  <div class="dialog run-dialog" role="dialog" aria-modal="true" aria-labelledby="runTitle">
+    <h3 id="runTitle">任务运行</h3>
+    <div class="modalbody"><p class="help" id="runMeta"></p><pre class="diag-pre" id="runOutput"></pre></div>
+    <div class="actions"><div class="actions-left"></div><div class="actions-right"><button data-onclick="closeTaskRun()">关闭</button></div></div>
   </div>
 </div>
 

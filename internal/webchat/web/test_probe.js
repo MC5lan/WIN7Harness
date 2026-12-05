@@ -47,6 +47,24 @@
   check('composer-editable', !input.disabled && input.value === 'probe input', input.value);
   check('composer-attachments', !!$('attachBar') && !!$('attachInput') && typeof addAttachments === 'function' && typeof window.attachFiles === 'function' && typeof window.sendWithAttachments === 'function');
   check('mcp-reload-binding', typeof window.reloadMCP === 'function' && typeof reloadMCPUI === 'function');
+  check('group-bindings', typeof window.sessionGroup === 'function' && typeof window.workGroupAdd === 'function' && typeof window.workGroupRemove === 'function');
+  check('context-bindings', typeof window.contextList === 'function' && typeof window.contextResolve === 'function' && typeof window.slashList === 'function');
+  check('assist-bindings', typeof window.copySkill === 'function' && typeof window.setPermMode === 'function');
+  const ctx = await call('backend.context-list', () => window.contextList());
+  check('context-list-shape', !!ctx && Array.isArray(ctx.files) && Array.isArray(ctx.sessions) && Array.isArray(ctx.skills), ctx ? Object.keys(ctx).join(',') : 'missing');
+  const slashList = await call('backend.slash-list', () => window.slashList());
+  check('slash-list-count', !!slashList && slashList.length >= 15, slashList ? slashList.length : 0);
+  check('composer-group-chip', !!$('groupChip') && !!$('groupMenu') && $('groupChip').tagName === 'BUTTON', $('groupChip') ? $('groupChip').tagName : 'missing');
+  window.toggleGroupMenu();
+  check('group-menu-open', !!$('groupMenu') && !$('groupMenu').hidden);
+  check('group-menu-search', !!$('groupSearch'));
+  check('group-menu-count', !!$('groupMenuList') && $('groupMenuList').children.length > 0, $('groupMenuList') ? $('groupMenuList').children.length : 0);
+  check('group-menu-actions', !!document.querySelector('[data-onclick="newGroupFromMenu()"]') && !!document.querySelector('[data-onclick="pickLocalFolderGroup()"]'));
+  window.closeGroupMenu();
+  check('group-menu-close', !!$('groupMenu') && $('groupMenu').hidden);
+  check('composer-at-entry', !!document.querySelector('[data-onclick="openAssist(\'@\')"]'));
+  check('notice-bell', !!$('bellBtn') && !!$('bellBadge'));
+  check('perm-chip-cycle', !!$('permChip') && String($('permChip').getAttribute('data-onclick') || '').indexOf('cyclePermMode') >= 0);
   try {
     const dt = new DataTransfer();
     dt.items.add(new File(['probe attachment'], 'probe-note.txt', { type: 'text/plain' }));
@@ -72,6 +90,22 @@
     await sleep(100);
     const pane = view === 'chat' ? $('chatpane') : view === 'automation' ? $('automationpane') : $('settingspane');
     check('nav-' + view, !!pane && !pane.hidden);
+  }
+  window.showView('automation');
+  await sleep(250);
+  check('automation-schedule-form', !!$('schedSpec') && !!$('schedPrompt'));
+  check('automation-watch-form', !!$('watchPath') && !!$('watchPrompt') && !!$('watchPatterns'));
+  check('automation-runs-card', String($('automationContent').textContent || '').indexOf('最近运行') >= 0);
+  check('automation-taskrun-binding', typeof window.taskRun === 'function' && typeof window.runScheduleNow === 'function');
+  if ($('schedSpec') && $('schedPrompt')) {
+    $('schedSpec').value = '30m';
+    $('schedPrompt').value = 'probe schedule';
+    await window.addScheduleForm();
+    await sleep(250);
+    check('automation-schedule-add', String($('automationContent').textContent || '').indexOf('probe schedule') >= 0);
+    const auto = await window.automation().catch(() => null);
+    const probeSched = auto && (auto.schedules || []).find(s => s.prompt === 'probe schedule');
+    if (probeSched) await window.autoAction('removeSchedule', probeSched.id);
   }
 
   window.showView('settings');
@@ -99,6 +133,11 @@
     if (name === 'notices') {
       const exportBtn = content && content.querySelector('[data-onclick="exportDiagnosticsUI()"]');
       check('settings-notices-diagnostic-export', !!(exportBtn && $('diagDump') && $('noticesMsg')), content ? content.textContent.trim().slice(0, 120) : 'missing');
+    }
+    if (name === 'extensions') {
+      const builtinRows = Array.from(content.querySelectorAll('tbody tr')).filter(tr => tr.children[1] && tr.children[1].textContent.trim() === 'builtin');
+      const builtinCopy = builtinRows.some(tr => tr.querySelector('[data-onclick^="copySkillForm"]'));
+      check('skill-builtin-no-copy', builtinRows.length > 0 && !builtinCopy, builtinRows.length);
     }
   }
 
@@ -196,6 +235,55 @@
     check('portable-modal-close', !$('pwdModal').classList.contains('on'));
   }
 
+  if (typeof window.showGroup === 'function') {
+    window.showGroup({ id: 'probe', title: 'probe', group: '' });
+    check('group-modal-open', $('groupModal').classList.contains('on'));
+    window.closeGroup();
+    check('group-modal-close', !$('groupModal').classList.contains('on'));
+  }
+  if (typeof window.openWorkspaceManager === 'function') {
+    window.openWorkspaceManager();
+    check('workspace-manager-open', $('workspaceModal').classList.contains('on'));
+    check('workspace-manager-list', !!$('workspaceGroupList') && $('workspaceGroupList').children.length > 0,
+      $('workspaceGroupList') ? $('workspaceGroupList').children.length : 0);
+    const wd = (appState && appState.workdir) || '';
+    if (wd && $('wsGroupName') && $('wsGroupDir')) {
+      $('wsGroupName').value = 'probe-workspace';
+      $('wsGroupDir').value = wd;
+      await window.saveWorkspaceGroup();
+      check('workspace-manager-save', String($('workspaceGroupList').textContent || '').indexOf('probe-workspace') >= 0);
+      await window.workGroupRemove('probe-workspace');
+    } else {
+      check('workspace-manager-save', false, 'missing workdir or form');
+    }
+    window.closeWorkspaceManager();
+    check('workspace-manager-close', !$('workspaceModal').classList.contains('on'));
+  }
+  if (typeof window.toggleNotices === 'function') {
+    await window.toggleNotices();
+    check('notice-pop-open', $('noticePop') && !$('noticePop').hidden);
+    window.closeNotices();
+    check('notice-pop-close', $('noticePop') && $('noticePop').hidden);
+  }
+  if (typeof window.updateAssist === 'function') {
+    input.value = '@';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await waitFor(() => $('assistPanel') && !$('assistPanel').hidden && $('assistPanel').children.length > 0, 2500);
+    check('assist-at-panel', $('assistPanel') && !$('assistPanel').hidden && $('assistPanel').children.length > 0, $('assistPanel') ? $('assistPanel').children.length : 0);
+    if ($('assistPanel') && !$('assistPanel').hidden) {
+      window.insertAssist(0);
+      check('mention-chip', $('mentionBar') && !$('mentionBar').hidden && $('mentionBar').children.length > 0);
+      window.clearMentions();
+    }
+    window.closeAssist();
+    input.value = '/';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await waitFor(() => $('assistPanel') && !$('assistPanel').hidden && $('assistPanel').children.length > 0, 2500);
+    check('assist-slash-panel', $('assistPanel') && !$('assistPanel').hidden && $('assistPanel').children.length > 0, $('assistPanel') ? $('assistPanel').children.length : 0);
+    window.closeAssist();
+    input.value = '';
+  }
+
   window.openSettingsTab('look');
   const theme = $('s_theme');
   if (theme) {
@@ -247,6 +335,12 @@
   const created = await call('backend.session-new', () => window.sessionNew());
   const id = created && created.session_id;
   if (id) {
+    const grouped = await call('backend.session-group', () => window.sessionGroup(id, 'probe-group'));
+    const groupedSession = grouped && (grouped.sessions || []).find(s => s.id === id);
+    check('session-group-assign', !!groupedSession && groupedSession.group === 'probe-group', groupedSession ? groupedSession.group : 'missing');
+    check('workgroup-auto-register', !!grouped && (grouped.workgroups.groups || []).some(g => g.name === 'probe-group'),
+      grouped ? grouped.workgroups.groups.length : 0);
+    await call('backend.workgroup-remove', () => window.workGroupRemove('probe-group'));
     await call('backend.session-rename', () => window.sessionRename(id, 'probe session'));
     await call('backend.session-archive', () => window.sessionArchive(id, true));
     await call('backend.session-restore', () => window.sessionArchive(id, false));

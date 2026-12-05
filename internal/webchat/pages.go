@@ -168,7 +168,7 @@ func (b *Backend) automation() map[string]interface{} {
 			continue
 		}
 		schedItems = append(schedItems, map[string]interface{}{
-			"id": s.ID, "prompt": s.Prompt, "enabled": s.Enabled,
+			"id": s.ID, "prompt": s.Prompt, "enabled": s.Enabled, "workdir": s.WorkDir,
 			"when": scheduleWhen(*s), "next": s.NextRun.Format("01-02 15:04"),
 			"last": s.LastRun.Format("01-02 15:04"), "runs": s.Runs,
 		})
@@ -196,6 +196,7 @@ func (b *Backend) automation() map[string]interface{} {
 		"schedules": schedItems, "watches": watchItems, "background": bgItems,
 		"queue":     b.queueItems(),
 		"sched_err": sched.LoadErr, "watch_err": watch.LoadErr,
+		"runs": b.taskRunView(20), "busy": b.schedBusy.Load(),
 	}
 }
 
@@ -296,9 +297,10 @@ func (b *Backend) notices() map[string]interface{} {
 		})
 	}
 	return map[string]interface{}{
-		"startup":      core.StartupWarning(),
-		"crashes":      items,
-		"config_error": core.ConfigLoadError(),
+		"startup":       core.StartupWarning(),
+		"crashes":       items,
+		"config_error":  core.ConfigLoadError(),
+		"task_failures": b.taskRuns().failed(5),
 	}
 }
 
