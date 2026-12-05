@@ -7,6 +7,7 @@
 | 文档 | 内容 |
 | :--- | :--- |
 | [../README.md](../README.md) | 下载、安装、快速开始、评测基线 |
+| [../GUIDE.md](../GUIDE.md) | **完整用户指南：每个功能怎么用、参数、限制、CLI、排障** |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 分层、Agent 状态机、工具/权限、数据目录、更新 |
 | [COMPATIBILITY.md](COMPATIBILITY.md) | Win7/Go/WebView2、安全沙箱、已知限制、验证 |
 | [使用说明.txt](使用说明.txt) | 命令、配置、安装与常见问题 |

@@ -137,7 +137,7 @@ import sys, os, zipfile
 dist, out_dir, ver = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(out_dir, exist_ok=True)
 zp = os.path.join(out_dir, 'WIN7Harness-v%s-win7.zip' % ver)
-files = ['WIN7Harness-amd64.exe', 'WIN7Harness-386.exe', 'win7harness.ico', 'README.txt', 'README.md', 'LICENSE', 'NOTICE', 'COMMERCIAL.md', 'THIRD_PARTY_NOTICES.md', 'make-portable.bat', 'setup.bat', 'version.txt']
+files = ['WIN7Harness-amd64.exe', 'WIN7Harness-386.exe', 'win7harness.ico', 'README.txt', 'README.md', 'GUIDE.md', 'LICENSE', 'NOTICE', 'COMMERCIAL.md', 'THIRD_PARTY_NOTICES.md', 'make-portable.bat', 'setup.bat', 'version.txt']
 with zipfile.ZipFile(zp, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for f in files:
         p = os.path.join(dist, f)

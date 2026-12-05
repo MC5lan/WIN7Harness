@@ -17,6 +17,10 @@
   Separate 32-bit and 64-bit installers; one file per architecture.
 </p>
 
+<p align="center">
+  <a href="GUIDE.md"><b>📖 Full user guide (Chinese)</b></a> · every feature, setting, limit and troubleshooting step
+</p>
+
 > [!NOTE]
 > **Status: v3.5.0, actively maintained.** Chinese is the primary documentation language. MIT licensed; commercial use is allowed under the license.
 
@@ -185,7 +189,7 @@ validates baseline structure and the task set; it does not produce a model score
 4. Choose a project directory; do not select the app directory or `data/`.
 5. Ask the agent to inspect the project, make a change, or run tests.
 
-Useful commands: `/help`, `/doctor`, `/status`, `/context`, `/model`, `/dir`, `/resume`, `/update`, `/selftest`; `Ctrl+K` opens the command palette.
+Useful commands: `/help`, `/doctor`, `/status`, `/context`, `/model`, `/dir`, `/resume`, `/update`, `/selftest`; `Ctrl+K` opens the command palette. Full feature guide: **[GUIDE.md](GUIDE.md)**.
 
 ---
 
@@ -317,7 +321,8 @@ Current Win7 evidence: amd64/386 UI probe **123/123**, selftest **75 PASS / 0 FA
 
 | Document | Contents |
 | :--- | :--- |
-| [Chinese user guide](docs/使用说明.txt) | Commands, config, install and FAQ |
+| **[Full user guide (Chinese)](GUIDE.md)** | **Every feature, setting, limit, CLI flag and troubleshooting step** |
+| [Chinese install notes](docs/使用说明.txt) | Commands, config, install and FAQ |
 | [Architecture](docs/ARCHITECTURE.md) | Layers, agent state machine, tools/policy, data directories, updates |
 | [WebView2 UI](docs/webview2-ui.md) | Pages, Win7 validation and packaging |
 | [Release process](docs/release-process.md) | Versioning, tags, signatures and Gitee mirror |
