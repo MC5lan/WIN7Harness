@@ -83,9 +83,11 @@ let appState={}, appSettings={}, busy=false, assistantEl=null, currentTool={}, h
 let pwdMode='unlock', pwdAfterSave=false, pwdVisible=false, paletteOpen=false, paletteItems=[], paletteIndex=0;
 let groupID='', defaultGroup=lsGet('win7h.default.group'), contextCache=null, assistSeq=0, assistMode='', assistItems=[], assistIndex=0, assistStart=0, mentions=[];
 let noticeData=null, noticePopOpen=false;
+let kbDocs=[], kbResults=null, kbQuery='';
 const sessionsEl=$('sessions'), archivedBox=$('archivedBox'), archivedSessionsEl=$('archivedSessions'), archivedCount=$('archivedCount'), archiveSearch=$('archiveSearch'), sessionMenu=$('sessionMenu'), sessionSearch=$('sessionSearch');
 const TOOL_SETTINGS={
   workspace:{title:'工作区',content:'workspaceContent',render:()=>renderWorkspace()},
+  knowledge:{title:'资料库',content:'knowledgeContent',render:()=>renderKnowledge()},
   extensions:{title:'扩展',content:'extensionsContent',render:()=>renderExtensions()},
   usage:{title:'用量与成本',content:'usageContent',render:()=>renderUsage()},
   sessions:{title:'会话归档',content:'sessionManagerContent',render:()=>renderSessionManager()},
@@ -824,6 +826,75 @@ function renderDiagnosticIntro(){const c=sectionTarget('diagnosticsContent');if(
 async function runDiagnostics(){const btn=$('diagBtn');const refresh=$('settingsRefresh');if(btn)btn.disabled=true;if(refresh)refresh.disabled=true;const c=sectionTarget('diagnosticsContent');if(c)c.innerHTML='<div class="settings-card">正在运行自检，请稍候…</div>';try{const r=await window.diagnostics()||{};if(c)c.innerHTML=`<div class="settings-card"><h2>自检结果 <small>${r.ok?'通过':'有失败'}</small></h2><div class="sgrid three"><div class="sfield"><label>通过</label><div class="aboutline stat-ok" >${r.pass}</div></div><div class="sfield"><label>失败</label><div class="aboutline stat-bad" >${r.fail}</div></div><div class="sfield"><label>跳过 / 总计</label><div class="aboutline stat" >${r.skip} / ${r.total}</div></div></div></div><div class="settings-card"><h2>明细</h2><pre class="diag-pre">${esc(r.text)}</pre></div>`}catch(e){if(c)c.innerHTML='<div class="settings-card"><h2>自检失败</h2><p class="help">'+esc(e)+'</p></div>'}finally{if(btn)btn.disabled=false;if(refresh)refresh.disabled=false}}
 async function renderWorkspace(){const c=sectionTarget('workspaceContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取工作区…</div>';try{const w=await window.workspace()||{};const rows=(w.entries||[]).map(e=>`<tr><td>${ico(e.dir?'i-folder':'i-file','ico-sm')} ${esc(e.name)}</td><td>${e.dir?'目录':fmtNum(e.size)+' B'}</td><td>${esc(e.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">目录为空或不可读。</td></tr>';const wg=appState.workgroups||{};const wgroups=wg.groups||[];const grow=wgroups.map(g=>`<tr><td>${esc(g.name)}</td><td>${esc(g.workdir)}</td><td>${g.current?'当前':''}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">还没有工作区分组。</td></tr>';c.innerHTML=`<div class="settings-card"><h2>工作区 <small>${esc(w.workdir)}</small></h2><div class="sgrid"><div class="sfield"><label>Git</label><div class="aboutline">${w.git_ok?'已检测':'未检测到 Git 或不是仓库'}</div></div><div class="sfield"><label>配置文件</label><div class="aboutline">${esc(w.config)}</div></div></div>${w.git_ok?`<pre class="diag-pre mt12" >${esc(w.git)}</pre>`:''}</div><div class="settings-card"><h2>顶层文件 <small>最多显示 200 项</small></h2><table class="usage-table"><thead><tr><th>名称</th><th>大小</th><th>修改</th></tr></thead><tbody>${rows}</tbody></table></div><div class="settings-card"><h2>工作区分组 <small>${wgroups.length} 个 · 当前 ${esc(wg.current||'未分组')}</small></h2><table class="usage-table"><thead><tr><th>分组</th><th>工作目录</th><th>状态</th></tr></thead><tbody>${grow}</tbody></table><div class="settings-actions mt10"><button class="primary" data-onclick="openWorkspaceManager()">管理工作区分组</button></div><p class="help">每个分组绑定一个目录；切换分组会切换引擎工作区，打开会话时自动回到对应目录。</p></div>`;setMsgTo('workspaceMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>工作区读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
 function setMsgTo(id,s,cls){const e=$(id);if(e){e.textContent=s||'';e.className='settings-foot'+(cls?' '+cls:'')}}
+async function renderKnowledge(){
+  const c=sectionTarget('knowledgeContent');if(!c)return;
+  c.innerHTML='<div class="settings-card">正在读取资料库…</div>';
+  try{
+    const k=await window.knowledge()||{};
+    kbDocs=k.docs||[];kbResults=null;c.innerHTML=knowledgeHTML(k);renderKnowledgeRows();setMsgTo('knowledgeMsg','');
+  }catch(e){c.innerHTML='<div class="settings-card"><h2>资料库读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
+}
+function knowledgeHTML(k){
+  return `<div class="settings-card"><h2>资料库 <small>${(k.docs||[]).length} 个文档</small></h2><p class="help">支持 UTF-8 / GBK 纯文本、Markdown 和代码文件；单文件 ≤ ${esc(k.max_mb||4)} MB。导入会复制到本机资料库，输入 <code>@资料库:</code> 时按需读取正文。</p><div class="kb-tools"><input id="kbSearch" type="search" placeholder="搜索名称或全文" value="${esc(kbQuery)}" data-oninput="filterKnowledge(this.value)"><button data-onclick="importKnowledgeFiles()">导入文档</button><button data-onclick="kbFullSearch()">全文搜索</button><button data-onclick="openKnown('knowledge')">打开目录</button></div><input id="kbFileInput" type="file" multiple hidden data-onchange="kbFilesChanged(this)"><table class="usage-table"><thead><tr><th>文档</th><th>大小</th><th>字数</th><th>导入</th><th>操作</th></tr></thead><tbody id="kbRows"></tbody></table><p id="knowledgeMsg" class="settings-foot"></p></div>`;
+}
+function kbRow(d,snippet){
+  const desc=snippet||d.preview||'';
+  return `<tr><td><b>${esc(d.name)}</b>${desc?`<br><small class="txt-muted">${esc(desc)}</small>`:''}</td><td>${d.size!=null?fmtNum(d.size)+' B':'—'}</td><td>${d.chars!=null?fmtNum(d.chars)+' 字':'—'}</td><td>${esc(d.added||'—')}</td><td><button data-id="${esc(d.id)}" data-onclick="viewKbFromButton()">查看</button> <button class="danger" data-id="${esc(d.id)}" data-onclick="deleteKbFromButton()">删除</button></td></tr>`;
+}
+function renderKnowledgeRows(){
+  const box=$('kbRows');if(!box)return;
+  const q=kbQuery.trim().toLowerCase();
+  let list;
+  if(kbResults)list=kbResults;
+  else list=(kbDocs||[]).filter(d=>!q||String(d.name||'').toLowerCase().includes(q)||String(d.preview||'').toLowerCase().includes(q));
+  box.innerHTML=list.length?list.map(d=>kbRow(d,d.snippet)).join(''):`<tr><td colspan="5" class="txt-muted">${q?'没有匹配的文档':'还没有文档。点“导入文档”添加。'}</td></tr>`;
+}
+function filterKnowledge(v){kbQuery=v||'';kbResults=null;renderKnowledgeRows()}
+async function kbFullSearch(){
+  const q=kbQuery.trim();
+  if(!q){kbResults=null;renderKnowledgeRows();return}
+  try{kbResults=await window.searchKnowledge(q)||[];renderKnowledgeRows();setMsgTo('knowledgeMsg','全文搜索：'+kbResults.length+' 条结果','ok')}
+  catch(e){setMsgTo('knowledgeMsg','搜索失败：'+e,'bad')}
+}
+function importKnowledgeFiles(){const el=$('kbFileInput');if(el)el.click()}
+async function kbFilesChanged(el){
+  const files=Array.from(el&&el.files||[]);if(el)el.value='';
+  if(!files.length)return;
+  const payload=[];let total=0;
+  for(const f of files){
+    if(f.size>4*1024*1024){showToast((f.name||'文件')+'：超过 4 MB',true);continue}
+    if(total+f.size>24*1024*1024){showToast('单次导入总大小不能超过 24 MB',true);break}
+    try{const data=await fileToBase64(f);payload.push({name:f.name||'document.txt',data});total+=f.size}
+    catch(e){showToast((f.name||'文件')+'：读取失败',true)}
+  }
+  if(!payload.length)return;
+  setMsgTo('knowledgeMsg','正在导入…');
+  try{
+    const k=await window.importKnowledge(JSON.stringify(payload))||{};
+    contextCache=null;
+    kbDocs=k.docs||[];kbResults=null;kbQuery='';
+    const s=$('kbSearch');if(s)s.value='';
+    renderKnowledgeRows();
+    const errs=k.errors||[];
+    setMsgTo('knowledgeMsg','已导入 '+(k.added||0)+' 个文档'+(errs.length?'；'+errs.join('；'):''),errs.length?'bad':'ok');
+  }catch(e){setMsgTo('knowledgeMsg','导入失败：'+e,'bad')}
+}
+function viewKbFromButton(){return viewKb(this.dataset.id)}
+async function viewKb(id){
+  try{
+    const d=await window.knowledgeDoc(id)||{};
+    if($('kbTitle'))$('kbTitle').textContent='资料库 · '+(d.name||'');
+    if($('kbMeta'))$('kbMeta').textContent=(d.added||'')+' · '+fmtNum(d.chars||0)+' 字';
+    if($('kbText'))$('kbText').textContent=d.text||'（空文档）';
+    const m=$('kbModal');if(m)m.classList.add('on');focusModal('kbModal','.actions-right button');
+  }catch(e){setMsgTo('knowledgeMsg','读取失败：'+e,'bad')}
+}
+function closeKbDoc(){const m=$('kbModal');if(m)m.classList.remove('on');releaseModalFocus()}
+function deleteKbFromButton(){return deleteKb(this.dataset.id)}
+async function deleteKb(id){
+  try{const k=await window.deleteKnowledge(id)||{};contextCache=null;kbDocs=k.docs||[];kbResults=null;renderKnowledgeRows();setMsgTo('knowledgeMsg','已删除','ok')}
+  catch(e){setMsgTo('knowledgeMsg','删除失败：'+e,'bad')}
+}
 function taskStatusLabel(s){return ({ok:'完成',partial:'部分完成',failed:'失败',denied:'被拒绝',timeout:'超时','no-model':'未配置模型',error:'错误'}[s]||s||'—')}
 function renderAutomationData(a){
   const c=$('automationContent');if(!c)return;
@@ -998,7 +1069,7 @@ function renderMentions(){
   const bar=$('mentionBar');if(!bar)return;
   if(!mentions.length){bar.hidden=true;bar.innerHTML='';return}
   bar.hidden=false;
-  const kinds={file:'文件',session:'会话',skill:'技能',command:'指令'};
+  const kinds={file:'文件',session:'会话',skill:'技能',knowledge:'资料库',command:'指令'};
   bar.innerHTML=mentions.map((m,i)=>`<span class="mentionchip"><span class="mentionkind">@${esc(kinds[m.kind]||m.kind)}</span><span class="attachname">${esc(m.label||m.ref)}</span><button type="button" class="attachremove" title="移除" aria-label="移除上下文" data-onclick="removeMention(${i})">${ico('i-x','ico-sm')}</button></span>`).join('');
 }
 function removeMention(i){mentions.splice(i,1);renderMentions();input.focus()}
@@ -1048,6 +1119,9 @@ async function updateAssist(){
     for(const s of (data.skills||[])){
       if(hit(s.name)||hit(s.desc))items.push({kind:'skill',label:s.name,ref:s.name,hint:s.desc||'技能',insert:'@技能:'+(s.name||'')+' '});
     }
+    for(const k of (data.knowledge||[])){
+      if(hit(k.name)||hit(k.desc))items.push({kind:'knowledge',label:k.name,ref:k.id,hint:k.desc||'资料库',insert:'@资料库:'+(k.name||'')+' '});
+    }
     for(const c of (data.commands||[])){
       if(hit(c.name)||hit(c.desc))items.push({kind:'command',label:'/'+c.name,ref:c.name,hint:c.desc||'指令',insert:'/'+c.name+' '});
     }
@@ -1062,7 +1136,7 @@ function renderAssist(){
   const p=$('assistPanel');if(!p)return;
   if(!assistItems.length){p.hidden=true;p.innerHTML='';return}
   p.hidden=false;
-  p.innerHTML=assistItems.map((x,i)=>`<button type="button" class="aitem ${i===assistIndex?'sel':''}" data-onmouseenter="assistHover(${i})" data-onclick="insertAssist(${i})"><span>${ico(x.kind==='file'?'i-file':x.kind==='session'?'i-chat':x.kind==='skill'?'i-spark':'i-terminal','ico-sm')} ${esc(x.label)}</span><small>${esc(x.hint||'')}</small></button>`).join('');
+  p.innerHTML=assistItems.map((x,i)=>`<button type="button" class="aitem ${i===assistIndex?'sel':''}" data-onmouseenter="assistHover(${i})" data-onclick="insertAssist(${i})"><span>${ico(x.kind==='file'?'i-file':x.kind==='session'?'i-chat':x.kind==='skill'?'i-spark':x.kind==='knowledge'?'i-archive':'i-terminal','ico-sm')} ${esc(x.label)}</span><small>${esc(x.hint||'')}</small></button>`).join('');
 }
 function assistHover(i){assistIndex=i;renderAssist()}
 function assistMove(d){if(!assistItems.length)return;assistIndex=(assistIndex+d+assistItems.length)%assistItems.length;renderAssist()}
@@ -1298,6 +1372,7 @@ function paletteCommands(){
     {label:'设置 · 预算与成本',hint:'价格 / 预算',run:()=>openSettingsTab('budget')},
     {label:'设置 · 自动化执行',hint:'验证 / 钩子',run:()=>openSettingsTab('auto')},
     {label:'工作区',hint:'文件 / Git',run:()=>openSettingsTab('workspace')},
+    {label:'资料库',hint:'导入 / 搜索 / @ 引用文档',run:()=>openSettingsTab('knowledge')},
     {label:'扩展',hint:'技能 / MCP / 设备',run:()=>openSettingsTab('extensions')},
     {label:'用量与成本',hint:'token / 工具耗时',run:()=>openSettingsTab('usage')},
     {label:'会话归档',hint:'恢复 / 导出 / 删除',run:()=>openSettingsTab('sessions')},
@@ -1343,7 +1418,8 @@ document.addEventListener('keydown',e=>{
     else if(e.key==='ArrowDown'){e.preventDefault();paletteMove(1)}
     else if(e.key==='ArrowUp'){e.preventDefault();paletteMove(-1)}
     else if(e.key==='Enter'){e.preventDefault();runPalette(paletteIndex)}
-  }else if($('runModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeTaskRun()}
+  }else if($('kbModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeKbDoc()}
+  else if($('runModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeTaskRun()}
   else if($('groupMenu')&&!$('groupMenu').hidden&&e.key==='Escape'){e.preventDefault();closeGroupMenu()}
   else if($('workspaceModal').classList.contains('on')){
     if(e.key==='Escape'){e.preventDefault();closeWorkspaceManager()}

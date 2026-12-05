@@ -186,6 +186,7 @@
           <div class="snav-group">
             <div class="snav-title">工作区与工具</div>
             <button class="snavitem" data-tab="workspace" data-onclick="setSettingsTab('workspace')">工作区</button>
+            <button class="snavitem" data-tab="knowledge" data-onclick="setSettingsTab('knowledge')">资料库</button>
             <button class="snavitem" data-tab="extensions" data-onclick="setSettingsTab('extensions')">扩展</button>
             <button class="snavitem" data-tab="usage" data-onclick="setSettingsTab('usage')">用量与成本</button>
             <button class="snavitem" data-tab="sessions" data-onclick="setSettingsTab('sessions')">会话归档</button>
@@ -335,6 +336,14 @@
       <div class="actions-left"><button class="ghost" data-onclick="resetWorkspaceForm()">新建分组</button></div>
       <div class="actions-right"><button data-onclick="closeWorkspaceManager()">关闭</button><button class="primary" data-onclick="saveWorkspaceGroup()">保存分组</button></div>
     </div>
+  </div>
+</div>
+
+<div class="modal" id="kbModal">
+  <div class="dialog run-dialog" role="dialog" aria-modal="true" aria-labelledby="kbTitle">
+    <h3 id="kbTitle">资料库文档</h3>
+    <div class="modalbody"><p class="help" id="kbMeta"></p><pre class="diag-pre" id="kbText"></pre></div>
+    <div class="actions"><div class="actions-left"></div><div class="actions-right"><button data-onclick="closeKbDoc()">关闭</button></div></div>
   </div>
 </div>
 
