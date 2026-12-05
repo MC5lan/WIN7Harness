@@ -108,10 +108,11 @@ Win7 真机 UI 探针基线为 amd64/386 各 **123/123、0 failures**（见 P0�
   它证明工具链和 Agent 循环可工作，不代表真实模型能力。
 - **真实模型**：A03 需要显式 `go run ./cmd/evalrun -model` 和本机端点/Key，
   默认/CI 跳过，不计入 43/100%。
-- **bench**：独立的外部模型端到端门，最近一次真实 Win7 运行是 **v2.1.0**
-  （22/22，deepseek-flash，258.2s，2026-11-30）；**v3.5.0 尚未重跑**。
-  没有 `BENCH_BASE_URL` / `BENCH_API_KEY` 时，公开 CI 只校验基线结构与任务集，
-  不产生成绩。
+- **bench**：独立的外部模型端到端门。Win7 SP1 VM 上最近一次真实运行是 **v2.1.0**
+  （22/22，deepseek-flash，258.2s，2026-11-30）；**v3.5.0 已于 2026-12-05 用
+  opencode-go / deepseek-v4.1-flash 在本机 Windows（非 Win7 VM）重跑：22/22，
+  1196.6s，约 99.2 万 token**。没有 `BENCH_BASE_URL` / `BENCH_API_KEY` 时，
+  公开 CI 只校验基线结构与任务集，不产生成绩。
 
 ## 原始报告
 
@@ -146,11 +147,12 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
 go run ./cmd/evalrun
 
 # bench 基线结构（不调用模型）
-go run ./cmd/bench -check-baseline -baseline docs/bench-baseline-v2.1.0-win7.json
+go run ./cmd/bench -check-baseline -baseline docs/bench-baseline-v3.5.0-win7.json
 ```
 
 ## 结论
 
 v3.2.0–v3.5.0 的 amd64 / 386 自检在 Win7 SP1 上全部通过，未发现新的阻断性回归。
-UI 的 124–130 项新增检查目前只有 host smoke；bench 的最近一次真实模型运行仍是
-v2.1.0，v3.5.0 的模型层成绩待重跑后补录。
+UI 的 124–130 项新增检查目前只有 host smoke；bench 的 v3.5.0 模型层成绩已于
+2026-12-05 在本机 Windows 用 opencode-go / deepseek-v4.1-flash 重跑（22/22），
+见 `docs/bench-baseline-v3.5.0-win7.json`。

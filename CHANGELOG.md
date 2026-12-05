@@ -30,6 +30,11 @@
 - **额度统一**：内存与 CPU 限额集中到 `internal/sandbox/limits.go`，命令、后台任务、MCP、LSP 共用；新增两架构布局与额度测试。
 - **边界更新**：文档改为“CPU 总时间有上限、rate control 没有”，网络出口与 ACL 仍未做。
 
+### bench 基线
+
+- v3.5.0 真实模型基线：用 opencode-go / deepseek-v4.1-flash 重跑 22 个 fixture，22/22 通过，1196.6s，约 99.2 万 token；结果落在 `docs/bench-baseline-v3.5.0-win7.json`。该运行是本机 Windows，不是 Win7 VM；Win7 VM 的历史基线仍是 v2.1.0。
+- CI/周任务/发布流程/`win7_validation.ps1` 的基线引用切到 v3.5.0；保留 v2.1.0 作为历史证据，基线测试同时校验两份。
+
 ### token 预算口径
 
 - 导出 `agent.EstimateTokens`，明确 token 估算 API，避免“零命中”式误读；新增导出版本单测。

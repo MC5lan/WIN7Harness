@@ -138,6 +138,7 @@ func TestPublishedBaselineMatchesTasks(t *testing.T) {
 	paths := []string{
 		filepath.Join("..", "..", "docs", "bench-baseline-v1.34.0.json"),
 		filepath.Join("..", "..", "docs", "bench-baseline-v2.1.0-win7.json"),
+		filepath.Join("..", "..", "docs", "bench-baseline-v3.5.0-win7.json"),
 	}
 	tasks := Tasks()
 	for _, path := range paths {
