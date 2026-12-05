@@ -178,6 +178,10 @@
       check('settings-knowledge-import', !!content.querySelector('[data-onclick="importKnowledgeFiles()"]') && !!$('kbFileInput'));
       check('settings-knowledge-search', !!$('kbSearch'));
     }
+    if (name === 'research') {
+      check('settings-research-entry', String(content.textContent || '').includes('深度研究') && typeof window.startResearch === 'function');
+      check('settings-research-list', String(content.textContent || '').includes('新建研究'));
+    }
   }
 
   window.openSettingsTab('knowledge');
@@ -215,6 +219,14 @@
     await window.deleteKnowledge(kbRes.docs[0].id);
     check('knowledge-deleted', true);
   }
+
+  const rl = await call('backend.research-list', () => window.researchList());
+  check('research-list-shape', !!rl && Array.isArray(rl.reports));
+  window.openResearchModal();
+  check('research-modal-open', !!$('researchModal') && $('researchModal').classList.contains('on'));
+  check('research-modal-fields', !!$('researchQuery') && !!$('researchDepth'));
+  window.closeResearchModal();
+  check('research-modal-close', !!$('researchModal') && !$('researchModal').classList.contains('on'));
 
   const brandHome = document.querySelector('.snav-logo');
   check('settings-brand-button', !!brandHome && brandHome.tagName === 'BUTTON', brandHome ? brandHome.tagName : 'missing');

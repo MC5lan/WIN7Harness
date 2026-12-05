@@ -126,6 +126,7 @@
             <button data-onclick="fillPrompt('运行测试，修复失败的用例')">跑测试并修复</button>
             <button data-onclick="fillPrompt('审查当前改动，指出问题并给出修改建议')">审查当前改动</button>
             <button data-onclick="fillPrompt('解释这个函数的作用，并补充单元测试')">解释并补测试</button>
+            <button data-onclick="openResearchModal()">深度研究</button>
           </div>
         </div>
         <div class="chat" id="chat" hidden></div>
@@ -195,6 +196,7 @@
             <div class="snav-title">工作区与工具</div>
             <button class="snavitem" data-tab="workspace" data-onclick="setSettingsTab('workspace')">工作区</button>
             <button class="snavitem" data-tab="knowledge" data-onclick="setSettingsTab('knowledge')">资料库</button>
+            <button class="snavitem" data-tab="research" data-onclick="setSettingsTab('research')">深度研究</button>
             <button class="snavitem" data-tab="extensions" data-onclick="setSettingsTab('extensions')">扩展</button>
             <button class="snavitem" data-tab="usage" data-onclick="setSettingsTab('usage')">用量与成本</button>
             <button class="snavitem" data-tab="sessions" data-onclick="setSettingsTab('sessions')">会话归档</button>
@@ -357,6 +359,27 @@
       <div class="actions-left"><button class="ghost" data-onclick="resetWorkspaceForm()">新建分组</button></div>
       <div class="actions-right"><button data-onclick="closeWorkspaceManager()">关闭</button><button class="primary" data-onclick="saveWorkspaceGroup()">保存分组</button></div>
     </div>
+  </div>
+</div>
+
+<div class="modal" id="researchModal">
+  <div class="dialog run-dialog" role="dialog" aria-modal="true" aria-labelledby="researchTitle">
+    <h3 id="researchTitle">深度研究</h3>
+    <div class="modalbody">
+      <p class="help">后台独立阅读和搜索，不打断当前会话；完成后生成带来源的 Markdown 报告，可导出离线 HTML。</p>
+      <div class="sfield"><label for="researchQuery">研究问题</label><textarea id="researchQuery" rows="5" placeholder="例如：Windows 7 SP1 上 WebView2 Fixed 109 的已知限制与规避方案"></textarea></div>
+      <div class="sfield mt10"><label for="researchDepth">研究深度</label><select id="researchDepth"><option value="quick">快速 · 3 次搜索 · 约 5 分钟</option><option value="standard" selected>标准 · 6 次搜索 · 约 10 分钟</option><option value="deep">深入 · 10 次搜索 · 约 20 分钟</option></select></div>
+      <div class="rename-error" id="researchError" role="alert"></div>
+    </div>
+    <div class="actions"><div class="actions-left"></div><div class="actions-right"><button data-onclick="closeResearchModal()">取消</button><button class="primary" data-onclick="submitResearch()">开始研究</button></div></div>
+  </div>
+</div>
+
+<div class="modal" id="researchReportModal">
+  <div class="dialog run-dialog" role="dialog" aria-modal="true" aria-labelledby="researchReportTitle">
+    <h3 id="researchReportTitle">研究报告</h3>
+    <div class="modalbody"><p class="help" id="researchReportMeta"></p><div class="report-body text" id="researchReportBody"></div></div>
+    <div class="actions"><div class="actions-left"><button id="researchExportBtn" data-onclick="exportResearchReport()">导出 HTML</button></div><div class="actions-right"><button data-onclick="closeResearchReport()">关闭</button></div></div>
   </div>
 </div>
 
