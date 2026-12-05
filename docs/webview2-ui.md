@@ -34,7 +34,7 @@ powershell -ExecutionPolicy Bypass -File scripts\webui_probe.ps1 `
 
 > `-ProbeHome` 的旧参数名 `-Home` 仍通过 Alias 兼容；不要直接写 `$Home`，Windows PowerShell 把它当只读自动变量。
 
-2026-12-06 当前候选在开发机 WebView2 Fixed 109 上：**amd64 212/212、386（WOW64）212/212，0 前端异常**，`verify_ui.js` 68/0，`scripts/audit_ui.js` 0 致命。Win7 VM 的最近一次 UI 探针基线仍是 2026-12-02 的 **123/123**；本轮新增的 189→212 项检查需要 Win7 真机/VM 再补一轮，不能把开发机数字当 Win7 证据。详见 [win7-validation-20261204.md](win7-validation-20261204.md)。
+2026-12-06 v3.6.0 已在 **Win7 SP1 x64 VM** 实测：**amd64 215/215、386（WOW64）215/215，0 failures**，两架构自检均为 **75 PASS / 0 FAIL / 2 SKIP**；开发机复核同样 215/215。`verify_ui.js` 69/0，`scripts/audit_ui.js` 0 致命。原始报告与运行日志见 [win7-validation-20261206-v360.md](win7-validation-20261206-v360.md) 和 `evidence-v3.6.0/`。
 
 ## 页面布局
 
