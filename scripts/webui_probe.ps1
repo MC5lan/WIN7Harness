@@ -1,18 +1,19 @@
-param(
+﻿param(
   [string]$Exe = (Join-Path (Split-Path -Parent $PSScriptRoot) 'dist\WIN7Harness-amd64.exe'),
   [string]$Runtime = '',
-  [string]$Home = '',
+  # 不要叫 $Home：Windows PowerShell 的 $HOME 是只读自动变量，参数绑定会直接失败。
+  [Alias('Home')][string]$ProbeHome = '',
   [string]$Report = '',
   [int]$TimeoutSec = 180
 )
 
 $ErrorActionPreference = 'Stop'
-if (-not $Home) { $Home = Join-Path $env:TEMP ('win7h-webui-probe-' + [guid]::NewGuid().ToString('N')) }
-if (-not $Report) { $Report = Join-Path $Home 'webui-probe-report.json' }
-New-Item -ItemType Directory -Force -Path $Home | Out-Null
+if (-not $ProbeHome) { $ProbeHome = Join-Path $env:TEMP ('win7h-webui-probe-' + [guid]::NewGuid().ToString('N')) }
+if (-not $Report) { $Report = Join-Path $ProbeHome 'webui-probe-report.json' }
+New-Item -ItemType Directory -Force -Path $ProbeHome | Out-Null
 Remove-Item $Report -Force -ErrorAction SilentlyContinue
 if ($Runtime) { $env:WIN7H_WEBVIEW2_RUNTIME = $Runtime }
-$env:WIN7HARNESS_HOME = $Home
+$env:WIN7HARNESS_HOME = $ProbeHome
 $env:WIN7H_WEBCHAT_TEST_REPORT = $Report
 $p = Start-Process -FilePath $Exe -ArgumentList '-ui=webview2' -PassThru
 $deadline = (Get-Date).AddSeconds($TimeoutSec)
