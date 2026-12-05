@@ -194,6 +194,10 @@ type Backend struct {
 	kbOnce  sync.Once
 	kbStore *knowledgeStore
 
+	researchOnce sync.Once
+	researchDB   *researchStore
+	researchBusy atomic.Bool
+
 	schedMu   sync.Mutex
 	schedStop chan struct{}
 	schedBusy atomic.Bool
@@ -250,6 +254,11 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("searchKnowledge", b.searchKnowledge)
 	_ = b.w.Bind("saveAgent", b.saveAgent)
 	_ = b.w.Bind("deleteAgent", b.deleteAgent)
+	_ = b.w.Bind("startResearch", b.startResearch)
+	_ = b.w.Bind("researchList", b.researchList)
+	_ = b.w.Bind("researchReport", b.researchReport)
+	_ = b.w.Bind("deleteResearch", b.deleteResearch)
+	_ = b.w.Bind("exportResearch", b.exportResearch)
 	_ = b.w.Bind("notices", b.notices)
 	_ = b.w.Bind("checkUpdate", b.checkUpdate)
 	_ = b.w.Bind("openKnown", b.openKnown)
