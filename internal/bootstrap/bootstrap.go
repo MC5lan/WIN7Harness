@@ -15,6 +15,7 @@ import (
 	"win7harness/internal/core"
 	"win7harness/internal/llm"
 	"win7harness/internal/netbridge"
+	deepseektokenizer "win7harness/internal/tokenizer/deepseek"
 )
 
 // Options 装配引擎时的可选注入项。
@@ -131,6 +132,23 @@ func NewEngine(cfg *core.Config, opt Options) (eng *agent.Engine, model, warn st
 	return NewEngineFor(cfg, cfg.Provider(), cfg.Model, cfg.WorkDir, opt)
 }
 
+// applyModelTokenizer 为 DeepSeek V4.1 切换真实 BPE 计数；其它模型保持
+// CJK/ASCII 估算 + 真实 usage 校准。tokenizer 失败时静默回退，不影响请求。
+func applyModelTokenizer(model string) {
+	lower := strings.ToLower(model)
+	if !strings.Contains(lower, "deepseek") || !strings.Contains(lower, "v4.1") {
+		agent.SetTokenizer(nil)
+		return
+	}
+	tk, err := deepseektokenizer.New()
+	if err != nil {
+		core.Logf("bootstrap: DeepSeek V4.1 tokenizer 加载失败，回退估算：%v", err)
+		agent.SetTokenizer(nil)
+		return
+	}
+	agent.SetTokenizer(tk)
+}
+
 // NewEngineFor 按「指定端点 + 指定模型 + 指定工作目录」构造引擎。
 // 会话级切换模型、切换工作区都走这里，保证换模型不会串用别的端点地址与密钥。
 func NewEngineFor(cfg *core.Config, p core.Provider, model, workDir string, opt Options) (eng *agent.Engine, used string, warn string, err error) {
@@ -145,6 +163,7 @@ func NewEngineFor(cfg *core.Config, p core.Provider, model, workDir string, opt 
 		workDir = cfg.WorkDir
 	}
 	e := agent.New(client, used, workDir)
+	applyModelTokenizer(used)
 	e.SandboxMode = cfg.SandboxMode
 	e.Temp = cfg.Temperature
 	e.MaxTok = cfg.MaxTokens
