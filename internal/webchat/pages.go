@@ -332,6 +332,8 @@ func (b *Backend) openKnown(kind string) error {
 		path = core.LogPath()
 	case "knowledge":
 		path = b.knowledge().root
+	case "research":
+		path = b.researchStore().root
 	default:
 		return os.ErrInvalid
 	}

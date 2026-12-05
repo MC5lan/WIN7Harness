@@ -86,10 +86,12 @@ let noticeData=null, noticePopOpen=false;
 let kbDocs=[], kbResults=null, kbQuery='';
 let assistantCache={skills:[],agents:[],mcp:[]};
 let taskTimer=null, taskPanelOpen=false, taskData=null;
+let researchReports=[], currentResearchID='', researchPoll=null;
 const sessionsEl=$('sessions'), archivedBox=$('archivedBox'), archivedSessionsEl=$('archivedSessions'), archivedCount=$('archivedCount'), archiveSearch=$('archiveSearch'), sessionMenu=$('sessionMenu'), sessionSearch=$('sessionSearch');
 const TOOL_SETTINGS={
   workspace:{title:'工作区',content:'workspaceContent',render:()=>renderWorkspace()},
   knowledge:{title:'资料库',content:'knowledgeContent',render:()=>renderKnowledge()},
+  research:{title:'深度研究',content:'researchContent',render:()=>renderResearch()},
   extensions:{title:'扩展',content:'extensionsContent',render:()=>renderExtensions()},
   usage:{title:'用量与成本',content:'usageContent',render:()=>renderUsage()},
   sessions:{title:'会话归档',content:'sessionManagerContent',render:()=>renderSessionManager()},
@@ -949,7 +951,7 @@ async function deleteKb(id){
   try{const k=await window.deleteKnowledge(id)||{};contextCache=null;kbDocs=k.docs||[];kbResults=null;renderKnowledgeRows();setMsgTo('knowledgeMsg','已删除','ok')}
   catch(e){setMsgTo('knowledgeMsg','删除失败：'+e,'bad')}
 }
-function taskStatusLabel(s){return ({ok:'完成',partial:'部分完成',failed:'失败',denied:'被拒绝',timeout:'超时','no-model':'未配置模型',error:'错误'}[s]||s||'—')}
+function taskStatusLabel(s){return ({running:'运行中',ok:'完成',partial:'部分完成',failed:'失败',denied:'被拒绝',timeout:'超时','no-model':'未配置模型',error:'错误'}[s]||s||'—')}
 function renderAutomationData(a){
   const c=$('automationContent');if(!c)return;
   const sched=(a.schedules||[]).map(s=>`<tr><td>${esc(s.prompt)}${s.workdir?`<br><small class="txt-muted">${esc(s.workdir)}</small>`:''}</td><td>${esc(s.when)}</td><td>${s.enabled?'启用':'停用'}</td><td>${esc(s.next)}</td><td>${s.runs}</td><td><button data-onclick="runScheduleNowUI('${esc(s.id)}')">运行</button> <button data-onclick="autoAction('toggleSchedule','${esc(s.id)}',${s.enabled?'false':'true'})">${s.enabled?'停用':'启用'}</button> <button data-onclick="autoAction('removeSchedule','${esc(s.id)}')">删除</button></td></tr>`).join('')||'<tr><td colspan="6" class="txt-muted">还没有定时任务。</td></tr>';
@@ -993,6 +995,79 @@ async function showTaskRun(id){
   }catch(e){showToast('读取运行记录失败：'+e,true)}
 }
 function closeTaskRun(){const m=$('runModal');if(m)m.classList.remove('on');releaseModalFocus()}
+// ── 深度研究与报告 ──
+function openResearchModal(){
+  if($('researchQuery'))$('researchQuery').value='';
+  if($('researchDepth'))$('researchDepth').value='standard';
+  const err=$('researchError');if(err)err.textContent='';
+  const m=$('researchModal');if(m)m.classList.add('on');focusModal('researchModal','#researchQuery');
+}
+function closeResearchModal(){const m=$('researchModal');if(m)m.classList.remove('on');releaseModalFocus()}
+async function submitResearch(){
+  const query=($('researchQuery')&&$('researchQuery').value||'').trim();
+  const depth=($('researchDepth')&&$('researchDepth').value||'standard');
+  const err=$('researchError');
+  if(!query){if(err)err.textContent='请填写研究问题';return}
+  try{
+    const v=await window.startResearch(query,depth)||{};
+    researchReports=v.reports||[];
+    closeResearchModal();
+    showToast('深度研究已开始，完成后会通知');
+    if(currentView==='settings'&&settingsTab==='research')renderResearch();
+  }catch(e){if(err)err.textContent='启动失败：'+e}
+}
+async function renderResearch(){
+  const c=sectionTarget('researchContent');if(!c)return;
+  c.innerHTML='<div class="settings-card">正在读取研究报告…</div>';
+  try{const v=await window.researchList()||{};renderResearchData(v)}catch(e){c.innerHTML='<div class="settings-card"><h2>研究报告读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
+}
+function renderResearchData(v){
+  const c=sectionTarget('researchContent');if(!c)return;
+  const reports=v.reports||[];
+  researchReports=reports;
+  if(researchPoll){clearTimeout(researchPoll);researchPoll=null}
+  if(v.busy)researchPoll=setTimeout(()=>{if(currentView==='settings'&&settingsTab==='research')renderResearch()},2500);
+  const rows=reports.map(r=>`<tr><td><b>${esc(r.query)}</b><br><small class="txt-muted">${esc(r.summary||r.error||'')}</small></td><td>${esc(r.depth)}</td><td>${esc(taskStatusLabel(r.status))}</td><td>${esc(r.started)}</td><td>${((r.duration_ms||0)/1000).toFixed(1)}s</td><td>${r.has_report?`<button data-id="${esc(r.id)}" data-onclick="viewResearchFromButton()">查看</button> <button data-id="${esc(r.id)}" data-onclick="exportResearchFromButton()">导出</button> `:''}<button class="danger" data-id="${esc(r.id)}" data-onclick="deleteResearchFromButton()">删除</button></td></tr>`).join('')||'<tr><td colspan="6" class="txt-muted">还没有研究报告。点“新建研究”开始。</td></tr>';
+  c.innerHTML=`<div class="settings-card"><h2>深度研究 <small>${v.busy?'研究进行中':'空闲'}</small></h2><p class="help">后台用独立引擎搜索和抓取来源，生成带引用的 Markdown 报告；不会打断当前会话。研究过程只读，报告保存到本机。</p><div class="kb-tools"><button class="primary" data-onclick="openResearchModal()">新建研究</button><button data-onclick="openKnown('research')">打开报告目录</button></div><table class="usage-table"><thead><tr><th>问题 / 摘要</th><th>深度</th><th>状态</th><th>开始</th><th>耗时</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table><p id="researchMsg" class="settings-foot"></p></div>`;
+  setMsgTo('researchMsg','');
+}
+function viewResearchFromButton(){return viewResearch(this.dataset.id)}
+async function viewResearch(id){
+  try{
+    const r=await window.researchReport(id)||{};
+    currentResearchID=r.id||id;
+    if($('researchReportTitle'))$('researchReportTitle').textContent='研究报告 · '+clipText(r.query||'',60);
+    if($('researchReportMeta'))$('researchReportMeta').textContent=(r.depth||'')+' · '+(r.started||'')+' · '+(((r.duration_ms||0)/1000).toFixed(1))+'s'+(r.tokens?(' · '+fmtNum(r.tokens)+' tokens'):'');
+    const body=$('researchReportBody');
+    if(body)formatMarkdownInto(body,r.markdown||r.summary||'（报告为空）');
+    const m=$('researchReportModal');if(m)m.classList.add('on');focusModal('researchReportModal','#researchExportBtn');
+  }catch(e){setMsgTo('researchMsg','读取失败：'+e,'bad')}
+}
+function closeResearchReport(){const m=$('researchReportModal');if(m)m.classList.remove('on');currentResearchID='';releaseModalFocus()}
+async function exportResearchFromButton(){return exportResearch(this.dataset.id)}
+async function exportResearch(id){
+  try{
+    const r=await window.researchReport(id)||{};
+    const body=document.createElement('div');formatMarkdownInto(body,r.markdown||'');
+    const path=await window.exportResearch(id,body.innerHTML);
+    if(path)showToast('已导出：'+path);
+  }catch(e){showToast('导出失败：'+e,true)}
+}
+async function exportResearchReport(){
+  if(!currentResearchID)return;
+  try{
+    const html=$('researchReportBody')?$('researchReportBody').innerHTML:'';
+    const path=await window.exportResearch(currentResearchID,html);
+    if(path)showToast('已导出：'+path);
+  }catch(e){showToast('导出失败：'+e,true)}
+}
+function deleteResearchFromButton(){return deleteResearch(this.dataset.id)}
+async function deleteResearch(id){
+  try{const v=await window.deleteResearch(id)||{};renderResearchData(v);showToast('已删除报告')}
+  catch(e){setMsgTo('researchMsg','删除失败：'+e,'bad')}
+}
+function clipText(s,n){s=String(s||'');const r=Array.from(s);return r.length>n?r.slice(0,n).join('')+'…':s}
+
 // ── 助理 / 专家 / 连接器 ──
 function assistantCard(icon,name,desc,meta,actions){
   return `<div class="assist-card"><div class="assist-head">${ico(icon,'ico')}<h3>${esc(name)}</h3></div><p>${esc(desc||'')}</p>${meta?`<div class="assist-meta">${esc(meta)}</div>`:''}<div class="assist-actions">${actions||''}</div></div>`;
@@ -1365,6 +1440,8 @@ function onEvent(ev){
 window.agentEvent=onEvent;
 window.sessionsChanged=list=>{appState.sessions=list||[];renderSessions()};
 window.automationChanged=data=>{if(currentView==='automation')renderAutomationData(data||{})};
+window.researchChanged=data=>{if(currentView==='settings'&&settingsTab==='research')renderResearchData(data||{})};
+window.researchProgress=p=>{if(currentView==='settings'&&settingsTab==='research')setMsgTo('researchMsg',(p&&p.text)||'')};
 window.confirmRequest=req=>showModal(req&&req.title,req&&req.detail,req&&req.tool);
 window.sessionState=st=>{applyState(st||{});renderHistory(appState.history||[],false);showView('chat')};
 window.diffRequest=req=>showDiff(req);
@@ -1509,6 +1586,7 @@ function paletteCommands(){
     {label:'设置 · 自动化执行',hint:'验证 / 钩子',run:()=>openSettingsTab('auto')},
     {label:'工作区',hint:'文件 / Git',run:()=>openSettingsTab('workspace')},
     {label:'资料库',hint:'导入 / 搜索 / @ 引用文档',run:()=>openSettingsTab('knowledge')},
+    {label:'深度研究',hint:'搜索 / 核对 / 生成报告',run:()=>openSettingsTab('research')},
     {label:'扩展',hint:'技能 / MCP / 设备',run:()=>openSettingsTab('extensions')},
     {label:'用量与成本',hint:'token / 工具耗时',run:()=>openSettingsTab('usage')},
     {label:'会话归档',hint:'恢复 / 导出 / 删除',run:()=>openSettingsTab('sessions')},
@@ -1555,6 +1633,8 @@ document.addEventListener('keydown',e=>{
     else if(e.key==='ArrowUp'){e.preventDefault();paletteMove(-1)}
     else if(e.key==='Enter'){e.preventDefault();runPalette(paletteIndex)}
   }else if(taskPanelOpen&&e.key==='Escape'){e.preventDefault();toggleTaskPanel(false)}
+  else if($('researchModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeResearchModal()}
+  else if($('researchReportModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeResearchReport()}
   else if($('agentModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeAgentModal()}
   else if($('kbModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeKbDoc()}
   else if($('runModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeTaskRun()}
