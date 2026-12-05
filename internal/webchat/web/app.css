@@ -1640,6 +1640,9 @@
     word-break: break-word;
   }
 
+  .kb-tools { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-3); flex-wrap: wrap; }
+  .kb-tools input { flex: 1; min-width: 180px; }
+  .usage-table td small.txt-muted { display: block; max-width: 560px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .session-manager-tools { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-3); }
   .session-manager-tools input { flex: 1; }
   .session-manager-list { display: flex; flex-direction: column; gap: var(--sp-2); }

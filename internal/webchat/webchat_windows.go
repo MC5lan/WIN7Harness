@@ -191,6 +191,9 @@ type Backend struct {
 	runOnce  sync.Once
 	runStore *taskRunStore
 
+	kbOnce  sync.Once
+	kbStore *knowledgeStore
+
 	schedMu   sync.Mutex
 	schedStop chan struct{}
 	schedBusy atomic.Bool
@@ -239,6 +242,11 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("addWatch", b.addWatch)
 	_ = b.w.Bind("runScheduleNow", b.runScheduleNow)
 	_ = b.w.Bind("taskRun", b.taskRun)
+	_ = b.w.Bind("knowledge", b.knowledgeView)
+	_ = b.w.Bind("importKnowledge", b.importKnowledge)
+	_ = b.w.Bind("deleteKnowledge", b.deleteKnowledge)
+	_ = b.w.Bind("knowledgeDoc", b.knowledgeDoc)
+	_ = b.w.Bind("searchKnowledge", b.searchKnowledge)
 	_ = b.w.Bind("notices", b.notices)
 	_ = b.w.Bind("checkUpdate", b.checkUpdate)
 	_ = b.w.Bind("openKnown", b.openKnown)

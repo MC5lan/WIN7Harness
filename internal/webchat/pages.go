@@ -330,6 +330,8 @@ func (b *Backend) openKnown(kind string) error {
 		path = core.CrashDir()
 	case "logs":
 		path = core.LogPath()
+	case "knowledge":
+		path = b.knowledge().root
 	default:
 		return os.ErrInvalid
 	}
