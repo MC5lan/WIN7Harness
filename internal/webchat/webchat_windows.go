@@ -112,6 +112,15 @@ func Run(cfg *core.Config, opt Options) int {
 	}
 	defer w.Destroy()
 	applyWindowIcon(w)
+	// 标题栏 X / Alt+F4 改成收进托盘；真正退出走托盘菜单或安装更新。
+	installCloseToTray(win32.HWND(uintptr(w.Window())))
+	// 启动即全屏；WIN7H_FULLSCREEN=0 可以关掉（自动化探针、远程桌面等场景）。
+	if startFullscreen() {
+		if h := win32.HWND(uintptr(w.Window())); h != 0 {
+			win32.SetFullscreen(h, true)
+			core.Logf("webchat: 启动全屏")
+		}
+	}
 
 	b := &Backend{
 		cfg:        cfg,
@@ -154,6 +163,7 @@ func Run(cfg *core.Config, opt Options) int {
 		}
 		_, _ = b.stopRemote()
 		_ = b.saveCurrent()
+		win32.ForgetFullscreen(win32.HWND(uintptr(w.Window())))
 	}()
 	w.Run()
 	return 0
@@ -257,11 +267,11 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("startResearch", b.startResearch)
 	_ = b.w.Bind("researchList", b.researchList)
 	_ = b.w.Bind("researchReport", b.researchReport)
-	_ = b.w.Bind("deleteResearch", b.deleteResearch)
-	_ = b.w.Bind("exportResearch", b.exportResearch)
+	_ = b.w.Bind("researchDelete", b.deleteResearch)
+	_ = b.w.Bind("researchExport", b.exportResearch)
 	_ = b.w.Bind("notices", b.notices)
 	_ = b.w.Bind("checkUpdate", b.checkUpdate)
-	_ = b.w.Bind("openKnown", b.openKnown)
+	_ = b.w.Bind("openKnownPath", b.openKnown)
 	_ = b.w.Bind("browseWorkDir", b.browseWorkDir)
 	_ = b.w.Bind("browseCA", b.browseCA)
 	_ = b.w.Bind("compareSessions", b.compare)
@@ -284,6 +294,34 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("confirmResult", b.confirmResult)
 	_ = b.w.Bind("confirmChoice", b.confirmChoice)
 	_ = b.w.Bind("diffResult", b.diffResult)
+	_ = b.w.Bind("toggleWindowFullscreen", b.toggleFullscreen)
+	_ = b.w.Bind("windowFullscreenState", b.fullscreenState)
+}
+
+// windowHandle 返回 WebView2 主窗口句柄。
+func (b *Backend) windowHandle() win32.HWND {
+	if b.w == nil {
+		return 0
+	}
+	return win32.HWND(uintptr(b.w.Window()))
+}
+
+// toggleFullscreen 在「全屏」与「进入全屏前的窗口状态」之间切换。
+// 绑定回调本身就在主线程（与窗口消息循环同线程），直接改窗口即可；
+// 早期版本用 Dispatch 投递，实测在绑定回调里不会被执行。
+func (b *Backend) toggleFullscreen() map[string]interface{} {
+	h := b.windowHandle()
+	if h == 0 {
+		return map[string]interface{}{"fullscreen": false, "error": "窗口句柄不可用"}
+	}
+	full := !win32.IsFullscreen(h)
+	got := win32.SetFullscreen(h, full)
+	core.Logf("webchat: fullscreen 请求=%v 实际=%v", full, got)
+	return map[string]interface{}{"fullscreen": got}
+}
+
+func (b *Backend) fullscreenState() map[string]interface{} {
+	return map[string]interface{}{"fullscreen": win32.IsFullscreen(b.windowHandle())}
 }
 
 func (b *Backend) initEngine() {
@@ -773,6 +811,18 @@ func workDir(cfg *core.Config) string {
 		return wd
 	}
 	return "."
+}
+
+// startFullscreen 决定启动时是否直接全屏。默认开启；
+// WIN7H_FULLSCREEN=0/false/off 时保持普通窗口。
+func startFullscreen() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("WIN7H_FULLSCREEN")))
+	switch v {
+	case "0", "false", "off", "no":
+		return false
+	default:
+		return true
+	}
 }
 
 func resolveRuntime() (string, error) {

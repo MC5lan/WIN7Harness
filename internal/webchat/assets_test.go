@@ -30,6 +30,15 @@ func TestRenderIndexHTMLInjectsSplitAssetsAndCSP(t *testing.T) {
 	if strings.Contains(html, "{{APP_NONCE}}") {
 		t.Fatal("nonce 占位符没有被替换")
 	}
+	if strings.Contains(html, "{{APP_LOGO}}") {
+		t.Fatal("logo 占位符没有被替换")
+	}
+	if !strings.Contains(html, `src="data:image/png;base64,`) {
+		t.Fatal("品牌图标应以 data: URI 内联")
+	}
+	if !strings.Contains(html, `class="brand-logo"`) || !strings.Contains(html, `class="hero-logo"`) {
+		t.Fatal("侧栏与空态应使用应用图标本体")
+	}
 	if strings.Contains(html, ` onclick="`) {
 		t.Fatal("index.html 不应再保留内联 onclick")
 	}
