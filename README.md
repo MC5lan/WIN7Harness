@@ -89,27 +89,6 @@ HTTP 自动上传仍然**刻意不做**：当前没有接收端、保留期和�
 
 ---
 
-## 🧭 最近迭代：P0 → P4
-
-这不是一次性重构。每一步都配套测试、CI 或 Win7 真机/VM 证据，避免“功能写完但不可验证”。
-
-| 阶段 | 交付 | 可验证结果 | PR |
-| :--- | :--- | :--- | :--- |
-| **P0 基线** | 41 个 base eval case、pass@1、token 估算、CommandContext 清理 | `go run ./cmd/evalrun`：41/41，pass@1 100% | [#19](https://github.com/MC5lan/WIN7Harness/pull/19) |
-| **P1 可恢复** | 显式 Agent 状态机、turnlog phase、`/resume`、预算轮次、无进展检测、输出投影 | `go test ./internal/agent`；断点恢复测试 | [#20](https://github.com/MC5lan/WIN7Harness/pull/20) |
-| **UI 重构** | WorkBuddy 风格界面、全窗口设置、工具轮次折叠、会话恢复交互 | 前端回归与 UI 探针 | [#21](https://github.com/MC5lan/WIN7Harness/pull/21) |
-| **P2 默认安全** | 默认询问、只读白名单、危险命令扩展、junction 越界测试 | `go test ./internal/policy`；命令边界用例 | [#22](https://github.com/MC5lan/WIN7Harness/pull/22) |
-| **P3 分发** | 移除 v1 更新签名、文档入口、`selfcheck.bat`、前端回归 | CI 双架构构建；离线自检 | [#23](https://github.com/MC5lan/WIN7Harness/pull/23) |
-| **core 拆分** | 抽出 `internal/update`、`internal/policy`、`internal/session` | 子包测试全绿；`internal/core` 依赖下降 | [#24](https://github.com/MC5lan/WIN7Harness/pull/24) [#25](https://github.com/MC5lan/WIN7Harness/pull/25) [#26](https://github.com/MC5lan/WIN7Harness/pull/26) |
-| **Win7 统一验证** | 修复 toolCard SVG 崩溃、PS2 探针兼容，归档统一报告 | amd64/386 自检 **75/0/2**；UI **123/123** | [#27](https://github.com/MC5lan/WIN7Harness/pull/27) |
-| **P4 可观测** | 可验证差异化、两周发布节奏、known-limitations 更新 | README/发布流程落地 | [#28](https://github.com/MC5lan/WIN7Harness/pull/28) |
-| **P4 minidump** | `MiniDumpWriteDump`、崩溃报告记录 dump 路径、旧 dump 清理 | Go 单测；Win7 产物构建 | [#29](https://github.com/MC5lan/WIN7Harness/pull/29) |
-| **P4 诊断包** | 一键 zip、脱敏配置/日志/自检、可选 dump、自动打开目录 | core 测试；前端静态检查 | [#30](https://github.com/MC5lan/WIN7Harness/pull/30) |
-| **P4 收尾** | 导出反馈、Win7 探针兼容、README/Issue 模板、CHANGELOG | host UI smoke **124/124**；CI 全绿 | [#31](https://github.com/MC5lan/WIN7Harness/pull/31) [#32](https://github.com/MC5lan/WIN7Harness/pull/32) |
-
-**读法**：P0 先让质量有数字，P1 让长任务能恢复，P2 把默认权限收紧，P3 把更新/自检做成可分发产品，P4 把崩溃和诊断做成用户自己能完成的动作。
-
----
 
 ## ✅ 可验证的差异
 
