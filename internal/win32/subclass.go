@@ -20,15 +20,20 @@ var (
 	pSetWindowLongPtr = longProc("SetWindowLongW", "SetWindowLongPtrW")
 )
 
-// SubclassWindow 用 proc 接管窗口过程，返回原过程指针（转发用）。
+// SubclassWindow 用 proc 接管窗口过程，返回原过程指针（转发用）与是否安装成功。
 // 32 位系统上 user32 只导出 ...LongW，64 位才有 ...LongPtrW，longProc 负责选对名字。
-func SubclassWindow(h HWND, proc uintptr) uintptr {
+// SetWindowLongPtr 返回 0 既可能是“原过程就是 0”，也可能是失败，所以装完再读回校验。
+func SubclassWindow(h HWND, proc uintptr) (uintptr, bool) {
 	if h == 0 || proc == 0 {
-		return 0
+		return 0, false
 	}
 	orig, _, _ := pcall(pGetWindowLongPtr, uintptr(h), uintptr(gwlpWndProc))
 	_, _, _ = pcall(pSetWindowLongPtr, uintptr(h), uintptr(gwlpWndProc), proc)
-	return orig
+	now, _, _ := pcall(pGetWindowLongPtr, uintptr(h), uintptr(gwlpWndProc))
+	if now != proc {
+		return 0, false
+	}
+	return orig, true
 }
 
 // CallWindowProc 把消息转发给原窗口过程。
