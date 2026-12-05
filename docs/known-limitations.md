@@ -12,7 +12,7 @@
 | 完整包体积较大 | 随包 x64/x86 运行时，下载约 0.7 GB、安装约 0.9 GB；缺少运行时 GUI 无法启动 | 预留磁盘空间；从官方 Release/安装包获取完整目录，不要只复制 exe |
 | 默认受限令牌不是 OS 沙箱 | 新配置默认 `restricted`：子进程去掉最高权限，但仍以当前用户运行，可读写工作区外文件、访问网络 | 只打开可信仓库；不可信任务放 VM/低权限用户。`/sandbox restricted|low` 覆盖命令、后台任务、MCP、LSP，hooks 走命令执行；`low` 不能写普通工作区；没有 ACL/网络出口控制 |
 | 命令风险是启发式 | `guard.go` 的关键词/分段判断、`exec_guard.go` 的少量规则可被变量拼接、别名、编码、写脚本再执行绕过 | 高危任务逐条看命令；不要把 `auto` 当安全模式 |
-| 没有 CPU 限额 | Job Object 只限制内存/进程数/优先级；Win7 不支持 Job CPU rate control | 失控编译可能吃满 CPU；用 `timeout`/手动停止 |
+| CPU 限额是总量而非速率 | Job Object 设 `PerJobUserTimeLimit`（命令/后台任务按超时折算，MCP/LSP 宽限 4 小时）；Win7 不支持 Job CPU rate control | 总 CPU 时间超限会终止整棵进程树；瞬时吃满多核不受限，仍靠 `timeout`/手动停止 |
 | 没有网络出口控制 | 模型可通过 `run_command`、MCP、web 工具任意外联 | 企业环境用防火墙/代理/断网机；不要把 Key 和敏感仓库放在可外联的同一环境 |
 | 目录 ACL/WFP 未做 | 受限令牌只去权限/可加 Low IL，不收紧目录 ACL，也不按进程做网络规则 | 见 [threat-model.md](threat-model.md) 的非目标 |
 | 路径守卫不是子进程边界 | 文件工具会解析 junction/符号链接、拦截越界；但 `run_command` 启动的程序不受此限制 | 不要用“文件工具安全”推断“命令安全” |

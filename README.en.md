@@ -50,7 +50,7 @@ The Gitee repository mirrors the source and the `v3.5.0` tag. Large release atta
 - **Sandbox covers MCP / LSP**: restricted-token logic moved to `internal/sandbox` and shared by commands, background tasks, MCP and LSP.
 - **restricted by default**: new configs strip max privileges; `low` stays read-only and `off` remains the compatibility mode.
 - **Live-model eval**: A03 runs only with explicit `go run ./cmd/evalrun -model` and a configured endpoint/key; it incurs real cost and is skipped by default/CI.
-- **Boundaries remain clear**: no AppContainer, ACL tightening, egress control or CPU quota yet.
+- **Boundaries remain clear**: no AppContainer, ACL tightening or egress control. Job Objects now cap memory, process count and total CPU time, but Win7 has no CPU rate control.
 - UI probe adds MCP reconnect checks; host smoke is **130/130**.
 
 ## What's new in v3.4.1: proper Markdown rendering

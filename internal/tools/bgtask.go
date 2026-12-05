@@ -200,7 +200,7 @@ func StartBackgroundSandboxed(cmdline, cwd string, ttl time.Duration, sandboxMod
 		ttl = bgMaxTTL
 	}
 
-	p, err := startBgProc(cmdline, cwd, t.append, sandboxMode)
+	p, err := startBgProc(cmdline, cwd, t.append, sandboxMode, ttl)
 	if err != nil {
 		t.finish(-1)
 		return t, err

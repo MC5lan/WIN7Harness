@@ -66,6 +66,7 @@ type rpcResponse struct {
 
 type Client struct {
 	cmd *exec.Cmd
+	job lspJob
 	in  io.WriteCloser
 	out *bufio.Reader
 
@@ -119,7 +120,8 @@ func Start(ctx context.Context, command string, args []string, root string, sand
 		return nil, err
 	}
 	c := &Client{
-		cmd: cmd, in: in, out: bufio.NewReaderSize(out, 64*1024),
+		cmd: cmd, job: assignLSPJob(cmd.Process.Pid),
+		in: in, out: bufio.NewReaderSize(out, 64*1024),
 		pend: map[int]chan rpcResponse{}, diags: map[string][]Diagnostic{},
 		diagSeen: map[string]bool{}, done: make(chan struct{}),
 	}
@@ -432,6 +434,8 @@ func renderHover(v interface{}) string {
 func (c *Client) Close() {
 	// 先杀树再关 stdin：反过来 gopls 会先退出，它拉起的 go list 会变成孤儿。
 	killTreePlatform(c.cmd)
+	c.job.terminate()
+	defer c.job.close()
 	_ = c.in.Close()
 	select {
 	case <-c.done:

@@ -56,7 +56,7 @@ Gitee 仓库已同步源码和 `v3.5.0` tag；Release 大附件受 100 MB 限制
 - **沙箱覆盖 MCP / LSP**：`internal/sandbox` 抽出受限令牌实现，`run_command`、后台任务、MCP、LSP 共用。
 - **默认 restricted**：新配置默认启用去最高权限令牌；`low` 仍是只读模式，`off` 保留为兼容选项。
 - **真实模型评测**：新增 A03，只有显式 `go run ./cmd/evalrun -model` 且本机已配置端点/Key 才运行，会产生真实费用；默认/CI 自动跳过。
-- **边界仍然清楚**：这不是 AppContainer；ACL、网络出口和 CPU 限额仍未做，详见已知限制。
+- **边界仍然清楚**：这不是 AppContainer；ACL、网络出口仍未做。Job Object 已限制内存/进程数/总 CPU 时间，但 Win7 不支持 CPU rate control，详见已知限制。
 - UI 探针新增 MCP 重连入口检查，host smoke **130/130**。
 
 ## 🆕 v3.4.1：会话 Markdown 完整渲染
