@@ -37,6 +37,34 @@ func TestSessionStoreRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSessionStoreMultimodalRoundTrip(t *testing.T) {
+	// 带图消息会写成 content 数组。修复前 json.Unmarshal 到 string 失败，
+	// list() 会跳过整条会话，用户看到的就是“会话丢了”。
+	store := &sessionStore{dir: t.TempDir()}
+	rec := &sessionRecord{
+		ID:    "web-20261205-173201.014",
+		Title: "带图会话",
+		Messages: []llm.Message{
+			{Role: "user", Content: "这张图是什么", Parts: []llm.Part{llm.ImagePart("data:image/png;base64,AAA")}},
+			{Role: "assistant", Content: "是一张图"},
+		},
+	}
+	if err := store.save(rec); err != nil {
+		t.Fatal(err)
+	}
+	list := store.list()
+	if len(list) != 1 || list[0].ID != rec.ID {
+		t.Fatalf("带图会话未被列出：%+v", list)
+	}
+	got, err := store.load(rec.ID)
+	if err != nil {
+		t.Fatalf("带图会话读取失败：%v", err)
+	}
+	if len(got.Messages) != 2 || got.Messages[0].Content != "这张图是什么" || !got.Messages[0].HasImages() {
+		t.Fatalf("带图消息未完整还原：%+v", got.Messages)
+	}
+}
+
 func TestSessionViewAndSafety(t *testing.T) {
 	if got := safeSessionID("../a b"); got != "ab" {
 		t.Fatalf("safeSessionID = %q", got)

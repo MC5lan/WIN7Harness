@@ -51,7 +51,16 @@ func (s *sessionStore) list() []sessionRecord {
 		}
 		var rec sessionRecord
 		data, err := os.ReadFile(filepath.Join(s.dir, e.Name()))
-		if err != nil || json.Unmarshal(data, &rec) != nil || strings.TrimSpace(rec.ID) == "" {
+		if err != nil {
+			core.Logf("webchat: 读取会话 %s 失败，已跳过：%v", e.Name(), err)
+			continue
+		}
+		if err := json.Unmarshal(data, &rec); err != nil {
+			// 单个坏文件不能拖垮整个列表，但要留下日志，避免“会话凭空消失”无从排查。
+			core.Logf("webchat: 会话 %s 解析失败，已跳过：%v", e.Name(), err)
+			continue
+		}
+		if strings.TrimSpace(rec.ID) == "" {
 			continue
 		}
 		out = append(out, rec)
