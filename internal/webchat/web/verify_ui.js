@@ -87,7 +87,8 @@ const dynIds = ['s_model', 's_key', 's_base', 's_modelList', 's_modelFilter', 's
 const missDyn = dynIds.filter(id => !new RegExp('id="' + id + '"').test(js));
 ok('动态生成的设置控件 ID 齐全', missDyn.length === 0, missDyn.join(','));
 ok('.app 仍是 grid', /\.app\s*\{[^}]*display:\s*grid/.test(css));
-ok('设置页隐藏侧栏', /body\[data-view="settings"\] \.side,\s*body\[data-view="automation"\] \.side \{ display: none; \}/.test(css));
+ok('设置页隐藏侧栏', /body\[data-view="settings"\] \.side \{ display: none; \}/.test(css));
+ok('自动化/助理保留侧栏', !/body\[data-view="automation"\] \.side/.test(css));
 ok('.snavitem ≥ 15 个', (html.match(/class="snavitem/g) || []).length >= 15, (html.match(/class="snavitem/g) || []).length + ' 个');
 ok('.snav-brand 存在', /class="snav-brand"/.test(html));
 ok('设置品牌按钮可点', /<button[^>]+class="snav-logo"[^>]+data-onclick="setSettingsTab\('model'\)"/.test(html));
