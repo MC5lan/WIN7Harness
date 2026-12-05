@@ -85,6 +85,7 @@ let groupID='', defaultGroup=lsGet('win7h.default.group'), contextCache=null, as
 let noticeData=null, noticePopOpen=false;
 let kbDocs=[], kbResults=null, kbQuery='';
 let assistantCache={skills:[],agents:[],mcp:[]};
+let taskTimer=null, taskPanelOpen=false, taskData=null;
 const sessionsEl=$('sessions'), archivedBox=$('archivedBox'), archivedSessionsEl=$('archivedSessions'), archivedCount=$('archivedCount'), archiveSearch=$('archiveSearch'), sessionMenu=$('sessionMenu'), sessionSearch=$('sessionSearch');
 const TOOL_SETTINGS={
   workspace:{title:'工作区',content:'workspaceContent',render:()=>renderWorkspace()},
@@ -132,8 +133,8 @@ function setBusy(v){
   for(const id of ['composerModel','composerEffort']){const el=$(id);if(el)el.disabled=!!v}
   const pane=$('chatpane');if(pane)pane.classList.toggle('working',!!v);
   const bar=$('statusbar');if(bar)bar.classList.toggle('is-busy',!!v);
-  if(v){elapsedStart=Date.now();if(!elapsedTimer)elapsedTimer=setInterval(tickElapsed,1000)}
-  else{if(elapsedTimer){clearInterval(elapsedTimer);elapsedTimer=null}elapsedStart=0}
+  if(v){elapsedStart=Date.now();if(!elapsedTimer)elapsedTimer=setInterval(tickElapsed,1000);startTaskPolling()}
+  else{if(elapsedTimer){clearInterval(elapsedTimer);elapsedTimer=null}elapsedStart=0;stopTaskPolling();refreshTaskBoard()}
 }
 function tickElapsed(){
   if(!busy||!elapsedStart)return;
@@ -152,7 +153,9 @@ function setStatus(s){
 }
 function syncTop(){
   // 顶栏常驻：只在非对话视图隐藏分段控件，避免空态↔有态的布局跳变。
-  const tabs=$('chatTabs');if(tabs)tabs.hidden=currentView!=='chat'
+  const tabs=$('chatTabs');if(tabs)tabs.hidden=currentView!=='chat';
+  const tb=$('taskBtn');if(tb)tb.hidden=currentView!=='chat';
+  if(currentView!=='chat'&&taskPanelOpen)toggleTaskPanel(false);
 }
 function setUsage(u){const el=$('usage');if(!el)return;if(!u){el.textContent='';return}const t=u.total_tokens||0;const p=u.prompt_tokens||0;const c=u.completion_tokens||0;el.textContent=t?(fmtNum(t)+' tokens · in '+fmtNum(p)+' / out '+fmtNum(c)):''}
 function addMsg(role,text,cls){
@@ -655,6 +658,55 @@ async function removeWorkspaceFromButton(){
     applyState(st);renderWorkspaceManager();refreshWorkspaceIfVisible();showToast('已删除分组：'+name);
   }catch(e){const err=$('wsGroupError');if(err)err.textContent='删除失败：'+e}
 }
+// ── 任务看板 ──
+function startTaskPolling(){
+  if(taskTimer)return;
+  refreshTaskBoard();
+  taskTimer=setInterval(refreshTaskBoard,1500);
+}
+function stopTaskPolling(){if(taskTimer){clearInterval(taskTimer);taskTimer=null}}
+async function refreshTaskBoard(){
+  if(typeof window.taskBoard!=='function')return;
+  try{renderTaskBoard(await window.taskBoard()||{})}catch(e){}
+}
+function toggleTaskPanel(force){
+  const open=(force===false)?false:(force===true?true:!taskPanelOpen);
+  taskPanelOpen=open;
+  const p=$('taskPanel');if(p)p.hidden=!open;
+  if(open)refreshTaskBoard();
+}
+function renderTaskBoard(d){
+  taskData=d||{};
+  const todos=d.todos||[];
+  const total=d.total||0, done=d.done||0;
+  const active=!!(d.phase||d.goal_run||d.running);
+  const remaining=Math.max(0,total-done);
+  const badge=$('taskBadge');
+  if(badge){
+    badge.hidden=!active&&remaining===0;
+    badge.textContent=remaining>0?(remaining>9?'9+':String(remaining)):'•';
+  }
+  if(!taskPanelOpen)return;
+  const body=$('taskPanelBody');if(!body)return;
+  let html='';
+  if(total>0||active){
+    html+=`<div class="task-summary">${done}/${total} 已完成${d.running?(' · '+d.running+' 个子任务在跑'):''}</div>`;
+    if(total>0)html+=`<progress class="task-progress" value="${done}" max="${total}"></progress>`;
+  }
+  if(d.phase)html+=`<div class="task-summary">当前：${esc(d.phase)}</div>`;
+  if(d.goal_run)html+=`<div class="task-summary">目标收敛：${esc(d.goal_run)}</div>`;
+  if(todos.length){
+    html+=todos.map(t=>{
+      const st=(t.status==='done'||t.status==='doing')?t.status:'pending';
+      const icon=st==='done'?ico('i-check','ico-sm'):st==='doing'?ico('i-spin','ico-sm ico-spin'):ico('i-clock','ico-sm');
+      return `<div class="task-todo ${st}"><span class="tstate">${icon}</span><span>${esc(t.text)}</span></div>`;
+    }).join('');
+  }else if(!active){
+    html='<p class="task-empty">当前没有任务清单。多步骤任务会让模型用 todo_write 列出计划，进度会实时显示在这里。</p>';
+  }
+  if(d.goal&&d.goal.summary)html+=`<div class="task-goal">${esc(d.goal.summary)}</div>`;
+  body.innerHTML=html;
+}
 // toast：右下角、可多行、点击可关闭；失败用语义色。
 function showToast(text,bad){
   const el=document.createElement('div');
@@ -1072,7 +1124,7 @@ async function refreshModelsUI(){if(busy)return;try{const r=await window.fetchMo
 function addHook(){captureSettings();const ev=gv('hook_event','post_tool'),m=gv('hook_match','*').trim()||'*',cmd=gv('hook_cmd','').trim();if(!cmd){setMsg('钩子命令不能为空','bad');return}appSettings.hooks=appSettings.hooks||[];appSettings.hooks.push({event:ev,match:m,command:cmd,timeout:30});renderSettings();setMsg('已添加钩子，保存设置后生效','ok')}
 function removeHook(i){captureSettings();if(!appSettings.hooks)return;appSettings.hooks.splice(i,1);renderSettings()}
 async function saveSettingsForm(){captureSettings();const payload=Object.assign({},appSettings,{hooks:appSettings.hooks||[]});try{const st=await window.saveSettings(payload);appSettings=await window.settings()||appSettings;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);clearSettingsDirty();renderSettings();setMsg('设置已保存。注意：当前会话已重建。','ok')}catch(e){setMsg('保存失败：'+e,'bad')}}
-async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(!st.ready)setStatus(st.note||'模型尚未配置');else setStatus('');showView('chat');refreshSideUsage();refreshBell();const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();openSettingsTab('perm')})}catch(e){setStatus('初始化失败：'+e)}}
+async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(!st.ready)setStatus(st.note||'模型尚未配置');else setStatus('');showView('chat');refreshSideUsage();refreshBell();refreshTaskBoard();const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();openSettingsTab('perm')})}catch(e){setStatus('初始化失败：'+e)}}
 async function refreshSideUsage(){if(!appState.ready)return;try{const u=await window.usage()||{};if(!u.ready)return;const el=$('sideUsage');if(el){const n=(u.tok_in||0)+(u.tok_out||0);el.textContent=n?fmtNum(n)+' tok':'—'}}catch(e){}}
 async function newSession(){if(busy)return;try{showView('chat');const st=await window.sessionNew();applyState(st);const cur=(st.workgroups&&st.workgroups.current)||defaultGroup||'';if(cur&&st.session_id){const st2=await window.sessionGroup(st.session_id,cur);applyState(st2);renderHistory(st2.history)}else renderHistory(st.history);setStatus(st.ready?'就绪 · 新会话':'模型未配置');refreshSideUsage()}catch(e){setStatus('新建会话失败：'+e)}}
 async function selectSession(id){if(busy||id===appState.session_id)return;try{showView('chat');const st=await window.sessionSelect(id);applyState(st);renderHistory(st.history);setStatus(st.ready?'就绪':'模型未配置');refreshSideUsage()}catch(e){setStatus('切换会话失败：'+e)}}
@@ -1287,6 +1339,7 @@ function onEvent(ev){
         if(ev.detail){const d=document.createElement('div');d.className='tdetail';d.textContent=ev.detail;(card.querySelector('.tbody')||card).appendChild(d)}
       }
       setStatus(ev.err?'工具失败：'+(ev.name||''):'工具完成');
+      if(ev.name==='todo_write'||ev.name==='task'||ev.name==='task_list')refreshTaskBoard();
       scroll();break
     }
     case 'turn_end':
@@ -1501,7 +1554,8 @@ document.addEventListener('keydown',e=>{
     else if(e.key==='ArrowDown'){e.preventDefault();paletteMove(1)}
     else if(e.key==='ArrowUp'){e.preventDefault();paletteMove(-1)}
     else if(e.key==='Enter'){e.preventDefault();runPalette(paletteIndex)}
-  }else if($('agentModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeAgentModal()}
+  }else if(taskPanelOpen&&e.key==='Escape'){e.preventDefault();toggleTaskPanel(false)}
+  else if($('agentModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeAgentModal()}
   else if($('kbModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeKbDoc()}
   else if($('runModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeTaskRun()}
   else if($('groupMenu')&&!$('groupMenu').hidden&&e.key==='Escape'){e.preventDefault();closeGroupMenu()}
@@ -1521,6 +1575,7 @@ $('paletteInput').addEventListener('input',e=>renderPalette(e.target.value));
 document.addEventListener('click',e=>{if(paletteOpen&&!e.target.closest('.palette-box'))closePalette()});
 document.addEventListener('click',e=>{if(noticePopOpen&&!e.target.closest('#noticePop')&&!e.target.closest('#bellBtn'))closeNotices()});
 document.addEventListener('click',e=>{const m=$('groupMenu');if(m&&!m.hidden&&!e.target.closest('#groupMenu')&&!e.target.closest('#groupChip'))closeGroupMenu()});
+document.addEventListener('click',e=>{if(taskPanelOpen&&!e.target.closest('#taskPanel')&&!e.target.closest('#taskBtn'))toggleTaskPanel(false)});
 const _sendMsg=sendMsg;
 sendMsg=async function(){
   const text=input.value.trim();
