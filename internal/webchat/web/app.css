@@ -1839,6 +1839,7 @@
 
   .rename-dialog { width: min(440px, 100%); }
   .run-dialog { width: min(760px, 100%); }
+  .report-body { max-height: 58vh; overflow: auto; padding: var(--sp-2) 0; }
   .run-dialog .modalbody { max-height: 62vh; overflow: auto; }
   .rename-dialog .modalbody { padding: var(--sp-4) var(--sp-5); }
   .rename-dialog input { width: 100%; }
