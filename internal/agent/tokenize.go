@@ -1,6 +1,30 @@
 package agent
 
-import "win7harness/internal/llm"
+import (
+	"sync/atomic"
+
+	"win7harness/internal/llm"
+)
+
+// Tokenizer 是可选的、模型相关的 token 计数器。
+// 未设置时所有估算走下面的 CJK/ASCII 启发式。
+type Tokenizer interface {
+	Count(string) int
+}
+
+type tokenizerState struct{ tk Tokenizer }
+
+var activeTokenizer atomic.Value
+
+func init() { activeTokenizer.Store(tokenizerState{}) }
+
+// SetTokenizer 设置当前进程使用的模型 tokenizer；传 nil 回到启发式估算。
+// 一个桌面实例同一时刻只跑一个主模型，因此用全局状态即可。
+func SetTokenizer(t Tokenizer) { activeTokenizer.Store(tokenizerState{tk: t}) }
+
+func currentTokenizer() Tokenizer {
+	return activeTokenizer.Load().(tokenizerState).tk
+}
 
 // Token 估算：不同脚本的字符/token 比例差异很大。
 // 统一按 2.5 字符/token 会把大量中文低估（中文常常 1 字符≈1 token），
@@ -11,7 +35,7 @@ const (
 )
 
 // EstimateTokens 是 estimateTokens 的导出版本，供 app/UI 与测试直接调用。
-// 它是保守估算，不是任何具体模型的 BPE 词表。
+// 若通过 SetTokenizer 设置了模型 tokenizer，则返回它的真实计数；否则是保守估算。
 func EstimateTokens(s string) int { return estimateTokens(s) }
 
 func isCJK(r rune) bool {
@@ -35,6 +59,11 @@ func isCJK(r rune) bool {
 func estimateTokens(s string) int {
 	if s == "" {
 		return 0
+	}
+	if tk := currentTokenizer(); tk != nil {
+		if n := tk.Count(s); n >= 0 {
+			return n
+		}
 	}
 	cjk, other := 0, 0
 	for _, r := range s {
