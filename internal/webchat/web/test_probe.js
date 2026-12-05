@@ -131,6 +131,18 @@
   await waitFor(() => String(($('assistantContent') || {}).textContent || '').indexOf('probe-agent') < 0, 2500);
   check('agent-deleted', String(($('assistantContent') || {}).textContent || '').indexOf('probe-agent') < 0);
 
+  window.showView('chat');
+  await sleep(100);
+  const board = await call('backend.task-board', () => window.taskBoard());
+  check('task-board-binding', !!board && Array.isArray(board.todos));
+  window.toggleTaskPanel(true);
+  check('task-panel-open', !!$('taskPanel') && !$('taskPanel').hidden);
+  window.renderTaskBoard({ todos: [{ text: '第一步', status: 'done' }, { text: '第二步', status: 'doing' }], done: 1, total: 2, running: 1, phase: '跑测试', goal_run: '', goal: null });
+  check('task-panel-render', String($('taskPanelBody').textContent || '').includes('第二步') && String($('taskPanelBody').textContent || '').includes('跑测试'));
+  check('task-badge', !!$('taskBadge') && !$('taskBadge').hidden && $('taskBadge').textContent === '1', $('taskBadge') ? $('taskBadge').textContent : 'missing');
+  window.toggleTaskPanel(false);
+  check('task-panel-close', !!$('taskPanel') && $('taskPanel').hidden);
+
   window.showView('settings');
   const sideStyle = getComputedStyle(document.querySelector('.side'));
   const settingsRect = $('settingspane').getBoundingClientRect();

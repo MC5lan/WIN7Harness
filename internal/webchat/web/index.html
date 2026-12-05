@@ -34,6 +34,7 @@
     <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.4" r="3.4"/><path d="M5.4 19.6c.7-4 3.1-5.9 6.6-5.9s5.9 1.9 6.6 5.9"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.5 17.5h11l-1.4-2.2V10a4.1 4.1 0 0 0-8.2 0v5.3z"/><path d="M10 20h4"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h10M9 12h10M9 18h10"/><path d="M4.5 6h.1M4.5 12h.1M4.5 18h.1"/></symbol>
     <symbol id="i-at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.6"/><path d="M15.6 8.4v4.7a2.2 2.2 0 0 0 4.4 0V12a8 8 0 1 0-3.1 6.3"/></symbol>
     <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4.5" y="7.5" width="15" height="11" rx="2.6"/><path d="M12 4v3.5M8.8 12.2v.1M15.2 12.2v.1M9.8 15.6h4.4"/></symbol>
     <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7.4 10.2l2.3 2-2.3 2M12.4 14.2h4.2"/></symbol>
@@ -101,11 +102,17 @@
         <button class="ctab" data-ctab="workspace" data-onclick="setChatTab('workspace')">工作区</button>
       </div>
       <button class="cmdbtn" data-onclick="openPalette()" title="命令面板"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg><kbd>Ctrl K</kbd></button>
+      <button class="iconbtn taskbtn" id="taskBtn" data-onclick="toggleTaskPanel()" title="任务看板" aria-label="任务看板"><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg><span class="taskbadge" id="taskBadge" hidden></span></button>
       <button class="iconbtn bellbtn" id="bellBtn" data-onclick="toggleNotices()" title="通知" aria-label="通知"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span class="bellbadge" id="bellBadge" hidden></span></button>
       <button class="iconbtn" data-onclick="cycleTheme()" title="切换主题" aria-label="切换主题"><svg class="ico" aria-hidden="true"><use href="#i-theme"/></svg></button>
     </div>
     <div class="noticepop" id="noticePop" hidden></div>
   </header>
+
+  <aside class="taskpanel" id="taskPanel" hidden>
+    <div class="taskpanel-head"><b>任务看板</b><button class="iconbtn" type="button" data-onclick="toggleTaskPanel(false)" title="关闭" aria-label="关闭任务看板"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="taskpanel-body" id="taskPanelBody"></div>
+  </aside>
 
   <main class="main">
     <div class="pane is-empty" id="chatpane">
