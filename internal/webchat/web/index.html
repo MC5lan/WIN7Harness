@@ -80,6 +80,7 @@
     <div class="side-bottom">
       <nav class="nav">
         <button class="navitem active" data-view="chat" data-onclick="showView('chat')"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg>对话</button>
+        <button class="navitem" data-view="assistants" data-onclick="showView('assistants')"><svg class="ico" aria-hidden="true"><use href="#i-bot"/></svg>助理</button>
         <button class="navitem" data-view="automation" data-onclick="showView('automation')"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg>自动化</button>
         <button class="navitem" data-view="settings" data-onclick="showView('settings')"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg>设置</button>
       </nav>
@@ -230,6 +231,19 @@
       </div>
       <div class="settingsbody"><div class="settings-content" id="automationContent"></div><div class="settings-foot" id="automationMsg"></div></div>
     </section>
+
+    <section class="settingspane" id="assistantspane" hidden>
+      <div class="settingshead">
+        <div><h1>助理与专家</h1><p>把子代理、技能和 MCP 连接器变成可点选的角色。</p></div>
+        <div class="settings-actions">
+          <button class="ghost" data-onclick="openAgentModal()">新建子代理</button>
+          <button class="ghost" data-onclick="openSettingsTab('extensions')">安装连接器</button>
+          <button class="primary" data-onclick="renderAssistants()">刷新</button>
+          <button class="ghost" data-onclick="showView('chat')">返回对话</button>
+        </div>
+      </div>
+      <div class="settingsbody"><div class="settings-content" id="assistantContent"></div><div class="settings-foot" id="assistantMsg"></div></div>
+    </section>
   </main>
 </div>
 
@@ -336,6 +350,20 @@
       <div class="actions-left"><button class="ghost" data-onclick="resetWorkspaceForm()">新建分组</button></div>
       <div class="actions-right"><button data-onclick="closeWorkspaceManager()">关闭</button><button class="primary" data-onclick="saveWorkspaceGroup()">保存分组</button></div>
     </div>
+  </div>
+</div>
+
+<div class="modal" id="agentModal">
+  <div class="dialog run-dialog" role="dialog" aria-modal="true" aria-labelledby="agentTitle">
+    <h3 id="agentTitle">新建子代理</h3>
+    <div class="modalbody">
+      <p class="help">写入当前工作区 <code>.harness/agents</code>，随项目保存。工具留空表示继承全部工具。</p>
+      <div class="sgrid"><div class="sfield"><label for="agentName">名称</label><input id="agentName" maxlength="60" placeholder="例如：reviewer"></div><div class="sfield"><label for="agentTools">可用工具（逗号分隔）</label><input id="agentTools" placeholder="read_file, code_search, run_command"></div></div>
+      <div class="sfield mt10"><label for="agentDesc">一句话说明</label><input id="agentDesc" maxlength="120" placeholder="只读代码审查，输出问题清单"></div>
+      <div class="sfield mt10"><label for="agentBody">职责说明</label><textarea id="agentBody" rows="6" placeholder="你是一名严格的代码审查者……"></textarea></div>
+      <div class="rename-error" id="agentError" role="alert"></div>
+    </div>
+    <div class="actions"><div class="actions-left"></div><div class="actions-right"><button data-onclick="closeAgentModal()">取消</button><button class="primary" data-onclick="submitAgent()">保存子代理</button></div></div>
   </div>
 </div>
 

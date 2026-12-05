@@ -83,12 +83,12 @@
   input.value = '';
   check('composer-send-before-config-opens-settings', $('settingspane') && !$('settingspane').hidden);
 
-  for (const view of ['automation', 'chat', 'settings']) {
+  for (const view of ['assistants', 'automation', 'chat', 'settings']) {
     const el = document.querySelector('.navitem[data-view="' + view + '"]');
     if (!el) { check('nav-' + view, false, 'missing button'); continue; }
     el.click();
-    await sleep(100);
-    const pane = view === 'chat' ? $('chatpane') : view === 'automation' ? $('automationpane') : $('settingspane');
+    await sleep(150);
+    const pane = view === 'chat' ? $('chatpane') : view === 'automation' ? $('automationpane') : view === 'assistants' ? $('assistantspane') : $('settingspane');
     check('nav-' + view, !!pane && !pane.hidden);
   }
   window.showView('automation');
@@ -107,6 +107,29 @@
     const probeSched = auto && (auto.schedules || []).find(s => s.prompt === 'probe schedule');
     if (probeSched) await window.autoAction('removeSchedule', probeSched.id);
   }
+
+  window.showView('assistants');
+  await waitFor(() => {
+    const c = $('assistantContent');
+    const t = c ? c.textContent : '';
+    return !!c && t.length > 0 && !t.includes('正在读取');
+  }, 2500);
+  const assistantText = String(($('assistantContent') || {}).textContent || '');
+  check('assistants-page', assistantText.includes('助理') && assistantText.includes('子代理') && assistantText.includes('连接器'), assistantText.slice(0, 100));
+  check('assistants-cards', document.querySelectorAll('#assistantContent .assist-card').length >= 9, document.querySelectorAll('#assistantContent .assist-card').length);
+  check('assistants-bindings', typeof window.saveAgent === 'function' && typeof window.openAgentModal === 'function');
+  window.openAgentModal();
+  check('agent-modal-open', !!$('agentModal') && $('agentModal').classList.contains('on'));
+  $('agentName').value = 'probe-agent';
+  $('agentDesc').value = 'probe agent';
+  $('agentTools').value = 'read_file';
+  $('agentBody').value = '你是探针子代理。';
+  await window.submitAgent();
+  await waitFor(() => String(($('assistantContent') || {}).textContent || '').includes('probe-agent'), 2500);
+  check('agent-saved', String(($('assistantContent') || {}).textContent || '').includes('probe-agent'));
+  await window.deleteAgentByName('probe-agent');
+  await waitFor(() => String(($('assistantContent') || {}).textContent || '').indexOf('probe-agent') < 0, 2500);
+  check('agent-deleted', String(($('assistantContent') || {}).textContent || '').indexOf('probe-agent') < 0);
 
   window.showView('settings');
   const sideStyle = getComputedStyle(document.querySelector('.side'));

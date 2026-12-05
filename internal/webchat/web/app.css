@@ -1257,6 +1257,31 @@
   .grouphead.switchable:hover { background: var(--surface-raised); color: var(--text-primary); }
   .grouphead.switchable:hover b { color: var(--accent); }
 
+  /* 助理 / 专家卡片 */
+  .assist-hero { padding: var(--sp-2) 0 var(--sp-4); }
+  .assist-hero h2 { font-size: var(--fs-lg); font-weight: 600; }
+  .assist-hero p { margin-top: var(--sp-2); color: var(--text-secondary); font-size: var(--fs-sm); }
+  .assist-title { display: flex; align-items: baseline; gap: var(--sp-2); margin: var(--sp-5) 0 var(--sp-3); font-size: var(--fs-base); font-weight: 600; }
+  .assist-title small { color: var(--text-tertiary); font-size: var(--fs-micro); font-weight: 400; }
+  .assist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--sp-3); }
+  .assist-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: var(--sp-4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-panel);
+    background: var(--surface-raised);
+  }
+  .assist-head { display: flex; align-items: center; gap: var(--sp-2); }
+  .assist-head .ico { flex: none; color: var(--accent); }
+  .assist-head h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: 600; }
+  .assist-card p { flex: 1; color: var(--text-secondary); font-size: var(--fs-micro); line-height: 1.65; }
+  .assist-meta { color: var(--text-tertiary); font-size: var(--fs-micro); }
+  .assist-actions { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-1); }
+  .assist-actions button { min-height: 26px; font-size: var(--fs-micro); }
+
   /* 工作区分组管理 */
   .workspace-dialog { width: min(680px, calc(100vw - 32px)); }
   .wsgrouplist { max-height: 240px; overflow: auto; margin-top: var(--sp-3); border: 1px solid var(--border-subtle); border-radius: var(--r-control); }
