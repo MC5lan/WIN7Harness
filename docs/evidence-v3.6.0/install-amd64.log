@@ -1,0 +1,31 @@
+=== win7 install === 
+        1 file(s) copied.
+install-exit=0 
+ Volume in drive C has no label.
+ Volume Serial Number is A4BD-F4EA
+
+ Directory of C:\w7h-install-final
+
+12/06/2026  01:55 AM    <DIR>          .
+12/06/2026  01:55 AM    <DIR>          ..
+12/05/2026  05:39 PM             1,257 COMMERCIAL.md
+12/06/2026  12:40 AM            30,472 GUIDE.md
+12/06/2026  01:55 AM                13 install-mode.txt
+12/05/2026  05:39 PM             1,063 LICENSE
+12/05/2026  05:39 PM               220 NOTICE
+12/06/2026  01:46 AM            28,627 README.md
+12/06/2026  01:48 AM           133,255 README.txt
+12/05/2026  05:39 PM             1,062 selfcheck.bat
+12/05/2026  07:51 PM             5,690 THIRD_PARTY_NOTICES.md
+12/06/2026  01:55 AM            58,791 unins000.dat
+12/06/2026  01:55 AM         4,393,528 unins000.exe
+12/06/2026  12:42 AM                 7 version.txt
+12/06/2026  01:55 AM    <DIR>          WebView2
+12/06/2026  12:42 AM        17,939,456 Win7Harness.exe
+12/05/2026  05:39 PM            45,013 win7harness.ico
+              14 File(s)     22,638,454 bytes
+               3 Dir(s)  43,079,360,512 bytes free
+GUIDE-OK 
+EXE-OK 
+uninstall-exit=0 
+ALLDONE 
