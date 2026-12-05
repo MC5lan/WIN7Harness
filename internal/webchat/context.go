@@ -55,10 +55,11 @@ func (b *Backend) contextList() map[string]interface{} {
 		})
 	}
 	return map[string]interface{}{
-		"files":    b.contextFiles(),
-		"sessions": sessions,
-		"skills":   skillItems,
-		"commands": commandItems,
+		"files":     b.contextFiles(),
+		"sessions":  sessions,
+		"skills":    skillItems,
+		"commands":  commandItems,
+		"knowledge": b.knowledge().items(),
 	}
 }
 
@@ -145,6 +146,8 @@ func (b *Backend) contextResolve(raw string) (string, error) {
 			block = b.contextSkillBlock(ref)
 		case "command", "cmd", "c":
 			block = b.contextCommandBlock(ref)
+		case "knowledge", "kb", "doc":
+			block = b.knowledge().contextBlock(ref)
 		default:
 			continue
 		}

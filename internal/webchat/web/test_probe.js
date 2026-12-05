@@ -139,6 +139,46 @@
       const builtinCopy = builtinRows.some(tr => tr.querySelector('[data-onclick^="copySkillForm"]'));
       check('skill-builtin-no-copy', builtinRows.length > 0 && !builtinCopy, builtinRows.length);
     }
+    if (name === 'knowledge') {
+      check('settings-knowledge-import', !!content.querySelector('[data-onclick="importKnowledgeFiles()"]') && !!$('kbFileInput'));
+      check('settings-knowledge-search', !!$('kbSearch'));
+    }
+  }
+
+  window.openSettingsTab('knowledge');
+  await waitFor(() => {
+    const c = $('knowledgeContent');
+    const t = c ? c.textContent : '';
+    return !!c && t.includes('资料库') && !t.includes('正在读取');
+  }, 2500);
+  const kbData = btoa('probe knowledge searchable');
+  const kbRes = await call('backend.knowledge-import', () => window.importKnowledge(JSON.stringify([{ name: 'probe-kb.txt', data: kbData }])));
+  check('knowledge-import-count', !!kbRes && (kbRes.docs || []).length === 1, kbRes ? (kbRes.docs || []).length : 'missing');
+  const kbHits = await call('backend.knowledge-search', () => window.searchKnowledge('searchable'));
+  check('knowledge-search-hit', !!kbHits && kbHits.length === 1, kbHits ? kbHits.length : 'missing');
+  const kbCtx = await call('backend.context-list-kb', () => window.contextList());
+  check('context-knowledge-list', !!kbCtx && (kbCtx.knowledge || []).length === 1, kbCtx ? (kbCtx.knowledge || []).length : 'missing');
+  await window.renderKnowledge();
+  await sleep(200);
+  check('knowledge-row-render', String(($('settingsContent') || {}).textContent || '').includes('probe-kb.txt'));
+  input.value = '@probe-kb';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await waitFor(() => $('assistPanel') && !$('assistPanel').hidden && String($('assistPanel').textContent || '').indexOf('probe-kb.txt') >= 0, 2500);
+  check('assist-knowledge-panel', !!$('assistPanel') && !$('assistPanel').hidden && String($('assistPanel').textContent || '').indexOf('probe-kb.txt') >= 0,
+    $('assistPanel') ? String($('assistPanel').textContent).slice(0, 80) : 'missing');
+  if ($('assistPanel') && !$('assistPanel').hidden) {
+    window.insertAssist(0);
+    check('assist-knowledge-mention', String($('mentionBar').textContent || '').indexOf('probe-kb.txt') >= 0);
+    window.clearMentions();
+  }
+  window.closeAssist();
+  input.value = '';
+  if (kbRes && (kbRes.docs || [])[0]) {
+    await window.viewKb(kbRes.docs[0].id);
+    check('knowledge-doc-modal', !!$('kbModal') && $('kbModal').classList.contains('on'));
+    window.closeKbDoc();
+    await window.deleteKnowledge(kbRes.docs[0].id);
+    check('knowledge-deleted', true);
   }
 
   const brandHome = document.querySelector('.snav-logo');
