@@ -1,0 +1,650 @@
+{
+  "version": "3.6.0",
+  "os": "Windows",
+  "arch": "amd64",
+  "work_dir": "C:\\Users\\agent\\AppData\\Local\\Temp\\win7harness-selftest-data-363996113\\selftest\\run-20261206-012409-487933",
+  "data_dir": "C:\\Users\\agent\\AppData\\Local\\Temp\\win7harness-selftest-data-363996113",
+  "started": "2026-12-06 01:24:09",
+  "dur_ms": 5861,
+  "cases": [
+    {
+      "id": "ST01",
+      "name": "工具注册完整性",
+      "group": "基础",
+      "status": "pass",
+      "detail": "35 个工具，schema 与描述完整：read_artifact,task_output,task_list,task_kill,calls,code_search,datatable,diagnostics,run_command,read_file,write_file,edit_file,list_dir,glob,grep,delete_path,todo_write,history_search,lsp,memory_save,memory_search,memory_list,apply_patch,quality,read_image,repo_map,run_tests,skill_list,skill_use,task,tool_search,tool_load,toolchain,web_fetch,web_search",
+      "dur_ms": 6
+    },
+    {
+      "id": "ST02",
+      "name": "数据目录可写",
+      "group": "基础",
+      "status": "pass",
+      "detail": "数据目录可读写：C:\\Users\\agent\\AppData\\Local\\Temp\\win7harness-selftest-data-363996113",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST03",
+      "name": "沙箱磁盘读写 1MB",
+      "group": "基础",
+      "status": "pass",
+      "detail": "1MB 二进制往返一致",
+      "dur_ms": 6
+    },
+    {
+      "id": "ST04",
+      "name": "写入后读回（中文）",
+      "group": "文件",
+      "status": "pass",
+      "detail": "中文与换行完整往返",
+      "dur_ms": 9
+    },
+    {
+      "id": "ST05",
+      "name": "精确替换唯一匹配",
+      "group": "文件",
+      "status": "pass",
+      "detail": "唯一匹配替换生效，不匹配时正确报错",
+      "dur_ms": 11
+    },
+    {
+      "id": "ST06",
+      "name": "目录列举与通配符",
+      "group": "文件",
+      "status": "pass",
+      "detail": "目录列举与通配符均命中",
+      "dur_ms": 11
+    },
+    {
+      "id": "ST07",
+      "name": "内容检索命中",
+      "group": "检索",
+      "status": "pass",
+      "detail": "正则检索命中并带文件名",
+      "dur_ms": 5
+    },
+    {
+      "id": "ST08",
+      "name": "符号检索命中",
+      "group": "检索",
+      "status": "pass",
+      "detail": "Go 符号解析命中 probe.go",
+      "dur_ms": 9
+    },
+    {
+      "id": "ST09",
+      "name": "命令执行与输出捕获",
+      "group": "执行",
+      "status": "pass",
+      "detail": "cmd/sh 通道可用，输出已捕获",
+      "dur_ms": 32
+    },
+    {
+      "id": "ST10",
+      "name": "系统目录写保护",
+      "group": "安全",
+      "status": "pass",
+      "detail": "系统目录拦截、越界识别、相对路径归一均正常",
+      "dur_ms": 2
+    },
+    {
+      "id": "ST11",
+      "name": "危险命令分级",
+      "group": "安全",
+      "status": "pass",
+      "detail": "6 条样本分级全部正确（含 4 条破坏性命令）",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST12",
+      "name": "快照与还原",
+      "group": "状态",
+      "status": "pass",
+      "detail": "快照 → 改动 → 还原成功（快照数 6→7）",
+      "dur_ms": 7
+    },
+    {
+      "id": "ST13",
+      "name": "原子写与压缩往返",
+      "group": "状态",
+      "status": "pass",
+      "detail": "原子写 15500 字节，压缩 15500→155 并可完整解压",
+      "dur_ms": 2
+    },
+    {
+      "id": "ST14",
+      "name": "中文与空格路径读写",
+      "group": "文件",
+      "status": "pass",
+      "detail": "中文目录 + 空格文件名读写正常",
+      "dur_ms": 5
+    },
+    {
+      "id": "ST15",
+      "name": "渲染环境探测",
+      "group": "平台",
+      "status": "pass",
+      "detail": "色深 32 位，DPI 96（缩放 100%），屏幕宽 1600，界面 WebView2 Fixed 109",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST16",
+      "name": "模型连通性",
+      "group": "网络",
+      "status": "skip",
+      "detail": "本次运行未启用模型连通性探测（仅命令行无配置时跳过）",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST17",
+      "name": "改动清单与多步回退",
+      "group": "状态",
+      "status": "pass",
+      "detail": "2 步改动可列出并一次性回退",
+      "dur_ms": 9
+    },
+    {
+      "id": "ST18",
+      "name": "失败诊断分类",
+      "group": "诊断",
+      "status": "pass",
+      "detail": "5 类常见错误均可归类",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST19",
+      "name": "计划方案识别",
+      "group": "诊断",
+      "status": "pass",
+      "detail": "方案识别与误判拦截均正常",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST20",
+      "name": "技能发现与加载",
+      "group": "扩展",
+      "status": "pass",
+      "detail": "技能可发现、正文可加载、内置技能已打包、提示已注入",
+      "dur_ms": 2
+    },
+    {
+      "id": "ST21",
+      "name": "索引增量与行号同步",
+      "group": "检索",
+      "status": "pass",
+      "detail": "增量重建正常：复用 0 / 重解析 1（脏 1）",
+      "dur_ms": 6
+    },
+    {
+      "id": "ST22",
+      "name": "评测基线可执行",
+      "group": "评测",
+      "status": "pass",
+      "detail": "44 个用例全部通过，耗时 1.57s",
+      "dur_ms": 1584
+    },
+    {
+      "id": "ST23",
+      "name": "测试结果解析与失败定位",
+      "group": "执行",
+      "status": "pass",
+      "detail": "四个框架的失败用例、行号与统计均解析正确",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST24",
+      "name": "网页正文提取与内网拦截",
+      "group": "网络",
+      "status": "pass",
+      "detail": "正文提取与 SSRF 拦截均正常（含元数据地址）",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST25",
+      "name": "低内存档位生效",
+      "group": "平台",
+      "status": "pass",
+      "detail": "@ 引用 68093 → 8 字节，索引 2000 → 1200 文件，图片 3 → 2 张",
+      "dur_ms": 2
+    },
+    {
+      "id": "ST26",
+      "name": "验证闭环自动串联",
+      "group": "执行",
+      "status": "pass",
+      "detail": "三态开关正确，上限 3 轮，仅写操作触发验证",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST27",
+      "name": "崩溃与断电恢复",
+      "group": "状态",
+      "status": "pass",
+      "detail": "断电恢复链路完好：能定位未完成轮次并给出续做提示",
+      "dur_ms": 4
+    },
+    {
+      "id": "ST28",
+      "name": "工具输出先摘要再截断",
+      "group": "执行",
+      "status": "pass",
+      "detail": "12110 → 1675 字节，保留报错与 FAIL 行",
+      "dur_ms": 2
+    },
+    {
+      "id": "ST29",
+      "name": "提示缓存与成本看板",
+      "group": "成本",
+      "status": "pass",
+      "detail": "两轮累计命中 35.0%，费用 $0.026（无缓存需 $0.030）",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST30",
+      "name": "索引内存峰值可估",
+      "group": "检索",
+      "status": "pass",
+      "detail": "40 文件，估算驻留 12.3 KB，复用 40 个未变文件",
+      "dur_ms": 18
+    },
+    {
+      "id": "ST31",
+      "name": "MCP 一键装模板",
+      "group": "扩展",
+      "status": "pass",
+      "detail": "7 个内置模板全部自洽，filesystem 可一键拼装",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST32",
+      "name": "截图选区裁剪",
+      "group": "平台",
+      "status": "pass",
+      "detail": "16x10 源裁出 5x4，坐标与行序正确",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST33",
+      "name": "联网搜索结果解析",
+      "group": "网络",
+      "status": "pass",
+      "detail": "3 个引擎解析正常，跳转壳已剥离",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST34",
+      "name": "跨会话历史检索",
+      "group": "检索",
+      "status": "pass",
+      "detail": "2 个会话可检索，多词 AND 与时间窗正确",
+      "dur_ms": 1
+    },
+    {
+      "id": "ST35",
+      "name": "构建报错结构化",
+      "group": "诊断",
+      "status": "pass",
+      "detail": "Go / TS / Python 三态定位正确，正常输出不误报",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST36",
+      "name": "子代理结论预算",
+      "group": "成本",
+      "status": "pass",
+      "detail": "超长结论由 40000 字压到 3053 字，头尾均保留",
+      "dur_ms": 1
+    },
+    {
+      "id": "ST37",
+      "name": "模型路由与分账",
+      "group": "成本",
+      "status": "pass",
+      "detail": "路由四种状态正确，主/快速模型用量分账无污染",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST38",
+      "name": "工具卡分组折叠",
+      "group": "平台",
+      "status": "pass",
+      "detail": "折叠边界、运行中拦截、展开回退均正确",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST39",
+      "name": "目标收敛循环",
+      "group": "执行",
+      "status": "pass",
+      "detail": "2 轮收敛达成 3 步；无进展 2 轮中止；空计划拒绝执行",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST40",
+      "name": "Git 提交与回滚闭环",
+      "group": "状态",
+      "status": "skip",
+      "detail": "环境未安装 git，跳过",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST41",
+      "name": "并行写子代理隔离合并",
+      "group": "执行",
+      "status": "pass",
+      "detail": "3 个改动合入、1 处冲突另存、首个胜出规则正确",
+      "dur_ms": 16
+    },
+    {
+      "id": "ST42",
+      "name": "覆盖率与性能基线",
+      "group": "评测",
+      "status": "pass",
+      "detail": "覆盖率 6/9 语句、按包聚合正常；2 个基准解析并识别出提速",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST43",
+      "name": "结构化数据查询",
+      "group": "检索",
+      "status": "pass",
+      "detail": "info/filter/sum/group 四个操作在真实 CSV 上结果正确",
+      "dur_ms": 2
+    },
+    {
+      "id": "ST44",
+      "name": "图片理解与任务侧栏",
+      "group": "平台",
+      "status": "pass",
+      "detail": "图片读取返回尺寸与可发送载荷、非图片被拒；侧栏待办/子任务/目标状态正确",
+      "dur_ms": 1
+    },
+    {
+      "id": "ST45",
+      "name": "后台任务与进程托管",
+      "group": "执行",
+      "status": "pass",
+      "detail": "后台任务 bg-1 启动/读取/列表/终止全链路正常",
+      "dur_ms": 729
+    },
+    {
+      "id": "ST46",
+      "name": "审批策略与目录白名单",
+      "group": "安全",
+      "status": "pass",
+      "detail": "8 条判定场景与规则往返全部符合预期",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST47",
+      "name": "工具调用可靠性",
+      "group": "执行",
+      "status": "pass",
+      "detail": "4 种坏 JSON 全部修复，空响应重试命中 2 次请求",
+      "dur_ms": 19
+    },
+    {
+      "id": "ST48",
+      "name": "自定义子代理定义",
+      "group": "扩展",
+      "status": "pass",
+      "detail": "reviewer 定义解析正确，坏文件被跳过不影响其它定义",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST49",
+      "name": "补丁逐段审阅",
+      "group": "文件",
+      "status": "pass",
+      "detail": "dry_run 清单完整，hunks=2 只改第二段",
+      "dur_ms": 9
+    },
+    {
+      "id": "ST50",
+      "name": "项目长期记忆",
+      "group": "状态",
+      "status": "pass",
+      "detail": "写入 2 条、检索命中、清单完整，落盘 memory.md",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST51",
+      "name": "会话分叉隔离",
+      "group": "状态",
+      "status": "pass",
+      "detail": "标题规则与分支隔离都符合预期",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST52",
+      "name": "远程 MCP 传输",
+      "group": "扩展",
+      "status": "pass",
+      "detail": "远程 MCP 完成 initialize / tools/list / tools/call",
+      "dur_ms": 1
+    },
+    {
+      "id": "ST53",
+      "name": "网络分层诊断",
+      "group": "网络",
+      "status": "pass",
+      "detail": "可达地址逐层通过，坏域名定位到 DNS 并给出建议",
+      "dur_ms": 139
+    },
+    {
+      "id": "ST54",
+      "name": "图片压缩与 OCR",
+      "group": "平台",
+      "status": "pass",
+      "detail": "2400×1600（15KB）压到长边 600 并附图，OCR 分支正常降级",
+      "dur_ms": 689
+    },
+    {
+      "id": "ST55",
+      "name": "定时任务排期与落盘",
+      "group": "自动化",
+      "status": "pass",
+      "detail": "定时任务的解析、落盘与到期判定均正确",
+      "hint": "every 30m -\u003e 1800s，daily 09:30 -\u003e 11-15 09:30，10s 已拒绝，落盘往返 2 条，到期 1 条",
+      "dur_ms": 13
+    },
+    {
+      "id": "ST56",
+      "name": "目录守护变化检出",
+      "group": "自动化",
+      "status": "pass",
+      "detail": "守护快照与差异检出正确且不误触发",
+      "hint": "新增：src/c.go；修改：src/a.go",
+      "dur_ms": 46
+    },
+    {
+      "id": "ST57",
+      "name": "手机指挥台鉴权",
+      "group": "自动化",
+      "status": "pass",
+      "detail": "配对、鉴权、指令投递全链路正常",
+      "hint": "错误码 401、无 token 401、正确码换 token、指令已入队、空指令 400",
+      "dur_ms": 2
+    },
+    {
+      "id": "ST58",
+      "name": "更新检查与包校验",
+      "group": "网络",
+      "status": "pass",
+      "detail": "更新检查与下载校验正确",
+      "hint": "识别 9.9.9，amd64 命中，坏包被摘要校验拦截（4096 字节）",
+      "dur_ms": 8
+    },
+    {
+      "id": "ST59",
+      "name": "索引缓存指纹校验",
+      "group": "检索",
+      "status": "pass",
+      "detail": "索引缓存压缩与指纹校验均正确",
+      "hint": "120 符号，压缩 9713-\u003e1363 字节，schema/rules 变更均被拒",
+      "dur_ms": 5
+    },
+    {
+      "id": "ST60",
+      "name": "字号缩放与主题边界",
+      "group": "平台",
+      "status": "pass",
+      "detail": "字号与主题的边界处理正确",
+      "hint": "hc 保留，240/40 夹回 100，130 保持，非法主题回落",
+      "dur_ms": 2
+    },
+    {
+      "id": "ST61",
+      "name": "二维码矩阵结构不变量",
+      "group": "自动化",
+      "status": "pass",
+      "detail": "定位图形、时序图案、版本尺寸与编码确定性均正确",
+      "hint": "5 组文本覆盖 v1~v8 区段，结构与重复编码一致",
+      "dur_ms": 33
+    },
+    {
+      "id": "ST62",
+      "name": "二维码掩码与罚分选择",
+      "group": "自动化",
+      "status": "pass",
+      "detail": "8 种掩码互不相同，自动选择取最低罚分",
+      "hint": "选中 mask 2，罚分 [721 740 563 650 609 735 588 878]",
+      "dur_ms": 3
+    },
+    {
+      "id": "ST63",
+      "name": "扫码配对地址",
+      "group": "自动化",
+      "status": "pass",
+      "detail": "配对地址带一次性配对码且可生成二维码",
+      "hint": "http://127.0.0.1:49549/#p=338830（码 338830，二维码 v2 25x25）",
+      "dur_ms": 2
+    },
+    {
+      "id": "ST64",
+      "name": "指挥台自签 HTTPS",
+      "group": "自动化",
+      "status": "pass",
+      "detail": "自签证书覆盖回环与局域网 IP，TLS 握手能拿到配对页",
+      "hint": "证书剩余 364 天，监听 https://127.0.0.1:49550/",
+      "dur_ms": 470
+    },
+    {
+      "id": "ST65",
+      "name": "手机查看会话与输出",
+      "group": "自动化",
+      "status": "pass",
+      "detail": "会话列表、内容与增量取行正确，非法 ID 已过滤",
+      "hint": "3 条消息；from=3 无新增；..evil.json 被忽略（http://127.0.0.1:49552/）",
+      "dur_ms": 5
+    },
+    {
+      "id": "ST66",
+      "name": "手机审批回传",
+      "group": "自动化",
+      "status": "pass",
+      "detail": "手机应答可放行电脑侧的高危操作确认",
+      "hint": "6 秒窗口内完成一次真实往返",
+      "dur_ms": 21
+    },
+    {
+      "id": "ST67",
+      "name": "断线重连续传",
+      "group": "自动化",
+      "status": "pass",
+      "detail": "断线后按 after 续传，不重复、不遗漏",
+      "hint": "after=3 只补发第 4、5 段，after=5 无内容",
+      "dur_ms": 1250
+    },
+    {
+      "id": "ST68",
+      "name": "定时任务关机补跑",
+      "group": "自动化",
+      "status": "pass",
+      "detail": "关机期间的漏跑合并为一次并报出次数，未到期不误触",
+      "hint": "3 小时漏跑 6 次，合并补 1 次",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST69",
+      "name": "守护静默窗口合并",
+      "group": "自动化",
+      "status": "pass",
+      "detail": "静默窗口内连续改动合并且不丢，设 0 可关闭",
+      "hint": "10s 不触发、40s 合并触发（新增 1 个）",
+      "dur_ms": 15
+    },
+    {
+      "id": "ST70",
+      "name": "失败诊断包与配置落盘",
+      "group": "诊断",
+      "status": "pass",
+      "detail": "诊断包可生成，指挥台安全配置可落盘且区分未配置",
+      "hint": "诊断包 3596 字节，remote_https / remote_approval(_set) 往返正确",
+      "dur_ms": 508
+    },
+    {
+      "id": "ST71",
+      "name": "手机停止任务",
+      "group": "自动化",
+      "status": "pass",
+      "detail": "手机可停任务，空闲不谎报，未接能力返回 503",
+      "hint": "空闲 stopped=false、运行中 stopped=true 且回调生效、GET 405、无 token 401、无能力 503",
+      "dur_ms": 4
+    },
+    {
+      "id": "ST72",
+      "name": "手机计划与设备管理",
+      "group": "自动化",
+      "status": "pass",
+      "detail": "手机可看计划/开关计划/看设备/踢设备",
+      "hint": "计划按名排序、缺 ID 400、无效 ID ok:false、当前设备被标记、GET 吊销 405、POST 吊销生效",
+      "dur_ms": 4
+    },
+    {
+      "id": "ST73",
+      "name": "设备表落盘与吊销",
+      "group": "自动化",
+      "status": "pass",
+      "detail": "设备表只存哈希、重启仍认、过期清理、吊销即断、坏文件留证",
+      "hint": "落盘无明文、重载可验、过期拒绝、Prune 1 台、吊销失效、.bad- 备份、落盘 token 过鉴权",
+      "dur_ms": 33
+    },
+    {
+      "id": "ST74",
+      "name": "运行指标与耗时画像",
+      "group": "诊断",
+      "status": "pass",
+      "detail": "耗时/失败/分位数/内存画像可统计，手机能查",
+      "hint": "100 次采样 P50≈50ms、P95≈95ms、失败 10 次、counters 与 /api/metrics 均可见",
+      "dur_ms": 4
+    },
+    {
+      "id": "ST75",
+      "name": "任务排队不丢",
+      "group": "自动化",
+      "status": "pass",
+      "detail": "忙时任务排队不丢，重复触发去重，满了给出可读原因",
+      "hint": "上限 3 拒第 4 个、FIFO、未 Done 拒同键、Done 后可再入、Clear 清 3 条",
+      "dur_ms": 0
+    },
+    {
+      "id": "ST76",
+      "name": "更新暂存与架构校验",
+      "group": "网络",
+      "status": "pass",
+      "detail": "更新包架构校验、暂存登记、回滚脚本齐备",
+      "hint": "386/amd64 识别正确、错架构与非 PE 均拒绝、暂存可读回且包丢失即清除、脚本含 wait/rollback/giveup",
+      "dur_ms": 6
+    },
+    {
+      "id": "ST77",
+      "name": "配置与清单损坏留证",
+      "group": "诊断",
+      "status": "pass",
+      "detail": "配置与定时清单损坏时留备份、留原因、按默认继续跑",
+      "hint": "清单坏 → 挪走 + LoadErr；文件缺 → 不报错；配置坏 → 默认启动 + 原因只播一次",
+      "dur_ms": 16
+    }
+  ]
+}

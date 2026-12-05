@@ -62,7 +62,7 @@ The Gitee repository mirrors the source and the `v3.6.0` tag. Large release atta
 - **Fixes**: binding/function name collisions that broke open directory/delete/export; diagnostics button ID; usage status line.
 - **Docs**: full Chinese [GUIDE.md](GUIDE.md) shipped in installers and portable ZIPs.
 
-> Validation: `go test ./...`; UI static check 69/0; binding audit 0 fatal; WebView2 Fixed 109 UI probe **215/215** on amd64 and **215/215** on 386 WOW64. A real Win7 SP1 VM/device run is still required before tagging as Win7-verified.
+> Validation: `go test ./...`; UI static check 69/0; binding audit 0 fatal; WebView2 Fixed 109 UI probe **215/215** on amd64 and **215/215** on 386 WOW64. **Verified on a real Win7 SP1 VM**: both architectures passed 75/0/2 selftest and 215/215 UI probe; see [2026-12-06 Win7 validation](docs/win7-validation-20261206-v360.md).
 
 ## What's new in v3.5.0: MCP wiring and sandbox hardening
 
@@ -329,7 +329,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-v3.6.0 current evidence: WebView2 Fixed 109 UI probe **215/215 on amd64** and **215/215 on 386 WOW64** on the development host; the Win7 SP1 real-machine baseline remains **123/123** from v3.5.0 and must be re-run. Full record: [2026-12-04 validation summary](docs/win7-validation-20261204.md) (with the 2026-12-06 addendum).
+v3.6.0 current evidence: on a **real Win7 SP1 VM**, both amd64 and 386 passed selftest **75/0/2** and the WebView2 Fixed 109 UI probe **215/215**. Full record: [2026-12-06 Win7 validation](docs/win7-validation-20261206-v360.md); raw reports are under `docs/evidence-v3.6.0/`.
 
 ---
 
@@ -345,6 +345,7 @@ v3.6.0 current evidence: WebView2 Fixed 109 UI probe **215/215 on amd64** and **
 | [Threat model](docs/threat-model.md) | Assets, trust boundaries and mitigations |
 | [Known limitations](docs/known-limitations.md) | Current gaps |
 | [Win7 validation](docs/win7-validation.md) | Test criteria and evidence |
+| **[v3.6.0 Win7 VM validation](docs/win7-validation-20261206-v360.md)** | **Real Win7 SP1 VM: selftest 75/0/2 ×2; UI probe 215/215 ×2** |
 | [Changelog](CHANGELOG.md) | Version history |
 | [Contributing](CONTRIBUTING.md) | Build, validation and PR rules |
 

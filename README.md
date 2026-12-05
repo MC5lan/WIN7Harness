@@ -68,7 +68,7 @@ Gitee 仓库已同步源码和 `v3.6.0` tag；Release 大附件受 100 MB 限制
 - **修复**：`openKnown` / `deleteResearch` / `exportResearch` 绑定撞名导致“打开目录/删除/导出”失效；诊断自检按钮未禁用；用量状态行缺失。
 - **文档**：新增 [完整使用指南 GUIDE.md](GUIDE.md)，并随安装包/便携 ZIP 分发。
 
-> 验证：`go test ./...` 全绿；UI 静态检查 69/0、绑定审计 0 致命；WebView2 Fixed 109 UI 探针 amd64 **215/215**、386（WOW64）**215/215**。Win7 SP1 真机/VM 仍待按 `scripts/win7_validation.ps1` 补跑，不把 host 结果冒充真机证据。
+> 验证：`go test ./...` 全绿；UI 静态检查 69/0、绑定审计 0 致命；WebView2 Fixed 109 UI 探针 amd64 **215/215**、386（WOW64）**215/215**。**已在本机 Win7 SP1 VM 实测**：两架构自检 **75 PASS / 0 FAIL / 2 SKIP**，UI 探针 **215/215 ×2**；证据见 [2026-12-06 Win7 验证](docs/win7-validation-20261206-v360.md)。
 
 ## 🆕 v3.5.0：MCP 接通与安全加固
 
@@ -415,7 +415,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-v3.6.0 当前证据：开发机 WebView2 Fixed 109 UI 探针 **amd64 215/215、386（WOW64）215/215**；Win7 SP1 真机/VM 仍是 v3.5.0 的 **123/123** 基线，v3.6.0 真机需按上面的脚本补跑。完整记录见 [2026-12-04 验证汇总](docs/win7-validation-20261204.md)（含 2026-12-06 追加）。
+v3.6.0 当前证据：**Win7 SP1 VM 实测** amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**，WebView2 Fixed 109 UI 探针 **amd64 215/215、386（WOW64）215/215**。完整记录见 [2026-12-06 Win7 验证](docs/win7-validation-20261206-v360.md)，原始报告在 `docs/evidence-v3.6.0/`。
 
 ---
 
@@ -433,6 +433,7 @@ v3.6.0 当前证据：开发机 WebView2 Fixed 109 UI 探针 **amd64 215/215、3
 | [威胁模型](docs/threat-model.md) | 信任边界、攻击者能力与缓解 |
 | [已知限制](docs/known-limitations.md) | 沙箱、远程台、MCP、更新与 UI 当前缺口 |
 | [Win7 验证](docs/win7-validation.md) | 真机/VM 判定口径、脚本与证据 |
+| **[v3.6.0 Win7 VM 验证](docs/win7-validation-20261206-v360.md)** | **真实 Win7 SP1 VM：自检 75/0/2 ×2；UI 215/215 ×2** |
 | [依赖审计](docs/deps-audit.md) | 直接/间接依赖与许可证 |
 | [更新日志](CHANGELOG.md) | 版本演进 |
 | [贡献指南](CONTRIBUTING.md) | 红线、构建、验证与 PR 规范 |
