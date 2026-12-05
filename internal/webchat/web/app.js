@@ -84,6 +84,7 @@ let pwdMode='unlock', pwdAfterSave=false, pwdVisible=false, paletteOpen=false, p
 let groupID='', defaultGroup=lsGet('win7h.default.group'), contextCache=null, assistSeq=0, assistMode='', assistItems=[], assistIndex=0, assistStart=0, mentions=[];
 let noticeData=null, noticePopOpen=false;
 let kbDocs=[], kbResults=null, kbQuery='';
+let assistantCache={skills:[],agents:[],mcp:[]};
 const sessionsEl=$('sessions'), archivedBox=$('archivedBox'), archivedSessionsEl=$('archivedSessions'), archivedCount=$('archivedCount'), archiveSearch=$('archiveSearch'), sessionMenu=$('sessionMenu'), sessionSearch=$('sessionSearch');
 const TOOL_SETTINGS={
   workspace:{title:'工作区',content:'workspaceContent',render:()=>renderWorkspace()},
@@ -779,12 +780,13 @@ function showView(view){
   if(view==='settings'&&appSettings&&!appSettings.model){const cm=$('composerModel');if(cm&&cm.value)appSettings.model=cm.value}
   currentView=view;
   document.body.dataset.view=view;
-  const panes={chat:$('chatpane'),settings:$('settingspane'),automation:$('automationpane')};
+  const panes={chat:$('chatpane'),settings:$('settingspane'),automation:$('automationpane'),assistants:$('assistantspane')};
   for(const k in panes){if(panes[k])panes[k].hidden=(k!==view)}
   document.querySelectorAll('.navitem').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
   document.querySelectorAll('.ctab').forEach(b=>b.classList.toggle('active',b.dataset.ctab===view));
   if(view==='settings'){renderSettings();$('title').textContent='设置'}
   else if(view==='automation'){$('title').textContent='自动化';renderAutomation()}
+  else if(view==='assistants'){$('title').textContent='助理与专家';renderAssistants()}
   else{const list=appState.sessions||[];const a=list.find(s=>s.id===appState.session_id);$('title').textContent=(a&&a.title)||'会话'}
   toggleSide(false);
   syncTop()
@@ -939,6 +941,86 @@ async function showTaskRun(id){
   }catch(e){showToast('读取运行记录失败：'+e,true)}
 }
 function closeTaskRun(){const m=$('runModal');if(m)m.classList.remove('on');releaseModalFocus()}
+// ── 助理 / 专家 / 连接器 ──
+function assistantCard(icon,name,desc,meta,actions){
+  return `<div class="assist-card"><div class="assist-head">${ico(icon,'ico')}<h3>${esc(name)}</h3></div><p>${esc(desc||'')}</p>${meta?`<div class="assist-meta">${esc(meta)}</div>`:''}<div class="assist-actions">${actions||''}</div></div>`;
+}
+async function renderAssistants(){
+  const c=$('assistantContent');if(!c)return;
+  c.innerHTML='<div class="settings-card">正在读取助理与专家…</div>';
+  try{
+    const x=await window.extensions()||{};
+    assistantCache={skills:x.skills||[],agents:x.agents||[],mcp:x.mcp_config||[],mcpStatus:x.mcp_status||[]};
+    const builtin=assistantCache.skills.filter(s=>s.scope==='builtin');
+    const custom=assistantCache.skills.filter(s=>s.scope!=='builtin');
+    const agents=assistantCache.agents;
+    const mcp=assistantCache.mcp;
+    const builtinCards=builtin.map(s=>assistantCard('i-bot',s.name,s.desc,'内置技能 · 固定注入',`<button class="primary" data-name="${esc(s.name)}" data-onclick="startBuiltinAssistantFromButton()">开始</button>`)).join('');
+    const customCards=custom.map(s=>assistantCard('i-spark',s.name,s.desc,(s.scope==='project'?'项目技能':'全局技能'),`<button data-name="${esc(s.name)}" data-onclick="startCustomSkillFromButton()">开始</button>`)).join('')||assistantCard('i-spark','还没有自定义技能','把 SKILL.md 放进 .harness/skills，或在扩展页把内置技能复制出来修改。','',`<button data-onclick="openSettingsTab('extensions')">打开扩展</button>`);
+    const agentCards=agents.map(a=>assistantCard('i-bot',a.name,a.desc,'子代理'+(a.tools?(' · 工具：'+a.tools):''),`<button data-name="${esc(a.name)}" data-onclick="startAgentFromButton()">开始</button> <button class="danger" data-name="${esc(a.name)}" data-onclick="deleteAgentFromButton()">删除</button>`)).join('')||assistantCard('i-bot','还没有子代理','用 .harness/agents/*.md 固化只读审查、测试修复等角色，随项目进版本库。','',`<button data-onclick="openAgentModal()">新建子代理</button>`);
+    const mcpCards=mcp.map(m=>{
+      const st=(assistantCache.mcpStatus||[]).find(s=>s.name===m.name);
+      const state=!m.enabled?'停用':(!st?'未连接':(st.alive?('已连接 '+st.tools+' 工具'):'失败'));
+      const use=st&&st.alive?`<button data-name="${esc(m.name)}" data-onclick="startMCPFromButton()">使用</button> `:'';
+      return assistantCard('i-globe',m.name,m.target,state,`${use}<button data-onclick="openSettingsTab('extensions')">管理</button>`);
+    }).join('')||assistantCard('i-globe','还没有连接器','在扩展页安装文件系统、Git、SQLite 等 MCP 模板，或接入远程 MCP 服务。','',`<button data-onclick="openSettingsTab('extensions')">安装连接器</button>`);
+    c.innerHTML=`<div class="assist-hero"><h2>把重复的工作交给角色</h2><p>内置助理直接用；自定义专家从技能和子代理里来；连接器负责外部工具。</p></div><h2 class="assist-title">助理 <small>${builtin.length} 个内置技能</small></h2><div class="assist-grid">${builtinCards}</div><h2 class="assist-title">专家 <small>${custom.length} 个自定义技能</small></h2><div class="assist-grid">${customCards}</div><h2 class="assist-title">子代理 <small>${agents.length} 个</small></h2><div class="assist-grid">${agentCards}</div><h2 class="assist-title">连接器 <small>MCP · ${mcp.length} 个</small></h2><div class="assist-grid">${mcpCards}</div>`;
+    setMsgTo('assistantMsg','');
+  }catch(e){c.innerHTML='<div class="settings-card"><h2>助理与专家读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
+}
+async function startAssistant(prompt){
+  if(busy){showToast('正在生成，先停止当前任务',true);return}
+  try{
+    await newSession();
+    fillPrompt(prompt);
+    showView('chat');
+    showToast('已在新会话准备好角色，补充任务后发送');
+  }catch(e){showToast('准备会话失败：'+e,true)}
+}
+function startBuiltinAssistantFromButton(){return startBuiltinAssistant(this.dataset.name)}
+function startBuiltinAssistant(name){
+  const sk=(assistantCache.skills||[]).find(s=>s.name===name);
+  if(!sk)return;
+  startAssistant('请使用「'+sk.name+'」技能完成任务：'+sk.desc+'\n\n任务：\n');
+}
+function startCustomSkillFromButton(){return startCustomSkill(this.dataset.name)}
+function startCustomSkill(name){
+  const sk=(assistantCache.skills||[]).find(s=>s.name===name);
+  if(!sk)return;
+  startAssistant('请使用技能「'+sk.name+'」完成任务：'+sk.desc+'\n\n任务：\n');
+}
+function startAgentFromButton(){return startAgent(this.dataset.name)}
+function startAgent(name){
+  const a=(assistantCache.agents||[]).find(x=>x.name===name);
+  if(!a)return;
+  startAssistant('请使用子代理「'+a.name+'」完成任务：'+(a.desc||'')+'\n\n任务：\n');
+}
+function startMCPFromButton(){return startMCP(this.dataset.name)}
+function startMCP(name){
+  startAssistant('请使用 MCP 连接器「'+name+'」完成任务；需要时先用 tool_search 查找它提供的工具。\n\n任务：\n');
+}
+function deleteAgentFromButton(){return deleteAgentByName(this.dataset.name)}
+async function deleteAgentByName(name){
+  try{await window.deleteAgent(name);await renderAssistants();showToast('已删除子代理：'+name)}
+  catch(e){setMsgTo('assistantMsg','删除失败：'+e,'bad')}
+}
+function openAgentModal(){
+  for(const id of ['agentName','agentDesc','agentTools','agentBody']){const el=$(id);if(el)el.value=''}
+  const err=$('agentError');if(err)err.textContent='';
+  const m=$('agentModal');if(m)m.classList.add('on');focusModal('agentModal','#agentName');
+}
+function closeAgentModal(){const m=$('agentModal');if(m)m.classList.remove('on');releaseModalFocus()}
+async function submitAgent(){
+  const name=($('agentName')&&$('agentName').value||'').trim();
+  const desc=($('agentDesc')&&$('agentDesc').value||'').trim();
+  const tools=($('agentTools')&&$('agentTools').value||'').trim();
+  const body=($('agentBody')&&$('agentBody').value||'').trim();
+  const err=$('agentError');
+  if(!name||!body){if(err)err.textContent='名称和职责说明不能为空';return}
+  try{await window.saveAgent(name,desc,tools,body);closeAgentModal();await renderAssistants();showToast('已保存子代理：'+name)}
+  catch(e){if(err)err.textContent='保存失败：'+e}
+}
+
 async function renderExtensions(){const c=sectionTarget('extensionsContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取扩展…</div>';try{const [x,mcpTpl]=await Promise.all([window.extensions(),window.mcpTemplates()]);mcpCatalog=mcpTpl||[];const skills=(x.skills||[]).map(s=>{let acts='';if(s.scope==='builtin'||s.readonly){acts='<span class="txt-muted">内置 · 固定注入</span>'}else if(s.scope==='project'){acts=`<button data-onclick="copySkillForm('${esc(s.name)}','global')">复制到全局</button>`}else{acts=`<button data-onclick="copySkillForm('${esc(s.name)}','project')">复制到项目</button>`}return `<tr><td>${esc(s.name)}</td><td>${esc(s.scope)}</td><td>${esc(s.desc)}</td><td>${acts}</td></tr>`}).join('')||'<tr><td colspan="4" class="txt-muted">没有技能。</td></tr>';const agents=(x.agents||[]).map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.model||'inherit')}</td><td>${esc(a.desc)}</td><td>${esc(a.tools)}</td></tr>`).join('')||'<tr><td colspan="4" class="txt-muted">没有子代理定义。</td></tr>';const mcp=(x.mcp_config||[]).map(m=>{const st=(x.mcp_status||[]).find(s=>s.name===m.name);const state=!m.enabled?'停用':(!st?'未连接':(st.alive?('已连接 '+st.tools+' 工具'):'失败'));return `<tr><td>${esc(m.name)}</td><td>${esc(m.target)}</td><td>${esc(state)}</td><td>${esc(st&&st.err||'')}</td></tr>`}).join('')||'<tr><td colspan="4" class="txt-muted">未配置 MCP 服务。</td></tr>';const dev=(x.devices||[]).map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.created)}</td><td>${esc(d.last)}</td><td>${d.expired?'已过期':'有效'}</td></tr>`).join('')||'<tr><td colspan="4" class="txt-muted">没有已配对设备。</td></tr>';const tplOpts=mcpCatalog.map(t=>`<option value="${esc(t.id)}" ${t.installed?'disabled':''}>${esc(t.name)}${t.installed?'（已安装）':''}</option>`).join('');const mcpInstall=`<div class="settings-card"><h2>安装 MCP <small>模板</small></h2><div class="sgrid"><div class="sfield"><label>模板</label><select id="mcpTpl" data-onchange="renderMCPParams()">${tplOpts}</select></div></div><div id="mcpParams"></div><div class="settings-actions mt10" ><button class="primary" data-onclick="installMCPForm()">安装</button><span class="help" id="mcpInstallMsg"></span></div></div>`;c.innerHTML=`<div class="settings-card"><h2>技能 <small>${(x.skills||[]).length} 个</small></h2><table class="usage-table"><thead><tr><th>名称</th><th>范围</th><th>说明</th><th>操作</th></tr></thead><tbody>${skills}</tbody></table></div><div class="settings-card"><h2>子代理 <small>${esc(x.agent_warn||'')}</small></h2><table class="usage-table"><thead><tr><th>名称</th><th>模型</th><th>说明</th><th>工具</th></tr></thead><tbody>${agents}</tbody></table></div><div class="settings-card"><h2>MCP 服务</h2><table class="usage-table"><thead><tr><th>名称</th><th>目标</th><th>状态</th><th>类型</th></tr></thead><tbody>${mcp}</tbody></table><div class="settings-actions mt10" ><button data-onclick="reloadMCPUI()">重连 MCP</button></div></div>${mcpInstall}<div class="settings-card"><h2>已配对设备</h2><table class="usage-table"><thead><tr><th>名称</th><th>配对</th><th>最后使用</th><th>状态</th></tr></thead><tbody>${dev}</tbody></table><p class="help mt10" >记忆条目：${x.memory||0}</p></div>`;renderMCPParams();setMsgTo('extensionsMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>扩展读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
 function renderMCPParams(){const box=$('mcpParams');if(!box)return;const t=mcpCatalog.find(x=>x.id===($('mcpTpl')?$('mcpTpl').value:''));if(!t){box.innerHTML='';return}box.innerHTML=`<div class="sgrid">${(t.params||[]).map(p=>`<div class="sfield"><label>${esc(p.prompt)}${p.required?' *':''}</label><input id="mcp_p_${esc(p.key)}" type="${p.sensitive?'password':'text'}"></div>`).join('')||'<p class="help">该模板无需参数。</p>'}</div><p class="help">${esc(t.needs||'')}${t.net?' · 安装/首次运行可能需要联网':''}</p>`}
 async function reloadMCPUI(){try{const st=await window.reloadMCP()||[];setMsgTo('extensionsMsg','MCP 已重连：'+st.map(s=>s.name+(s.alive?'(ok)':'(fail)')).join('、'),'ok');await renderExtensions()}catch(e){setMsgTo('extensionsMsg','重连失败：'+e,'bad')}}
@@ -1364,6 +1446,7 @@ function paletteCommands(){
   return [
     {label:'新建会话',hint:'新会话',run:()=>newSession()},
     {label:'对话',hint:'返回当前会话',run:()=>showView('chat')},
+    {label:'助理与专家',hint:'技能 / 子代理 / MCP',run:()=>showView('assistants')},
     {label:'自动化',hint:'定时任务 / 目录守护',run:()=>showView('automation')},
     {label:'设置 · 模型与上下文',hint:'端点 / Key / 模型',run:()=>openSettingsTab('model')},
     {label:'设置 · 界面与体验',hint:'主题 / 字号',run:()=>openSettingsTab('look')},
@@ -1418,7 +1501,8 @@ document.addEventListener('keydown',e=>{
     else if(e.key==='ArrowDown'){e.preventDefault();paletteMove(1)}
     else if(e.key==='ArrowUp'){e.preventDefault();paletteMove(-1)}
     else if(e.key==='Enter'){e.preventDefault();runPalette(paletteIndex)}
-  }else if($('kbModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeKbDoc()}
+  }else if($('agentModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeAgentModal()}
+  else if($('kbModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeKbDoc()}
   else if($('runModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeTaskRun()}
   else if($('groupMenu')&&!$('groupMenu').hidden&&e.key==='Escape'){e.preventDefault();closeGroupMenu()}
   else if($('workspaceModal').classList.contains('on')){
