@@ -15,12 +15,7 @@
 | [threat-model.md](threat-model.md) | 信任边界、攻击者能力与缓解 |
 | [known-limitations.md](known-limitations.md) | 沙箱、远程台、MCP、更新与 UI 当前缺口 |
 | [win7-validation.md](win7-validation.md) | 真机/VM 判定口径、脚本与证据 |
-| [win7-validation-20261204.md](win7-validation-20261204.md) | 2026-12-04 统一验证：自检 75/0/2 ×2，UI 123/123 ×2 |
-| [win7-validation-20261204-v320.md](win7-validation-20261204-v320.md) | v3.2.0 Win7 自检：amd64/386 均为 75/0/2 |
-| [win7-validation-20261204-v330.md](win7-validation-20261204-v330.md) | v3.3.0 Win7 自检 + 附件拖拽 UI smoke |
-| [win7-validation-20261204-v340.md](win7-validation-20261204-v340.md) | v3.4.0 Win7 自检 + Agent eval |
-| [win7-validation-20261204-v341.md](win7-validation-20261204-v341.md) | v3.4.1 Win7 自检 + Markdown UI smoke |
-| [win7-validation-20261204-v350.md](win7-validation-20261204-v350.md) | v3.5.0 Win7 自检 + MCP/沙箱 |
+| [win7-validation-20261204.md](win7-validation-20261204.md) | 2026-12-04 汇总：v3.2.0–v3.5.0 自检 75/0/2 ×2；host UI 124–130；Win7 UI 123/123 |
 | [deps-audit.md](deps-audit.md) | 依赖与许可证 |
 | [../SECURITY.md](../SECURITY.md) | 漏洞报告与数据处理 |
 
@@ -36,5 +31,7 @@
 - `win7-cross-version-roadmap-v1.36.md`、`win7-enterprise-network-v1.36.md`
 - `installer-v1.37.md`、`update-signing-v1.36.md`、`canvas-render.md`、`ui-performance.md`、`win32-api-notes.md`
 - `webui-probe-report-*.md/json`、`win7-validation-20261130.md` 及其日志/JSON
+- 原 `win7-validation-20261204-v320/v330/v340/v341/v350.md` 已合并进
+  [win7-validation-20261204.md](win7-validation-20261204.md)；单版本原文见 git 历史
 
 需要追溯旧决策时再看这些文件；新增设计请优先更新 ARCHITECTURE / COMPATIBILITY，避免继续堆版本化文档。

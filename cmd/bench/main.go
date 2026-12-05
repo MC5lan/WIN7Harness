@@ -34,6 +34,8 @@ func main() {
 	writeBaseline := flag.String("write-baseline", "", "把本次报告写成新的基线 JSON")
 	dumpTasks := flag.Bool("dump-tasks", false, "只输出任务清单 JSON，不调用模型")
 	listTasks := flag.Bool("list-tasks", false, "只输出任务 ID（每行一个），不调用模型")
+	checkBaseline := flag.Bool("check-baseline", false, "只检查基线结构与任务集，不调用模型")
+	strictBaseline := flag.Bool("strict-baseline", false, "检查基线时把版本过期等 warning 也视为失败")
 	flag.Parse()
 	if strings.TrimSpace(*goBin) != "" {
 		_ = os.Setenv("W7H_GO", *goBin)
@@ -47,6 +49,31 @@ func main() {
 	if *dumpTasks {
 		data, _ := json.MarshalIndent(bench.Tasks(), "", "  ")
 		fmt.Println(string(data))
+		return
+	}
+	if *checkBaseline {
+		if strings.TrimSpace(*baselineFlag) == "" {
+			fatal("-check-baseline 需要同时提供 -baseline")
+		}
+		rep, err := bench.LoadReport(*baselineFlag)
+		if err != nil {
+			fatal("读取基线失败：%v", err)
+		}
+		tasks := bench.Tasks()
+		warns, errs := bench.CheckBaseline(rep, tasks, core.Version)
+		fmt.Printf("基线：%s\n", *baselineFlag)
+		fmt.Printf("  版本=%s 模型=%s 通过=%d/%d\n", rep.Version, rep.Model, rep.Pass, len(rep.Results))
+		fmt.Printf("  当前版本=%s 任务数=%d\n", core.Version, len(tasks))
+		for _, w := range warns {
+			fmt.Fprintln(os.Stderr, "WARNING: "+w)
+		}
+		for _, e := range errs {
+			fmt.Fprintln(os.Stderr, "ERROR: "+e)
+		}
+		if len(errs) > 0 || (*strictBaseline && len(warns) > 0) {
+			os.Exit(1)
+		}
+		fmt.Println("基线结构与任务集校验通过")
 		return
 	}
 

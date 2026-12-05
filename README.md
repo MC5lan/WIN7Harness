@@ -78,7 +78,7 @@ Gitee 仓库已同步源码和 `v3.5.0` tag；Release 大附件受 100 MB 限制
 - **A02 修复失败测试**：预置一个故意写错的 Go 项目，Agent 读文件、改实现、跑测试，外部再独立验证。
 - **不依赖外部模型**：mock 端点在本机进程内启动，不需要 API Key、不联网，CI 可稳定执行。
 - **失败归因**：报告区分 `tool` / `agent` / `timeout`；工具失败和“Agent 没完成任务”不再混成一个红叉。
-- **报告升级**：`evalrun` 同时输出 base / agent / model 的 pass@1；当前 **43 个用例（41 base + 2 agent）100% 通过，约 21s**。
+- **报告升级**：`evalrun` 同时输出 base / agent / model 的 pass@1；当前**离线套件 43 个用例（41 base + 2 脚本化 agent）100% 通过，约 21s**；真实模型 A03 不在这个 100% 里。
 - **测试**：Agent 场景走真实 `Engine`、权限确认、工具执行和工作区验证，不是直接调用工具函数的伪端到端。
 
 ## 🆕 v3.3.0：输入框支持拖拽/粘贴附件
@@ -153,16 +153,16 @@ HTTP 自动上传仍然**刻意不做**：当前没有接收端、保留期和�
 
 | 差异化 | 怎么验证（不靠口号） |
 | :--- | :--- |
-| 真 Win7 SP1 可跑，不只是“交叉编译通过” | Win7 SP1 x64 VM：amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**；见 [v3.5.0 自检](docs/win7-validation-20261204-v350.md) 与 [2026-12-04 统一验证](docs/win7-validation-20261204.md) |
+| 真 Win7 SP1 可跑，不只是“交叉编译通过” | Win7 SP1 x64 VM：amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**；见 [2026-12-04 验证汇总](docs/win7-validation-20261204.md)（v3.2.0–v3.5.0） |
 | 自带 WebView2 Fixed 109，不装 Evergreen | 同一 VM 上 amd64/386 UI 探针 **123/123、0 failures**；完整包内含 `WebView2\109.0.1518.78\{x64|x86}` |
 | 32/64 位分架构交付 | amd64 与 386 分别有独立 Setup/ZIP；386 在 Win7 x64 的 WOW64 实测 |
 | 命令默认询问，不拿 `auto` 当安全模式 | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
 | 崩溃/断点可恢复 | `/resume` 重建 turnlog；`go test ./internal/agent -run TestRecover` |
 | 崩溃后可一键取证 | 设置 → 通知 → 异常报告 → 导出诊断包；core 测试验证 zip 内容；不自动上传 |
-| 评测可复现，不是“感觉变好了” | `go run ./cmd/evalrun`：41 base + 2 agent = 43 个用例、base/agent pass@1 均 100%、约 21s |
+| 评测可复现，不是“感觉变好了” | `go run ./cmd/evalrun`：离线 41 base + 2 脚本化 agent = 43 个用例、base/agent pass@1 均 100%、约 21s；真实模型 A03 单独用 `-model`，不计入 |
 | 更新链路不降级 | `latest.json` 只接受 `signature_v2`；v1-only 清单拒绝 |
 
-> UI 的 **128** 项是 v3.3.0 新增附件拖拽/粘贴检查后的 host smoke 结果；Win7 真机基线仍记录 **123/123**。新增检查不依赖联网，下一次 Win7 交互桌面回归可直接补齐 128 证据。
+> host UI smoke 在 v3.2.0–v3.5.0 间从 **124** 增至 **130**；Win7 真机基线仍记录 **123/123**。新增检查不依赖联网，下一次 Win7 交互桌面回归可直接补齐 130 项证据。
 
 ---
 
@@ -170,26 +170,26 @@ HTTP 自动上传仍然**刻意不做**：当前没有接收端、保留期和�
 
 v3.1.2 首次固定 base 基线；v3.4.0 新增 Agent 层；v3.5.0 新增可选真实模型层：
 
-| 指标 | 结果 |
-| :--- | :--- |
-| base 用例 | 41 |
-| agent 用例 | 2 |
-| model 用例 | 1（默认跳过） |
-| 通过 / 失败 / 跳过 | 43 / 0 / 1 |
-| **pass@1（base）** | **100.0%** |
-| **pass@1（agent）** | **100.0%** |
-| **pass@1（model）** | 未运行（需 `-model`） |
-| 总耗时 | 约 22 s |
+| 层级 | 用例 | 默认运行 | 计入 43/100% | 说明 |
+| :--- | ---: | :--- | :--- | :--- |
+| base | 41 | 是 | 是 | 文件读写、补丁、检索、命令边界、路径守卫等工具链 |
+| agent | 2 | 是 | 是 | 脚本化本地端点驱动真实 `Engine`/工具；**不是真实模型** |
+| model | 1（A03） | 否 | 否 | 需 `-model` + 已配置端点/Key，会产生费用 |
 
 ```bash
-# CI / 默认本地：base + agent，43 个用例
+# CI / 默认本地：离线套件，41 base + 2 脚本化 agent = 43 个用例
 go run ./cmd/evalrun
 
 # 可选：额外跑真实模型用例（需要已配置端点/Key，会产生费用）
 go run ./cmd/evalrun -model
 ```
 
-base 层不依赖模型，覆盖文件读写、补丁审阅、检索/索引、命令边界、项目记忆、路径守卫、Go 测试与诊断等工具链闭环；model 层需要配置 API Key 后单独执行。该成绩只代表工具链基线，不代表端到端模型能力。
+**口径**：对外引用请写“离线套件 43/43；真实模型未跑”。43/100% 只代表工具链和
+Agent 循环可复现，不代表端到端模型能力；A03 默认/CI 跳过，不混进这个数字。
+
+**bench 是独立的模型层门**：22 个 Go fixture，最近一次真实 Win7 运行是 v2.1.0
+（22/22，deepseek-flash，258.2s，2026-11-30）；v3.5.0 尚未重跑。公开 CI 没有
+`BENCH_BASE_URL` / `BENCH_API_KEY` 时只校验基线结构与任务集，不产生模型成绩。
 
 ---
 
@@ -391,7 +391,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-当前 Win7 证据：amd64 UI 探针 **123/123**，386（WOW64）UI 探针 **123/123**，两者自检 **75 PASS / 0 FAIL / 2 SKIP**。v3.5.0 自检见 [20261204-v350](docs/win7-validation-20261204-v350.md)，完整 UI 基线见 [2026-12-04 统一验证](docs/win7-validation-20261204.md)。
+当前 Win7 证据：amd64/386 UI 探针 **123/123**，两者自检 **75 PASS / 0 FAIL / 2 SKIP**；完整记录见 [2026-12-04 验证汇总](docs/win7-validation-20261204.md)（v3.2.0–v3.5.0）。
 
 ---
 
