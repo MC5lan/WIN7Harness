@@ -242,6 +242,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("addWatch", b.addWatch)
 	_ = b.w.Bind("runScheduleNow", b.runScheduleNow)
 	_ = b.w.Bind("taskRun", b.taskRun)
+	_ = b.w.Bind("taskBoard", b.taskBoard)
 	_ = b.w.Bind("knowledge", b.knowledgeView)
 	_ = b.w.Bind("importKnowledge", b.importKnowledge)
 	_ = b.w.Bind("deleteKnowledge", b.deleteKnowledge)
