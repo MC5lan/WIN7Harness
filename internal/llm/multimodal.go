@@ -1,8 +1,10 @@
 package llm
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"strings"
 )
 
@@ -64,6 +66,63 @@ type wireMessage struct {
 	Name       string     `json:"name,omitempty"`
 	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
+}
+
+// UnmarshalJSON 同时接受字符串与数组两种 content。
+//
+// 带图消息会序列化成 OpenAI 多模态数组；如果只实现了 MarshalJSON，
+// 会话存到磁盘后再次读取时就会因为 "content 是数组、目标字段是 string"
+// 而整条解析失败——表现为重启后侧栏会话全部消失。这里把数组中的文本段
+// 合并回 Content，图片段还原到 Parts，保证磁盘往返不丢消息。
+func (m *Message) UnmarshalJSON(data []byte) error {
+	type wire struct {
+		Role       string          `json:"role"`
+		Content    json.RawMessage `json:"content"`
+		Reasoning  string          `json:"reasoning_content"`
+		Name       string          `json:"name"`
+		ToolCalls  []ToolCall      `json:"tool_calls"`
+		ToolCallID string          `json:"tool_call_id"`
+	}
+	var w wire
+	if err := json.Unmarshal(data, &w); err != nil {
+		return err
+	}
+	m.Role = w.Role
+	m.Reasoning = w.Reasoning
+	m.Name = w.Name
+	m.ToolCalls = w.ToolCalls
+	m.ToolCallID = w.ToolCallID
+	m.Content = ""
+	m.Parts = nil
+	m.Cache = false
+	raw := bytes.TrimSpace(w.Content)
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	switch raw[0] {
+	case '"':
+		return json.Unmarshal(raw, &m.Content)
+	case '[':
+		var parts []Part
+		if err := json.Unmarshal(raw, &parts); err != nil {
+			return err
+		}
+		var text strings.Builder
+		for _, p := range parts {
+			if p.Type == "text" || p.Type == "" {
+				text.WriteString(p.Text)
+				if p.CacheControl != nil {
+					m.Cache = true
+				}
+				continue
+			}
+			m.Parts = append(m.Parts, p)
+		}
+		m.Content = text.String()
+		return nil
+	default:
+		return fmt.Errorf("llm: content 必须是字符串或数组，实际以 %q 开头", raw[0])
+	}
 }
 
 // MarshalJSON 让带图的消息序列化成 content 数组，不带图的仍然输出字符串。
