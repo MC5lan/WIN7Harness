@@ -40,11 +40,12 @@ func installCloseToTray(h win32.HWND) {
 	}
 	closeHookOnce.Do(func() {
 		closeProc = win32.NewWndProc(mainCloseProc)
-		closeOrigProc = win32.SubclassWindow(h, closeProc)
-		if closeOrigProc == 0 {
-			core.Logf("webchat: 关闭收托盘未启用（子类化失败）")
+		orig, ok := win32.SubclassWindow(h, closeProc)
+		if !ok {
+			core.Logf("webchat: 关闭收托盘未启用（子类化失败或校验未通过）")
 			return
 		}
+		closeOrigProc = orig
 		core.Logf("webchat: 关闭按钮改为收进托盘")
 	})
 }
