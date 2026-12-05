@@ -335,6 +335,19 @@ func (st *ScheduleStore) Add(spec, prompt, workDir string, now time.Time) (*Sche
 	return s, nil
 }
 
+// Find 按 ID 取一份任务副本，供"立即运行"等 UI 操作使用。
+func (st *ScheduleStore) Find(id string) (*Schedule, bool) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for _, it := range st.Items {
+		if it != nil && strings.EqualFold(it.ID, id) {
+			cp := *it
+			return &cp, true
+		}
+	}
+	return nil, false
+}
+
 // Remove 删除一条任务。
 func (st *ScheduleStore) Remove(id string) bool {
 	st.mu.Lock()

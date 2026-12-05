@@ -24,6 +24,7 @@ type sessionRecord struct {
 	Version  int           `json:"version"`
 	ID       string        `json:"id"`
 	Title    string        `json:"title"`
+	Group    string        `json:"group,omitempty"`
 	Archived bool          `json:"archived,omitempty"`
 	Updated  time.Time     `json:"updated"`
 	Messages []llm.Message `json:"messages"`

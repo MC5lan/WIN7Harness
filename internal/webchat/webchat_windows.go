@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"win7harness/internal/session"
 
@@ -147,6 +148,7 @@ func Run(cfg *core.Config, opt Options) int {
 		})
 	}
 	defer func() {
+		b.stopScheduler()
 		if b.eng != nil {
 			b.eng.Stop()
 		}
@@ -185,6 +187,14 @@ type Backend struct {
 	updateMu     sync.Mutex
 	lastUpdate   *update.UpdateCheck
 	stagedUpdate string
+
+	runOnce  sync.Once
+	runStore *taskRunStore
+
+	schedMu   sync.Mutex
+	schedStop chan struct{}
+	schedBusy atomic.Bool
+	runGate   sync.Mutex
 }
 
 func (b *Backend) bind() {
@@ -201,6 +211,14 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("sessionDelete", b.deleteSession)
 	_ = b.w.Bind("sessionRestoreAll", b.restoreAllArchived)
 	_ = b.w.Bind("sessionExport", b.exportSession)
+	_ = b.w.Bind("sessionGroup", b.sessionGroup)
+	_ = b.w.Bind("workGroupAdd", b.workGroupAdd)
+	_ = b.w.Bind("workGroupRemove", b.workGroupRemove)
+	_ = b.w.Bind("contextList", b.contextList)
+	_ = b.w.Bind("contextResolve", b.contextResolve)
+	_ = b.w.Bind("slashList", b.slashList)
+	_ = b.w.Bind("copySkill", b.copySkill)
+	_ = b.w.Bind("setPermMode", b.setPermMode)
 	_ = b.w.Bind("fetchModels", b.fetchModels)
 	_ = b.w.Bind("downloadUpdate", b.downloadUpdate)
 	_ = b.w.Bind("installUpdate", b.installUpdate)
@@ -217,6 +235,10 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("workspace", b.workspace)
 	_ = b.w.Bind("extensions", b.extensions)
 	_ = b.w.Bind("automation", b.automation)
+	_ = b.w.Bind("addSchedule", b.addSchedule)
+	_ = b.w.Bind("addWatch", b.addWatch)
+	_ = b.w.Bind("runScheduleNow", b.runScheduleNow)
+	_ = b.w.Bind("taskRun", b.taskRun)
 	_ = b.w.Bind("notices", b.notices)
 	_ = b.w.Bind("checkUpdate", b.checkUpdate)
 	_ = b.w.Bind("openKnown", b.openKnown)
@@ -247,7 +269,16 @@ func (b *Backend) bind() {
 func (b *Backend) initEngine() {
 	b.bootMCP(false)
 	b.loadInitialSession()
-	_ = b.startEngine(b.activeSession())
+	// 上次打开的是哪个分组，就把工作区切回那个目录，避免跨项目改错文件。
+	if rec := b.activeSession(); rec != nil && strings.TrimSpace(rec.Group) != "" {
+		if g := loadWorkGroups().find(rec.Group); g != nil {
+			_ = b.switchWorkDir(g.WorkDir)
+		}
+	}
+	if b.eng == nil {
+		_ = b.startEngine(b.activeSession())
+	}
+	b.startScheduler()
 }
 
 func (b *Backend) startEngine(rec *sessionRecord) error {
@@ -383,6 +414,14 @@ func (b *Backend) selectSession(id string) (map[string]interface{}, error) {
 	if err != nil {
 		return nil, fmt.Errorf("读取会话失败：%v", err)
 	}
+	// 会话归属的分组绑定了别的工作目录时，先切工作区再挂引擎。
+	if g := strings.TrimSpace(rec.Group); g != "" {
+		if grp := loadWorkGroups().find(g); grp != nil {
+			if err := b.switchWorkDir(grp.WorkDir); err != nil {
+				return nil, err
+			}
+		}
+	}
 	b.sessionMu.Lock()
 	b.session = rec
 	b.sessionMu.Unlock()
@@ -425,6 +464,7 @@ func (b *Backend) state() map[string]interface{} {
 		"go":               runtime.GOOS + "/" + runtime.GOARCH,
 		"session_id":       sessionID,
 		"sessions":         b.sessionsView(),
+		"workgroups":       b.workGroupsView(),
 		"history":          history,
 	}
 }
@@ -436,6 +476,7 @@ func (b *Backend) sessionsView() []map[string]interface{} {
 		out = append(out, map[string]interface{}{
 			"id":       rec.ID,
 			"title":    rec.Title,
+			"group":    rec.Group,
 			"archived": rec.Archived,
 			"updated":  rec.Updated.Format(time.RFC3339),
 		})

@@ -205,6 +205,12 @@ func (b *Backend) sendWithAttachments(text, refsJSON string) (map[string]interfa
 	if b.eng == nil {
 		return nil, errors.New("模型尚未配置")
 	}
+	// 与调度器共用一道门：避免"用户刚点发送、后台任务同时启动"的竞态。
+	b.runGate.Lock()
+	defer b.runGate.Unlock()
+	if b.schedBusy.Load() {
+		return nil, errors.New("后台任务正在运行，请稍候再发")
+	}
 	if b.eng.Running() {
 		return nil, errors.New("正在生成，请先停止或等待完成")
 	}
