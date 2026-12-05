@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 
+	"win7harness/internal/sandbox"
 	"win7harness/internal/win32"
 )
 
@@ -20,7 +21,17 @@ func killProcessTreePS(pid int) {
 	_ = c.Run()
 }
 
-func assignJob(pid int) (uintptr, bool) { return win32.AssignKillOnCloseJob(pid) }
+func assignJob(pid int) (uintptr, bool) {
+	// MCP 服务常在 IDE 里长期驻留：内存上限防失控，CPU 上限给得很宽
+	// （4 小时用户态 CPU），正常服务远达不到；进程数不设限，避免
+	// Playwright/浏览器这类合法多进程服务被误杀。
+	procMem, jobMem := sandbox.MemoryLimits()
+	return win32.AssignJob(pid, win32.JobLimits{
+		ProcessMemory: procMem,
+		JobMemory:     jobMem,
+		CPUTime:       sandbox.LongLivedCPUQuota(),
+	})
+}
 
 func terminateJob(job uintptr) bool { return win32.TerminateJob(job, 1) }
 

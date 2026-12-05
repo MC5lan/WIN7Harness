@@ -66,7 +66,7 @@
 | 路径守卫 | `internal/core/guard.go`、`internal/tools/fs.go` | 工作区越界确认、系统目录拒绝、UNC 确认、junction/符号链接解析、大小写冲突 | 子进程自己访问任意路径；TOCTOU；用户确认后越界 |
 | stale 守卫 | `internal/tools/stale.go` | 读过又被外部改的文件，写前要求重读/确认 | 从未读过的文件；重启后基线丢失；确认后的二次改动窗口 |
 | 命令风险分级 | `internal/core/guard.go`、`internal/tools/exec_guard.go` | 明显破坏性命令、解释器、编码执行、全盘搜索 | 变量拼接、别名、编码串、写脚本再执行等绕过；不是 AST/沙箱 |
-| 子进程限额 | `internal/tools/exec_windows.go` | Job Object 内存/进程数/优先级限制；超时/停止杀进程树 | CPU 限额（Win7 不支持 rate control）；子进程文件/网络权限 |
+| 子进程限额 | `internal/tools/exec_windows.go`、`internal/sandbox` | Job Object 内存/进程数/优先级 + 总用户态 CPU 时间上限；MCP/LSP 也挂限额 Job；超时/停止杀进程树 | CPU rate control（Win7 不支持）；瞬时多核占用；子进程文件/网络权限 |
 | 受限令牌 | `internal/sandbox` + tools/lsp/mcp | 新配置默认 `restricted` 去最高权限；`low` 追加 Low IL；创建失败回退普通子进程 | 覆盖 run_command/run_tests/后台 task/MCP/LSP，hooks 走命令执行；Low IL 不能写普通工作区；没有 ACL、网络出口控制或 AppContainer |
 | 不可信内容标记 | `internal/agent/engine.go`、MCP/webfetch | 外部工具输出套边界，降低提示注入优先级 | 模型仍可能遵从注入；项目源码注释不全是 external |
 | 密钥保护 | `internal/core/secret_windows.go`、`portable_secret.go` | 标准模式 DPAPI；便携模式 PBKDF2+AES-256-GCM | 会话/日志加密；同用户进程读取解密后的内存；密码弱 |

@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,6 +19,7 @@ import (
 	"golang.org/x/text/transform"
 
 	"win7harness/internal/core"
+	"win7harness/internal/sandbox"
 )
 
 var (
@@ -34,6 +34,7 @@ const (
 	createNoWindow             = 0x08000000
 	createNewProcessGroup      = 0x00000200
 	jobObjectLimitKillOnClose  = 0x2000
+	jobObjectLimitJobTime      = 0x00000004
 	jobObjectLimitProcessMem   = 0x00000100
 	jobObjectLimitJobMem       = 0x00000200
 	jobObjectLimitActiveProc   = 0x00000008
@@ -63,27 +64,13 @@ type ioCounters struct {
 	OtherTransferCount  uint64
 }
 
-// childJobLimits 给工具子进程一套与机器档位匹配的上限：
-//   - 单个进程不能无限吃内存，否则 2GB Win7 会被一个 go test 拖死；
-//   - 整个 Job 也有总上限，防止并行子任务叠加；
+// configureChildJob 给工具子进程一套与机器档位匹配的上限：
+//   - 单个进程/整个 Job 的内存上限，防止 2GB Win7 被一个 go test 拖死；
 //   - 进程数上限挡住 fork 炸弹/失控构建；
+//   - CPU 时间上限（100ns 为单位）挡住空转进程；
 //   - BelowNormal 优先级让 UI 在 2 核老机上仍有响应。
-func childJobLimits() (procMem, jobMem uintptr) {
-	switch {
-	case runtime.GOARCH == "386":
-		return 512 << 20, 1200 << 20
-	case core.DetectProfile().Tier == "2G":
-		return 768 << 20, 1400 << 20
-	case core.DetectProfile().Tier == "4G":
-		return 1 << 30, 2 << 30
-	default:
-		// 32 位编译目标下 uintptr 存不下 4GB 常量，统一封顶 3GB。
-		return 2 << 30, 3 << 30
-	}
-}
-
-func configureChildJob(info *jobExtendedLimit) {
-	procMem, jobMem := childJobLimits()
+func configureChildJob(info *jobExtendedLimit, cpuLimit time.Duration) {
+	procMem, jobMem := sandbox.MemoryLimits()
 	info.BasicLimitInformation.LimitFlags = jobObjectLimitKillOnClose |
 		jobObjectLimitProcessMem | jobObjectLimitJobMem |
 		jobObjectLimitActiveProc | jobObjectLimitPriority
@@ -91,6 +78,10 @@ func configureChildJob(info *jobExtendedLimit) {
 	info.BasicLimitInformation.PriorityClass = belowNormalPriorityClass
 	info.ProcessMemoryLimit = procMem
 	info.JobMemoryLimit = jobMem
+	if cpuLimit > 0 {
+		info.BasicLimitInformation.LimitFlags |= jobObjectLimitJobTime
+		info.BasicLimitInformation.PerJobUserTimeLimit = int64(cpuLimit / (100 * time.Nanosecond))
+	}
 }
 
 func setJobInfo(job uintptr, info *jobExtendedLimit) bool {
@@ -108,9 +99,9 @@ func setJobInfo(job uintptr, info *jobExtendedLimit) bool {
 
 // setChildJobLimits 设置完整限额；若系统拒绝（极老/受限环境），
 // 至少退回 KILL_ON_JOB_CLOSE，保证父进程退出时能带走整棵进程树。
-func setChildJobLimits(job uintptr) bool {
+func setChildJobLimits(job uintptr, cpuLimit time.Duration) bool {
 	info := jobExtendedLimit{}
-	configureChildJob(&info)
+	configureChildJob(&info, cpuLimit)
 	if setJobInfo(job, &info) {
 		return true
 	}
@@ -244,8 +235,8 @@ func runShellMode(cmdline, cwd string, timeout time.Duration, extraEnv []string,
 	jobOK := false
 	if job == 0 {
 		core.Logf("tools: CreateJobObject 失败，杀树只能靠 taskkill /T 兜底")
-	} else if !setChildJobLimits(job) {
-		core.Logf("tools: SetInformationJobObject 失败，内存/进程数限制与 KillOnClose 均未生效")
+	} else if !setChildJobLimits(job, sandbox.CPUQuota(timeout)) {
+		core.Logf("tools: SetInformationJobObject 失败，内存/CPU/进程数限制与 KillOnClose 均未生效")
 	}
 
 	if err := cmd.Start(); err != nil {
