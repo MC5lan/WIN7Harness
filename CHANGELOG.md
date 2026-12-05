@@ -8,6 +8,7 @@
 
 ## [Unreleased]
 
+<<<<<<< HEAD
 ### 修复
 
 - **带图会话不再丢失**：`llm.Message` 补上 `UnmarshalJSON`，同时接受字符串和 OpenAI 多模态数组两种 `content`。此前带图片附件的消息保存成功、读回时却因“数组转字符串”失败，`sessionStore.list()` 会静默跳过整条会话，表现为重启后侧栏显示“还没有会话”。现有会话文件无需迁移，升级后即可恢复显示。
@@ -28,6 +29,12 @@
 - **修正 32 位 Job 结构对齐**：`internal/win32` 的 `JOBOBJECT_EXTENDED_LIMIT_INFORMATION` 在 386 上补 4 字节，避免 `SetInformationJobObject` 因 `ERROR_BAD_LENGTH` 静默失效。
 - **额度统一**：内存与 CPU 限额集中到 `internal/sandbox/limits.go`，命令、后台任务、MCP、LSP 共用；新增两架构布局与额度测试。
 - **边界更新**：文档改为“CPU 总时间有上限、rate control 没有”，网络出口与 ACL 仍未做。
+
+### token 预算口径
+
+- 导出 `agent.EstimateTokens`，明确 token 估算 API，避免“零命中”式误读；新增导出版本单测。
+- 新增 `docs/token-budget.md`：说明 CJK/ASCII 估算、真实 `prompt_tokens` 校准、已知偏差，以及为何不内嵌各模型 BPE 词表。
+- 更新 `known-limitations.md` / `ARCHITECTURE.md` / `docs/README.md`：把“需要真实 tokenizer”的旧口径改为“保守估算 + 校准”，真实 BPE 需先确定目标模型与词表。
 
 ## [3.5.0] - 2026-12-04
 
