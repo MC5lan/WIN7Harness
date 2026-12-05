@@ -247,6 +247,8 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("deleteKnowledge", b.deleteKnowledge)
 	_ = b.w.Bind("knowledgeDoc", b.knowledgeDoc)
 	_ = b.w.Bind("searchKnowledge", b.searchKnowledge)
+	_ = b.w.Bind("saveAgent", b.saveAgent)
+	_ = b.w.Bind("deleteAgent", b.deleteAgent)
 	_ = b.w.Bind("notices", b.notices)
 	_ = b.w.Bind("checkUpdate", b.checkUpdate)
 	_ = b.w.Bind("openKnown", b.openKnown)
