@@ -15,6 +15,7 @@
 | :--- | :--- | :--- |
 | 自检 | **75 PASS / 0 FAIL / 2 SKIP / 77**（5.86s） | **75 PASS / 0 FAIL / 2 SKIP / 77**（7.07s） |
 | WebView2 Fixed 109 UI 探针 | **215 / 215，0 failures，ok=true** | **215 / 215，0 failures，ok=true** |
+| 安装包 | **标准安装/卸载 exit=0；GUIDE/README/version 就位** | 32 位专用安装包，x64 VM 不能执行（WOW64 exe 已验证） |
 | 版本 | 3.6.0 | 3.6.0 |
 
 跳过项：ST16 模型连通性（未配置 Key）、ST40 Git 提交/回滚（VM 未装 Git）。
@@ -30,7 +31,7 @@ UI 探针覆盖：主入口、17 个设置分区、工作区分组、`@`/`/`、�
 - 自检 386：[evidence-v3.6.0/selftest-386.json](evidence-v3.6.0/selftest-386.json)、[md](evidence-v3.6.0/selftest-386.md)
 - UI amd64：[evidence-v3.6.0/ui-amd64.json](evidence-v3.6.0/ui-amd64.json)、[md](evidence-v3.6.0/ui-amd64.md)
 - UI 386：[evidence-v3.6.0/ui-386.json](evidence-v3.6.0/ui-386.json)、[md](evidence-v3.6.0/ui-386.md)
-- 运行日志：[selftest-run.log](evidence-v3.6.0/selftest-run.log)、[ui-run.log](evidence-v3.6.0/ui-run.log)
+- 运行日志：[selftest-run.log](evidence-v3.6.0/selftest-run.log)、[ui-run.log](evidence-v3.6.0/ui-run.log)、[install-amd64.log](evidence-v3.6.0/install-amd64.log)
 
 ## 复现
 
