@@ -55,5 +55,6 @@ powershell -ExecutionPolicy Bypass -File win7_ui_probe.ps1 `
 
 v3.6.0 在真实 Windows 7 SP1 VM 上：amd64 / 386 自检通过，WebView2 Fixed 109 UI 探针
 两架构均 215/215。386 安装包本身仍是 32 位专用（Inno `ArchitecturesAllowed=x86`），
-不能在 x64 宿主/VM 上跑安装回归；386 exe 已在 WOW64 下验证。完整安装包回归在
-amd64 上通过（标准安装/卸载/便携/覆盖升级/自检）。
+不能在 x64 宿主/VM 上跑安装回归；386 exe 已在 WOW64 下验证。amd64 安装器回归在
+开发机 Windows 上通过（标准安装/卸载/便携/覆盖升级/自检）；Win7 VM 上额外验证了
+标准安装/卸载以及 GUIDE/README/version 落盘。
