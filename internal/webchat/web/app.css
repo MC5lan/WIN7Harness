@@ -283,9 +283,6 @@
   }
   body[data-view="settings"] .side,
   body[data-view="automation"] .side { display: none; }
-  /* 设置/自动化隐藏主侧栏时，顶栏的侧栏按钮没有可打开的目标，直接隐藏，避免死按钮。 */
-  body[data-view="settings"] .side-open-btn,
-  body[data-view="automation"] .side-open-btn { display: none; }
   body[data-view="settings"] .top,
   body[data-view="automation"] .top,
   body[data-view="settings"] .main,
@@ -317,13 +314,7 @@
     .top { padding: 0 var(--sp-3); }
     .chat { width: calc(100% - 32px); }
     .composer { padding-left: var(--sp-3); padding-right: var(--sp-3); }
-    .side-open-btn { display: inline-flex; }
     .top-title { font-size: var(--fs-base); }
-  }
-
-  @media (min-width: 761px) {
-    .side-open-btn { display: none; }
-    .side-close-btn { display: none; }
   }
 }
 
@@ -405,6 +396,19 @@
     color: var(--text-secondary);
   }
   button.iconbtn:hover { background: var(--surface-sunken); color: var(--text-primary); }
+
+  /* 侧栏开关只在窄窗抽屉模式出现：桌面端侧栏常驻，两个按钮都没有目标，属于死按钮。
+     必须写在 components 层并带上 button 元素选择器，才能压过前面的
+     button.iconbtn { display: inline-flex }（同层、同特异性、后声明优先）。 */
+  button.side-open-btn,
+  button.side-close-btn { display: none; }
+  @media (max-width: 760px) {
+    button.side-open-btn,
+    button.side-close-btn { display: inline-flex; }
+    body.side-open button.side-open-btn { display: none; }
+  }
+  body[data-view="settings"] button.side-open-btn,
+  body[data-view="automation"] button.side-open-btn { display: none; }
 
   /* ── 表单控件 ── */
   input, select, textarea {
