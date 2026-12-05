@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"win7harness/internal/core"
+	"win7harness/internal/sandbox"
 )
 
 // bgProc 是后台任务的进程句柄。Windows 上挂 Job Object，
@@ -33,7 +34,7 @@ func (w sinkWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func startBgProc(cmdline, cwd string, sink func([]byte), sandboxMode string) (*bgProc, error) {
+func startBgProc(cmdline, cwd string, sink func([]byte), sandboxMode string, ttl time.Duration) (*bgProc, error) {
 	cmd := shellCommand(cmdline)
 	if cwd != "" {
 		cmd.Dir = cwd
@@ -64,8 +65,8 @@ func startBgProc(cmdline, cwd string, sink func([]byte), sandboxMode string) (*b
 	job, _, _ := procCreateJobObjectW.Call(0, 0)
 	if job == 0 {
 		core.Logf("tools: 后台任务 CreateJobObject 失败，杀树靠 taskkill /T 兜底")
-	} else if !setChildJobLimits(job) {
-		core.Logf("tools: 后台任务 SetInformationJobObject 失败，内存/进程数限制与 KillOnClose 均未生效")
+	} else if !setChildJobLimits(job, sandbox.CPUQuota(ttl)) {
+		core.Logf("tools: 后台任务 SetInformationJobObject 失败，内存/CPU/进程数限制与 KillOnClose 均未生效")
 	}
 
 	if err := cmd.Start(); err != nil {

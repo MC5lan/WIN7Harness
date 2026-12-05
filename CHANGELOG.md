@@ -6,6 +6,15 @@
 > `docs/使用说明.txt` 整理；v1.33.0 之后主要依据使用说明的版本章节归纳。
 > 没有对应文档的版本（v1.12.0–v1.15.0、v1.18.0）不臆造内容，只标注缺口。
 
+## [Unreleased]
+
+### 沙箱
+
+- **子进程有 CPU 时间上限**：命令/测试按墙钟超时折算 Job Object 的 `PerJobUserTimeLimit`，后台任务按 TTL 折算；MCP/LSP 这类常驻子进程也挂上内存与 4 小时 CPU 上限的 Job。
+- **修正 32 位 Job 结构对齐**：`internal/win32` 的 `JOBOBJECT_EXTENDED_LIMIT_INFORMATION` 在 386 上补 4 字节，避免 `SetInformationJobObject` 因 `ERROR_BAD_LENGTH` 静默失效。
+- **额度统一**：内存与 CPU 限额集中到 `internal/sandbox/limits.go`，命令、后台任务、MCP、LSP 共用；新增两架构布局与额度测试。
+- **边界更新**：文档改为“CPU 总时间有上限、rate control 没有”，网络出口与 ACL 仍未做。
+
 ## [3.5.0] - 2026-12-04
 
 ### MCP 与安全加固

@@ -26,7 +26,7 @@
 - 权限模式：`ask`（默认）/ `auto` / `plan`。
 - 命令守卫：只读白名单自动放行；未知/写命令默认询问；高危命令强制确认或拒绝。
 - 沙箱：新配置默认 `restricted`（受限令牌），另有 `low`（+ Low IL）与 `off`（兼容）；覆盖命令、后台任务、MCP、LSP，hooks 走命令执行；不是 AppContainer，不提供文件系统强隔离。
-- 子进程：Job Object 限制内存、进程数与优先级；取消/超时会收整棵进程树。
+- 子进程：Job Object 限制内存、进程数、优先级与总用户态 CPU 时间；取消/超时会收整棵进程树。Win7 不支持 CPU rate control。
 - 路径：`Clean + EvalSymlinks`，junction/符号链接越界按工作区外处理。
 - 更新：`signature_v2`（Ed25519）+ SHA256SUMS；v1 signature 兼容已移除。
 
