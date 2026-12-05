@@ -31,6 +31,64 @@ func LoadReport(path string) (Report, error) {
 	return r, nil
 }
 
+// CheckBaseline 检查已发布基线能否继续使用，不调用模型。
+//
+// errors 表示基线不可用（缺任务、重复任务、未知任务、状态非法）；
+// warnings 表示仍可用但已过期（版本不一致、未标注模型、计数字段不一致）。
+// 版本不一致不直接失败，因为公开 CI 通常没有跑真实模型的凭据；发布前应
+// 用 -strict-baseline 把 warning 也当成失败，强制刷新基线。
+func CheckBaseline(base Report, tasks []Task, currentVersion string) (warnings, errs []string) {
+	if len(base.Results) == 0 {
+		return nil, []string{"基线没有 results"}
+	}
+	known := make(map[string]bool, len(tasks))
+	for _, t := range tasks {
+		known[t.ID] = true
+	}
+	seen := make(map[string]int, len(base.Results))
+	pass, fail := 0, 0
+	for _, r := range base.Results {
+		seen[r.ID]++
+		switch r.Status {
+		case "pass":
+			pass++
+		case "fail":
+			fail++
+		default:
+			errs = append(errs, fmt.Sprintf("任务 %s 的状态 %q 非法", r.ID, r.Status))
+		}
+	}
+	for _, t := range tasks {
+		switch seen[t.ID] {
+		case 0:
+			errs = append(errs, "基线缺少任务 "+t.ID)
+		case 1:
+			// ok
+		default:
+			errs = append(errs, fmt.Sprintf("基线重复任务 %s（%d 次）", t.ID, seen[t.ID]))
+		}
+	}
+	for id := range seen {
+		if !known[id] {
+			errs = append(errs, "基线包含未知任务 "+id)
+		}
+	}
+	if base.Pass != pass || base.Fail != fail {
+		warnings = append(warnings, fmt.Sprintf("基线 pass/fail=%d/%d 与 results 统计=%d/%d 不一致", base.Pass, base.Fail, pass, fail))
+	}
+	if strings.TrimSpace(base.Version) == "" {
+		warnings = append(warnings, "基线未标注版本")
+	} else if strings.TrimSpace(currentVersion) != "" && base.Version != currentVersion {
+		warnings = append(warnings, fmt.Sprintf("基线版本 %s 与当前 %s 不一致，发布前应重跑模型并更新", base.Version, currentVersion))
+	}
+	if strings.TrimSpace(base.Model) == "" {
+		warnings = append(warnings, "基线未标注模型")
+	}
+	sort.Strings(warnings)
+	sort.Strings(errs)
+	return warnings, errs
+}
+
 // Comparison 是当前报告与基线的逐任务差异。
 type Comparison struct {
 	BasePass    int      `json:"base_pass"`

@@ -47,6 +47,36 @@ go test ./... -count=1
 powershell -ExecutionPolicy Bypass -File scripts\installer_regression.ps1
 ```
 
+### bench 基线
+
+bench 是真实模型端到端门（22 个 Go fixture）。公开 CI 没有凭据时只跑
+`-check-baseline`，校验基线结构与任务集；它会提示版本漂移，但不会把 warning 当成失败：
+
+```powershell
+go run ./cmd/bench -check-baseline -baseline docs/bench-baseline-v2.1.0-win7.json
+```
+
+发布前若配置了 `BENCH_BASE_URL` / `BENCH_API_KEY`，应重跑并刷新基线：
+
+```powershell
+$env:BENCH_BASE_URL = "https://your-endpoint/v1"
+$env:BENCH_API_KEY  = "..."   # 只放环境变量，不要写进命令行或仓库
+go run ./cmd/bench `
+  -model deepseek-flash `
+  -baseline docs/bench-baseline-v2.1.0-win7.json `
+  -gate -out bench-out `
+  -write-baseline docs/bench-baseline-v<新版本>-win7.json
+```
+
+刷新后同步三处引用，再用 `-strict-baseline` 确认版本已对齐：
+
+- `.github/workflows/bench.yml` 的 `-baseline`
+- `.github/workflows/ci.yml` 的 `-baseline`
+- `internal/bench/compare_test.go` 的基线路径列表
+
+没有模型凭据时，验证文档必须明确写“bench 未在 v<新版本> 重跑”，不能拿旧基线冒充
+新版本成绩。
+
 ## 3. 打 tag
 
 ```bash

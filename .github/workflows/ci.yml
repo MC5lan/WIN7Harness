@@ -147,6 +147,10 @@ jobs:
         # 这里单独跑，改 internal/bench 生成逻辑时也必须通过。
         if: runner.os == 'Windows'
         run: go test -tags benchfixtures ./internal/bench -count=1 -timeout 10m
+      - name: bench 基线结构与任务集
+        # 不调用模型，确保公开基线仍覆盖当前 22 个任务；版本漂移只告警，不阻断 PR。
+        if: runner.os == 'Windows'
+        run: go run ./cmd/bench -check-baseline -baseline docs/bench-baseline-v2.1.0-win7.json
       - name: 单测（Windows 386 关键包）
         # Win7 的 32 位用户仍占大头；386 的 Job Object 布局、MSAA、int 溢出
         # 在 amd64 上测不出来。这里只跑关键包，成本约 1 分钟。

@@ -70,7 +70,7 @@ The previous 41 base cases mostly checked individual tools. v3.4.0 adds real age
 - **A02 fix a failing test**: the Agent reads a deliberately broken Go file, edits it, runs tests, and an independent verifier confirms the result.
 - **No external model**: the mock endpoint runs in-process; no API key or network required, so CI can run it deterministically.
 - **Failure attribution**: reports distinguish `tool`, `agent` and `timeout` failures instead of treating every red case as “the model is bad”.
-- **Report upgrade**: `evalrun` prints base / agent / model pass@1. Current suite: **43 cases (41 base + 2 agent), 100%, ~21s**.
+- **Report upgrade**: `evalrun` prints base / agent / model pass@1. Current **offline suite: 43 cases (41 base + 2 scripted agent), 100%, ~21s**; live model A03 is not part of that 100%.
 
 ## What's new in v3.3.0: drag, drop and paste attachments
 
@@ -134,16 +134,16 @@ The point: P0 made quality measurable, P1 made long sessions recoverable, P2 tig
 
 | Claim | How to verify |
 | :--- | :--- |
-| Runs on real Win7 SP1, not just cross-compiled | Win7 SP1 x64 VM: amd64/386 selftest **75 PASS / 0 FAIL / 2 SKIP**; see [v3.5.0 selftest](docs/win7-validation-20261204-v350.md) and [unified validation](docs/win7-validation-20261204.md) |
+| Runs on real Win7 SP1, not just cross-compiled | Win7 SP1 x64 VM: amd64/386 selftest **75 PASS / 0 FAIL / 2 SKIP**; see [2026-12-04 validation summary](docs/win7-validation-20261204.md) (v3.2.0–v3.5.0) |
 | Bundled WebView2 Fixed 109, no Evergreen | Same VM: amd64/386 UI probe **123/123, 0 failures**; package contains `WebView2\109.0.1518.78\{x64|x86}` |
 | 32/64-bit separate delivery | Separate Setup/ZIP; 386 tested under WOW64 on Win7 x64 |
 | Ask-by-default command policy | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
 | Crash/interruption recovery | `/resume` rebuilds turnlog; `go test ./internal/agent -run TestRecover` |
 | One-click crash evidence | Export bundle from Notifications; core test verifies zip contents; no auto-upload |
-| Reproducible eval, not vibes | `go run ./cmd/evalrun`: 41 base + 2 agent = 43 cases, base/agent pass@1 100%, ~21s |
+| Reproducible eval, not vibes | `go run ./cmd/evalrun`: offline 41 base + 2 scripted agent = 43 cases, base/agent pass@1 100%, ~21s; live model A03 is separate and not counted |
 | No update downgrade | `latest.json` requires `signature_v2`; v1-only manifests are rejected |
 
-The **128** UI checks are the v3.3.0 host smoke result after adding attachment drag/paste checks. The archived Win7 baseline remains **123/123**; the new checks are offline and can be included in the next interactive Win7 run.
+Host UI smoke grew from **124** to **130** checks between v3.2.0 and v3.5.0. The archived Win7 baseline remains **123/123**; the new checks are offline and can be included in the next interactive Win7 run.
 
 ---
 
@@ -151,26 +151,28 @@ The **128** UI checks are the v3.3.0 host smoke result after adding attachment d
 
 v3.1.2 established the fixed base eval; v3.4.0 added an agent layer; v3.5.0 adds an optional live-model layer:
 
-| Metric | Result |
-| :--- | :--- |
-| Base cases | 41 |
-| Agent cases | 2 |
-| Model cases | 1 (skipped by default) |
-| Pass / fail / skip | 43 / 0 / 1 |
-| **pass@1 (base)** | **100.0%** |
-| **pass@1 (agent)** | **100.0%** |
-| **pass@1 (model)** | not run (needs `-model`) |
-| Total time | ~22 s |
+| Layer | Cases | Runs by default | Counted in 43/100% | Notes |
+| :--- | ---: | :--- | :--- | :--- |
+| base | 41 | yes | yes | Toolchain: file I/O, patch, search, command boundaries, path guards |
+| agent | 2 | yes | yes | Scripted local endpoint drives the real `Engine`; **not a live model** |
+| model | 1 (A03) | no | no | Requires `-model` + endpoint/key; incurs real cost |
 
 ```bash
-# CI / default local: base + agent, 43 cases
+# CI / default local: offline suite, 41 base + 2 scripted agent = 43 cases
 go run ./cmd/evalrun
 
 # Optional: add the live-model case (requires configured endpoint/key, incurs cost)
 go run ./cmd/evalrun -model
 ```
 
-The base layer is model-independent and covers file I/O, patch review, search/index, command boundaries, project memory, path guards, Go tests and diagnostics. The model layer requires an API key and runs separately.
+**Reporting rule**: quote this as “offline suite 43/43; live model not run”. The 43/100%
+result covers tooling and the Agent loop, not end-to-end model capability; A03 is skipped
+by default/CI and is not folded into that number.
+
+**bench is the separate model-layer gate**: 22 Go fixtures. Its latest real Win7 run was
+v2.1.0 (22/22, deepseek-flash, 258.2s, 2026-11-30); v3.5.0 has not been re-run. Without
+`BENCH_BASE_URL` / `BENCH_API_KEY`, public CI only validates baseline structure and the
+task set; it does not produce a model score.
 
 ---
 
@@ -306,7 +308,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-Current Win7 evidence: amd64 UI probe **123/123**, 386 (WOW64) UI probe **123/123**, selftest **75 PASS / 0 FAIL / 2 SKIP**. v3.5.0 selftest: [20261204-v350](docs/win7-validation-20261204-v350.md); full UI baseline: [2026-12-04 unified validation](docs/win7-validation-20261204.md).
+Current Win7 evidence: amd64/386 UI probe **123/123**, selftest **75 PASS / 0 FAIL / 2 SKIP**; full record: [2026-12-04 validation summary](docs/win7-validation-20261204.md) (v3.2.0–v3.5.0).
 
 ---
 
