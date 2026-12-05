@@ -55,7 +55,7 @@
   <aside class="side" id="side">
     <div class="side-top">
       <div class="brand">
-        <span class="brand-mark"><svg class="ico" aria-hidden="true"><use href="#i-logo"/></svg></span>
+        <span class="brand-mark"><img class="brand-logo" src="{{APP_LOGO}}" alt=""></span>
         <span class="brand-text"><b>WIN7 Harness</b><small>本地编程智能体</small></span>
       </div>
       <button class="iconbtn side-close-btn" data-onclick="toggleSide(false)" title="收起侧栏" aria-label="收起侧栏"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
@@ -104,6 +104,7 @@
       <button class="cmdbtn" data-onclick="openPalette()" title="命令面板"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg><kbd>Ctrl K</kbd></button>
       <button class="iconbtn taskbtn" id="taskBtn" data-onclick="toggleTaskPanel()" title="任务看板" aria-label="任务看板"><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg><span class="taskbadge" id="taskBadge" hidden></span></button>
       <button class="iconbtn bellbtn" id="bellBtn" data-onclick="toggleNotices()" title="通知" aria-label="通知"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span class="bellbadge" id="bellBadge" hidden></span></button>
+      <button class="fsbtn" id="fsBtn" data-onclick="toggleFullscreen()" title="全屏（F11）">全屏</button>
       <button class="iconbtn" data-onclick="cycleTheme()" title="切换主题" aria-label="切换主题"><svg class="ico" aria-hidden="true"><use href="#i-theme"/></svg></button>
     </div>
     <div class="noticepop" id="noticePop" hidden></div>
@@ -118,16 +119,17 @@
     <div class="pane is-empty" id="chatpane">
       <div class="chatwrap">
         <div class="emptyhero" id="emptyHero">
-          <div class="emptymark"><svg class="ico" aria-hidden="true"><use href="#i-logo"/></svg></div>
-          <h1>今天想做什么？</h1>
-          <p>读代码、改文件、跑命令、跑测试、看 diff、提交 Git。配置只保存在本机。</p>
+          <div class="emptymark"><img class="hero-logo" src="{{APP_LOGO}}" alt=""></div>
+          <h1>今天想做点什么？</h1>
+          <p>用大白话说就行——读代码、改文件、跑命令、跑测试、看 diff、提交 Git 都交给我。配置只存在这台电脑上。</p>
           <div class="emptychips">
-            <button data-onclick="fillPrompt('梳理这个仓库的结构，告诉我入口和主要模块')">梳理仓库结构</button>
-            <button data-onclick="fillPrompt('运行测试，修复失败的用例')">跑测试并修复</button>
-            <button data-onclick="fillPrompt('审查当前改动，指出问题并给出修改建议')">审查当前改动</button>
-            <button data-onclick="fillPrompt('解释这个函数的作用，并补充单元测试')">解释并补测试</button>
-            <button data-onclick="openResearchModal()">深度研究</button>
+            <button title="点一下填入，双击直接发送" data-onclick="fillPrompt('梳理这个仓库的结构，告诉我入口和主要模块')" data-ondblclick="sendPrompt('梳理这个仓库的结构，告诉我入口和主要模块')">梳理仓库结构</button>
+            <button title="点一下填入，双击直接发送" data-onclick="fillPrompt('运行测试，修复失败的用例')" data-ondblclick="sendPrompt('运行测试，修复失败的用例')">跑测试并修复</button>
+            <button title="点一下填入，双击直接发送" data-onclick="fillPrompt('审查当前改动，指出问题并给出修改建议')" data-ondblclick="sendPrompt('审查当前改动，指出问题并给出修改建议')">审查当前改动</button>
+            <button title="点一下填入，双击直接发送" data-onclick="fillPrompt('解释这个函数的作用，并补充单元测试')" data-ondblclick="sendPrompt('解释这个函数的作用，并补充单元测试')">解释并补测试</button>
+            <button title="后台独立搜索并生成带来源的报告" data-onclick="openResearchModal()">深度研究</button>
           </div>
+          <p class="emptyhint">点一下填进输入框，回车就发；双击直接发。</p>
         </div>
         <div class="chat" id="chat" hidden></div>
       </div>
@@ -136,7 +138,7 @@
         <div class="composerbox" id="composerBox">
           <div class="attachbar" id="attachBar" hidden></div>
           <div class="mentionbar" id="mentionBar" hidden></div>
-          <textarea id="input" placeholder="给 WIN7 Harness 发送消息；@ 添加上下文，/ 调用指令" autocomplete="off" rows="1"></textarea>
+          <textarea id="input" placeholder="有什么要我做的？直接说就行（@ 引用文件 · / 调指令 · Enter 发送）" autocomplete="off" rows="1"></textarea>
           <input id="attachInput" type="file" multiple hidden data-onchange="attachInputChanged(this)">
           <div class="assistpanel" id="assistPanel" hidden></div>
           <div class="groupmenu" id="groupMenu" hidden>
@@ -165,7 +167,7 @@
         </div>
         <div class="statusbar" id="statusbar" role="status" aria-live="polite">
           <div class="statusleft"><span class="statusdot" aria-hidden="true"></span><span id="status">准备中…</span></div>
-          <span id="usage" class="status-right"></span><span class="ai-note">内容由 AI 生成，请核实重要信息</span>
+          <span id="usage" class="status-right"></span><span class="ai-note">AI 写的，重要决定前先核对一下</span>
         </div>
       </div>
     </div>
@@ -179,35 +181,35 @@
           </div>
           <div class="snav-group">
             <div class="snav-title">连接</div>
-            <button class="snavitem active" data-tab="model" data-onclick="setSettingsTab('model')">模型与上下文</button>
-            <button class="snavitem" data-tab="network" data-onclick="setSettingsTab('network')">网络与更新</button>
+            <button class="snavitem active" data-tab="model" data-onclick="setSettingsTab('model')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-key"/></svg>模型与上下文</button>
+            <button class="snavitem" data-tab="network" data-onclick="setSettingsTab('network')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-globe"/></svg>网络与更新</button>
           </div>
           <div class="snav-group">
             <div class="snav-title">行为</div>
-            <button class="snavitem" data-tab="perm" data-onclick="setSettingsTab('perm')">权限与安全</button>
-            <button class="snavitem" data-tab="auto" data-onclick="setSettingsTab('auto')">自动化执行</button>
-            <button class="snavitem" data-tab="budget" data-onclick="setSettingsTab('budget')">预算与成本</button>
+            <button class="snavitem" data-tab="perm" data-onclick="setSettingsTab('perm')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-alert"/></svg>权限与安全</button>
+            <button class="snavitem" data-tab="auto" data-onclick="setSettingsTab('auto')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-clock"/></svg>自动化执行</button>
+            <button class="snavitem" data-tab="budget" data-onclick="setSettingsTab('budget')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-list"/></svg>预算与成本</button>
           </div>
           <div class="snav-group">
             <div class="snav-title">外观</div>
-            <button class="snavitem" data-tab="look" data-onclick="setSettingsTab('look')">界面与体验</button>
+            <button class="snavitem" data-tab="look" data-onclick="setSettingsTab('look')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-theme"/></svg>界面与体验</button>
           </div>
           <div class="snav-group">
             <div class="snav-title">工作区与工具</div>
-            <button class="snavitem" data-tab="workspace" data-onclick="setSettingsTab('workspace')">工作区</button>
-            <button class="snavitem" data-tab="knowledge" data-onclick="setSettingsTab('knowledge')">资料库</button>
-            <button class="snavitem" data-tab="research" data-onclick="setSettingsTab('research')">深度研究</button>
-            <button class="snavitem" data-tab="extensions" data-onclick="setSettingsTab('extensions')">扩展</button>
-            <button class="snavitem" data-tab="usage" data-onclick="setSettingsTab('usage')">用量与成本</button>
-            <button class="snavitem" data-tab="sessions" data-onclick="setSettingsTab('sessions')">会话归档</button>
-            <button class="snavitem" data-tab="remote" data-onclick="setSettingsTab('remote')">远程指挥台</button>
-            <button class="snavitem" data-tab="compare" data-onclick="setSettingsTab('compare')">并列比较</button>
+            <button class="snavitem" data-tab="workspace" data-onclick="setSettingsTab('workspace')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>工作区</button>
+            <button class="snavitem" data-tab="knowledge" data-onclick="setSettingsTab('knowledge')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-archive"/></svg>资料库</button>
+            <button class="snavitem" data-tab="research" data-onclick="setSettingsTab('research')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>深度研究</button>
+            <button class="snavitem" data-tab="extensions" data-onclick="setSettingsTab('extensions')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-tool"/></svg>扩展</button>
+            <button class="snavitem" data-tab="usage" data-onclick="setSettingsTab('usage')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-spark"/></svg>用量与成本</button>
+            <button class="snavitem" data-tab="sessions" data-onclick="setSettingsTab('sessions')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-chat"/></svg>会话归档</button>
+            <button class="snavitem" data-tab="remote" data-onclick="setSettingsTab('remote')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-terminal"/></svg>远程指挥台</button>
+            <button class="snavitem" data-tab="compare" data-onclick="setSettingsTab('compare')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-panel"/></svg>并列比较</button>
           </div>
           <div class="snav-group">
             <div class="snav-title">维护</div>
-            <button class="snavitem" data-tab="diagnostics" data-onclick="setSettingsTab('diagnostics')">自检与诊断</button>
-            <button class="snavitem" data-tab="notices" data-onclick="setSettingsTab('notices')">通知</button>
-            <button class="snavitem" data-tab="tools" data-onclick="setSettingsTab('tools')">关于与工具</button>
+            <button class="snavitem" data-tab="diagnostics" data-onclick="setSettingsTab('diagnostics')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-flask"/></svg>自检与诊断</button>
+            <button class="snavitem" data-tab="notices" data-onclick="setSettingsTab('notices')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-bell"/></svg>通知</button>
+            <button class="snavitem" data-tab="tools" data-onclick="setSettingsTab('tools')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-gear"/></svg>关于与工具</button>
           </div>
         </aside>
         <div class="settings-main">

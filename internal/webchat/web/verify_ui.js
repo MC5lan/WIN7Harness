@@ -53,6 +53,8 @@ const jsIcons2 = [...js.matchAll(/return '(i-[a-z]+)'/g)].map(m => m[1]);
 const missing = [...new Set([...jsIcons, ...jsIcons2])].filter(n => !html.includes('id="' + n + '"'));
 ok('JS 引用的图标都已定义', missing.length === 0, missing.join(','));
 ok('SVG 字符串不直接 appendChild', !/appendChild\(ico\(/.test(js));
+ok('品牌标记用应用图标本体', /\{\{APP_LOGO\}\}/.test(html) && /class="brand-logo"/.test(html) && /class="hero-logo"/.test(html));
+ok('onboarding 仍用精灵 logo', /id="i-logo"/.test(html) && /onboard-mark/.test(html));
 
 // ── 4. 令牌体系 ──
 section('设计令牌');
@@ -122,7 +124,7 @@ ok('自动滚动保护保留', /autoScroll=chat\.scrollTop\+chat\.clientHeight>=
 ok('流式渲染保留', /renderMarkdownAndFollow/.test(js));
 ok('Markdown 代码块/表格', /md-code/.test(js) && /md-table/.test(js) && /md-quote/.test(js));
 ok('工具折叠记忆保留', /w7h\.tools\./.test(js));
-ok('发送前未配置跳设置', /请先配置模型端点与 API Key/.test(js));
+ok('发送前未配置跳设置', /还没配置模型，先填端点和 API Key/.test(js) && /function focusFirstMissing/.test(js));
 ok('slash 命令保留', /window\.slash/.test(js));
 ok('Ctrl+K 面板保留', /toLowerCase\(\)==='k'/.test(js));
 ok('Ctrl+, 设置快捷键', /e\.key===','/.test(js) && /showView\('settings'\)/.test(js));
