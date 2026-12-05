@@ -22,7 +22,8 @@
 </p>
 
 > [!NOTE]
-> **Status: v3.5.0, actively maintained.** Chinese is the primary documentation language. MIT licensed; commercial use is allowed under the license.
+> **Status: v3.6.0, actively maintained.** Chinese is the primary documentation language. MIT licensed; commercial use is allowed under the license.
+> **Start here: [full user guide (Chinese)](GUIDE.md)** — every feature, parameter, limit and troubleshooting step.
 
 ---
 
@@ -32,21 +33,36 @@
 
 | Platform | Installer | Portable |
 | :--- | :--- | :--- |
-| **Windows 7 x64** | [`WIN7Harness-v3.5.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.5.0-amd64-Setup.exe) (~156 MB) | [`...-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.5.0-amd64-win7.zip) |
-| **Windows 7 x86** | [`WIN7Harness-v3.5.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.5.0-386-Setup.exe) (~143 MB) | [`...-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.5.0-386-win7.zip) |
+| **Windows 7 x64** | [`WIN7Harness-v3.6.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.6.0-amd64-Setup.exe) (~151 MB) | [`...-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.6.0-amd64-win7.zip) |
+| **Windows 7 x86** | [`WIN7Harness-v3.6.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.6.0-386-Setup.exe) (~137 MB) | [`...-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.6.0-386-win7.zip) |
 
 Each installer contains only the matching EXE and WebView2 runtime. There is no combined dual-architecture package.
 
 ### Gitee (China code mirror)
 
-The Gitee repository mirrors the source and the `v3.5.0` tag. Large release attachments remain on GitHub because Gitee limits each attachment to 100 MB.
+The Gitee repository mirrors the source and the `v3.6.0` tag. Large release attachments remain on GitHub because Gitee limits each attachment to 100 MB.
 
 - [Gitee mirror](https://gitee.com/mc5lan/WIN7Harness)
-- [GitHub Release v3.5.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.5.0)
+- [GitHub Release v3.6.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.6.0)
 
 > Source, version and license match GitHub. Large assets are split and mirrored by the `Sync Gitee Release` workflow; it can also be triggered manually for any tag.
 
 ---
+
+## What's new in v3.6.0: the workspace release
+
+- **Workspace groups**: sessions are grouped by local directories; the composer picker can search, create groups, or pick a folder; switching a group switches the working directory and restores it when reopening a session.
+- **Composer helpers**: `@` references files/sessions/skills/knowledge documents/commands; `/` opens built-in and custom commands; attachments support drag-drop/paste/images.
+- **Scheduled tasks and directory watches**: create, run now, pause/delete; an isolated engine runs in the background without interrupting chats; missed windows are caught up once; failures appear in notifications and run history.
+- **Knowledge base**: import UTF-8/GBK text, Markdown and code; dedupe, full-text search, view/delete; `@知识库` injects document text on demand.
+- **Assistants and experts**: built-in skills as assistants, custom skills as experts, `.harness/agents` subagents and MCP connectors in one page; create/delete subagents there.
+- **Task board**: a top-bar drawer shows `todo_write` items, progress, current phase, running subagents and goal status.
+- **Deep research**: quick/standard/deep modes; background search, fetch, cross-check, cited Markdown reports, offline HTML export.
+- **Window/UI**: default fullscreen and F11 toggle, close-to-tray, answer copy, double-click rename/send, `Ctrl+S`, refreshed copy/typography.
+- **Fixes**: binding/function name collisions that broke open directory/delete/export; diagnostics button ID; usage status line.
+- **Docs**: full Chinese [GUIDE.md](GUIDE.md) shipped in installers and portable ZIPs.
+
+> Validation: `go test ./...`; UI static check 69/0; binding audit 0 fatal; WebView2 Fixed 109 UI probe **215/215** on amd64 and **215/215** on 386 WOW64. **Verified on a real Win7 SP1 VM**: both architectures passed 75/0/2 selftest and 215/215 UI probe; see [2026-12-06 Win7 validation](docs/win7-validation-20261206-v360.md).
 
 ## What's new in v3.5.0: MCP wiring and sandbox hardening
 
@@ -313,7 +329,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-Current Win7 evidence: amd64/386 UI probe **123/123**, selftest **75 PASS / 0 FAIL / 2 SKIP**; full record: [2026-12-04 validation summary](docs/win7-validation-20261204.md) (v3.2.0–v3.5.0).
+v3.6.0 current evidence: on a **real Win7 SP1 VM**, both amd64 and 386 passed selftest **75/0/2** and the WebView2 Fixed 109 UI probe **215/215**. Full record: [2026-12-06 Win7 validation](docs/win7-validation-20261206-v360.md); raw reports are under `docs/evidence-v3.6.0/`.
 
 ---
 
@@ -329,6 +345,7 @@ Current Win7 evidence: amd64/386 UI probe **123/123**, selftest **75 PASS / 0 FA
 | [Threat model](docs/threat-model.md) | Assets, trust boundaries and mitigations |
 | [Known limitations](docs/known-limitations.md) | Current gaps |
 | [Win7 validation](docs/win7-validation.md) | Test criteria and evidence |
+| **[v3.6.0 Win7 VM validation](docs/win7-validation-20261206-v360.md)** | **Real Win7 SP1 VM: selftest 75/0/2 ×2; UI probe 215/215 ×2** |
 | [Changelog](CHANGELOG.md) | Version history |
 | [Contributing](CONTRIBUTING.md) | Build, validation and PR rules |
 

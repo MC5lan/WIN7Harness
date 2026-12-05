@@ -159,26 +159,25 @@ UI 的 124–130 项新增检查目前只有 host smoke；bench 的 v3.5.0 模�
 
 ---
 
-## 2026-12-06 追加：v3.6.0 候选（未发布）
+## 2026-12-06 追加：v3.6.0 发布前验证（开发机 + Win7 SP1 VM）
 
 本轮新增工作区分组、`@` 上下文、定时任务/目录守护、资料库、助理/专家页、任务看板、
-深度研究与报告导出，以及界面/全屏/托盘改造。下表是开发机 WebView2 结果，
-**不是 Win7 SP1 真机证据**；真机 VM 仍需按 `scripts/win7_validation.ps1` 与
-`scripts/win7_ui_probe.ps1` 补跑后才能发版。
+深度研究与报告导出，以及界面/全屏/托盘改造。开发机与 Win7 SP1 x64 VM 均已完成验证；
+原始报告见 [win7-validation-20261206-v360.md](win7-validation-20261206-v360.md)。
 
 | 项 | 结果 | 口径 |
 | :--- | :--- | :--- |
 | `go build ./...` | 通过 | 开发机 Go 1.20.14 |
 | `go test ./...` | 全绿 | 含 webchat 新增单测 |
-| UI 静态检查 `verify_ui.js` | **68 / 0** | 开发机 |
+| UI 静态检查 `verify_ui.js` | **69 / 0** | 开发机 |
 | 绑定审计 `scripts/audit_ui.js` | **0 致命 / 1 提示** | 提示为历史遗留 `send` 绑定 |
-| WebView2 Fixed 109 UI 探针（amd64） | **212 / 212，0 errors** | 开发机，使用随包 109.0.1518.78 x64 |
-| WebView2 Fixed 109 UI 探针（386 WOW64） | **212 / 212，0 errors** | 开发机，使用随包 109.0.1518.78 x86 |
+| WebView2 Fixed 109 UI 探针（amd64） | **215 / 215，0 errors** | 开发机复核 |
+| WebView2 Fixed 109 UI 探针（386 WOW64） | **215 / 215，0 errors** | 开发机复核 |
+| Win7 SP1 VM 自检 amd64 | **75 PASS / 0 FAIL / 2 SKIP** | 真机证据 |
+| Win7 SP1 VM 自检 386 | **75 PASS / 0 FAIL / 2 SKIP** | 真机证据 |
+| Win7 SP1 VM UI 探针 amd64 | **215 / 215，0 failures** | 真机证据，Fixed 109 x64 |
+| Win7 SP1 VM UI 探针 386 WOW64 | **215 / 215，0 failures** | 真机证据，Fixed 109 x86 |
 | 关闭收托盘 | `WM_CLOSE` 后进程存活、窗口隐藏 | 托盘图标就绪后实测 |
 | 全屏切换 | 启动全屏/退出恢复原窗口状态 | Fixed 109 探针覆盖 |
-| Win7 SP1 真机/VM | **未跑** | 不能把上表当 Win7 证据 |
 
-需要补的 Win7 真机项：新设置页/资料库文件选择、工作区切换、定时任务后台运行、
-任务看板、深度研究网络搜索、全屏/托盘、关闭窗口行为，以及 386（WOW64）下的
-WebView2 UI 探针。发布前仍按 `docs/release-process.md` 更新版本号、真机报告、
-SHA256 与 `latest.json`，不要跳过。
+发布前仍按 `docs/release-process.md` 更新版本号、真机报告、SHA256 与 `latest.json`。

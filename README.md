@@ -24,7 +24,8 @@
 </p>
 
 > [!NOTE]
-> **项目状态：v3.5.0，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
+> **项目状态：v3.6.0，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
+> **先读：[完整使用指南 GUIDE.md](GUIDE.md)**——每个功能怎么用、参数、限制和故障排查。
 > 使用 **MIT License**，可个人/商业使用、修改、私有部署；保留 `LICENSE` 与版权声明即可。
 > 商业支持与定制见 [COMMERCIAL.md](COMMERCIAL.md)。
 
@@ -36,21 +37,38 @@
 
 | 系统 | 安装包 | 便携包 |
 | :--- | :--- | :--- |
-| **64 位 Windows 7** | [`WIN7Harness-v3.5.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.5.0-amd64-Setup.exe) · 约 156 MB | [`WIN7Harness-v3.5.0-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.5.0-amd64-win7.zip) |
-| **32 位 Windows 7** | [`WIN7Harness-v3.5.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.5.0-386-Setup.exe) · 约 143 MB | [`WIN7Harness-v3.5.0-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.5.0-386-win7.zip) |
+| **64 位 Windows 7** | [`WIN7Harness-v3.6.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.6.0-amd64-Setup.exe) · 约 151 MB | [`WIN7Harness-v3.6.0-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.6.0-amd64-win7.zip) |
+| **32 位 Windows 7** | [`WIN7Harness-v3.6.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.6.0-386-Setup.exe) · 约 137 MB | [`WIN7Harness-v3.6.0-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.6.0-386-win7.zip) |
 
 每个 GitHub 安装包只包含**对应架构**的 exe 和 WebView2：amd64 包带 x64 运行时，386 包带 x86 运行时。没有双架构合并包，也不需要再下载另一套架构。
 
 ### Gitee（国内代码镜像）
 
-Gitee 仓库已同步源码和 `v3.5.0` tag；Release 大附件受 100 MB 限制，安装包/便携包以 GitHub 为准。
+Gitee 仓库已同步源码和 `v3.6.0` tag；Release 大附件受 100 MB 限制，安装包/便携包以 GitHub 为准。
 
 - [Gitee 镜像仓库](https://gitee.com/mc5lan/WIN7Harness)
-- [GitHub Release v3.5.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.5.0)
+- [GitHub Release v3.6.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.6.0)
 
 > 源码、版本号和许可证与 GitHub 一致；大附件通过 `Sync Gitee Release` workflow 从 GitHub Release 自动切分并上传。也可手动触发该 workflow 同步指定 tag。
 
 ---
+
+## 🆕 v3.6.0：工作台版
+
+这一版把 WebView2 界面从“聊天 + 设置”扩展成完整工作台：
+
+- **工作区分组**：会话按本地目录分组；输入框“选择分组”支持搜索、新建、选择本地文件夹；切分组即切工作区，打开会话自动回到对应目录。
+- **输入助手**：`@` 引用文件 / 会话 / 技能 / 资料库 / 指令，`/` 调命令；附件支持拖拽/粘贴/多图。
+- **定时任务与目录守护**：创建、立即运行、停用/删除；独立引擎后台执行，不打断当前会话；错过窗口只补跑一次；失败进通知与运行记录。
+- **资料库**：导入 UTF-8/GBK 纯文本、Markdown 和代码文件；去重、全文搜索、查看/删除；`@资料库:` 按需注入正文。
+- **助理与专家**：内置技能作为助理，自定义技能作为专家，`.harness/agents` 子代理和 MCP 连接器分栏；可在页面内新建/删除子代理。
+- **任务看板**：顶栏实时显示 `todo_write` 清单、进度、当前阶段、子任务数和目标收敛结论。
+- **深度研究**：快速/标准/深入三档，后台多轮搜索、抓正文、交叉核对，生成带引用 Markdown 报告，可导出离线 HTML。
+- **界面与窗口**：文案/字号/对比度更新，回答一键复制、双击会话改名、双击建议直接发送、`Ctrl+S` 保存；启动全屏、`F11` 切换、X 收托盘。
+- **修复**：`openKnown` / `deleteResearch` / `exportResearch` 绑定撞名导致“打开目录/删除/导出”失效；诊断自检按钮未禁用；用量状态行缺失。
+- **文档**：新增 [完整使用指南 GUIDE.md](GUIDE.md)，并随安装包/便携 ZIP 分发。
+
+> 验证：`go test ./...` 全绿；UI 静态检查 69/0、绑定审计 0 致命；WebView2 Fixed 109 UI 探针 amd64 **215/215**、386（WOW64）**215/215**。**已在本机 Win7 SP1 VM 实测**：两架构自检 **75 PASS / 0 FAIL / 2 SKIP**，UI 探针 **215/215 ×2**；证据见 [2026-12-06 Win7 验证](docs/win7-validation-20261206-v360.md)。
 
 ## 🆕 v3.5.0：MCP 接通与安全加固
 
@@ -397,7 +415,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-当前 Win7 证据：amd64/386 UI 探针 **123/123**，两者自检 **75 PASS / 0 FAIL / 2 SKIP**；完整记录见 [2026-12-04 验证汇总](docs/win7-validation-20261204.md)（v3.2.0–v3.5.0）。
+v3.6.0 当前证据：**Win7 SP1 VM 实测** amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**，WebView2 Fixed 109 UI 探针 **amd64 215/215、386（WOW64）215/215**。完整记录见 [2026-12-06 Win7 验证](docs/win7-validation-20261206-v360.md)，原始报告在 `docs/evidence-v3.6.0/`。
 
 ---
 
@@ -415,6 +433,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
 | [威胁模型](docs/threat-model.md) | 信任边界、攻击者能力与缓解 |
 | [已知限制](docs/known-limitations.md) | 沙箱、远程台、MCP、更新与 UI 当前缺口 |
 | [Win7 验证](docs/win7-validation.md) | 真机/VM 判定口径、脚本与证据 |
+| **[v3.6.0 Win7 VM 验证](docs/win7-validation-20261206-v360.md)** | **真实 Win7 SP1 VM：自检 75/0/2 ×2；UI 215/215 ×2** |
 | [依赖审计](docs/deps-audit.md) | 直接/间接依赖与许可证 |
 | [更新日志](CHANGELOG.md) | 版本演进 |
 | [贡献指南](CONTRIBUTING.md) | 红线、构建、验证与 PR 规范 |
