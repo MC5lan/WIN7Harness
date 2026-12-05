@@ -6,6 +6,7 @@ import (
 	"context"
 	"os/exec"
 	"syscall"
+	"time"
 )
 
 // bgProc 是后台任务的进程句柄（非 Windows 平台，仅用于本机开发与测试）。
@@ -20,8 +21,9 @@ func (w sinkWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func startBgProc(cmdline, cwd string, sink func([]byte), sandboxMode string) (*bgProc, error) {
+func startBgProc(cmdline, cwd string, sink func([]byte), sandboxMode string, ttl time.Duration) (*bgProc, error) {
 	_ = sandboxMode
+	_ = ttl
 	cmd := exec.CommandContext(context.Background(), "/bin/sh", "-c", cmdline)
 	if cwd != "" {
 		cmd.Dir = cwd
