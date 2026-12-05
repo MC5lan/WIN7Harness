@@ -19,6 +19,10 @@
   32/64 位分架构安装包，单架构单文件下载。
 </p>
 
+<p align="center">
+  <a href="GUIDE.md"><b>📖 完整使用指南</b></a> · 每个功能怎么用、参数、限制与故障排查
+</p>
+
 > [!NOTE]
 > **项目状态：v3.5.0，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
 > 使用 **MIT License**，可个人/商业使用、修改、私有部署；保留 `LICENSE` 与版权声明即可。
@@ -217,7 +221,7 @@ opencode-go / deepseek-v4.1-flash 在本机 Windows（非 Win7 VM）重跑：22/
 /selftest  离线自检
 ```
 
-`Ctrl+K` 打开命令面板；更完整的命令与配置见 [docs/使用说明.txt](docs/使用说明.txt)。
+`Ctrl+K` 打开命令面板；完整功能用法见 **[GUIDE.md](GUIDE.md)**，安装与历史说明见 [docs/使用说明.txt](docs/使用说明.txt)。
 
 ---
 
@@ -401,6 +405,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
 
 | 文档 | 说明 |
 | :--- | :--- |
+| **[完整使用指南](GUIDE.md)** | **每个功能怎么用：安装、输入框、权限、自动化、资料库、研究、CLI、排障** |
 | [文档索引](docs/README.md) | 当前文档与历史版本化文档入口 |
 | [架构](docs/ARCHITECTURE.md) | 分层、Agent 状态机、工具/权限、数据目录、更新 |
 | [兼容性](docs/COMPATIBILITY.md) | Win7/Go/WebView2、安全沙箱、已知限制、验证 |

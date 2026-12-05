@@ -126,7 +126,7 @@ Copy-Item (Join-Path $root "build\win7harness.ico") (Join-Path $Dist "win7harnes
 Copy-Item (Join-Path $root "build\make-portable.bat") (Join-Path $Dist "make-portable.bat") -Force
 Copy-Item (Join-Path $root "build\selfcheck.bat") (Join-Path $Dist "selfcheck.bat") -Force
 # 许可证与归属文件必须随二进制分发（MIT / 第三方归属）。
-foreach ($doc in @("LICENSE", "NOTICE", "COMMERCIAL.md", "THIRD_PARTY_NOTICES.md", "README.md")) {
+foreach ($doc in @("LICENSE", "NOTICE", "COMMERCIAL.md", "THIRD_PARTY_NOTICES.md", "README.md", "GUIDE.md")) {
     $src = Join-Path $root $doc
     if (Test-Path $src) { Copy-Item $src (Join-Path $Dist $doc) -Force }
 }
