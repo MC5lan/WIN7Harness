@@ -50,6 +50,13 @@ func trayBackend() *Backend {
 	return trayState.backend
 }
 
+// trayHostWindow 返回托盘隐藏窗口句柄（气泡提示要用它）。
+func trayHostWindow() win32.HWND {
+	trayState.Lock()
+	defer trayState.Unlock()
+	return trayState.host
+}
+
 func showMainWindow() {
 	if main := trayMainWindow(); main != 0 {
 		win32.ShowWindow(main, win32.SW_RESTORE)
@@ -104,6 +111,7 @@ func trayLoop() {
 		core.Logf("tray: Shell_NotifyIcon add failed")
 		return
 	}
+	markTrayReady(true)
 	core.Logf("tray: icon added")
 	for {
 		var msg win32.MSG
@@ -250,6 +258,7 @@ func stopTray() {
 	trayState.host = 0
 	trayState.backend = nil
 	trayState.Unlock()
+	markTrayReady(false)
 	if hwnd != 0 {
 		win32.TrayRemove(hwnd)
 		win32.DestroyWindow(hwnd)

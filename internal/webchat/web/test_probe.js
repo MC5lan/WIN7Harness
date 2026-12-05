@@ -529,6 +529,38 @@
   window.clearSettingsDirty();
   check('settings-dirty-clear', !!$('dirtyBadge') && $('dirtyBadge').hidden);
 
+  // 全屏切换：启动默认全屏，按钮能切回窗口、再切回全屏，且状态可读。
+  if (typeof window.toggleWindowFullscreen === 'function' && typeof window.windowFullscreenState === 'function') {
+    const before = await window.windowFullscreenState();
+    check('fullscreen-start', !!before && typeof before.fullscreen === 'boolean', JSON.stringify(before));
+    const r1 = await window.toggleWindowFullscreen();
+    await sleep(250);
+    const after = await window.windowFullscreenState();
+    check('fullscreen-toggle-return', !!r1 && r1.fullscreen === false, JSON.stringify(r1));
+    check('fullscreen-toggle', !!before && !!after && before.fullscreen !== after.fullscreen, JSON.stringify(after));
+    await window.toggleWindowFullscreen();
+    await sleep(250);
+    const back = await window.windowFullscreenState();
+    check('fullscreen-restore', !!back && !!before && back.fullscreen === before.fullscreen, JSON.stringify(back));
+    const fsBtn = $('fsBtn');
+    check('fullscreen-button', !!fsBtn && String(fsBtn.getAttribute('data-onclick') || '').indexOf('toggleFullscreen') >= 0,
+      fsBtn ? fsBtn.textContent : 'missing');
+  }
+
+  // 回答操作条：复制按钮存在且点击不抛错（剪贴板不可用时走 execCommand 兜底）。
+  const copyBtn = document.querySelector('.msg-actions button');
+  check('msg-copy-button', !!copyBtn, copyBtn ? copyBtn.textContent : 'missing');
+  if (copyBtn) { copyBtn.click(); await sleep(200); }
+
+  // 回归：绑定名与页面顶层函数同名时，按钮会静默失效（调用自己 → 无限递归）。
+  // 这三个曾经撞名：openKnown / deleteResearch / exportResearch。
+  check('binding-name-collision-free',
+    typeof window.openKnownPath === 'function' && typeof window.researchDelete === 'function' && typeof window.researchExport === 'function' &&
+    window.openKnown === openKnown && window.deleteResearch === deleteResearch && window.exportResearch === exportResearch,
+    'bindings renamed');
+  const delProbe = await window.researchDelete('probe-nonexistent').then(() => true, e => !/Maximum call stack/i.test(String(e)));
+  check('research-delete-no-recursion', delProbe === true);
+
   const buttons = Array.from(document.querySelectorAll('button')).filter(b => !b.disabled);
   check('button-probe-count', buttons.length > 0, buttons.length);
   check('ui-errors', errors.length === 0, errors.join(' | '));
