@@ -30,6 +30,12 @@
 - **额度统一**：内存与 CPU 限额集中到 `internal/sandbox/limits.go`，命令、后台任务、MCP、LSP 共用；新增两架构布局与额度测试。
 - **边界更新**：文档改为“CPU 总时间有上限、rate control 没有”，网络出口与 ACL 仍未做。
 
+### token 预算
+
+- 内置 DeepSeek V4.1 真实 BPE tokenizer（`dsr-go` MIT 实现 + 129,280 项词表，6.37 MB 随 exe 分发），仅对模型 ID 含 `deepseek` 且含 `v4.1` 时启用；其它模型保持原估算 + usage 校准。
+- `agent.SetTokenizer` 允许注入模型计数器；加载失败回退估算。新增 tokenizer 包单测与第三方许可说明。
+- 更新 `docs/token-budget.md` / `known-limitations.md` / `THIRD_PARTY_NOTICES.md` 的口径。
+
 ### bench 基线
 
 - v3.5.0 真实模型基线：用 opencode-go / deepseek-v4.1-flash 重跑 22 个 fixture，22/22 通过，1196.6s，约 99.2 万 token；结果落在 `docs/bench-baseline-v3.5.0-win7.json`。该运行是本机 Windows，不是 Win7 VM；Win7 VM 的历史基线仍是 v2.1.0。

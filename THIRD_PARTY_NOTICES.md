@@ -29,6 +29,17 @@ Go module cache（`$(go env GOMODCACHE)`）中查看。
 - `github.com/jchv/go-winloader`（ISC）随 go-webview2 静态链接。
 - 109 已停止安全更新；它只用于本地 UI 渲染，不用于打开外部网页。
 
+## 内置 tokenizer
+
+### DeepSeek V4.1 BPE tokenizer
+
+- `internal/tokenizer/deepseek/` 下的 tokenizer 实现与 `tokenizer.json` 来自
+  `github.com/dandandujie/dsr-go`（MIT），上游词表来自 DeepSeek（MIT）。
+- 代码随仓库分发，**不新增 `go.mod` 依赖**；`tokenizer.json`（6.37 MB）通过
+  `go:embed` 编入 exe，使单文件体积增加约 6 MB。
+- 保留 `UPSTREAM_LICENSE` 与 `UPSTREAM_NOTICE`；发布包必须保留本通知文件。
+- 仅在检测到 DeepSeek V4.1 模型时启用；其它模型仍使用 CJK/ASCII 估算。
+
 ## 构建工具
 
 - **Inno Setup 6.7.x**：用于生成 Windows 安装包，不随源码包分发。
