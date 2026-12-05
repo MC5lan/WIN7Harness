@@ -280,17 +280,13 @@
     overflow: hidden;
   }
 
-  /* 设置与自动化：全窗口，隐藏侧栏 */
-  body[data-view="settings"] .app,
-  body[data-view="automation"] .app {
+  /* 设置：全窗口，隐藏侧栏；自动化/助理保留侧栏，和对话页一致 */
+  body[data-view="settings"] .app {
     grid-template-columns: minmax(0, 1fr);
   }
-  body[data-view="settings"] .side,
-  body[data-view="automation"] .side { display: none; }
+  body[data-view="settings"] .side { display: none; }
   body[data-view="settings"] .top,
-  body[data-view="automation"] .top,
-  body[data-view="settings"] .main,
-  body[data-view="automation"] .main { grid-column: 1; }
+  body[data-view="settings"] .main { grid-column: 1; }
 
   /* ── 响应式：三个明确断点 ── */
 

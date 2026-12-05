@@ -90,6 +90,14 @@
     await sleep(150);
     const pane = view === 'chat' ? $('chatpane') : view === 'automation' ? $('automationpane') : view === 'assistants' ? $('assistantspane') : $('settingspane');
     check('nav-' + view, !!pane && !pane.hidden);
+    if (view === 'automation' || view === 'assistants') {
+      check('nav-' + view + '-keeps-sidebar', getComputedStyle(document.querySelector('.side')).display !== 'none',
+        getComputedStyle(document.querySelector('.side')).display);
+    }
+    if (view === 'settings') {
+      check('nav-settings-hides-sidebar', getComputedStyle(document.querySelector('.side')).display === 'none',
+        getComputedStyle(document.querySelector('.side')).display);
+    }
   }
   window.showView('automation');
   await sleep(250);
