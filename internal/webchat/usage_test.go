@@ -184,3 +184,62 @@ func writeLegacySessionWithTime(s *sessionStore, rec *sessionRecord) error {
 	}
 	return core.WriteFileAtomic(s.path(rec.ID), b, 0o600)
 }
+
+func TestUsageOverviewYearAndDaysByGroup(t *testing.T) {
+	store := &sessionStore{dir: t.TempDir()}
+	now := time.Now()
+
+	eng := agent.New(nil, "deepseek-chat", t.TempDir())
+	eng.LoadHistory([]llm.Message{
+		{Role: "user", Content: "hello year"},
+		{Role: "assistant", Content: "hi"},
+	})
+	eng.RecordModelUsageForTest("deepseek-chat", 800, 0, 200)
+	rec := &sessionRecord{
+		ID:       "web-year-1",
+		Title:    "Year Session",
+		Group:    "win7",
+		Updated:  now,
+		Messages: eng.History(),
+		Stats:    snapshotSessionStats(eng, nil, now),
+	}
+	if err := store.save(rec); err != nil {
+		t.Fatal(err)
+	}
+
+	b := &Backend{store: store, eng: eng, model: "deepseek-chat", session: rec}
+	ov := b.usageOverview("year", "all")
+
+	if ov["range"] != "year" {
+		t.Fatalf("range = %v, want year", ov["range"])
+	}
+	if ov["year"] != now.Year() {
+		t.Fatalf("year = %v, want %d", ov["year"], now.Year())
+	}
+	sum := ov["summary"].(map[string]interface{})
+	if sum["sessions"] != 1 {
+		t.Fatalf("year summary sessions = %v, want 1", sum["sessions"])
+	}
+
+	dbg, ok := ov["days_by_group"].(map[string][]map[string]interface{})
+	if !ok {
+		t.Fatalf("days_by_group missing or wrong type: %T", ov["days_by_group"])
+	}
+	list := dbg["win7"]
+	if len(list) == 0 {
+		t.Fatalf("days_by_group[win7] empty: %+v", dbg)
+	}
+	dayKey := now.Format("2006-01-02")
+	found := false
+	for _, d := range list {
+		if d["day"] == dayKey && d["tokens"] == 1000 && d["sessions"] == 1 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected %s with 1000 tokens / 1 session in days_by_group[win7]: %+v", dayKey, list)
+	}
+	if _, has := dbg["未分组"]; has {
+		t.Fatalf("unexpected 未分组 bucket: %+v", dbg["未分组"])
+	}
+}

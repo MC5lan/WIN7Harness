@@ -80,7 +80,8 @@ const ids = ['input', 'send', 'stop', 'chat', 'chatpane', 'settingspane', 'autom
   'settingsSave', 'settingsRefresh', 'settingsOpen', 'settingsTitle', 'palette', 'paletteInput', 'paletteList',
   'modal', 'mTitle', 'mDetail', 'mCancel', 'mOk', 'mSessionTool', 'mAlwaysTool', 'sessionMenu',
   'renameModal', 'renameInput', 'renameError', 'deleteModal', 'deleteText', 'pwdModal', 'pwd1', 'pwd2', 'pwdError',
-  'onboardModal', 'composerModel', 'composerEffort', 'title', 'status', 'usage', 'sessions'];
+  'onboardModal', 'runtimeChip', 'runtimeMenu', 'runtimeModelList', 'runtimeEffortSeg', 'heroActivity', 'heroGrid',
+  'ctxPill', 'statusbar', 'title', 'status', 'usage', 'sessions'];
 const missId = ids.filter(id => !new RegExp('id="' + id + '"').test(html));
 ok('静态 ID 齐全', missId.length === 0, missId.join(','));
 const dynIds = ['s_model', 's_key', 's_base', 's_modelList', 's_modelFilter', 's_modelCatalog', 's_temp', 's_ctx', 's_maxtok', 's_maxrounds', 's_theme'];
@@ -93,10 +94,11 @@ ok('.snavitem ≥ 15 个', (html.match(/class="snavitem/g) || []).length >= 15, 
 ok('.snav-brand 存在', /class="snav-brand"/.test(html));
 ok('设置品牌按钮可点', /<button[^>]+class="snav-logo"[^>]+data-onclick="setSettingsTab\('model'\)"/.test(html));
 ok('设置页隐藏死侧栏按钮', /body\[data-view="settings"\] button\.side-open-btn/.test(css));
-ok('桌面端隐藏侧栏开关', /button\.side-open-btn,\s*button\.side-close-btn \{ display: none; \}/.test(css));
+ok('桌面端支持收起侧栏', /body\.side-collapsed \.side \{ display: none; \}/.test(css) && /win7h\.side\.collapsed/.test(js));
+ok('Ctrl+B 切换侧栏', /toLowerCase\(\)==='b'/.test(js) && /toggleSideCollapsed/.test(js));
 ok('MCP 重连入口', /reloadMCPUI/.test(js) && /window\.reloadMCP/.test(js));
-ok('.navitem 三个视图', ['chat', 'automation', 'settings'].every(v => new RegExp('class="navitem[^"]*" data-view="' + v + '"').test(html)));
-ok('.ctab 三个页签', (html.match(/class="ctab/g) || []).length === 3);
+ok('.navitem 三个视图', ['assistants', 'automation', 'settings'].every(v => new RegExp('class="navitem[^"]*" data-view="' + v + '"').test(html)));
+ok('顶栏无重复分段页签', !/class="ctab/.test(html) && !/setChatTab/.test(js));
 ok('状态栏未被隐藏', !/\.statusbar\s*\{[^}]*display:\s*none/.test(css));
 ok('.toolmsg .tool 仍是 details', /document\.createElement\('details'\);\s*card\.className='tool'/.test(js));
 ok('.final-label 仍会插入', /className='final-label'/.test(js));
@@ -106,6 +108,12 @@ ok('tool-emoji 检查已更新为 SVG', !/tool-emoji/.test(probe) && /tool-icon-
 // ── 7. 新增能力 ──
 section('新增能力');
 ok('侧栏会话搜索', /id="sessionSearch"/.test(html) && /sessionSearch/.test(js));
+ok('运行时合并胶囊', /id="runtimeChip"/.test(html) && /id="runtimeMenu"/.test(html) && /function toggleRuntimeMenu/.test(js) && /function applyRuntime/.test(js));
+ok('工具栏无 @ 按钮（键盘 @ 保留）', !/data-onclick="openAssist\('@'\)"/.test(html) && /function openAssist/.test(js) && /function updateAssist/.test(js));
+ok('输入框遥测条', /id="ctxPill"/.test(html) && /function renderBusyTelemetry/.test(js) && /function refreshIdleTelemetry/.test(js));
+ok('空态活跃度热力图', /id="heroActivity"/.test(html) && /function renderHeroActivity/.test(js) && /usageOverview\('year'/.test(js));
+ok('热力图绿色色阶令牌', ['--act-heat-0', '--act-heat-4'].every(t => css.includes(t)));
+ok('分组树结构', /groupblock/.test(js) && /group-items/.test(css) && /win7h\.side\.collapsedgroups/.test(js));
 ok('主题切换按钮', /cycleTheme\(\)/.test(html) && /function cycleTheme/.test(js));
 ok('命令面板键帽提示', /<kbd>Ctrl K<\/kbd>/.test(html));
 ok('空态起手建议', /class="emptychips"/.test(html) && /function fillPrompt/.test(js));

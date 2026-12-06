@@ -35,7 +35,9 @@
     <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.4" r="3.4"/><path d="M5.4 19.6c.7-4 3.1-5.9 6.6-5.9s5.9 1.9 6.6 5.9"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.5 17.5h11l-1.4-2.2V10a4.1 4.1 0 0 0-8.2 0v5.3z"/><path d="M10 20h4"/></symbol>
     <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h10M9 12h10M9 18h10"/><path d="M4.5 6h.1M4.5 12h.1M4.5 18h.1"/></symbol>
-    <symbol id="i-at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.6"/><path d="M15.6 8.4v4.7a2.2 2.2 0 0 0 4.4 0V12a8 8 0 1 0-3.1 6.3"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="18.5" cy="12" r="1.1"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4.5H4.5V9M15 4.5h4.5V9M9 19.5H4.5V15M15 19.5h4.5V15"/></symbol>
+    <symbol id="i-contract" viewBox="0 0 24 24"><path d="M4.5 9H9V4.5M19.5 9H15V4.5M4.5 15H9v4.5M19.5 15H15v4.5"/></symbol>
     <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4.5" y="7.5" width="15" height="11" rx="2.6"/><path d="M12 4v3.5M8.8 12.2v.1M15.2 12.2v.1M9.8 15.6h4.4"/></symbol>
     <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7.4 10.2l2.3 2-2.3 2M12.4 14.2h4.2"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3.8h7.6L18 8.2v12H6z"/><path d="M13.6 3.8v4.4H18"/><path d="M9 13h6M9 16.4h4"/></symbol>
@@ -60,7 +62,7 @@
         <span class="brand-mark"><img class="brand-logo" src="{{APP_LOGO}}" alt=""></span>
         <span class="brand-text"><b>WIN7 Harness</b><small>本地编程智能体</small></span>
       </div>
-      <button class="iconbtn side-close-btn" data-onclick="toggleSide(false)" title="收起侧栏" aria-label="收起侧栏"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
+      <button class="iconbtn side-close-btn" data-onclick="toggleSide(false)" title="收起侧栏 (Ctrl+B)" aria-label="收起侧栏"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
     </div>
 
     <button class="newchat" data-onclick="newSession()"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>新会话</button>
@@ -83,11 +85,10 @@
     </details>
 
     <div class="side-bottom">
-      <nav class="nav">
-        <button class="navitem active" data-view="chat" data-onclick="showView('chat')"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg>对话</button>
-        <button class="navitem" data-view="assistants" data-onclick="showView('assistants')"><svg class="ico" aria-hidden="true"><use href="#i-bot"/></svg>助理</button>
-        <button class="navitem" data-view="automation" data-onclick="showView('automation')"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg>自动化</button>
-        <button class="navitem" data-view="settings" data-onclick="showView('settings')"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg>设置</button>
+      <nav class="nav navdock">
+        <button class="navitem" data-view="assistants" data-onclick="showView('assistants')"><svg class="ico" aria-hidden="true"><use href="#i-bot"/></svg><span>助理</span></button>
+        <button class="navitem" data-view="automation" data-onclick="showView('automation')"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg><span>自动化</span></button>
+        <button class="navitem" data-view="settings" data-onclick="showView('settings')"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg><span>设置</span></button>
       </nav>
       <div class="side-foot"><span id="sideModel" class="side-model">加载中…</span><span id="sideUsage" class="side-usage">—</span></div>
     </div>
@@ -95,20 +96,16 @@
 
   <header class="top">
     <div class="top-left">
-      <button class="iconbtn side-open-btn" data-onclick="toggleSide(true)" title="打开侧栏" aria-label="打开侧栏"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
+      <button class="iconbtn side-open-btn" data-onclick="toggleSide(true)" title="展开侧栏 (Ctrl+B)" aria-label="展开侧栏"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
+      <button class="iconbtn top-newchat-btn" data-onclick="newSession()" title="新会话" aria-label="新会话"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button>
       <b id="title" class="top-title">会话</b>
       <button class="ws-chip" title="当前工作区" data-onclick="openSettingsTab('workspace')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg><span id="sideWork">加载中…</span></button>
     </div>
     <div class="top-right">
-      <div class="seg" id="chatTabs" role="tablist">
-        <button class="ctab active" data-ctab="chat" data-onclick="setChatTab('chat')">对话</button>
-        <button class="ctab" data-ctab="usage" data-onclick="setChatTab('usage')">用量</button>
-        <button class="ctab" data-ctab="workspace" data-onclick="setChatTab('workspace')">工作区</button>
-      </div>
       <button class="cmdbtn" data-onclick="openPalette()" title="命令面板"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg><kbd>Ctrl K</kbd></button>
       <button class="iconbtn taskbtn" id="taskBtn" data-onclick="toggleTaskPanel()" title="任务看板" aria-label="任务看板"><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg><span class="taskbadge" id="taskBadge" hidden></span></button>
       <button class="iconbtn bellbtn" id="bellBtn" data-onclick="toggleNotices()" title="通知" aria-label="通知"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span class="bellbadge" id="bellBadge" hidden></span></button>
-      <button class="fsbtn" id="fsBtn" data-onclick="toggleFullscreen()" title="全屏（F11）">全屏</button>
+      <button class="iconbtn fsbtn" id="fsBtn" data-onclick="toggleFullscreen()" title="全屏（F11）" aria-label="全屏"><svg class="ico" aria-hidden="true"><use href="#i-expand"/></svg></button>
       <button class="iconbtn" data-onclick="cycleTheme()" title="切换主题" aria-label="切换主题"><svg class="ico" aria-hidden="true"><use href="#i-theme"/></svg></button>
     </div>
     <div class="noticepop" id="noticePop" hidden></div>
@@ -141,6 +138,19 @@
             <button title="后台独立搜索并生成带来源的报告" data-onclick="openResearchModal()">深度研究</button>
           </div>
           <p class="emptyhint">点一下填进输入框，回车就发；双击直接发。</p>
+          <div class="heroactivity" id="heroActivity" hidden>
+            <div class="heroactivity-head">
+              <div class="hero-metrics" role="group" aria-label="活跃度指标">
+                <button type="button" class="hero-metric-btn active" data-metric="sessions" data-onclick="setHeroMetric('sessions')">会话</button>
+                <button type="button" class="hero-metric-btn" data-metric="tokens" data-onclick="setHeroMetric('tokens')">Tokens</button>
+              </div>
+              <span class="hero-group-wrap"><select id="heroGroupFilter" class="hero-group-filter" title="按分组筛选" data-onchange="setHeroGroup(this.value)"><option value="">全部分组</option></select><svg class="ico chev" aria-hidden="true"><use href="#i-chevron"/></svg></span>
+            </div>
+            <div class="hero-scroll" data-onclick="openSettingsTab('usage')" title="点击查看用量与成本">
+              <div class="hero-grid" id="heroGrid"></div>
+              <div class="hero-months" id="heroMonths"></div>
+            </div>
+          </div>
         </div>
         <div class="chat" id="chat" hidden></div>
       </div>
@@ -162,17 +172,28 @@
               <button type="button" data-onclick="pickLocalFolderGroup()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>选择本地文件夹</button>
             </div>
           </div>
+          <div class="runtimemenu" id="runtimeMenu" hidden>
+            <div class="runtimemenu-top">
+              <svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>
+              <input id="runtimeModelFilter" type="search" placeholder="过滤模型" autocomplete="off" data-oninput="renderRuntimeMenu()">
+              <button type="button" class="iconbtn" id="runtimeRefreshBtn" title="从端点刷新模型列表" aria-label="刷新模型列表" data-onclick="refreshModelsUI()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+            </div>
+            <div class="runtimemenu-list" id="runtimeModelList"></div>
+            <div class="runtimemenu-effort" id="runtimeEffortSeg" role="group" aria-label="思考强度">
+              <button type="button" data-effort="auto" data-onclick="runtimeEffortPick()">自动</button>
+              <button type="button" data-effort="low" data-onclick="runtimeEffortPick()">低</button>
+              <button type="button" data-effort="medium" data-onclick="runtimeEffortPick()">中</button>
+              <button type="button" data-effort="high" data-onclick="runtimeEffortPick()">高</button>
+            </div>
+          </div>
           <div class="composerbar">
             <div class="composerleft">
               <button class="iconbtn attachbtn" type="button" title="添加图片或文件（也可以直接拖入输入框）" aria-label="添加附件" data-onclick="pickAttachFiles()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-paperclip"/></svg></button>
-              <button class="iconbtn attachbtn" type="button" title="@ 添加上下文（文件 / 会话 / 技能）" aria-label="添加上下文" data-onclick="openAssist('@')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-at"/></svg></button>
               <button class="groupchip" id="groupChip" type="button" title="选择分组（对应工作目录）" data-onclick="toggleGroupMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg><span id="groupChipLabel">选择分组</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
               <button class="permchip" id="permChip" title="点击切换权限；右键打开权限设置" data-onclick="cyclePermMode()">每次确认</button>
             </div>
             <div class="composerright">
-              <span class="modelwrap"><select class="runtimesel" id="composerModel" title="当前模型：从已获取的模型列表切换" data-onchange="runtimeChanged()"></select></span>
-              <button class="modelrefresh" type="button" title="从端点刷新模型列表" aria-label="刷新模型列表" data-onclick="refreshModelsUI()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg></button>
-              <select class="runtimesel" id="composerEffort" title="思考强度" data-onchange="runtimeChanged()"><option value="auto">思考 自动</option><option value="low">思考 低</option><option value="medium">思考 中</option><option value="high">思考 高</option></select>
+              <button class="runtimechip" id="runtimeChip" type="button" title="切换模型与思考强度" data-onclick="toggleRuntimeMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-bot"/></svg><span id="runtimeChipLabel">未配置模型</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
               <button id="stop" class="stopcircle" title="停止" aria-label="停止" data-onclick="stopGen()" hidden><svg class="ico" aria-hidden="true"><use href="#i-stop"/></svg></button>
               <button id="send" class="sendcircle" title="发送" aria-label="发送" data-onclick="sendMsg()"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg></button>
             </div>
@@ -180,7 +201,10 @@
         </div>
         <div class="statusbar" id="statusbar" role="status" aria-live="polite">
           <div class="statusleft"><span class="statusdot" aria-hidden="true"></span><span id="status">准备中…</span></div>
-          <span id="usage" class="status-right"></span><span class="ai-note">AI 写的，重要决定前先核对一下</span>
+          <div class="statusright">
+            <span id="usage" class="status-right"></span>
+            <button type="button" id="ctxPill" class="ctxpill" title="上下文占用：点击查看用量与成本" data-onclick="openSettingsTab('usage')" hidden></button>
+          </div>
         </div>
       </div>
     </div>

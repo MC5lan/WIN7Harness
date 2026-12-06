@@ -324,7 +324,7 @@ func filterNonZeroParts(in []tokenPartView) []tokenPartView {
 func (b *Backend) usageOverview(rangeKey, coverage string) map[string]interface{} {
 	rangeKey = strings.ToLower(strings.TrimSpace(rangeKey))
 	switch rangeKey {
-	case "today", "7d", "30d", "all":
+	case "today", "7d", "30d", "year", "all":
 	default:
 		rangeKey = "30d"
 	}
@@ -345,6 +345,8 @@ func (b *Backend) usageOverview(rangeKey, coverage string) map[string]interface{
 		windowStart = todayStart.AddDate(0, 0, -6)
 	case "30d":
 		windowStart = todayStart.AddDate(0, 0, -29)
+	case "year":
+		windowStart = time.Date(now.Year(), time.January, 1, 0, 0, 0, 0, now.Location())
 	}
 
 	var records []sessionRecord
@@ -387,6 +389,30 @@ func (b *Backend) usageOverview(rangeKey, coverage string) map[string]interface{
 		Sessions int
 		Tokens   int
 		CostUSD  float64
+	}
+	type dayAgg struct {
+		Sessions int
+		Tokens   int
+	}
+	daysByGroup := make(map[string]map[string]*dayAgg)
+	addDayGroup := func(grpName, dayKey string, tokens int, addSess bool) {
+		if dayKey == "" {
+			return
+		}
+		m, ok := daysByGroup[grpName]
+		if !ok {
+			m = make(map[string]*dayAgg)
+			daysByGroup[grpName] = m
+		}
+		d, ok := m[dayKey]
+		if !ok {
+			d = &dayAgg{}
+			m[dayKey] = d
+		}
+		if addSess {
+			d.Sessions++
+		}
+		d.Tokens += tokens
 	}
 	groupMap := make(map[string]*groupAgg)
 	toolAgg := make(map[string]struct {
@@ -460,6 +486,11 @@ func (b *Backend) usageOverview(rangeKey, coverage string) map[string]interface{
 			archivedCount++
 		}
 
+		grpName := strings.TrimSpace(rec.Group)
+		if grpName == "" {
+			grpName = "未分组"
+		}
+
 		an := agent.AnalyzeMessages(rec.Messages)
 		st := rec.Stats
 		var (
@@ -508,9 +539,12 @@ func (b *Backend) usageOverview(rangeKey, coverage string) map[string]interface{
 		if st != nil && len(st.Daily) > 0 {
 			for dayKey, db := range st.Daily {
 				addDay(dayKey, db.Tokens, db.CostUSD, true)
+				addDayGroup(grpName, dayKey, db.Tokens, true)
 			}
 		} else if sessTokens > 0 || len(rec.Messages) > 0 {
-			addDay(rec.Updated.Format("2006-01-02"), sessTokens, sessCost, true)
+			dayKey := rec.Updated.Format("2006-01-02")
+			addDay(dayKey, sessTokens, sessCost, true)
+			addDayGroup(grpName, dayKey, sessTokens, true)
 		}
 
 		if !windowStart.IsZero() && rec.Updated.Before(windowStart) {
@@ -554,10 +588,6 @@ func (b *Backend) usageOverview(rangeKey, coverage string) map[string]interface{
 			partTotals[p.Key] += p.Value
 		}
 
-		grpName := strings.TrimSpace(rec.Group)
-		if grpName == "" {
-			grpName = "未分组"
-		}
 		ga, ok := groupMap[grpName]
 		if !ok {
 			ga = &groupAgg{Name: grpName}
@@ -665,10 +695,27 @@ func (b *Backend) usageOverview(rangeKey, coverage string) map[string]interface{
 		return daysList[i]["key"].(string) < daysList[j]["key"].(string)
 	})
 
+	daysByGroupOut := make(map[string][]map[string]interface{}, len(daysByGroup))
+	for g, m := range daysByGroup {
+		list := make([]map[string]interface{}, 0, len(m))
+		for dayKey, d := range m {
+			list = append(list, map[string]interface{}{
+				"day":      dayKey,
+				"sessions": d.Sessions,
+				"tokens":   d.Tokens,
+			})
+		}
+		sort.Slice(list, func(i, j int) bool {
+			return list[i]["day"].(string) < list[j]["day"].(string)
+		})
+		daysByGroupOut[g] = list
+	}
+
 	return map[string]interface{}{
 		"range":    rangeKey,
 		"coverage": coverage,
 		"today":    now.Format("2006-01-02"),
+		"year":     now.Year(),
 		"summary": map[string]interface{}{
 			"sessions":        scopedSessions,
 			"sessions_total":  sessionsTotal,
@@ -702,11 +749,12 @@ func (b *Backend) usageOverview(rangeKey, coverage string) map[string]interface{
 			"tool_calls":       sumToolCalls,
 			"tps":              tps,
 		},
-		"groups":   groups,
-		"tools":    toolsList,
-		"commands": cmdsList,
-		"days":     daysList,
-		"sessions": sessionCards,
+		"groups":        groups,
+		"tools":         toolsList,
+		"commands":      cmdsList,
+		"days":          daysList,
+		"days_by_group": daysByGroupOut,
+		"sessions":      sessionCards,
 	}
 }
 
