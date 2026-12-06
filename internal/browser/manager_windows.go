@@ -95,7 +95,7 @@ func startVisibleLoginBrowser(cfg core.BrowserConfig, profileDir, startURL strin
 	engine := pickEngine(cfg)
 	switch engine {
 	case "webview2":
-		return startWebViewHost(profileDir, 0, startURL, true)
+		return startWebViewHost(cfg, profileDir, 0, startURL, true)
 	case "chrome", "edge":
 		exe := resolveBrowserExe(engine, cfg.ExecutablePath)
 		if exe == "" {
@@ -105,6 +105,9 @@ func startVisibleLoginBrowser(cfg core.BrowserConfig, profileDir, startURL strin
 			"--user-data-dir=" + profileDir,
 			"--no-first-run",
 			"--no-default-browser-check",
+		}
+		if cfg.IgnoreCertErrors {
+			args = append(args, "--ignore-certificate-errors")
 		}
 		if startURL != "" {
 			args = append(args, startURL)
@@ -126,7 +129,7 @@ func startHeadlessBrowser(cfg core.BrowserConfig, profileDir string, port int) (
 	engine := pickEngine(cfg)
 	switch engine {
 	case "webview2":
-		return startWebViewHost(profileDir, port, "", false)
+		return startWebViewHost(cfg, profileDir, port, "", false)
 	case "chrome", "edge":
 		exe := resolveBrowserExe(engine, cfg.ExecutablePath)
 		if exe == "" {
@@ -141,8 +144,11 @@ func startHeadlessBrowser(cfg core.BrowserConfig, profileDir string, port int) (
 			"--no-first-run",
 			"--no-default-browser-check",
 			"--window-size=1280,860",
-			"about:blank",
 		}
+		if cfg.IgnoreCertErrors {
+			args = append(args, "--ignore-certificate-errors")
+		}
+		args = append(args, "about:blank")
 		cmd := exec.Command(exe, args...)
 		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000} // CREATE_NO_WINDOW
 		if err := cmd.Start(); err != nil {
@@ -154,7 +160,7 @@ func startHeadlessBrowser(cfg core.BrowserConfig, profileDir string, port int) (
 	}
 }
 
-func startWebViewHost(profileDir string, port int, startURL string, visible bool) (procHandle, error) {
+func startWebViewHost(cfg core.BrowserConfig, profileDir string, port int, startURL string, visible bool) (procHandle, error) {
 	rt, err := ResolveWebView2Runtime()
 	if err != nil {
 		return nil, err
@@ -179,6 +185,12 @@ func startWebViewHost(profileDir string, port int, startURL string, visible bool
 	}
 	if visible {
 		args = append(args, "--visible")
+		if len(cfg.AllowedHosts) > 0 {
+			args = append(args, "--hosts", strings.Join(cfg.AllowedHosts, ","))
+		}
+	}
+	if cfg.IgnoreCertErrors {
+		args = append(args, "--ignore-cert-errors")
 	}
 	cmd := exec.Command(exe, args...)
 	if !visible {

@@ -1122,11 +1122,29 @@
   .md-lang {
     position: absolute;
     top: var(--sp-1);
-    right: var(--sp-2);
+    right: 68px;
     color: var(--text-tertiary);
     font-size: var(--fs-micro);
     text-transform: lowercase;
   }
+  .md-copy {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 24px;
+    padding: 0 8px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-control);
+    background: var(--surface-raised);
+    color: var(--text-secondary);
+    font-size: var(--fs-micro);
+    line-height: 1.2;
+    opacity: .85;
+  }
+  .md-copy:hover { opacity: 1; color: var(--text-primary); border-color: var(--border-strong); }
   .md-table {
     width: 100%;
     margin: var(--sp-2) 0;
@@ -1987,6 +2005,50 @@
     box-shadow: var(--shadow-2);
   }
   .onboard-mark .ico { width: 24px; height: 24px; stroke-width: 1.7; }
+
+  .auto-browser-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    flex-wrap: wrap;
+  }
+  .sched-builder {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    flex-wrap: wrap;
+    padding: var(--sp-2) var(--sp-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-control);
+    background: var(--surface-sunken);
+  }
+  .sched-builder select, .sched-builder input { min-height: 30px; }
+  .browser-preview-box {
+    margin-top: var(--sp-3);
+    padding: var(--sp-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-control);
+    background: var(--surface-sunken);
+  }
+  .preview-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    margin-bottom: var(--sp-2);
+  }
+  .pbadge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-pill);
+    background: var(--surface-raised);
+    color: var(--text-secondary);
+    font-size: var(--fs-micro);
+  }
+  .pbadge.ok { color: var(--status-ok); background: var(--status-ok-soft); border-color: var(--status-ok); }
+  .pbadge.warn { color: var(--status-bad); background: var(--status-bad-soft); border-color: var(--status-bad); }
 
   /* ── diff 审阅 ── */
   .diff-head {

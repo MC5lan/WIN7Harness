@@ -113,4 +113,29 @@ func (b *Backend) exportSession(id string) (string, error) {
 	return path, nil
 }
 
+// exportTaskRun exports a background task run output as a Markdown file.
+func (b *Backend) exportTaskRun(id string) (string, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return "", errors.New("缺少运行记录 ID")
+	}
+	r, ok := b.taskRuns().get(id)
+	if !ok {
+		return "", os.ErrNotExist
+	}
+	defaultName := sessionExportName(r.Title) + ".md"
+	path, ok := win32.SaveMarkdownDialog(0, "导出周报 / 任务报告", defaultName)
+	if !ok || strings.TrimSpace(path) == "" {
+		return "", nil
+	}
+	body := strings.TrimSpace(r.Output)
+	if body == "" {
+		body = strings.TrimSpace(r.Error)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
 var _ = llm.Message{}

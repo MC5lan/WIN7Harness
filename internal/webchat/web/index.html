@@ -48,6 +48,8 @@
     <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="4" rx="1.2"/><path d="M5.2 8.5v10.2h13.6V8.5M10 12.4h4"/></symbol>
     <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8.2" cy="14.2" r="3.8"/><path d="M11 11.4l8-8M16.4 6l2.2 2.2M14 8.4l2.2 2.2"/></symbol>
     <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="M8.2 12.8l6.1-6.1a3.2 3.2 0 0 1 4.5 4.5l-7.6 7.6a5.1 5.1 0 0 1-7.2-7.2l7.1-7.1"/><path d="M7.2 14.1l6.8-6.8"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="1.8"/><path d="M5.5 15.5H5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5h9a1.5 1.5 0 0 1 1.5 1.5v.5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4.5v10.5M7.5 11.2L12 15.7l4.5-4.5"/><path d="M4.5 18.5h15"/></symbol>
   </defs>
 </svg>
 
@@ -411,8 +413,48 @@
 <div class="modal" id="runModal">
   <div class="dialog run-dialog" role="dialog" aria-modal="true" aria-labelledby="runTitle">
     <h3 id="runTitle">任务运行</h3>
-    <div class="modalbody"><p class="help" id="runMeta"></p><pre class="diag-pre" id="runOutput"></pre></div>
-    <div class="actions"><div class="actions-left"></div><div class="actions-right"><button data-onclick="closeTaskRun()">关闭</button></div></div>
+    <div class="modalbody">
+      <p class="help" id="runMeta"></p>
+      <div class="report-body text" id="runOutputMd"></div>
+      <pre class="diag-pre" id="runOutput" hidden></pre>
+    </div>
+    <div class="actions">
+      <div class="actions-left">
+        <button type="button" class="ghost" id="runRawToggle" data-onclick="toggleRunRaw()">查看原文</button>
+        <button type="button" class="ghost" data-onclick="copyTaskRunOutput(true)">复制 Markdown</button>
+        <button type="button" class="ghost" data-onclick="copyTaskRunOutput(false)">复制纯文本</button>
+        <button type="button" data-onclick="exportTaskRunUI()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>导出 Markdown</button>
+      </div>
+      <div class="actions-right"><button data-onclick="closeTaskRun()">关闭</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="confirmModal">
+  <div class="dialog rename-dialog" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <h3 id="confirmTitle">确认操作</h3>
+    <div class="modalbody"><p class="delete-text" id="confirmText"></p></div>
+    <div class="actions">
+      <div class="actions-left"></div>
+      <div class="actions-right"><button type="button" data-onclick="closeConfirmModal(false)">取消</button><button type="button" id="confirmOkBtn" class="danger" data-onclick="closeConfirmModal(true)">确认</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="providerModal">
+  <div class="dialog rename-dialog" role="dialog" aria-modal="true" aria-labelledby="providerModalTitle">
+    <h3 id="providerModalTitle">新增自定义端点</h3>
+    <div class="modalbody">
+      <p class="help">适合内网网关、Ollama、vLLM、LM Studio 等 OpenAI 兼容服务。</p>
+      <div class="sfield"><label for="provNameInput">名称</label><input id="provNameInput" maxlength="48" placeholder="例如：内网 Qwen 网关"></div>
+      <div class="sfield mt10"><label for="provBaseInput">Base URL</label><input id="provBaseInput" placeholder="http://10.0.0.8:8000/v1"></div>
+      <label class="check mt10"><input id="provNoAuthCheck" type="checkbox">无需 API Key（免鉴权内网端点）</label>
+      <div class="rename-error" id="provError" role="alert"></div>
+    </div>
+    <div class="actions">
+      <div class="actions-left"></div>
+      <div class="actions-right"><button type="button" data-onclick="closeProviderModal()">取消</button><button type="button" class="primary" data-onclick="submitProviderModal()">保存并切换</button></div>
+    </div>
   </div>
 </div>
 

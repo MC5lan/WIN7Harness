@@ -8,7 +8,7 @@ import (
 )
 
 func TestBrowserToolMetadataAndRegistration(t *testing.T) {
-	for _, name := range []string{"browser_open", "browser_observe", "browser_act", "browser_tabs", "browser_close"} {
+	for _, name := range []string{"browser_open", "browser_observe", "browser_act", "browser_tabs", "browser_close", "browser_export_table"} {
 		if _, ok := Find(name); !ok {
 			t.Fatalf("missing tool %s", name)
 		}
@@ -19,8 +19,8 @@ func TestBrowserToolMetadataAndRegistration(t *testing.T) {
 	if !IsReadOnly("browser_open") || !IsReadOnly("browser_observe") || !IsReadOnly("browser_tabs") || !IsReadOnly("browser_close") {
 		t.Fatal("read-only browser tools must be marked ReadOnly")
 	}
-	if IsReadOnly("browser_act") {
-		t.Fatal("browser_act must not be marked ReadOnly")
+	if IsReadOnly("browser_act") || IsReadOnly("browser_export_table") {
+		t.Fatal("browser_act and browser_export_table must not be marked ReadOnly")
 	}
 }
 

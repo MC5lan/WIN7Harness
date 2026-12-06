@@ -247,6 +247,9 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("setPortablePassword", b.setPortablePassword)
 	_ = b.w.Bind("clearPortableSecrets", b.clearPortableSecrets)
 	_ = b.w.Bind("saveSettings", b.saveSettings)
+	_ = b.w.Bind("addProvider", b.addProvider)
+	_ = b.w.Bind("removeProvider", b.removeProvider)
+	_ = b.w.Bind("probeEndpoint", b.probeEndpoint)
 	_ = b.w.Bind("updateRuntime", b.updateRuntime)
 	_ = b.w.Bind("usage", b.usage)
 	_ = b.w.Bind("usageOverview", b.usageOverview)
@@ -259,6 +262,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("addWatch", b.addWatch)
 	_ = b.w.Bind("runScheduleNow", b.runScheduleNow)
 	_ = b.w.Bind("taskRun", b.taskRun)
+	_ = b.w.Bind("exportTaskRun", b.exportTaskRun)
 	_ = b.w.Bind("taskBoard", b.taskBoard)
 	_ = b.w.Bind("knowledge", b.knowledgeView)
 	_ = b.w.Bind("importKnowledge", b.importKnowledge)
@@ -285,6 +289,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("browserSave", b.browserSave)
 	_ = b.w.Bind("browserLogin", b.browserLogin)
 	_ = b.w.Bind("browserTest", b.browserTest)
+	_ = b.w.Bind("browserPreview", b.browserPreview)
 	_ = b.w.Bind("browserStop", b.browserStop)
 	_ = b.w.Bind("browserClearProfile", b.browserClearProfile)
 	_ = b.w.Bind("mcpTemplates", b.mcpTemplates)
@@ -361,7 +366,7 @@ func (b *Backend) startEngine(rec *sessionRecord) error {
 	if strings.TrimSpace(p.BaseURL) == "" || (strings.TrimSpace(p.APIKey) == "" && !p.NoAuth) {
 		b.eng = nil
 		b.model = ""
-		b.note = "尚未配置模型端点和 API Key。请先在设置里配置，再重新启动 WebView2 界面。"
+		b.note = "尚未配置模型端点和 API Key。请先在设置里配置并保存，保存后会自动生效。"
 		return nil
 	}
 	e, used, warn, err := bootstrap.NewEngineFor(b.cfg, p, model, b.workDir, bootstrap.Options{

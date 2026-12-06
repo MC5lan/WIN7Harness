@@ -53,12 +53,12 @@ The Gitee repository mirrors the source and the `v3.6.0` tag. Large release atta
 
 - **Workspace groups**: sessions are grouped by local directories; the composer picker can search, create groups, or pick a folder; switching a group switches the working directory and restores it when reopening a session.
 - **Composer helpers**: `@` references files/sessions/skills/knowledge documents/commands; `/` opens built-in and custom commands; attachments support drag-drop/paste/images.
-- **Scheduled tasks and directory watches**: create, run now, pause/delete; an isolated engine runs in the background without interrupting chats; missed windows are caught up once; failures appear in notifications and run history.
-- **Knowledge base**: import UTF-8/GBK text, Markdown and code; dedupe, full-text search, view/delete; `@知识库` injects document text on demand.
+- **Scheduled tasks and directory watches**: create, run now, pause/delete; schedule builder, OA weekly/bug report presets, optional workspace-scoped report output directory, and Markdown report rendering/copy/export.
+- **Knowledge base & table analysis**: import UTF-8/GBK text, Markdown, code and `.xlsx` spreadsheets; `datatable` supports CSV (incl. GBK), JSON and `.xlsx`.
 - **Assistants and experts**: built-in skills as assistants, custom skills as experts, `.harness/agents` subagents and MCP connectors in one page; create/delete subagents there.
 - **Task board**: a top-bar drawer shows `todo_write` items, progress, current phase, running subagents and goal status.
 - **Deep research**: quick/standard/deep modes; background search, fetch, cross-check, cited Markdown reports, offline HTML export.
-- **Browser automation (intranet scraping)**: built-in lightweight CDP browser tools (`browser_open` / `browser_observe` / `browser_act` / `browser_tabs` / `browser_close`) with text-first DOM + Markdown tables + numbered elements (works with text-only LLMs, optional screenshot), persistent manual login profile, domain allowlist, and read-only/interactive modes; pairs with scheduled tasks for weekly reports.
+- **Browser automation (intranet scraping)**: built-in lightweight CDP browser tools (`browser_open` / `browser_observe` / `browser_act` / `browser_export_table` / `browser_tabs` / `browser_close`) with same-origin `iframe` traversal, split-table merging, login-page detection, optional self-signed HTTPS bypass for allowlisted intranet hosts, page structure preview, and a floating nav bar in the login window; pairs with scheduled tasks for weekly reports.
 - **Window/UI**: default fullscreen and F11 toggle, close-to-tray, answer copy, double-click rename/send, `Ctrl+S`, refreshed copy/typography.
 - **Fixes**: binding/function name collisions that broke open directory/delete/export; diagnostics button ID; usage status line.
 - **Docs**: full Chinese [GUIDE.md](GUIDE.md) shipped in installers and portable ZIPs.

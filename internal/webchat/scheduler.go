@@ -5,6 +5,8 @@ package webchat
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -116,7 +118,7 @@ func (b *Backend) runDueSchedule(st *core.ScheduleStore, due core.DueItem) {
 		workDir = b.workDir
 	}
 	title := "定时任务 · " + clipRunes(s.Prompt, 40)
-	run := b.executeTask("schedule", title, prompt, workDir)
+	run := b.executeTaskWithOutput("schedule", title, prompt, workDir, s.OutputDir)
 	st.MarkRun(s.ID, time.Now())
 	b.finishTaskRun(run)
 }
@@ -134,14 +136,28 @@ func (b *Backend) runWatch(ws *core.WatchStore, rule *core.WatchRule, diff core.
 	b.finishTaskRun(run)
 }
 
-func (b *Backend) addSchedule(spec, prompt string) (map[string]interface{}, error) {
+func (b *Backend) addSchedule(spec, prompt, outputDir string) (map[string]interface{}, error) {
+	outDir := strings.TrimSpace(outputDir)
+	if outDir != "" {
+		if err := validateScheduleOutputDir(b.workDir, outDir); err != nil {
+			return nil, err
+		}
+	}
 	st := core.LoadSchedules(core.SchedulesPath())
-	s, err := st.Add(spec, prompt, b.workDir, time.Now())
+	s, err := st.AddWithOutput(spec, prompt, b.workDir, outDir, time.Now())
 	if err != nil {
 		return nil, err
 	}
-	core.Logf("webchat: schedule added id=%s when=%s", s.ID, s.Describe())
+	core.Logf("webchat: schedule added id=%s when=%s out=%q", s.ID, s.Describe(), s.OutputDir)
 	return b.automation(), nil
+}
+
+func validateScheduleOutputDir(workDir, outDir string) error {
+	resolved := core.ResolvePath(workDir, outDir)
+	if core.IsUNCPath(resolved) || core.EscapesWorkDir(workDir, resolved) {
+		return errors.New("报告自动保存目录必须位于当前工作区内")
+	}
+	return core.ValidateWindowsPathSyntax(resolved)
 }
 
 func (b *Backend) addWatch(path, prompt, patterns string) (map[string]interface{}, error) {
@@ -190,7 +206,7 @@ func (b *Backend) runScheduleNow(id string) (map[string]interface{}, error) {
 	}
 	core.SafeGo("webchat/scheduler.go:runNow", func() {
 		defer b.schedBusy.Store(false)
-		run := b.executeTask("manual", "立即运行 · "+clipRunes(s.Prompt, 40), s.Prompt, workDir)
+		run := b.executeTaskWithOutput("manual", "立即运行 · "+clipRunes(s.Prompt, 40), s.Prompt, workDir, s.OutputDir)
 		b.finishTaskRun(run)
 	})
 	return b.automation(), nil
@@ -225,7 +241,9 @@ func taskRunNotice(run taskRun) string {
 	}
 	title := clipRunes(run.Title, 48)
 	msg := label + "：" + title + " · " + fmt.Sprintf("%.1fs", float64(run.DurationMS)/1000)
-	if run.Error != "" {
+	if strings.Contains(run.Output, "登录态提醒") || strings.Contains(run.Output, "登录态可能已过期") || strings.Contains(run.Error, "登录态") {
+		msg += "（检测到内网登录态可能已过期，请到「设置 → 浏览器自动化」重新登录）"
+	} else if run.Error != "" {
 		msg += " · " + clipRunes(run.Error, 120)
 	}
 	return msg
@@ -258,6 +276,10 @@ func formatWatchDiff(d core.DiffResult) string {
 
 // executeTask 用独立 Engine 执行一次后台任务，返回可落盘的运行记录。
 func (b *Backend) executeTask(source, title, prompt, workDir string) taskRun {
+	return b.executeTaskWithOutput(source, title, prompt, workDir, "")
+}
+
+func (b *Backend) executeTaskWithOutput(source, title, prompt, workDir, outputDir string) taskRun {
 	run := taskRun{
 		ID: newTaskRunID(), Source: source, Title: title,
 		Started: time.Now(), Status: "failed",
@@ -283,6 +305,22 @@ func (b *Backend) executeTask(source, title, prompt, workDir string) taskRun {
 		workDir = b.workDir
 	}
 
+	taskCfg := b.cfg.Clone()
+	if outDir := strings.TrimSpace(outputDir); outDir != "" {
+		if err := validateScheduleOutputDir(workDir, outDir); err == nil {
+			absOut := core.ResolvePath(workDir, outDir)
+			if mkErr := os.MkdirAll(absOut, 0o755); mkErr == nil {
+				taskCfg.PermRules = append(taskCfg.PermRules,
+					"allow:write_file:"+filepath.Join(absOut, "*.md"),
+					"allow:write_file:"+filepath.Join(absOut, "*.csv"),
+					"allow:write_file:"+filepath.Join(absOut, "*.txt"),
+					"allow:browser_export_table:"+filepath.Join(absOut, "*.csv"),
+				)
+				prompt += fmt.Sprintf("\n\n【报告输出目录授权】已授权自动保存报告到目录：%s（仅限 .md / .csv / .txt 文件）。", absOut)
+			}
+		}
+	}
+
 	var mu sync.Mutex
 	var content strings.Builder
 	var lastErr string
@@ -290,7 +328,7 @@ func (b *Backend) executeTask(source, title, prompt, workDir string) taskRun {
 	var denied atomic.Bool
 	done := make(chan struct{}, 1)
 
-	eng, _, warn, err := bootstrap.NewEngineFor(b.cfg, p, model, workDir, bootstrap.Options{
+	eng, _, warn, err := bootstrap.NewEngineFor(taskCfg, p, model, workDir, bootstrap.Options{
 		Emit: func(ev agent.Event) {
 			switch ev.Kind {
 			case "content":

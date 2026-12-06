@@ -2,6 +2,7 @@ package tools
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"win7harness/internal/browser"
@@ -84,6 +85,21 @@ func init() {
   "properties":{}
 }`,
 		Run: runBrowserClose,
+	})
+
+	register(Tool{
+		Name: "browser_export_table",
+		Desc: "把当前浏览器页面识别到的表格直接导出为工作区内的 CSV 文件（UTF-8 BOM，多页翻页可传 append=true 续写），随后可用 datatable 工具精确统计数量、分组和求和。",
+		Schema: `{
+  "type":"object",
+  "properties":{
+    "path":{"type":"string","description":"保存路径（工作区内，必须 .csv 结尾，如 reports/oa_bugs.csv）"},
+    "table":{"type":"integer","description":"要导出的表格序号（1 起）；0 或省略表示自动选择行数最多的表格"},
+    "append":{"type":"boolean","description":"为 true 且目标文件已存在时跳过表头续写数据行（用于翻页累计导出）"}
+  },
+  "required":["path"]
+}`,
+		Run: runBrowserExportTable,
 	})
 }
 
@@ -230,6 +246,37 @@ func runBrowserTabs(ctx *Context, args map[string]interface{}) (Result, error) {
 func runBrowserClose(ctx *Context, args map[string]interface{}) (Result, error) {
 	browser.Default().CloseAutomation()
 	return Result{Output: "已关闭后台自动化浏览器进程（登录态已保留）。", Title: "浏览器已关闭"}, nil
+}
+
+func runBrowserExportTable(ctx *Context, args map[string]interface{}) (Result, error) {
+	rawPath := strings.TrimSpace(Get(args, "path"))
+	if rawPath == "" {
+		return Result{}, fmt.Errorf("path 不能为空")
+	}
+	if !strings.EqualFold(filepath.Ext(rawPath), ".csv") {
+		rawPath += ".csv"
+	}
+	p := core.ResolvePath(ctx.WorkDir, rawPath)
+	if err := core.ValidateWindowsPathSyntax(p); err != nil {
+		return Result{}, err
+	}
+	if err := guardEscapes(ctx, p, "写入"); err != nil {
+		return Result{}, err
+	}
+	tableIdx := GetInt(args, "table", 0)
+	appendMode := GetBool(args, "append", false)
+	if ctx != nil && ctx.Progress != nil {
+		ctx.Progress("导出网页表格到 " + filepath.Base(p))
+	}
+	rows, headers, err := browser.Default().ExportTablesCSV(baseContext(ctx), currentBrowserCfg(), p, tableIdx, appendMode)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{
+		Output:  fmt.Sprintf("已导出 %d 行到 %s\n列：%s\n\n提示：若有多页，点击下一页并 browser_observe 后再次调用 browser_export_table(..., append=true) 即可续写；最后用 datatable 工具精确统计。", rows, p, strings.Join(headers, ", ")),
+		Display: true,
+		Title:   "导出网页表格",
+	}, nil
 }
 
 func getFloatArg(args map[string]interface{}, key string) float64 {
