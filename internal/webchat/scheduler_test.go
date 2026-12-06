@@ -83,3 +83,51 @@ func TestTickSchedulerRunsDueTask(t *testing.T) {
 		t.Fatalf("schedule not advanced: %+v", due)
 	}
 }
+
+func TestScheduleWhenWeeklyAndAddScheduleOutputDir(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	cfg := core.DefaultConfig()
+	cfg.WorkDir = t.TempDir()
+	b := &Backend{cfg: cfg, workDir: cfg.WorkDir, store: &sessionStore{dir: t.TempDir()}}
+
+	if _, err := b.addSchedule("weekly fri 17:30", "生成周报", `..\escape`); err == nil {
+		t.Fatal("expected escaping output dir to fail")
+	}
+	view, err := b.addSchedule("weekly fri 17:30", "生成周报", "reports")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scheds := view["schedules"].([]map[string]interface{})
+	if len(scheds) != 1 || scheds[0]["when"] != "每周五 17:30" || scheds[0]["output_dir"] != "reports" {
+		t.Fatalf("unexpected schedule view: %+v", scheds)
+	}
+}
+
+func TestProbeEndpointWithMockServer(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/models") {
+			_, _ = w.Write([]byte(`{"data":[{"id":"qwen-coder"}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`))
+	}))
+	defer srv.Close()
+
+	cfg := core.DefaultConfig()
+	cfg.WorkDir = t.TempDir()
+	b := &Backend{cfg: cfg, workDir: cfg.WorkDir, store: &sessionStore{dir: t.TempDir()}}
+	res, err := b.probeEndpoint(doctorForm{
+		ProviderID: cfg.Providers[0].ID,
+		BaseURL:    srv.URL + "/v1",
+		NoAuth:     true,
+		Model:      "qwen-coder",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res["ok"] != true {
+		t.Fatalf("probeEndpoint failed: %+v", res)
+	}
+}

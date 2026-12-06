@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"win7harness/internal/browser"
 	"win7harness/internal/core"
 	"win7harness/internal/mcp"
 	"win7harness/internal/skills"
@@ -169,7 +170,8 @@ func (b *Backend) automation() map[string]interface{} {
 		}
 		schedItems = append(schedItems, map[string]interface{}{
 			"id": s.ID, "prompt": s.Prompt, "enabled": s.Enabled, "workdir": s.WorkDir,
-			"when": scheduleWhen(*s), "next": s.NextRun.Format("01-02 15:04"),
+			"output_dir": s.OutputDir,
+			"when":       scheduleWhen(*s), "next": s.NextRun.Format("01-02 15:04"),
 			"last": s.LastRun.Format("01-02 15:04"), "runs": s.Runs,
 		})
 	}
@@ -192,11 +194,23 @@ func (b *Backend) automation() map[string]interface{} {
 			"started": t.Started.Format("15:04:05"), "note": t.Note,
 		})
 	}
+	var bcfg core.BrowserConfig
+	if b.cfg != nil {
+		bcfg = b.cfg.Browser
+	}
+	bst := browser.Default().Status(bcfg)
 	return map[string]interface{}{
 		"schedules": schedItems, "watches": watchItems, "background": bgItems,
 		"queue":     b.queueItems(),
 		"sched_err": sched.LoadErr, "watch_err": watch.LoadErr,
 		"runs": b.taskRunView(20), "busy": b.schedBusy.Load(),
+		"browser": map[string]interface{}{
+			"enabled":         bst.Enabled,
+			"profile_exists":  bst.ProfileExists,
+			"login_open":      bst.LoginOpen,
+			"allowed_count":   len(bst.AllowedHosts),
+			"engine_detected": bst.EngineDetected,
+		},
 	}
 }
 
@@ -243,20 +257,7 @@ func (b *Backend) clearQueue() (map[string]interface{}, error) {
 }
 
 func scheduleWhen(s core.Schedule) string {
-	if s.EverySec > 0 {
-		d := time.Duration(s.EverySec) * time.Second
-		if d%time.Hour == 0 {
-			return "每 " + itoa(int(d/time.Hour)) + " 小时"
-		}
-		if d%time.Minute == 0 {
-			return "每 " + itoa(int(d/time.Minute)) + " 分钟"
-		}
-		return "每 " + itoa(int(d/time.Second)) + " 秒"
-	}
-	if s.DailyAt != "" {
-		return "每天 " + s.DailyAt
-	}
-	return "未设置排期"
+	return core.FormatScheduleWhen(s)
 }
 
 func itoa(n int) string {

@@ -19,6 +19,7 @@ type browserForm struct {
 	Mode                string `json:"mode"`
 	BlockPostInReadOnly bool   `json:"block_post_in_readonly"`
 	AllowedHostsText    string `json:"allowed_hosts_text"`
+	IgnoreCertErrors    bool   `json:"ignore_cert_errors"`
 	ScreenshotDefault   bool   `json:"screenshot_default"`
 	IdleTimeoutSec      int    `json:"idle_timeout_sec"`
 }
@@ -47,6 +48,7 @@ func (b *Backend) browserSave(f browserForm) (browser.Status, error) {
 		Mode:                f.Mode,
 		BlockPostInReadOnly: f.BlockPostInReadOnly,
 		AllowedHosts:        browser.ParseAllowedHosts(f.AllowedHostsText),
+		IgnoreCertErrors:    f.IgnoreCertErrors,
 		ScreenshotDefault:   f.ScreenshotDefault,
 		IdleTimeoutSec:      f.IdleTimeoutSec,
 	}
@@ -100,4 +102,18 @@ func (b *Backend) browserClearProfile() (browser.Status, error) {
 	}
 	err := browser.Default().ClearProfile(cfg)
 	return b.browserStatus(), err
+}
+
+func (b *Backend) browserPreview(rawURL string) (browser.PreviewResult, error) {
+	var cfg core.BrowserConfig
+	if b.cfg != nil {
+		cfg = b.cfg.Browser
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	res, err := browser.Default().PreviewPage(ctx, cfg, rawURL)
+	if err != nil {
+		return browser.PreviewResult{}, err
+	}
+	return *res, nil
 }

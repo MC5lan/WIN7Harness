@@ -26,8 +26,9 @@ type Schedule struct {
 	ID       string    `json:"id"`
 	Prompt   string    `json:"prompt"`
 	EverySec int       `json:"every_sec,omitempty"` // 间隔触发（秒），与 DailyAt 二选一
-	DailyAt  string    `json:"daily_at,omitempty"`  // "HH:MM"，本地时间
-	WorkDir  string    `json:"work_dir,omitempty"`  // 触发时的工作目录，空表示用默认工作区
+	DailyAt   string    `json:"daily_at,omitempty"`   // "HH:MM" 或 "fri HH:MM"，本地时间
+	WorkDir   string    `json:"work_dir,omitempty"`   // 触发时的工作目录，空表示用默认工作区
+	OutputDir string    `json:"output_dir,omitempty"` // 可选报告自动保存子目录（位于工作区内）
 	NextRun  time.Time `json:"next_run"`
 	LastRun  time.Time `json:"last_run,omitempty"`
 	Runs     int       `json:"runs"`
@@ -49,6 +50,24 @@ func ParseScheduleSpec(spec, prompt, workDir string, now time.Time) (*Schedule, 
 		if strings.HasPrefix(raw, p) {
 			raw = "daily " + strings.TrimSpace(strings.TrimPrefix(raw, p))
 			low = strings.ToLower(raw)
+		}
+	}
+	if strings.HasPrefix(raw, "每周") {
+		rest := strings.TrimSpace(strings.TrimPrefix(raw, "每周"))
+		if strings.HasPrefix(rest, "一") || strings.HasPrefix(rest, "二") || strings.HasPrefix(rest, "三") ||
+			strings.HasPrefix(rest, "四") || strings.HasPrefix(rest, "五") || strings.HasPrefix(rest, "六") ||
+			strings.HasPrefix(rest, "日") || strings.HasPrefix(rest, "天") {
+			rest = "周" + rest
+		}
+		raw = "weekly " + rest
+		low = strings.ToLower(raw)
+	} else {
+		for _, prefix := range []string{"周一", "周二", "周三", "周四", "周五", "周六", "周日", "周天"} {
+			if strings.HasPrefix(raw, prefix) {
+				raw = "weekly " + raw
+				low = strings.ToLower(raw)
+				break
+			}
 		}
 	}
 	if raw == "" {
@@ -224,19 +243,31 @@ func (s *Schedule) nextRun(from time.Time) time.Time {
 // 界面在"停用后重新启用"时要立刻排下一次，否则会等一个空 tick。
 func (s *Schedule) NextRunAfter(from time.Time) time.Time { return s.nextRun(from) }
 
-func (s *Schedule) Describe() string {
-	var when string
+func weekdayCN(wd time.Weekday) string {
+	return [...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}[int(wd)]
+}
+
+// FormatScheduleWhen 返回定时任务排期的人类可读中文描述。
+func FormatScheduleWhen(s Schedule) string {
 	switch {
 	case s.EverySec > 0:
-		when = "每 " + humanEvery(s.EverySec)
+		return "每 " + humanEvery(s.EverySec)
 	case s.DailyAt != "":
 		fields := strings.Fields(s.DailyAt)
 		if len(fields) == 2 {
-			when = "每" + fields[0] + " " + fields[1]
-		} else {
-			when = "每天 " + s.DailyAt
+			if wd, err := parseWeekday(fields[0]); err == nil {
+				return "每" + weekdayCN(wd) + " " + fields[1]
+			}
+			return "每" + fields[0] + " " + fields[1]
 		}
+		return "每天 " + s.DailyAt
+	default:
+		return "未设置排期"
 	}
+}
+
+func (s *Schedule) Describe() string {
+	when := FormatScheduleWhen(*s)
 	if !s.Enabled {
 		when += "（已暂停）"
 	}
@@ -319,12 +350,18 @@ func (st *ScheduleStore) saveLocked() error {
 
 // Add 追加一条任务并返回它（ID 自增）。
 func (st *ScheduleStore) Add(spec, prompt, workDir string, now time.Time) (*Schedule, error) {
+	return st.AddWithOutput(spec, prompt, workDir, "", now)
+}
+
+// AddWithOutput 追加一条带可选报告输出目录的定时任务并返回它。
+func (st *ScheduleStore) AddWithOutput(spec, prompt, workDir, outputDir string, now time.Time) (*Schedule, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	s, err := ParseScheduleSpec(spec, prompt, workDir, now)
 	if err != nil {
 		return nil, err
 	}
+	s.OutputDir = strings.TrimSpace(outputDir)
 	st.Seq++
 	s.ID = fmt.Sprintf("sched-%d", st.Seq)
 	st.Items = append(st.Items, s)

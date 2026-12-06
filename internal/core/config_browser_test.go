@@ -8,14 +8,15 @@ import (
 
 func TestBrowserConfigDefaultsCloneAndNormalize(t *testing.T) {
 	cfg := DefaultConfig()
-	if cfg.Browser.Enabled {
-		t.Fatal("浏览器自动化默认应关闭")
+	if cfg.Browser.Enabled || cfg.Browser.IgnoreCertErrors {
+		t.Fatal("浏览器自动化及忽略证书错误默认应关闭")
 	}
 	if cfg.Browser.Engine != "auto" || cfg.Browser.Mode != "readonly" || cfg.Browser.IdleTimeoutSec != 300 {
 		t.Fatalf("unexpected default browser config: %+v", cfg.Browser)
 	}
 
 	cfg.Browser.AllowedHosts = []string{" oa.corp.local ", "", "OA.CORP.LOCAL", "*.corp.local"}
+	cfg.Browser.IgnoreCertErrors = true
 	cfg.Browser.Engine = "INVALID"
 	cfg.Browser.Mode = "weird"
 	cfg.Browser.IdleTimeoutSec = 10
@@ -49,8 +50,8 @@ func TestBrowserConfigDefaultsCloneAndNormalize(t *testing.T) {
 		t.Fatal(err)
 	}
 	decoded.Normalize()
-	if len(decoded.Browser.AllowedHosts) != 2 {
-		t.Fatalf("roundtrip AllowedHosts=%v", decoded.Browser.AllowedHosts)
+	if len(decoded.Browser.AllowedHosts) != 2 || !decoded.Browser.IgnoreCertErrors {
+		t.Fatalf("roundtrip AllowedHosts=%v IgnoreCertErrors=%v", decoded.Browser.AllowedHosts, decoded.Browser.IgnoreCertErrors)
 	}
 	if !strings.HasSuffix(BrowserProfileDir(), "browser-profile") {
 		t.Fatalf("BrowserProfileDir=%q", BrowserProfileDir())

@@ -121,3 +121,25 @@ func TestSaveSettingsAllowsAutoZeroMaxTokensAndContext(t *testing.T) {
 		t.Fatalf("expected MaxTokens=0 and ContextWindow=0 for auto, got %d/%d", cfg.MaxTokens, cfg.ContextWindow)
 	}
 }
+
+func TestAddRemoveProviderAndNoAuth(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	cfg := core.DefaultConfig()
+	cfg.WorkDir = t.TempDir()
+	b := &Backend{cfg: cfg, workDir: cfg.WorkDir, store: &sessionStore{dir: t.TempDir()}}
+
+	view, err := b.addProvider("内网 vLLM", "10.0.0.8:8000/v1", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, _ := view["provider_id"].(string)
+	if pid == "" || view["no_auth"] != true {
+		t.Fatalf("unexpected provider view: pid=%q no_auth=%v", pid, view["no_auth"])
+	}
+	if _, err := b.removeProvider("custom"); err == nil {
+		t.Fatal("builtin provider should not be removable")
+	}
+	if _, err := b.removeProvider(pid); err != nil {
+		t.Fatal(err)
+	}
+}

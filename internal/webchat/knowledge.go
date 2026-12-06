@@ -20,6 +20,7 @@ import (
 	"golang.org/x/text/transform"
 
 	"win7harness/internal/core"
+	"win7harness/internal/coreutil"
 )
 
 // 资料库：把常用文档复制到本机知识目录，@ 引用时按需读取正文。
@@ -136,7 +137,13 @@ func (s *knowledgeStore) add(name string, raw []byte) (knowledgeDoc, bool, error
 	if len(raw) > knowledgeMaxBytes {
 		return knowledgeDoc{}, false, fmt.Errorf("超过单文件 %d MB 上限", knowledgeMaxBytes>>20)
 	}
-	text, err := decodeKnowledgeText(raw)
+	var text string
+	var err error
+	if strings.EqualFold(filepath.Ext(name), ".xlsx") {
+		text, err = decodeKnowledgeXLSX(raw)
+	} else {
+		text, err = decodeKnowledgeText(raw)
+	}
 	if err != nil {
 		return knowledgeDoc{}, false, err
 	}
@@ -305,6 +312,36 @@ func decodeKnowledgeText(raw []byte) (string, error) {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\r", "\n")
 	return strings.TrimSpace(text), nil
+}
+
+func decodeKnowledgeXLSX(raw []byte) (string, error) {
+	first, sheets, err := coreutil.ParseXLSXBytes(raw, "")
+	if err != nil {
+		return "", err
+	}
+	const maxSheets = 5
+	var b strings.Builder
+	for i, sName := range sheets {
+		if i >= maxSheets {
+			fmt.Fprintf(&b, "\n…（共 %d 个工作表，仅展示前 %d 个）\n", len(sheets), maxSheets)
+			break
+		}
+		tbl := first
+		if i > 0 {
+			tbl, _, err = coreutil.ParseXLSXBytes(raw, sName)
+			if err != nil {
+				continue
+			}
+		}
+		fmt.Fprintf(&b, "## 工作表：%s（%d 行 × %d 列）\n\n", sName, len(tbl.Rows), len(tbl.Columns))
+		b.WriteString(tbl.Markdown(200))
+		b.WriteByte('\n')
+	}
+	out := strings.TrimSpace(b.String())
+	if out == "" {
+		return "", errors.New("XLSX 工作表内容为空")
+	}
+	return out, nil
 }
 
 func knowledgePreview(text string, limit int) string {

@@ -254,6 +254,7 @@ type BrowserConfig struct {
 	Mode                string   `json:"mode,omitempty"`                   // readonly（默认）| interactive
 	BlockPostInReadOnly bool     `json:"block_post_in_readonly,omitempty"` // 只读模式下是否额外拦截 HTTP POST
 	AllowedHosts        []string `json:"allowed_hosts,omitempty"`          // 内网域名/网段白名单
+	IgnoreCertErrors    bool     `json:"ignore_cert_errors,omitempty"`     // 允许白名单内网忽略 HTTPS 证书错误
 	ScreenshotDefault   bool     `json:"screenshot_default,omitempty"`     // 是否默认附带页面截图
 	IdleTimeoutSec      int      `json:"idle_timeout_sec,omitempty"`       // 空闲自动关闭秒数，默认 300（60~3600）
 }

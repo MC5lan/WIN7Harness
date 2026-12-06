@@ -16,6 +16,10 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/text/encoding/simplifiedchinese"
+	"golang.org/x/text/transform"
 )
 
 // tableMaxRows 单表最多读取的数据行数，防止一次把几百 MB CSV 读进内存。
@@ -247,29 +251,36 @@ func cellString(v interface{}) string {
 	}
 }
 
-// LoadTable 按扩展名读取表数据。
-// LoadTable 读取 CSV/JSON 文件为 Table。
-// CSV 走流式解析：不整个读进内存，超 tableMaxRows 截断（Truncated=true）；
-// JSON 必须完整解析，单独限制 512MB。
+// LoadTable 按扩展名读取表数据（支持 CSV / TSV / JSON / JSONL / XLSX）。
 func LoadTable(path string) (*Table, error) {
+	t, _, err := LoadTableSheet(path, "")
+	return t, err
+}
+
+// LoadTableSheet 按扩展名读取表数据；对于 .xlsx 支持指定 sheet，并返回全部工作表名。
+func LoadTableSheet(path, sheet string) (*Table, []string, error) {
 	st, err := os.Stat(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	switch strings.ToLower(filepath.Ext(path)) {
+	case ".xlsx":
+		return LoadXLSXFile(path, sheet)
 	case ".json", ".jsonl", ".ndjson":
 		// 32MB 是给 32 位进程留出的保守上限：JSON 解析后的结构通常比原文大数倍。
 		const maxJSON = 32 << 20
 		if st.Size() > maxJSON {
-			return nil, fmt.Errorf("JSON 文件过大（%s），拒绝载入", HumanSize(st.Size()))
+			return nil, nil, fmt.Errorf("JSON 文件过大（%s），拒绝载入", HumanSize(st.Size()))
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return ParseJSONText(data)
+		t, err := ParseJSONText(data)
+		return t, nil, err
 	default:
-		return parseCSVFile(path)
+		t, err := parseCSVFile(path)
+		return t, nil, err
 	}
 }
 
@@ -281,9 +292,14 @@ func parseCSVFile(path string) (*Table, error) {
 		return nil, err
 	}
 	defer f.Close()
-	// 读第一行做分隔符嗅探
-	br := bufio.NewReader(f)
-	first, _, _ := br.ReadLine()
+	// 读样本做分隔符与编码嗅探（内网 Excel 导出的 CSV 常见 GBK）
+	sample := make([]byte, 64<<10)
+	sn, _ := io.ReadFull(f, sample)
+	sample = sample[:sn]
+	first := sample
+	if i := bytes.IndexAny(sample, "\r\n"); i >= 0 {
+		first = sample[:i]
+	}
 	delim := ','
 	if bytes.Count(first, []byte{'\t'}) > bytes.Count(first, []byte{','}) {
 		delim = '\t'
@@ -293,15 +309,17 @@ func parseCSVFile(path string) (*Table, error) {
 		return nil, err
 	}
 	// 跳过 UTF-8 BOM（如果有）
-	peek := make([]byte, 3)
-	if n, err := io.ReadFull(f, peek); err == nil {
-		if !(n == 3 && peek[0] == 0xEF && peek[1] == 0xBB && peek[2] == 0xBF) {
-			if _, err := f.Seek(0, io.SeekStart); err != nil {
-				return nil, err
-			}
+	hasUTF8BOM := len(sample) >= 3 && sample[0] == 0xEF && sample[1] == 0xBB && sample[2] == 0xBF
+	if hasUTF8BOM {
+		if _, err := f.Seek(3, io.SeekStart); err != nil {
+			return nil, err
 		}
 	}
-	r := csv.NewReader(f)
+	var reader io.Reader = f
+	if !hasUTF8BOM && len(sample) > 0 && !utf8.Valid(sample) {
+		reader = transform.NewReader(bufio.NewReader(f), simplifiedchinese.GBK.NewDecoder())
+	}
+	r := csv.NewReader(reader)
 	r.Comma = delim
 	r.FieldsPerRecord = -1
 	var recs [][]string

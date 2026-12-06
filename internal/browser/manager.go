@@ -2,6 +2,7 @@ package browser
 
 import (
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,12 +31,28 @@ type Status struct {
 	Mode                string   `json:"mode"`
 	BlockPostInReadOnly bool     `json:"block_post_in_readonly"`
 	AllowedHosts        []string `json:"allowed_hosts"`
+	IgnoreCertErrors    bool     `json:"ignore_cert_errors"`
 	ScreenshotDefault   bool     `json:"screenshot_default"`
 	IdleTimeoutSec      int      `json:"idle_timeout_sec"`
 	ProfileDir          string   `json:"profile_dir"`
 	ProfileExists       bool     `json:"profile_exists"`
 	LastURL             string   `json:"last_url"`
 	LastError           string   `json:"last_error"`
+}
+
+// PreviewResult 是「试抓页面结构」返回给 UI 的轻量结构化摘要（不消耗模型 Token）。
+type PreviewResult struct {
+	URL             string   `json:"url"`
+	Title           string   `json:"title"`
+	LoginDetected   bool     `json:"login_detected"`
+	LoginReason     string   `json:"login_reason,omitempty"`
+	FramesCount     int      `json:"frames_count"`
+	TablesCount     int      `json:"tables_count"`
+	TotalRows       int      `json:"total_rows"`
+	ElementsCount   int      `json:"elements_count"`
+	PaginationHints []string `json:"pagination_hints,omitempty"`
+	MarkdownPreview string   `json:"markdown_preview"`
+	DurationMS      int64    `json:"duration_ms"`
 }
 
 // OpenResult 是打开网页的返回结果。
@@ -209,6 +226,7 @@ func (m *Manager) Status(cfg core.BrowserConfig) Status {
 		Mode:                cfg.Mode,
 		BlockPostInReadOnly: cfg.BlockPostInReadOnly,
 		AllowedHosts:        append([]string(nil), cfg.AllowedHosts...),
+		IgnoreCertErrors:    cfg.IgnoreCertErrors,
 		ScreenshotDefault:   cfg.ScreenshotDefault,
 		IdleTimeoutSec:      cfg.IdleTimeoutSec,
 		ProfileDir:          profileDir,
@@ -301,8 +319,8 @@ func (m *Manager) ensureConnLocked(ctx context.Context, cfg core.BrowserConfig) 
 	if m.loginProc != nil && m.loginProc.Alive() {
 		return nil, errors.New("内网登录窗口正在打开，请先完成登录并关闭窗口后再执行自动化抓取")
 	}
-	// 若引擎类型变化，先重置旧连接
-	if m.conn != nil && m.conn.Alive() && m.cfg.Engine == cfg.Engine && m.cfg.CDPURL == cfg.CDPURL && m.cfg.ExecutablePath == cfg.ExecutablePath {
+	// 若引擎或证书策略变化，先重置旧连接
+	if m.conn != nil && m.conn.Alive() && m.cfg.Engine == cfg.Engine && m.cfg.CDPURL == cfg.CDPURL && m.cfg.ExecutablePath == cfg.ExecutablePath && m.cfg.IgnoreCertErrors == cfg.IgnoreCertErrors {
 		m.cfg = cfg
 		m.lastUsed = time.Now()
 		return m.conn, nil
@@ -514,21 +532,27 @@ func (m *Manager) InspectTarget(ctx context.Context, cfg core.BrowserConfig, req
 	}
 
 	var targetExpr string
+	var refExpr string
 	switch {
 	case req.ElementID > 0:
 		targetExpr = fmt.Sprintf("(window.__w7h_els||{})[%d]", req.ElementID)
+		refExpr = fmt.Sprintf("(window.__w7h_refs||{})[%d]", req.ElementID)
 	case strings.TrimSpace(req.Selector) != "":
 		sel, _ := json.Marshal(req.Selector)
 		targetExpr = fmt.Sprintf("document.querySelector(%s)", string(sel))
+		refExpr = "null"
 	case req.X > 0 || req.Y > 0:
 		targetExpr = fmt.Sprintf("document.elementFromPoint(%v,%v)", req.X, req.Y)
+		refExpr = "null"
 	}
 
 	if targetExpr != "" {
 		js := fmt.Sprintf(`(function(){
-  var el=%s;
+  var meta=%s;
+  var el=(meta&&meta.el)||%s;
   if(!el)return null;
   var r=el.getBoundingClientRect();
+  var ox=(meta&&meta.offX)||0, oy=(meta&&meta.offY)||0;
   var tag=(el.tagName||'').toLowerCase();
   var f=el.closest?el.closest('form'):null;
   var inSearch=false;
@@ -538,17 +562,20 @@ func (m *Manager) InspectTarget(ctx context.Context, cfg core.BrowserConfig, req
     var cls=((f.className||'')+' '+(f.id||'')).toLowerCase();
     inSearch=(m==='get'&&act.indexOf('delete')<0&&act.indexOf('save')<0&&act.indexOf('submit')<0)||/search|query|filter/.test(cls);
   }
+  var inModal=!!(el.closest&&el.closest('dialog,[role="dialog"],.modal,.el-dialog,.ant-modal,.ivu-modal,.layui-layer,.el-picker-panel,.ant-picker-dropdown,.datepicker'));
   return {
     id:%d,
     tag:tag,
     type:(tag==='input'||tag==='button')?(el.type||''):'',
     role:el.getAttribute('role')||'',
     label:(el.getAttribute('aria-label')||el.innerText||el.value||el.getAttribute('placeholder')||'').trim().slice(0,80),
+    frame_path:(meta&&meta.framePath)||'',
     in_search_form:inSearch,
+    in_modal:inModal,
     disabled:!!el.disabled,
-    rect:{x:r.left,y:r.top,w:r.width,h:r.height}
+    rect:{x:r.left+ox,y:r.top+oy,w:r.width,h:r.height}
   };
-})()`, targetExpr, req.ElementID)
+})()`, refExpr, targetExpr, req.ElementID)
 		var el ElementInfo
 		if err := conn.Eval(ctx, js, &el); err != nil {
 			return ElementInfo{}, false, err
@@ -822,6 +849,13 @@ func (m *Manager) Tabs(ctx context.Context, cfg core.BrowserConfig, action, targ
 	}
 }
 
+func elementRefJS(req ActRequest) string {
+	if req.ElementID > 0 {
+		return fmt.Sprintf("(window.__w7h_refs||{})[%d]", req.ElementID)
+	}
+	return "null"
+}
+
 func elementLookupJS(req ActRequest) string {
 	if req.ElementID > 0 {
 		return fmt.Sprintf("(window.__w7h_els||{})[%d]", req.ElementID)
@@ -847,12 +881,14 @@ func resolveElementCenter(ctx context.Context, conn *CDPConn, req ActRequest) (x
 		return 0, 0, false, nil
 	}
 	js := fmt.Sprintf(`(function(){
-  var el=%s;
+  var meta=%s;
+  var el=(meta&&meta.el)||%s;
   if(!el)return {found:false};
   if(el.scrollIntoView)el.scrollIntoView({block:'center',inline:'center'});
   var r=el.getBoundingClientRect();
-  return {found:true,x:r.left+r.width/2,y:r.top+r.height/2};
-})()`, elementLookupJS(req))
+  var ox=(meta&&meta.offX)||0, oy=(meta&&meta.offY)||0;
+  return {found:true,x:r.left+ox+r.width/2,y:r.top+oy+r.height/2};
+})()`, elementRefJS(req), elementLookupJS(req))
 	var res struct {
 		Found bool    `json:"found"`
 		X     float64 `json:"x"`
@@ -924,4 +960,178 @@ func detectEngineLabel(cfg core.BrowserConfig) string {
 		}
 		return "未检测到可用浏览器引擎"
 	}
+}
+
+// PreviewPage 打开白名单内网网页并做结构试抓（不消耗模型 Token），用于确认登录态与表格识别效果。
+func (m *Manager) PreviewPage(ctx context.Context, cfg core.BrowserConfig, rawURL string) (*PreviewResult, error) {
+	started := time.Now()
+	cfg.Normalize()
+	if !cfg.Enabled {
+		return nil, errors.New("浏览器自动化尚未启用，请先勾选“启用浏览器自动化”并保存配置")
+	}
+	if _, err := m.Open(ctx, cfg, rawURL); err != nil {
+		return nil, err
+	}
+	obs, err := m.Observe(ctx, cfg, ObserveOptions{
+		IncludeText:     false,
+		IncludeTables:   true,
+		IncludeElements: true,
+		MaxChars:        8000,
+	}, false)
+	if err != nil {
+		return nil, err
+	}
+	snap := obs.Snapshot
+	if snap == nil {
+		return nil, errors.New("未提取到页面快照")
+	}
+	totalRows := 0
+	for _, tbl := range snap.Tables {
+		totalRows += len(tbl.Rows)
+	}
+	var pagHints []string
+	seenHint := map[string]bool{}
+	for _, el := range snap.Elements {
+		if el.IsPagination && el.Label != "" && !seenHint[el.Label] {
+			seenHint[el.Label] = true
+			pagHints = append(pagHints, el.Label)
+			if len(pagHints) >= 8 {
+				break
+			}
+		}
+	}
+	var md strings.Builder
+	for idx, tbl := range snap.Tables {
+		if idx >= 3 {
+			fmt.Fprintf(&md, "\n…（共识别 %d 张表格，仅预览前 3 张）\n", len(snap.Tables))
+			break
+		}
+		fmt.Fprintf(&md, "#### 表格 %d", idx+1)
+		if tbl.Caption != "" {
+			fmt.Fprintf(&md, "：%s", tbl.Caption)
+		}
+		if tbl.FramePath != "" {
+			fmt.Fprintf(&md, " [iframe:%s]", tbl.FramePath)
+		}
+		md.WriteByte('\n')
+		previewTbl := tbl
+		if len(previewTbl.Rows) > 15 {
+			previewTbl.Rows = previewTbl.Rows[:15]
+		}
+		md.WriteString(formatMarkdownTable(previewTbl))
+		if len(tbl.Rows) > 15 {
+			fmt.Fprintf(&md, "…（本表共 %d 行，仅预览前 15 行）\n", len(tbl.Rows))
+		}
+		md.WriteByte('\n')
+	}
+	return &PreviewResult{
+		URL:             snap.URL,
+		Title:           snap.Title,
+		LoginDetected:   snap.LoginDetected,
+		LoginReason:     snap.LoginReason,
+		FramesCount:     snap.FramesCount,
+		TablesCount:     len(snap.Tables),
+		TotalRows:       totalRows,
+		ElementsCount:   snap.TotalElements,
+		PaginationHints: pagHints,
+		MarkdownPreview: strings.TrimSpace(md.String()),
+		DurationMS:      time.Since(started).Milliseconds(),
+	}, nil
+}
+
+// ExportTablesCSV 将当前页面提取的表格导出为 UTF-8 BOM CSV（appendMode=true 时续写不重复表头）。
+func (m *Manager) ExportTablesCSV(ctx context.Context, cfg core.BrowserConfig, outPath string, tableIndex int, appendMode bool) (int, []string, error) {
+	obs, err := m.Observe(ctx, cfg, ObserveOptions{
+		IncludeText:     false,
+		IncludeTables:   true,
+		IncludeElements: false,
+		MaxChars:        1000,
+	}, false)
+	if err != nil {
+		return 0, nil, err
+	}
+	if obs.Snapshot == nil || len(obs.Snapshot.Tables) == 0 {
+		return 0, nil, errors.New("当前页面未识别到可导出的表格")
+	}
+	tables := obs.Snapshot.Tables
+	var chosen TableData
+	if tableIndex > 0 {
+		if tableIndex > len(tables) {
+			return 0, nil, fmt.Errorf("表格序号 %d 超出范围（当前页面共 %d 张表）", tableIndex, len(tables))
+		}
+		chosen = tables[tableIndex-1]
+	} else {
+		best := 0
+		for i := 1; i < len(tables); i++ {
+			if len(tables[i].Rows) > len(tables[best].Rows) {
+				best = i
+			}
+		}
+		chosen = tables[best]
+	}
+
+	cols := len(chosen.Headers)
+	for _, r := range chosen.Rows {
+		if len(r) > cols {
+			cols = len(r)
+		}
+	}
+	if cols == 0 {
+		return 0, nil, errors.New("目标表格没有列数据")
+	}
+	headers := make([]string, cols)
+	for i := 0; i < cols; i++ {
+		if i < len(chosen.Headers) && strings.TrimSpace(chosen.Headers[i]) != "" {
+			headers[i] = strings.TrimSpace(chosen.Headers[i])
+		} else {
+			headers[i] = fmt.Sprintf("列%d", i+1)
+		}
+	}
+
+	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
+		return 0, nil, err
+	}
+	fileExists := false
+	if st, serr := os.Stat(outPath); serr == nil && st.Size() > 0 {
+		fileExists = true
+	}
+
+	var f *os.File
+	if appendMode && fileExists {
+		f, err = os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	} else {
+		f, err = os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	}
+	if err != nil {
+		return 0, nil, err
+	}
+	defer f.Close()
+
+	if !(appendMode && fileExists) {
+		if _, err := f.Write([]byte{0xEF, 0xBB, 0xBF}); err != nil {
+			return 0, nil, err
+		}
+	}
+	cw := csv.NewWriter(f)
+	if !(appendMode && fileExists) {
+		if err := cw.Write(headers); err != nil {
+			return 0, nil, err
+		}
+	}
+	written := 0
+	for _, r := range chosen.Rows {
+		row := make([]string, cols)
+		for i := 0; i < cols && i < len(r); i++ {
+			row[i] = strings.TrimSpace(r[i])
+		}
+		if err := cw.Write(row); err != nil {
+			return written, headers, err
+		}
+		written++
+	}
+	cw.Flush()
+	if err := cw.Error(); err != nil {
+		return written, headers, err
+	}
+	return written, headers, nil
 }

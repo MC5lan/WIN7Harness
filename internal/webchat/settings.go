@@ -18,6 +18,7 @@ type settingsForm struct {
 	WorkDir    string `json:"work_dir"`
 	APIKey     string `json:"api_key"`
 	ClearKey   bool   `json:"clear_key"`
+	NoAuth     bool   `json:"no_auth"`
 
 	Temperature     float64 `json:"temperature"`
 	MaxTokens       int     `json:"max_tokens"`
@@ -123,6 +124,7 @@ func (b *Backend) saveSettings(f settingsForm) (map[string]interface{}, error) {
 	}
 	p.BaseURL = base
 	p.Model = model
+	p.NoAuth = f.NoAuth
 	cfg.Model = model
 	if f.ClearKey {
 		p.APIKey = ""
@@ -252,6 +254,8 @@ func (b *Backend) settingsView() map[string]interface{} {
 			"models":     append([]string(nil), x.Models...),
 			"model_caps": x.ModelCaps,
 			"has_key":    strings.TrimSpace(x.APIKey) != "",
+			"no_auth":    x.NoAuth,
+			"builtin":    isBuiltinProviderID(x.ID),
 		})
 	}
 	return map[string]interface{}{
@@ -261,6 +265,7 @@ func (b *Backend) settingsView() map[string]interface{} {
 		"model":        cfg.Model,
 		"work_dir":     cfg.WorkDir,
 		"has_key":      strings.TrimSpace(p.APIKey) != "",
+		"no_auth":      p.NoAuth,
 		"api_key_hint": "留空保持现有 Key；填写则覆盖。",
 
 		"temperature":          cfg.Temperature,
@@ -324,6 +329,98 @@ func (b *Backend) settingsView() map[string]interface{} {
 		"portable":    b.portableStatus(),
 		"onboarded":   cfg.Onboarded,
 	}
+}
+
+func isBuiltinProviderID(id string) bool {
+	switch id {
+	case "opencode-go", "custom", "local":
+		return true
+	}
+	return false
+}
+
+func (b *Backend) addProvider(name, baseURL string, noAuth bool) (map[string]interface{}, error) {
+	if b.eng != nil && b.eng.Running() {
+		return nil, errors.New("正在生成，先停止当前任务再新增提供方")
+	}
+	if b.cfg == nil {
+		return nil, errors.New("配置未加载")
+	}
+	name = clipRunes(strings.TrimSpace(name), 48)
+	if name == "" {
+		return nil, errors.New("请填写提供方名称")
+	}
+	base := core.NormalizeBaseURL(strings.TrimSpace(baseURL))
+	if base != "" && !strings.HasPrefix(base, "http") {
+		base = "http://" + base
+	}
+	id := "custom-" + strings.ToLower(strings.ReplaceAll(strings.Map(func(r rune) rune {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			return r
+		}
+		return '-'
+	}, name), "--", "-"))
+	id = strings.Trim(id, "-")
+	if id == "" || id == "custom" {
+		id = "custom-1"
+	}
+	seen := map[string]bool{}
+	for _, p := range b.cfg.Providers {
+		seen[p.ID] = true
+	}
+	baseID := id
+	for n := 2; seen[id]; n++ {
+		id = baseID + "-" + itoa(n)
+	}
+	b.cfg.Providers = append(b.cfg.Providers, core.Provider{
+		ID:      id,
+		Name:    name,
+		BaseURL: base,
+		NoAuth:  noAuth,
+	})
+	b.cfg.ActiveProvider = len(b.cfg.Providers) - 1
+	b.cfg.Model = ""
+	if err := b.cfg.Save(); err != nil {
+		return nil, err
+	}
+	core.PublishConfig(b.cfg)
+	return b.settingsView(), nil
+}
+
+func (b *Backend) removeProvider(id string) (map[string]interface{}, error) {
+	if b.eng != nil && b.eng.Running() {
+		return nil, errors.New("正在生成，先停止当前任务再删除提供方")
+	}
+	if b.cfg == nil {
+		return nil, errors.New("配置未加载")
+	}
+	id = strings.TrimSpace(id)
+	if isBuiltinProviderID(id) {
+		return nil, errors.New("内置提供方不能删除")
+	}
+	idx := -1
+	for i, p := range b.cfg.Providers {
+		if p.ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return nil, errors.New("未找到该提供方")
+	}
+	b.cfg.Providers = append(b.cfg.Providers[:idx], b.cfg.Providers[idx+1:]...)
+	if b.cfg.ActiveProvider >= len(b.cfg.Providers) {
+		b.cfg.ActiveProvider = 0
+	}
+	if len(b.cfg.Providers) > 0 {
+		b.cfg.Model = b.cfg.Providers[b.cfg.ActiveProvider].Model
+	}
+	if err := b.cfg.Save(); err != nil {
+		return nil, err
+	}
+	core.PublishConfig(b.cfg)
+	_ = b.startEngine(b.activeSession())
+	return b.settingsView(), nil
 }
 
 func splitLines(s string) []string {

@@ -11,11 +11,12 @@ import (
 func init() {
 	register(Tool{
 		Name: "datatable",
-		Desc: "读取 CSV/TSV/JSON/JSONL 并做结构化查询：看表结构、切片、选列、按条件过滤、求和、分组计数。查数据时用它代替写脚本，避免把整张表塞进上下文。",
+		Desc: "读取 CSV/TSV/JSON/JSONL/XLSX 并做结构化查询：看表结构、切片、选列、按条件过滤、求和、分组计数。查数据时用它代替写脚本，避免把整张表塞进上下文。",
 		Schema: `{
   "type":"object",
   "properties":{
-    "path":{"type":"string","description":"数据文件路径（.csv/.tsv/.json/.jsonl）"},
+    "path":{"type":"string","description":"数据文件路径（.csv/.tsv/.json/.jsonl/.xlsx）"},
+    "sheet":{"type":"string","description":"可选：.xlsx 工作表名称，默认第一个工作表"},
     "op":{"type":"string","description":"info / head / select / filter / sum / group，默认 info"},
     "offset":{"type":"integer","description":"head 起始行，从 0 开始"},
     "limit":{"type":"integer","description":"返回行数，默认 20"},
@@ -36,7 +37,7 @@ func runDataTable(ctx *Context, args map[string]interface{}) (Result, error) {
 	if err := guardEscapes(ctx, p, "读取"); err != nil {
 		return Result{}, err
 	}
-	t, err := coreutil.LoadTable(p)
+	t, sheets, err := coreutil.LoadTableSheet(p, Get(args, "sheet"))
 	if err != nil {
 		return Result{}, fmt.Errorf("读取表失败：%v", err)
 	}
@@ -52,6 +53,9 @@ func runDataTable(ctx *Context, args map[string]interface{}) (Result, error) {
 	switch op {
 	case "info":
 		var b strings.Builder
+		if len(sheets) > 1 {
+			fmt.Fprintf(&b, "工作表：%s\n", strings.Join(sheets, ", "))
+		}
 		fmt.Fprintf(&b, "行数：%d，列数：%d\n列：%s\n", len(t.Rows), len(t.Columns), strings.Join(t.Columns, ", "))
 		if t.Truncated {
 			b.WriteString("（源文件超过 20 万行，已截断）\n")
