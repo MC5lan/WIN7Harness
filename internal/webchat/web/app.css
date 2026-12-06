@@ -2147,7 +2147,8 @@
   }
 
   /* ── 用量与成本看板（参考 dsh-context 布局） ── */
-  .settings-content:has(#usageContent) { max-width: 1180px; }
+  .settings-content:has([data-section="usageContent"]),
+  .settings-content[data-section="usageContent"] { max-width: 1180px; }
 
   .uc-head {
     display: flex;
