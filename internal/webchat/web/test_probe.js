@@ -264,6 +264,14 @@
   check('settings-context-select', ddl('s_ctx') >= 6, ddl('s_ctx'));
   check('settings-maxtok-select', ddl('s_maxtok') >= 5, ddl('s_maxtok'));
   check('settings-maxround-select', ddl('s_maxrounds') >= 5, ddl('s_maxrounds'));
+  if ($('s_model') && $('s_ctxHint') && $('s_maxtokHint') && $('s_toolprofileHint')) {
+    const prevM = $('s_model').value;
+    $('s_model').value = 'claude-sonnet-4';
+    $('s_model').dispatchEvent(new Event('input', { bubbles: true }));
+    check('settings-model-auto-hint', $('s_ctxHint').textContent.indexOf('200K') >= 0, $('s_ctxHint').textContent);
+    $('s_model').value = prevM;
+    $('s_model').dispatchEvent(new Event('input', { bubbles: true }));
+  }
   window.openSettingsTab('look');
   check('settings-fontscale-select', ddl('s_fontscale') >= 5, ddl('s_fontscale'));
   window.openSettingsTab('budget');

@@ -31,9 +31,23 @@ func (b *Backend) fetchModels() (map[string]interface{}, error) {
 	client, _, _ := bootstrap.NewClientFor(cfg, p, model)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	models, err := client.ListModels(ctx)
+	infos, err := client.ListModelsWithMeta(ctx)
 	if err != nil {
 		return nil, err
+	}
+	models := make([]string, 0, len(infos))
+	if p.ModelCaps == nil {
+		p.ModelCaps = map[string]core.ModelCapabilities{}
+	}
+	for _, info := range infos {
+		models = append(models, info.ID)
+		if info.ContextWindow > 0 || info.MaxOutput > 0 {
+			p.ModelCaps[info.ID] = core.ModelCapabilities{
+				ContextWindow: info.ContextWindow,
+				MaxOutput:     info.MaxOutput,
+				Source:        "端点 /models 元数据",
+			}
+		}
 	}
 	if len(models) == 0 {
 		models = append([]string(nil), p.Models...)
@@ -59,7 +73,8 @@ func (b *Backend) fetchModels() (map[string]interface{}, error) {
 	}
 	core.PublishConfig(cfg)
 	return map[string]interface{}{
-		"provider": p.Name,
-		"models":   out,
+		"provider":   p.Name,
+		"models":     out,
+		"model_caps": p.ModelCaps,
 	}, nil
 }

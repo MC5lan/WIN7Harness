@@ -136,7 +136,7 @@ func (b *Backend) saveSettings(f settingsForm) (map[string]interface{}, error) {
 	cfg.Providers[idx] = p
 
 	cfg.Temperature = clampFloat(f.Temperature, 0, 2)
-	if f.MaxTokens > 0 {
+	if f.MaxTokens >= 0 {
 		cfg.MaxTokens = f.MaxTokens
 	}
 	if f.ContextWindow >= 0 {
@@ -245,12 +245,13 @@ func (b *Backend) settingsView() map[string]interface{} {
 	providers := make([]map[string]interface{}, 0, len(cfg.Providers))
 	for _, x := range cfg.Providers {
 		providers = append(providers, map[string]interface{}{
-			"id":       x.ID,
-			"name":     x.Name,
-			"base_url": x.BaseURL,
-			"model":    x.Model,
-			"models":   append([]string(nil), x.Models...),
-			"has_key":  strings.TrimSpace(x.APIKey) != "",
+			"id":         x.ID,
+			"name":       x.Name,
+			"base_url":   x.BaseURL,
+			"model":      x.Model,
+			"models":     append([]string(nil), x.Models...),
+			"model_caps": x.ModelCaps,
+			"has_key":    strings.TrimSpace(x.APIKey) != "",
 		})
 	}
 	return map[string]interface{}{

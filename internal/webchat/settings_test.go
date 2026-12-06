@@ -95,3 +95,29 @@ func TestSaveSettingsAppliesCategories(t *testing.T) {
 		t.Fatalf("hooks not applied: %+v", cfg.Hooks)
 	}
 }
+
+func TestSaveSettingsAllowsAutoZeroMaxTokensAndContext(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	cfg := core.DefaultConfig()
+	cfg.WorkDir = t.TempDir()
+	cfg.MaxTokens = 8192
+	cfg.ContextWindow = 200000
+	b := &Backend{cfg: cfg, workDir: cfg.WorkDir, store: &sessionStore{dir: t.TempDir()}}
+	form := settingsForm{
+		ProviderID:    cfg.Providers[0].ID,
+		BaseURL:       "https://example.com/v1",
+		Model:         "claude-sonnet-4",
+		MaxTokens:     0,
+		ContextWindow: 0,
+		ToolProfile:   "auto",
+		PromptCache:   "auto",
+		Theme:         "light",
+		FontScale:     100,
+	}
+	if _, err := b.saveSettings(form); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.MaxTokens != 0 || cfg.ContextWindow != 0 {
+		t.Fatalf("expected MaxTokens=0 and ContextWindow=0 for auto, got %d/%d", cfg.MaxTokens, cfg.ContextWindow)
+	}
+}
