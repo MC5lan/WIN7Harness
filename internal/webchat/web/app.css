@@ -669,7 +669,7 @@
   .session-time {
     flex: none;
     color: var(--text-tertiary);
-    font-size: 11px;
+    font-size: var(--fs-micro);
     font-variant-numeric: tabular-nums;
   }
   .session-more {
@@ -746,7 +746,7 @@
     min-height: 40px;
     padding: var(--sp-1) 0;
     justify-content: center;
-    font-size: 11px;
+    font-size: var(--fs-micro);
   }
   .navitem {
     width: 100%;
@@ -774,7 +774,6 @@
     font-size: var(--fs-micro);
   }
   .side-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
-  .side-usage { flex: none; font-variant-numeric: tabular-nums; }
 
   /* ── 顶栏 ── */
   .top-left, .top-right { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
@@ -992,7 +991,9 @@
     transition: opacity var(--dur-fast) var(--ease);
   }
   .msg:hover .msg-actions,
-  .msg:focus-within .msg-actions { opacity: 1; }
+  .msg:focus-within .msg-actions,
+  .msg.is-last .msg-actions,
+  .msg.final .msg-actions { opacity: 1; }
   .msg-actions button {
     min-height: 26px;
     padding: 0 var(--sp-2);
@@ -1138,14 +1139,33 @@
   .md-code {
     position: relative;
     margin: var(--sp-2) 0;
-    padding: var(--sp-3);
-    overflow: auto;
+    overflow: hidden;
     border: 1px solid var(--border-subtle);
     border-radius: var(--r-control);
     background: var(--surface-sunken);
     color: var(--text-primary);
     font-size: .92em;
     line-height: 1.55;
+  }
+  /* 独立 header 行：语言标签在左、复制按钮在右，不再绝对定位盖住首行代码 */
+  .md-code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    min-height: 30px;
+    padding: 2px var(--sp-2) 2px var(--sp-3);
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--surface-raised);
+  }
+  .md-code pre {
+    margin: 0;
+    padding: var(--sp-3);
+    overflow: auto;
+    background: transparent;
+    color: inherit;
+    font-size: inherit;
+    line-height: inherit;
     white-space: pre;
   }
   .md-code code {
@@ -1157,21 +1177,21 @@
     white-space: pre;
   }
   .md-lang {
-    position: absolute;
-    top: var(--sp-1);
-    right: 68px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--text-tertiary);
     font-size: var(--fs-micro);
     text-transform: lowercase;
   }
   .md-copy {
-    position: absolute;
-    top: 4px;
-    right: 6px;
+    flex: none;
     display: inline-flex;
     align-items: center;
     gap: 4px;
     min-height: 24px;
+    margin-left: auto;
     padding: 0 8px;
     border: 1px solid var(--border-subtle);
     border-radius: var(--r-control);
@@ -1329,8 +1349,8 @@
   .groupchip:hover { border-color: var(--border-subtle); background: var(--surface-sunken); color: var(--text-primary); }
   .groupchip.open { border-color: var(--border-strong); background: var(--surface-sunken); color: var(--text-primary); }
   .groupchip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .groupchip .chev { width: 11px; height: 11px; color: var(--text-tertiary); transition: transform var(--dur-fast) var(--ease); }
-  .groupchip.open .chev { transform: rotate(180deg); }
+  .groupchip .chev { width: 11px; height: 11px; color: var(--text-tertiary); transition: transform var(--dur-fast) var(--ease); transform: rotate(90deg); }
+  .groupchip.open .chev { transform: rotate(-90deg); }
 
   /* 模型 + 思考强度合并胶囊 */
   .runtimechip {
@@ -1349,8 +1369,8 @@
   .runtimechip:hover { border-color: var(--border-subtle); background: var(--surface-sunken); color: var(--text-primary); }
   .runtimechip.open { border-color: var(--border-strong); background: var(--surface-sunken); color: var(--text-primary); }
   .runtimechip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .runtimechip .chev { flex: none; width: 11px; height: 11px; color: var(--text-tertiary); transition: transform var(--dur-fast) var(--ease); }
-  .runtimechip.open .chev { transform: rotate(180deg); }
+  .runtimechip .chev { flex: none; width: 11px; height: 11px; color: var(--text-tertiary); transition: transform var(--dur-fast) var(--ease); transform: rotate(90deg); }
+  .runtimechip.open .chev { transform: rotate(-90deg); }
 
   /* 运行时浮层：模型过滤/列表 + 思考强度分段 */
   .runtimemenu {
@@ -1532,7 +1552,7 @@
     border-radius: var(--r-pill);
     background: var(--surface-raised);
     color: var(--text-tertiary);
-    font-size: 11px;
+    font-size: var(--fs-micro);
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
@@ -1643,7 +1663,7 @@
     width: max-content;
     margin-top: var(--sp-1);
     color: var(--text-tertiary);
-    font-size: 11px;
+    font-size: var(--fs-micro);
   }
   .hero-month { white-space: nowrap; }
 
@@ -1913,7 +1933,7 @@
     border-radius: var(--r-pill);
     background: var(--surface-sunken);
     color: var(--text-secondary);
-    font-size: 11px;
+    font-size: var(--fs-micro);
     font-variant-numeric: tabular-nums;
   }
   .ctxpill:hover { border-color: var(--accent); color: var(--accent); background: var(--surface-sunken); }
@@ -1963,6 +1983,24 @@
   .snav-logo .ico { width: 18px; height: 18px; stroke-width: 1.8; }
   .snav-brand b { display: block; font-size: var(--fs-base); font-weight: 500; }
   .snav-brand small { display: block; margin-top: 1px; color: var(--text-tertiary); font-size: var(--fs-micro); }
+  .snav-back {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--sp-2);
+    width: 100%;
+    min-height: 32px;
+    margin-bottom: var(--sp-3);
+    padding: 0 var(--sp-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-control);
+    background: var(--surface-page);
+    color: var(--text-secondary);
+    font-size: var(--fs-sm);
+  }
+  .snav-back:hover { border-color: var(--accent); color: var(--accent); background: var(--surface-page); }
+  .snav-back .ico { transform: rotate(180deg); color: var(--text-tertiary); }
+  .snav-back:hover .ico { color: var(--accent); }
   .snav-group { margin-bottom: var(--sp-5); }
   .snav-title {
     padding: 0 var(--sp-3) var(--sp-2);
@@ -2589,7 +2627,7 @@
     color: var(--text-primary);
   }
   .uc-core-tile span {
-    font-size: 11px;
+    font-size: var(--fs-micro);
     color: var(--text-secondary);
     margin-top: 2px;
     white-space: nowrap;
@@ -2755,7 +2793,7 @@
   }
   .uc-donut-sm .uc-donut-center b { font-size: var(--fs-micro); }
   .uc-donut-center span {
-    font-size: 11px;
+    font-size: var(--fs-micro);
     color: var(--text-tertiary);
     line-height: 1.2;
   }
@@ -2802,7 +2840,7 @@
   }
   .uc-sl-sub {
     margin-left: 14px;
-    font-size: 11px;
+    font-size: var(--fs-micro);
     color: var(--text-tertiary);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -2834,7 +2872,7 @@
     display: flex;
     justify-content: space-between;
     margin-top: 4px;
-    font-size: 11px;
+    font-size: var(--fs-micro);
     color: var(--text-tertiary);
     font-variant-numeric: tabular-nums;
   }
@@ -2962,7 +3000,7 @@
     box-shadow: var(--shadow-1);
     min-width: 0;
   }
-  .uc-ov-kpi-label { font-size: 11px; font-weight: 600; color: var(--text-secondary); }
+  .uc-ov-kpi-label { font-size: var(--fs-micro); font-weight: 600; color: var(--text-secondary); }
   .uc-ov-kpi-val {
     font-size: var(--fs-lg);
     font-weight: 700;
@@ -2972,10 +3010,10 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  .uc-ov-kpi-sub { font-size: 11px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+  .uc-ov-kpi-sub { font-size: var(--fs-micro); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 
   .uc-7d-svg { display: block; width: 100%; height: 150px; }
-  .uc-7d-axis { fill: var(--text-tertiary); font-size: 11px; font-family: var(--font-sans); }
+  .uc-7d-axis { fill: var(--text-tertiary); font-size: var(--fs-micro); font-family: var(--font-sans); }
   .uc-7d-grid { stroke: var(--border-subtle); stroke-width: 1; }
   .uc-7d-bar-tok { fill: var(--uc-bar-tok); }
   .uc-7d-bar-cost { fill: var(--uc-bar-cost); }
@@ -2985,7 +3023,7 @@
     justify-content: flex-end;
     gap: var(--sp-3);
     margin-top: 6px;
-    font-size: 11px;
+    font-size: var(--fs-micro);
     color: var(--text-secondary);
   }
   .uc-7d-key-item { display: inline-flex; align-items: center; gap: 5px; }
@@ -3016,7 +3054,7 @@
   .uc-heat-wd {
     height: 14px;
     line-height: 14px;
-    font-size: 11px;
+    font-size: var(--fs-micro);
     color: var(--text-tertiary);
     white-space: nowrap;
   }
@@ -3030,7 +3068,7 @@
     position: absolute;
     top: -16px;
     left: 0;
-    font-size: 11px;
+    font-size: var(--fs-micro);
     line-height: 14px;
     color: var(--text-tertiary);
     white-space: nowrap;
@@ -3059,7 +3097,7 @@
     justify-content: flex-end;
     gap: 3px;
     margin-top: 8px;
-    font-size: 11px;
+    font-size: var(--fs-micro);
     color: var(--text-tertiary);
   }
   .uc-heat-legend .uc-heat-cell { width: 11px; height: 11px; }
@@ -3251,7 +3289,7 @@
   }
   .uc-sess-time {
     flex: none;
-    font-size: 11px;
+    font-size: var(--fs-micro);
     color: var(--text-tertiary);
     white-space: nowrap;
   }
@@ -3262,7 +3300,7 @@
     flex-wrap: wrap;
   }
   .uc-sess-tag {
-    font-size: 11px;
+    font-size: var(--fs-micro);
     padding: 0 7px;
     border-radius: var(--r-pill);
     background: var(--surface-sunken);
@@ -3298,7 +3336,7 @@
     margin-top: auto;
     padding-top: 6px;
     border-top: 1px solid var(--border-subtle);
-    font-size: 11px;
+    font-size: var(--fs-micro);
     color: var(--text-tertiary);
     white-space: nowrap;
     overflow: hidden;
@@ -3452,24 +3490,6 @@
     text-align: center;
   }
   .md-fold-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
-  .msg-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 6px;
-    opacity: 0.78;
-  }
-  .msg-actions:hover { opacity: 1; }
-  .msg-act-btn {
-    padding: 2px 8px;
-    font-size: var(--fs-micro);
-    border-radius: var(--r-sm);
-    border: 1px solid var(--border-subtle);
-    background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
-  }
-  .msg-act-btn:hover { color: var(--text-primary); border-color: var(--border-strong); }
 
   /* ── Settings nav filter & workspace snapshot rows ── */
   .snav-filter {

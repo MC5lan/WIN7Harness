@@ -90,7 +90,7 @@
         <button class="navitem" data-view="automation" data-onclick="showView('automation')"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg><span>自动化</span></button>
         <button class="navitem" data-view="settings" data-onclick="showView('settings')"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg><span>设置</span></button>
       </nav>
-      <div class="side-foot"><span id="sideModel" class="side-model">加载中…</span><span id="sideUsage" class="side-usage">—</span></div>
+      <div class="side-foot"><span id="sideModel" class="side-model">加载中…</span></div>
     </div>
   </aside>
 
@@ -216,6 +216,7 @@
             <button type="button" class="snav-logo" title="回到模型与上下文" aria-label="回到模型与上下文" data-onclick="setSettingsTab('model')"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg></button>
             <span><b>设置中心</b><small>WIN7 Harness</small></span>
           </div>
+          <button type="button" class="snav-back" data-onclick="showView('chat')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-chevron"/></svg><span>返回对话</span></button>
           <div class="snav-filter">
             <svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>
             <input id="settingsNavFilter" type="search" placeholder="过滤设置项…" autocomplete="off" data-oninput="filterSettingsNav()">
@@ -278,7 +279,7 @@
         <div><h1>自动化</h1><p>定时任务、目录守护和后台进程。</p></div>
         <div class="settings-actions">
           <button class="ghost" data-onclick="showView('settings');setSettingsTab('auto')">自动化设置</button>
-          <button class="primary" data-onclick="renderAutomation()">刷新</button>
+          <button class="ghost" data-onclick="renderAutomation()">刷新</button>
           <button class="ghost" data-onclick="showView('chat')">返回对话</button>
         </div>
       </div>
@@ -289,9 +290,9 @@
       <div class="settingshead">
         <div><h1>助理与专家</h1><p>把子代理、技能和 MCP 连接器变成可点选的角色。</p></div>
         <div class="settings-actions">
-          <button class="ghost" data-onclick="openAgentModal()">新建子代理</button>
+          <button class="primary" data-onclick="openAgentModal()">新建子代理</button>
           <button class="ghost" data-onclick="openSettingsTab('extensions')">安装连接器</button>
-          <button class="primary" data-onclick="renderAssistants()">刷新</button>
+          <button class="ghost" data-onclick="renderAssistants()">刷新</button>
           <button class="ghost" data-onclick="showView('chat')">返回对话</button>
         </div>
       </div>

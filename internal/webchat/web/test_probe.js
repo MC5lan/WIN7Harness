@@ -62,6 +62,18 @@
   check('group-menu-actions', !!document.querySelector('[data-onclick="newGroupFromMenu()"]') && !!document.querySelector('[data-onclick="pickLocalFolderGroup()"]'));
   window.closeGroupMenu();
   check('group-menu-close', !!$('groupMenu') && $('groupMenu').hidden);
+  // 胶囊箭头方向：默认朝下(rotate 90)，展开朝上(rotate -90)
+  const gchev = document.querySelector('#groupChip .chev');
+  if (gchev) {
+    const closedTf = getComputedStyle(gchev).transform;
+    window.toggleGroupMenu();
+    await sleep(160);
+    const openTf = getComputedStyle(gchev).transform;
+    window.closeGroupMenu();
+    check('groupchip-chevron-direction', !!closedTf && closedTf !== 'none' && openTf !== closedTf, closedTf + ' -> ' + openTf);
+  } else {
+    check('groupchip-chevron-direction', false, 'missing #groupChip .chev');
+  }
   check('composer-at-button-removed', !document.querySelector('[data-onclick="openAssist(\'@\')"]'));
   check('notice-bell', !!$('bellBtn') && !!$('bellBadge'));
   check('perm-chip-cycle', !!$('permChip') && String($('permChip').getAttribute('data-onclick') || '').indexOf('cyclePermMode') >= 0);
@@ -288,6 +300,9 @@
   }
   window.openSettingsTab('look');
   check('settings-fontscale-select', ddl('s_fontscale') >= 5, ddl('s_fontscale'));
+  check('settings-look-split-cards', document.querySelectorAll('#settingsContent .settings-card').length === 2 && !!$('s_theme') && !!$('s_lowmem') && !!$('s_vmmode') && !!$('s_disablegpu'),
+    document.querySelectorAll('#settingsContent .settings-card').length);
+  check('settings-nav-back', !!document.querySelector('#settingsNav .snav-back'));
   window.openSettingsTab('budget');
   check('settings-budget-select', ddl('s_budget') >= 5, ddl('s_budget'));
   check('settings-subto-select', ddl('s_subto') >= 5, ddl('s_subto'));
@@ -524,6 +539,50 @@
   const codeProbe = mdProbe.querySelector('.md-code code');
   check('markdown-blocks', !!mdProbe.querySelector('.md-h') && !!codeProbe && codeProbe.textContent.indexOf('fmt.Println') >= 0 && !!mdProbe.querySelector('.md-table'),
     codeProbe ? codeProbe.textContent : 'missing code');
+  // 代码块独立 header 结构：.md-code 为 div，含 head(语言 + 复制) 与内层 pre>code
+  const codeWrap = mdProbe.querySelector('.md-code');
+  check('code-block-header', !!codeWrap && codeWrap.tagName === 'DIV' && !!codeWrap.querySelector('.md-code-head .md-copy') && (codeWrap.querySelector('.md-lang') || {}).textContent === 'go' && !!codeWrap.querySelector('pre > code'),
+    codeWrap ? codeWrap.tagName : 'missing');
+  // 长代码折叠：>24 行初始 is-collapsed，pre 被 max-height:360px 裁剪，可展开
+  const foldProbe = document.createElement('div');
+  formatMarkdownInto(foldProbe, '```js\n' + Array.from({ length: 30 }, (_, i) => 'line' + i).join('\n') + '\n```');
+  document.body.appendChild(foldProbe);
+  const collapsed = foldProbe.querySelector('.md-code.is-collapsed');
+  const collapsedPre = collapsed && collapsed.querySelector('pre');
+  check('code-long-collapsed', !!collapsed && !!collapsed.querySelector('.md-fold-btn'), collapsed ? 'ok' : 'missing');
+  check('code-collapsed-maxheight', !!collapsedPre && getComputedStyle(collapsedPre).maxHeight === '360px', collapsedPre ? getComputedStyle(collapsedPre).maxHeight : 'missing');
+  if (collapsed) {
+    collapsed.querySelector('.md-fold-btn').click();
+    check('code-expand-toggle', !collapsed.classList.contains('is-collapsed') && getComputedStyle(collapsed.querySelector('pre')).maxHeight !== '360px',
+      getComputedStyle(collapsed.querySelector('pre')).maxHeight);
+  }
+  foldProbe.remove();
+  // 流式增量：稳定前缀块冻结复用，只重绘尾块（O(n) 而非 O(n^2)）
+  const streamProbe = { text: document.createElement('div'), mdRaw: 'first para line\n\nsecond para grow' };
+  renderMarkdownStreaming(streamProbe);
+  const frozenOk = !!streamProbe.mdStable && streamProbe.mdStable.textContent.indexOf('first para') >= 0 && streamProbe.mdFrozenLen > 0;
+  const tailOk = !!streamProbe.mdTail && streamProbe.mdTail.textContent.indexOf('second para grow') >= 0;
+  check('stream-incremental-frozen', frozenOk && tailOk, 'frozen=' + frozenOk + ' tail=' + tailOk + ' frozenLen=' + streamProbe.mdFrozenLen);
+  const stableNodeBefore = streamProbe.mdStable;
+  streamProbe.mdRaw += 'ing more';
+  renderMarkdownStreaming(streamProbe);
+  check('stream-frozen-reuse', streamProbe.mdStable === stableNodeBefore && streamProbe.mdTail.textContent.indexOf('ing more') >= 0,
+    'reused=' + (streamProbe.mdStable === stableNodeBefore));
+  // 收尾全量渲染丢弃流式子容器
+  streamProbe.mdRaw = 'final full render';
+  renderMarkdownAndFollow(streamProbe);
+  check('stream-finalize-clear', !streamProbe.mdStable && !streamProbe.mdTail && streamProbe.text.children.length === 1 && streamProbe.text.children[0].className === 'md-p' && streamProbe.text.textContent.indexOf('final full render') >= 0,
+    'children=' + streamProbe.text.children.length);
+  // 流式增量：未换行的闭合围栏不提前冻结；嵌套不同围栏或带语言名围栏不误闭合
+  check('stream-fence-no-trailing-nl', stablePrefixLen('```go\nx\n```') === 0 && stablePrefixLen('~~~markdown\n```go\ncode\n```\nmore\n') === 0 && stablePrefixLen('```markdown\n```go\ncode\n') === 0,
+    stablePrefixLen('```go\nx\n```') + '/' + stablePrefixLen('~~~markdown\n```go\ncode\n```\nmore\n') + '/' + stablePrefixLen('```markdown\n```go\ncode\n'));
+  // 工具卡片摘要：summary .tpreview 提取可读关键参数，.tbody .targs 保留原始 JSON
+  window.renderHistory([{ role: 'assistant', tools: [{ name: 'run_command', args: '{"cmd":"go test ./..."}' }] }]);
+  const toolCardProbe = document.querySelector('.toolmsg .tool');
+  const toolPreview = toolCardProbe && toolCardProbe.querySelector('.tpreview');
+  const toolRawArgs = toolCardProbe && toolCardProbe.querySelector('.tbody .targs');
+  check('tool-args-summary', !!toolPreview && toolPreview.textContent === 'go test ./...' && !!toolRawArgs && toolRawArgs.textContent.indexOf('"cmd"') >= 0,
+    toolPreview ? toolPreview.textContent : 'missing');
 
   window.showView('chat');
   window.renderHistory([{ role: 'WIN7 Harness', text: 'start' }]);
@@ -538,6 +597,19 @@
   window.agentEvent({ kind: 'content', text: '\n' + longText });
   await sleep(250);
   check('stream-respect-user-scroll', chat.scrollTop < 50, chat.scrollTop);
+
+  // 历史回放：纯工具轮次（无正文、无思考）不应产生空气泡，工具卡照常渲染
+  window.showView('chat');
+  window.renderHistory([
+    { role: 'user', text: 'q' },
+    { role: 'assistant', tools: [{ name: 'grep', args: '{}' }] },
+    { role: 'assistant', text: 'answer' }
+  ]);
+  const nonToolBubbles = Array.from(document.querySelectorAll('#chat .msg:not(.toolmsg)'));
+  const emptyBubble = nonToolBubbles.some(b => { const t = b.querySelector('.text'); return !t || !t.textContent.trim(); });
+  check('history-skip-empty-tool-bubble',
+    !emptyBubble && nonToolBubbles.length === 2 && document.querySelectorAll('#chat .toolmsg .tool').length === 1,
+    'nonTool=' + nonToolBubbles.length + ' empty=' + emptyBubble + ' tools=' + document.querySelectorAll('#chat .toolmsg .tool').length);
 
   const many = [];
   for (let i = 0; i < 200; i++) many.push({ role: 'user', text: 'm' + i });
