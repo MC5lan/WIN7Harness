@@ -908,9 +908,29 @@ func (c *Client) Ping(ctx context.Context) (string, error) {
 	return "连接成功（/models 不可用，已通过极短对话验证）", nil
 }
 
+// ModelInfo 是 /models 返回的模型元信息（ID 与可选上下文窗口/最大输出上限）。
+type ModelInfo struct {
+	ID            string
+	ContextWindow int
+	MaxOutput     int
+}
+
 // ListModels 从 GET {base}/models 拉取模型 ID 列表。
 // 只读元数据，不产生对话 token；端点不实现 /models 时返回错误，由界面提示用户手填。
 func (c *Client) ListModels(ctx context.Context) ([]string, error) {
+	infos, err := c.ListModelsWithMeta(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(infos))
+	for i, info := range infos {
+		ids[i] = info.ID
+	}
+	return ids, nil
+}
+
+// ListModelsWithMeta 从 GET {base}/models 拉取模型 ID 及可选的窗口/输出上限元数据。
+func (c *Client) ListModelsWithMeta(ctx context.Context) ([]ModelInfo, error) {
 	base := strings.TrimSuffix(c.Endpoint(), "/chat/completions")
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/models", nil)
 	if err != nil {
@@ -936,43 +956,83 @@ func (c *Client) ListModels(ctx context.Context) ([]string, error) {
 		}
 		return nil, fmt.Errorf("拉取模型列表失败：HTTP %d：%s", resp.StatusCode, snip)
 	}
+	type rawModel struct {
+		ID                  string `json:"id"`
+		Name                string `json:"name"`
+		ContextLength       int    `json:"context_length"`
+		MaxModelLen         int    `json:"max_model_len"`
+		ContextWindow       int    `json:"context_window"`
+		InputTokenLimit     int    `json:"input_token_limit"`
+		MaxOutputTokens     int    `json:"max_output_tokens"`
+		MaxCompletionTokens int    `json:"max_completion_tokens"`
+		OutputTokenLimit    int    `json:"output_token_limit"`
+		TopProvider         struct {
+			ContextLength       int `json:"context_length"`
+			MaxCompletionTokens int `json:"max_completion_tokens"`
+			MaxOutputTokens     int `json:"max_output_tokens"`
+		} `json:"top_provider"`
+	}
 	var out struct {
-		Data []struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		} `json:"data"`
-		Models []struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		} `json:"models"`
+		Data   []rawModel `json:"data"`
+		Models []rawModel `json:"models"`
 	}
 	if err := json.Unmarshal(data, &out); err != nil {
 		return nil, fmt.Errorf("模型列表不是合法 JSON：%w", err)
 	}
-	seen := map[string]bool{}
-	var ids []string
-	add := func(id string) {
-		id = strings.TrimSpace(id)
-		if id == "" || seen[id] {
+	pickCtx := func(vals ...int) int {
+		for _, v := range vals {
+			if v >= 1024 && v <= 16_000_000 {
+				return v
+			}
+		}
+		return 0
+	}
+	pickOut := func(vals ...int) int {
+		for _, v := range vals {
+			if v >= 256 && v <= 2_000_000 {
+				return v
+			}
+		}
+		return 0
+	}
+	indexByID := map[string]int{}
+	var infos []ModelInfo
+	add := func(m rawModel) {
+		id := strings.TrimSpace(m.ID)
+		if id == "" {
+			id = strings.TrimSpace(m.Name)
+		}
+		if id == "" {
 			return
 		}
-		seen[id] = true
-		ids = append(ids, id)
+		cw := pickCtx(m.ContextLength, m.MaxModelLen, m.ContextWindow, m.InputTokenLimit, m.TopProvider.ContextLength)
+		mo := pickOut(m.MaxOutputTokens, m.MaxCompletionTokens, m.OutputTokenLimit, m.TopProvider.MaxCompletionTokens, m.TopProvider.MaxOutputTokens)
+		if idx, ok := indexByID[id]; ok {
+			if infos[idx].ContextWindow == 0 && cw > 0 {
+				infos[idx].ContextWindow = cw
+			}
+			if infos[idx].MaxOutput == 0 && mo > 0 {
+				infos[idx].MaxOutput = mo
+			}
+			return
+		}
+		indexByID[id] = len(infos)
+		infos = append(infos, ModelInfo{
+			ID:            id,
+			ContextWindow: cw,
+			MaxOutput:     mo,
+		})
 	}
 	for _, m := range out.Data {
-		add(m.ID)
+		add(m)
 	}
 	for _, m := range out.Models {
-		if m.ID != "" {
-			add(m.ID)
-		} else {
-			add(m.Name)
-		}
+		add(m)
 	}
-	if len(ids) == 0 {
+	if len(infos) == 0 {
 		return nil, fmt.Errorf("端点返回成功，但没有可识别的模型 ID")
 	}
-	return ids, nil
+	return infos, nil
 }
 
 // WithModel 返回绑定到另一个模型的客户端副本，用于同一次会话里按任务

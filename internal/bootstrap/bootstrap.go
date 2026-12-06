@@ -164,9 +164,10 @@ func NewEngineFor(cfg *core.Config, p core.Provider, model, workDir string, opt 
 	}
 	e := agent.New(client, used, workDir)
 	applyModelTokenizer(used)
+	ctxWindow, maxTokens, caps := core.ResolveContextParams(cfg, p, used)
 	e.SandboxMode = cfg.SandboxMode
 	e.Temp = cfg.Temperature
-	e.MaxTok = cfg.MaxTokens
+	e.MaxTok = maxTokens
 	e.PriceIn = cfg.PriceIn
 	e.PriceOut = cfg.PriceOut
 	e.UserInstructions = cfg.SystemPrompt
@@ -176,8 +177,9 @@ func NewEngineFor(cfg *core.Config, p core.Provider, model, workDir string, opt 
 	e.MaxSubTasks = cfg.MaxSubTasks
 	// 0 = 不限制轮数（默认）；>0 时撞顶会暂停询问而不是直接失败。
 	e.MaxToolRounds = cfg.MaxToolRounds
-	e.ContextWindow = cfg.ContextWindow
+	e.ContextWindow = ctxWindow
 	e.ToolProfile = cfg.ToolProfile
+	core.Logf("bootstrap: model=%s context_window=%d max_tokens=%d (%s)", used, ctxWindow, maxTokens, caps.Source)
 	e.SubAgentTimeoutSec = cfg.SubAgentTimeoutSec
 	e.PlanMode = opt.PlanMode
 	// 审批策略：模式 + 规则 + 目录白名单都来自配置，界面改配置即刻生效。

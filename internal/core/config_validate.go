@@ -140,8 +140,8 @@ func (c *Config) Normalize() {
 	if c.Model == "" {
 		c.Model = c.Providers[c.ActiveProvider].Model
 	}
-	if c.MaxTokens <= 0 {
-		c.MaxTokens = 4096
+	if c.MaxTokens < 0 {
+		c.MaxTokens = 0
 	}
 	if c.MaxSubTasks <= 0 {
 		c.MaxSubTasks = 3

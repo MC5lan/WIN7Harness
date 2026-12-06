@@ -16,6 +16,13 @@ func (c *Config) Clone() *Config {
 	cp.Providers = make([]Provider, len(c.Providers))
 	for i, p := range c.Providers {
 		p.Models = append([]string(nil), p.Models...)
+		if p.ModelCaps != nil {
+			caps := make(map[string]ModelCapabilities, len(p.ModelCaps))
+			for k, v := range p.ModelCaps {
+				caps[k] = v
+			}
+			p.ModelCaps = caps
+		}
 		cp.Providers[i] = p
 	}
 	cp.RecentDirs = append([]string(nil), c.RecentDirs...)
@@ -66,7 +73,7 @@ func DefaultConfig() *Config {
 		Providers:     providers,
 		Model:         providers[0].Model,
 		Temperature:   0.3,
-		MaxTokens:     8192,
+		MaxTokens:     0,
 		TimeoutSec:    300,
 		SystemPrompt:  "",
 		WorkDir:       wd,

@@ -17,11 +17,12 @@ type Provider struct {
 	// KeyLoaded 表示本次启动是否成功把 APIKeyEnc 解成了 APIKey。
 	// 用于区分“用户显式清空 Key”和“密文暂时解不开”：前者应删除密文，
 	// 后者必须保留密文，避免一次解密失败就把可恢复的 Key 永久抹掉。
-	KeyLoaded bool     `json:"-"`
-	Model     string   `json:"model"`
-	Models    []string `json:"models,omitempty"`
-	Local     bool     `json:"local,omitempty"`
-	NoAuth    bool     `json:"no_auth,omitempty"`
+	KeyLoaded bool                         `json:"-"`
+	Model     string                       `json:"model"`
+	Models    []string                     `json:"models,omitempty"`
+	ModelCaps map[string]ModelCapabilities `json:"model_caps,omitempty"`
+	Local     bool                         `json:"local,omitempty"`
+	NoAuth    bool                         `json:"no_auth,omitempty"`
 }
 
 // Hook 在工具执行前后触发的本地命令。退出码非 0 时 pre_tool 会阻止本次工具执行。
@@ -108,8 +109,9 @@ type Config struct {
 
 	Model       string  `json:"model"`
 	Temperature float64 `json:"temperature"`
-	MaxTokens   int     `json:"max_tokens"`
-	TimeoutSec  int     `json:"timeout_sec"`
+	// MaxTokens 单次回复最大 token 数；0（默认）表示按所选模型自动决定。
+	MaxTokens  int `json:"max_tokens"`
+	TimeoutSec int `json:"timeout_sec"`
 
 	SystemPrompt string `json:"system_prompt"`
 	// WorkDir 是默认工作目录：新会话默认用它，单个会话可以在会话内改成别的目录。
