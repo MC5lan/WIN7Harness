@@ -32,6 +32,14 @@ func permTarget(name string, args map[string]interface{}, workDir string) string
 		return ""
 	case "delete_path":
 		return core.ResolvePath(workDir, tools.Get(args, "path"))
+	case "browser_open":
+		return strings.TrimSpace(tools.Get(args, "url"))
+	case "browser_act":
+		act := strings.TrimSpace(tools.Get(args, "action"))
+		if id := tools.GetInt(args, "element", 0); id > 0 {
+			return fmt.Sprintf("%s:#%d", act, id)
+		}
+		return act
 	default:
 		p := tools.Get(args, "path")
 		if p == "" {
@@ -88,6 +96,19 @@ func permDetail(name string, args map[string]interface{}) string {
 		paths := patchPaths(args)
 		if len(paths) > 0 {
 			b.WriteString("涉及文件：\n" + strings.Join(paths, "\n"))
+		}
+	case "browser_open":
+		b.WriteString("打开网页：" + tools.Get(args, "url"))
+	case "browser_act":
+		b.WriteString("网页动作：" + tools.Get(args, "action"))
+		if id := tools.GetInt(args, "element", 0); id > 0 {
+			fmt.Fprintf(&b, "\n元素编号：#%d", id)
+		}
+		if sel := tools.Get(args, "selector"); sel != "" {
+			b.WriteString("\n选择器：" + sel)
+		}
+		if txt := tools.Get(args, "text"); txt != "" {
+			b.WriteString("\n输入/选择：" + txt)
 		}
 	default:
 		if p := tools.Get(args, "path"); p != "" {

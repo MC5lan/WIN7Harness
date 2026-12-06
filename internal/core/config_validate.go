@@ -236,4 +236,47 @@ func (c *Config) Normalize() {
 		c.WorkDir = filepath.Join(home, "WIN7Harness-Workspace")
 		SetStartupWarning("原工作区不可用（" + err.Error() + "），已改回 " + c.WorkDir)
 	}
+	c.Browser.Normalize()
+}
+
+// Normalize 规范化浏览器自动化配置，保证零值与非法输入安全回落。
+func (b *BrowserConfig) Normalize() {
+	switch strings.ToLower(strings.TrimSpace(b.Engine)) {
+	case "webview2", "chrome", "edge", "cdp_url":
+		b.Engine = strings.ToLower(strings.TrimSpace(b.Engine))
+	default:
+		b.Engine = "auto"
+	}
+	b.ExecutablePath = strings.TrimSpace(b.ExecutablePath)
+	b.CDPURL = strings.TrimSpace(b.CDPURL)
+	switch strings.ToLower(strings.TrimSpace(b.Mode)) {
+	case "interactive":
+		b.Mode = "interactive"
+	default:
+		b.Mode = "readonly"
+	}
+	if b.IdleTimeoutSec == 0 {
+		b.IdleTimeoutSec = 300
+	} else if b.IdleTimeoutSec < 60 {
+		b.IdleTimeoutSec = 60
+	} else if b.IdleTimeoutSec > 3600 {
+		b.IdleTimeoutSec = 3600
+	}
+	if len(b.AllowedHosts) > 0 {
+		seen := make(map[string]bool, len(b.AllowedHosts))
+		out := make([]string, 0, len(b.AllowedHosts))
+		for _, h := range b.AllowedHosts {
+			h = strings.TrimSpace(h)
+			if h == "" {
+				continue
+			}
+			key := strings.ToLower(h)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, h)
+		}
+		b.AllowedHosts = out
+	}
 }

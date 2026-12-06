@@ -25,6 +25,7 @@ import (
 
 	"win7harness/internal/agent"
 	"win7harness/internal/bootstrap"
+	"win7harness/internal/browser"
 	"win7harness/internal/core"
 	"win7harness/internal/remote"
 	"win7harness/internal/update"
@@ -158,6 +159,7 @@ func Run(cfg *core.Config, opt Options) int {
 	}
 	defer func() {
 		b.stopScheduler()
+		browser.Shutdown()
 		if b.eng != nil {
 			b.eng.Stop()
 		}
@@ -279,6 +281,12 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("remoteState", b.remoteState)
 	_ = b.w.Bind("remoteStart", b.startRemote)
 	_ = b.w.Bind("remoteStop", b.stopRemote)
+	_ = b.w.Bind("browserStatus", b.browserStatus)
+	_ = b.w.Bind("browserSave", b.browserSave)
+	_ = b.w.Bind("browserLogin", b.browserLogin)
+	_ = b.w.Bind("browserTest", b.browserTest)
+	_ = b.w.Bind("browserStop", b.browserStop)
+	_ = b.w.Bind("browserClearProfile", b.browserClearProfile)
 	_ = b.w.Bind("mcpTemplates", b.mcpTemplates)
 	_ = b.w.Bind("installMCP", b.installMCP)
 	_ = b.w.Bind("reloadMCP", b.reloadMCP)

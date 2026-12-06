@@ -100,7 +100,8 @@ const TOOL_SETTINGS={
   diagnostics:{title:'自检与诊断',content:'diagnosticsContent',render:()=>renderDiagnosticIntro()},
   notices:{title:'通知',content:'noticesContent',render:()=>renderNotices()},
   compare:{title:'并列比较',content:'compareContent',render:()=>renderCompare()},
-  remote:{title:'远程指挥台',content:'remoteContent',render:()=>renderRemote()}
+  remote:{title:'远程指挥台',content:'remoteContent',render:()=>renderRemote()},
+  browser:{title:'浏览器自动化',content:'browserContent',render:()=>renderBrowser()}
 };
 const SETTINGS_TITLES={model:'模型与上下文',look:'界面与体验',perm:'权限与安全',network:'网络与更新',budget:'预算与成本',auto:'自动化执行',tools:'关于与工具'};
 const SETTINGS_SUBS={
@@ -1693,6 +1694,140 @@ async function cmpLoad(){const l=$('cmpLeft')?$('cmpLeft').value:'';const r=$('c
 function qrHTML(q){if(!q||!q.length)return '';return `<div class="qr">${q.map(row=>`<div class="qrrow">${row.map(on=>`<div class="qrcell ${on?'on':'off'}"></div>`).join('')}</div>`).join('')}</div>`}
 async function renderRemote(){const c=sectionTarget('remoteContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取远程指挥台…</div>';try{const r=await window.remoteState()||{};const btn=r.running?`<button data-onclick="remoteAction('remoteStop')">停止指挥台</button>`:`<button class="primary" data-onclick="remoteAction('remoteStart')">启动指挥台</button>`;const info=r.running?`<div class="sgrid"><div class="sfield"><label>地址</label><div class="aboutline">${esc(r.url)}</div></div><div class="sfield"><label>配对码</label><div class="aboutline stat-code" >${esc(r.code)}</div></div><div class="sfield"><label>配对链接</label><div class="aboutline">${esc(r.pair)}</div></div></div><p class="help">手机与电脑需在同一局域网；高危操作仍会回到电脑前的 WebView2 确认框。</p>${qrHTML(r.qr)}`:`<p class="help">当前未启动。配置端口 ${r.port}，监听范围：${r.lan?'局域网':'仅本机'}，协议：${r.https?'HTTPS':'HTTP'}。</p>`;c.innerHTML=`<div class="settings-card"><h2>远程指挥台 <small>${r.running?'运行中':'已停止'}</small></h2>${info}<div class="settings-actions mt12" >${btn}</div></div><div class="settings-card"><h2>安全边界</h2><p class="help">远程端只能查看状态、发送一句话、停止任务；不能直接改配置或绕过电脑端审批。默认关闭，开启前确认 Wi-Fi 与防火墙环境。</p></div>`;setMsgTo('remoteMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>远程状态读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
 async function remoteAction(name){try{const r=await window[name]();setMsgTo('remoteMsg','');await renderRemote();if(r&&r.running)setMsgTo('remoteMsg','指挥台已启动：'+r.pair,'ok')}catch(e){setMsgTo('remoteMsg','操作失败：'+e,'bad')}}
+async function renderBrowser(){
+  const c=sectionTarget('browserContent');if(!c)return;
+  c.innerHTML='<div class="settings-card">正在读取浏览器自动化状态…</div>';
+  try{
+    const b=await window.browserStatus()||{};
+    const hosts=(b.allowed_hosts||[]).join('\n');
+    const stateText=b.login_open?'内网登录窗口已打开':(b.running?'后台浏览器运行中':'未启动（按需拉起）');
+    const profText=b.profile_exists?'已保存本机登录态':'尚无保存的登录态';
+    c.innerHTML=`
+      <div class="settings-card">
+        <h2>运行状态 <small>${esc(stateText)}</small></h2>
+        <div class="sgrid">
+          <div class="sfield"><label>可用引擎</label><div class="aboutline">${esc(b.engine_detected||'未知')}</div></div>
+          <div class="sfield"><label>登录态目录</label><div class="aboutline">${esc(profText)} · ${esc(b.profile_dir||'')}</div></div>
+        </div>
+        ${b.last_url?`<p class="help mt10">最近访问：${esc(b.last_url)}</p>`:''}
+        ${b.last_error?`<p class="help mt10">最近拦截/提示：${esc(b.last_error)}</p>`:''}
+        <div class="sfield mt12">
+          <label for="b_loginUrl">登录起始网址（可选，留空自动取首个白名单地址或打开引导页）</label>
+          <div class="srow">
+            <input id="b_loginUrl" class="flex1" placeholder="http://oa.corp.local">
+            <button type="button" class="primary" data-onclick="openBrowserLogin()">打开浏览器登录内网</button>
+            <button type="button" class="ghost" data-onclick="testBrowserConn()">测试连接</button>
+            <button type="button" class="ghost" data-onclick="stopBrowserProc()">关闭后台浏览器</button>
+            <button type="button" class="ghost" data-onclick="clearBrowserData()">清除登录态</button>
+          </div>
+        </div>
+      </div>
+      <div class="settings-card">
+        <h2>内网抓取与安全设置</h2>
+        <div class="sgrid">
+          <div class="sfield"><label><input id="b_enabled" type="checkbox" ${b.enabled?'checked':''}> 启用浏览器自动化（给模型开放 browser_* 工具）</label></div>
+          <div class="sfield"><label><input id="b_shot" type="checkbox" ${b.screenshot_default?'checked':''}> 默认附带页面截图（纯文本模型请保持关闭，省 Token）</label></div>
+          <div class="sfield">
+            <label for="b_mode">操作模式</label>
+            <select id="b_mode">
+              <option value="readonly" ${b.mode!=='interactive'?'selected':''}>只读抓取（推荐：允许筛选/翻页，拦截提交与删除）</option>
+              <option value="interactive" ${b.mode==='interactive'?'selected':''}>交互模式（写入/提交前弹窗确认；无人值守仍拒绝）</option>
+            </select>
+          </div>
+          <div class="sfield">
+            <label for="b_engine">浏览器引擎</label>
+            <select id="b_engine">
+              <option value="auto" ${b.engine==='auto'?'selected':''}>自动（优先随包 WebView2 109）</option>
+              <option value="webview2" ${b.engine==='webview2'?'selected':''}>随包 WebView2 109</option>
+              <option value="chrome" ${b.engine==='chrome'?'selected':''}>本机 Chrome（109）</option>
+              <option value="edge" ${b.engine==='edge'?'selected':''}>本机 Edge（109）</option>
+              <option value="cdp_url" ${b.engine==='cdp_url'?'selected':''}>连接已有本机 CDP 端口</option>
+            </select>
+          </div>
+          <div class="sfield">
+            <label for="b_idle">空闲自动关闭（秒，60~3600）</label>
+            <input id="b_idle" type="number" min="60" max="3600" value="${esc(String(b.idle_timeout_sec||300))}">
+          </div>
+          <div class="sfield"><label><input id="b_blockPost" type="checkbox" ${b.block_post_in_readonly?'checked':''}> 严格只读：额外拦截所有 HTTP POST（若内网查询/翻页依赖 POST 请勿勾选）</label></div>
+          <div class="sfield">
+            <label for="b_exe">自定义 Chrome/Edge 路径（可选）</label>
+            <input id="b_exe" placeholder="留空自动检测" value="${esc(b.executable_path||'')}">
+          </div>
+          <div class="sfield">
+            <label for="b_cdp">本机 CDP 地址（仅引擎为“已有 CDP 端口”时使用）</label>
+            <input id="b_cdp" placeholder="http://127.0.0.1:9222" value="${esc(b.cdp_url||'')}">
+          </div>
+        </div>
+        <div class="sfield mt12">
+          <label for="b_hosts">内网域名 / 网段白名单（每行或逗号分隔；未配置时禁止访问任何网页）</label>
+          <textarea id="b_hosts" rows="4" placeholder="oa.corp.local&#10;*.dev.local&#10;10.20.*&#10;192.168.10.0/24">${esc(hosts)}</textarea>
+        </div>
+        <div class="settings-actions mt12">
+          <button type="button" class="primary" data-onclick="saveBrowserCfg()">保存浏览器配置</button>
+        </div>
+      </div>
+      <div class="settings-card">
+        <h2>4 步上手（内网日报 / 周报 / Bug 统计）</h2>
+        <p class="help">1. 在上方勾选「启用浏览器自动化」，把内网日报/Bug/代码检视域名加入白名单并点击保存。<br>
+        2. 点击「打开浏览器登录内网」，在弹出窗口完成登录/SSO/验证码后直接关闭窗口即可持久保存登录态。<br>
+        3. 回「对话」页直接说：例如“打开 http://oa.corp.local/daily 统计本周日报与 Bug，生成 weekly_report.md”。<br>
+        4. 验证无误后，前往「自动化」创建定时任务（如 <code>weekly fri 17:30</code>），即可无人值守按周生成报告。</p>
+        <div class="settings-actions mt10"><button type="button" class="ghost" data-onclick="goBrowserAutomation()">前往「自动化」创建定时任务</button></div>
+      </div>`;
+  }catch(e){
+    c.innerHTML='<div class="settings-card"><h2>浏览器状态读取失败</h2><p class="help">'+esc(e)+'</p></div>';
+  }
+}
+async function saveBrowserCfg(){
+  const payload={
+    enabled:!!($('b_enabled')&&$('b_enabled').checked),
+    screenshot_default:!!($('b_shot')&&$('b_shot').checked),
+    mode:($('b_mode')&&$('b_mode').value)||'readonly',
+    engine:($('b_engine')&&$('b_engine').value)||'auto',
+    idle_timeout_sec:parseInt(($('b_idle')&&$('b_idle').value)||'300',10)||300,
+    block_post_in_readonly:!!($('b_blockPost')&&$('b_blockPost').checked),
+    executable_path:(($('b_exe')&&$('b_exe').value)||'').trim(),
+    cdp_url:(($('b_cdp')&&$('b_cdp').value)||'').trim(),
+    allowed_hosts_text:(($('b_hosts')&&$('b_hosts').value)||'')
+  };
+  try{
+    await window.browserSave(payload);
+    setMsg('浏览器配置已保存','ok');
+    await renderBrowser();
+  }catch(e){setMsg('保存失败：'+e,'bad')}
+}
+async function openBrowserLogin(){
+  const url=(($('b_loginUrl')&&$('b_loginUrl').value)||'').trim();
+  try{
+    await window.browserLogin(url);
+    setMsg('已打开内网登录窗口；登录完成后关闭该窗口即可保存登录态','ok');
+    await renderBrowser();
+  }catch(e){setMsg('打开登录窗口失败：'+e,'bad')}
+}
+async function testBrowserConn(){
+  setMsg('正在测试浏览器引擎与本机 CDP 连接…','');
+  try{
+    const msg=await window.browserTest();
+    setMsg(msg||'连接成功','ok');
+    await renderBrowser();
+  }catch(e){setMsg('连接测试失败：'+e,'bad')}
+}
+async function stopBrowserProc(){
+  try{
+    await window.browserStop();
+    setMsg('已关闭后台自动化浏览器进程','ok');
+    await renderBrowser();
+  }catch(e){setMsg('关闭失败：'+e,'bad')}
+}
+async function clearBrowserData(){
+  if(!window.confirm('清除本机保存的内网浏览器登录态（Cookie / LocalStorage）？之后需要重新登录一次。'))return;
+  try{
+    await window.browserClearProfile();
+    setMsg('已清除浏览器登录态','ok');
+    await renderBrowser();
+  }catch(e){setMsg('清除失败：'+e,'bad')}
+}
+function goBrowserAutomation(){showView('automation')}
 const toolSections={};
 function ensureToolSection(id){if(!toolSections[id]){toolSections[id]=document.createElement('div');toolSections[id].className='settings-content';toolSections[id].dataset.section=id}return toolSections[id]}
 function sectionTarget(id){return currentView==='settings'?ensureToolSection(id):$(id)}function updateSettingsActions(tool){
@@ -2182,6 +2317,7 @@ function paletteCommands(){
     {label:'用量与成本',hint:'token / 工具耗时',run:()=>openSettingsTab('usage')},
     {label:'会话归档',hint:'恢复 / 导出 / 删除',run:()=>openSettingsTab('sessions')},
     {label:'远程指挥台',hint:'手机配对',run:()=>openSettingsTab('remote')},
+    {label:'设置 · 浏览器自动化',hint:'内网抓取 / 登录态 / 白名单',run:()=>openSettingsTab('browser')},
     {label:'自检与诊断',hint:'离线自检',run:()=>openSettingsTab('diagnostics')},
     {label:'通知',hint:'更新 / 异常报告',run:()=>openSettingsTab('notices')},
     {label:'并列比较',hint:'比较两个会话',run:()=>openSettingsTab('compare')},

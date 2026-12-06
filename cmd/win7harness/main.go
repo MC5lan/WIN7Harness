@@ -11,6 +11,7 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"win7harness/internal/browser"
 	"win7harness/internal/core"
 	"win7harness/internal/update"
 	"win7harness/internal/webchat"
@@ -26,6 +27,10 @@ func main() {
 	if len(os.Args) == 2 && (os.Args[1] == "-version" || os.Args[1] == "--version") {
 		fmt.Println(versionString())
 		return
+	}
+	// --browser-host 为独立 WebView2 自动化/登录宿主子进程：绝不占主实例锁、不写运行标记。
+	if len(os.Args) >= 2 && os.Args[1] == "--browser-host" {
+		os.Exit(browser.RunHostCLI(os.Args[2:]))
 	}
 
 	// 自定义绘制的窗口要响应 WM_GETOBJECT，oleacc 的 LresultFromObject

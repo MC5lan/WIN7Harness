@@ -58,6 +58,7 @@ The Gitee repository mirrors the source and the `v3.6.0` tag. Large release atta
 - **Assistants and experts**: built-in skills as assistants, custom skills as experts, `.harness/agents` subagents and MCP connectors in one page; create/delete subagents there.
 - **Task board**: a top-bar drawer shows `todo_write` items, progress, current phase, running subagents and goal status.
 - **Deep research**: quick/standard/deep modes; background search, fetch, cross-check, cited Markdown reports, offline HTML export.
+- **Browser automation (intranet scraping)**: built-in lightweight CDP browser tools (`browser_open` / `browser_observe` / `browser_act` / `browser_tabs` / `browser_close`) with text-first DOM + Markdown tables + numbered elements (works with text-only LLMs, optional screenshot), persistent manual login profile, domain allowlist, and read-only/interactive modes; pairs with scheduled tasks for weekly reports.
 - **Window/UI**: default fullscreen and F11 toggle, close-to-tray, answer copy, double-click rename/send, `Ctrl+S`, refreshed copy/typography.
 - **Fixes**: binding/function name collisions that broke open directory/delete/export; diagnostics button ID; usage status line.
 - **Docs**: full Chinese [GUIDE.md](GUIDE.md) shipped in installers and portable ZIPs.

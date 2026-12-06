@@ -240,4 +240,20 @@ type Config struct {
 	// SandboxMode 子进程沙箱：off（默认）/ restricted（禁用最大权限）/ low（restricted + Low IL）。
 	// low 会让子进程无法写普通中完整性目录，适合只读命令；需要写工作区时用 restricted 或 off。
 	SandboxMode string `json:"sandbox_mode,omitempty"`
+
+	// Browser 浏览器自动化与内网网页爬取配置。
+	Browser BrowserConfig `json:"browser,omitempty"`
+}
+
+// BrowserConfig 控制内置浏览器级 Computer Use 与内网网页抓取。
+type BrowserConfig struct {
+	Enabled             bool     `json:"enabled,omitempty"`
+	Engine              string   `json:"engine,omitempty"`                 // auto | webview2 | chrome | edge | cdp_url
+	ExecutablePath      string   `json:"executable_path,omitempty"`        // 可选：手动指定 chrome/msedge 路径
+	CDPURL              string   `json:"cdp_url,omitempty"`                // engine=cdp_url 时的地址，如 http://127.0.0.1:9222
+	Mode                string   `json:"mode,omitempty"`                   // readonly（默认）| interactive
+	BlockPostInReadOnly bool     `json:"block_post_in_readonly,omitempty"` // 只读模式下是否额外拦截 HTTP POST
+	AllowedHosts        []string `json:"allowed_hosts,omitempty"`          // 内网域名/网段白名单
+	ScreenshotDefault   bool     `json:"screenshot_default,omitempty"`     // 是否默认附带页面截图
+	IdleTimeoutSec      int      `json:"idle_timeout_sec,omitempty"`       // 空闲自动关闭秒数，默认 300（60~3600）
 }
