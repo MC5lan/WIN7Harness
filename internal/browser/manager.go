@@ -1,0 +1,927 @@
+package browser
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"win7harness/internal/core"
+)
+
+var ErrUnsupportedPlatform = errors.New("当前平台不支持浏览器托管")
+
+// Status 描述浏览器自动化当前的配置与运行态。
+type Status struct {
+	Enabled             bool     `json:"enabled"`
+	Running             bool     `json:"running"`
+	LoginOpen           bool     `json:"login_open"`
+	Engine              string   `json:"engine"`
+	EngineDetected      string   `json:"engine_detected"`
+	ExecutablePath      string   `json:"executable_path"`
+	CDPURL              string   `json:"cdp_url"`
+	Mode                string   `json:"mode"`
+	BlockPostInReadOnly bool     `json:"block_post_in_readonly"`
+	AllowedHosts        []string `json:"allowed_hosts"`
+	ScreenshotDefault   bool     `json:"screenshot_default"`
+	IdleTimeoutSec      int      `json:"idle_timeout_sec"`
+	ProfileDir          string   `json:"profile_dir"`
+	ProfileExists       bool     `json:"profile_exists"`
+	LastURL             string   `json:"last_url"`
+	LastError           string   `json:"last_error"`
+}
+
+// OpenResult 是打开网页的返回结果。
+type OpenResult struct {
+	URL   string
+	Title string
+}
+
+// ObserveResult 是观察网页的返回结果。
+type ObserveResult struct {
+	Snapshot      *PageSnapshot
+	Text          string
+	ScreenshotPNG []byte
+}
+
+// ActRequest 描述一次页面交互请求。
+type ActRequest struct {
+	Action    string  `json:"action"`
+	ElementID int     `json:"element"`
+	Selector  string  `json:"selector"`
+	X         float64 `json:"x"`
+	Y         float64 `json:"y"`
+	Text      string  `json:"text"`
+	Key       string  `json:"key"`
+	Direction string  `json:"direction"`
+	WaitMS    int     `json:"ms"`
+}
+
+// ActResult 是页面交互后的结果。
+type ActResult struct {
+	Message string
+	URL     string
+	Title   string
+}
+
+type procHandle interface {
+	Alive() bool
+	Kill()
+}
+
+// Manager 管理后台自动化浏览器会话、登录窗口与空闲回收。
+type Manager struct {
+	mu           sync.Mutex
+	cfg          core.BrowserConfig
+	conn         *CDPConn
+	cdpBaseURL   string
+	activeTarget string
+	proc         procHandle
+	loginProc    procHandle
+	lastUsed     time.Time
+	lastURL      string
+	lastError    string
+	idleStarted  bool
+	stopIdle     chan struct{}
+}
+
+var (
+	defaultMgrOnce sync.Once
+	defaultMgr     *Manager
+)
+
+// Default 返回全局浏览器管理器单例。
+func Default() *Manager {
+	defaultMgrOnce.Do(func() {
+		defaultMgr = &Manager{
+			stopIdle: make(chan struct{}),
+		}
+	})
+	return defaultMgr
+}
+
+// Shutdown 在主程序退出时关闭所有托管浏览器进程。
+func Shutdown() {
+	if defaultMgr != nil {
+		defaultMgr.CloseAll()
+	}
+}
+
+func (m *Manager) ensureIdleWatcherLocked() {
+	if m.idleStarted {
+		return
+	}
+	m.idleStarted = true
+	go func() {
+		t := time.NewTicker(15 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-m.stopIdle:
+				return
+			case <-t.C:
+				m.checkIdle()
+			}
+		}
+	}()
+}
+
+func (m *Manager) checkIdle() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.conn == nil && m.proc == nil {
+		return
+	}
+	timeout := m.cfg.IdleTimeoutSec
+	if timeout <= 0 {
+		timeout = 300
+	}
+	if !m.lastUsed.IsZero() && time.Since(m.lastUsed) > time.Duration(timeout)*time.Second {
+		m.closeAutomationLocked()
+	}
+}
+
+func (m *Manager) closeAutomationLocked() {
+	if m.conn != nil {
+		_ = m.conn.Close()
+		m.conn = nil
+	}
+	if m.proc != nil {
+		m.proc.Kill()
+		m.proc = nil
+	}
+	m.cdpBaseURL = ""
+	m.activeTarget = ""
+}
+
+// CloseAutomation 关闭后台自动化浏览器进程（不影响手动登录窗口）。
+func (m *Manager) CloseAutomation() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.closeAutomationLocked()
+}
+
+// CloseAll 关闭后台浏览器及手动登录窗口。
+func (m *Manager) CloseAll() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.closeAutomationLocked()
+	if m.loginProc != nil {
+		m.loginProc.Kill()
+		m.loginProc = nil
+	}
+}
+
+// Status 返回当前浏览器状态摘要。
+func (m *Manager) Status(cfg core.BrowserConfig) Status {
+	cfg.Normalize()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.proc != nil && !m.proc.Alive() {
+		m.closeAutomationLocked()
+	}
+	if m.loginProc != nil && !m.loginProc.Alive() {
+		m.loginProc = nil
+	}
+
+	profileDir := core.BrowserProfileDir()
+	profileExists := false
+	if entries, err := os.ReadDir(profileDir); err == nil && len(entries) > 0 {
+		profileExists = true
+	}
+
+	return Status{
+		Enabled:             cfg.Enabled,
+		Running:             m.conn != nil && m.conn.Alive(),
+		LoginOpen:           m.loginProc != nil && m.loginProc.Alive(),
+		Engine:              cfg.Engine,
+		EngineDetected:      detectEngineLabel(cfg),
+		ExecutablePath:      cfg.ExecutablePath,
+		CDPURL:              cfg.CDPURL,
+		Mode:                cfg.Mode,
+		BlockPostInReadOnly: cfg.BlockPostInReadOnly,
+		AllowedHosts:        append([]string(nil), cfg.AllowedHosts...),
+		ScreenshotDefault:   cfg.ScreenshotDefault,
+		IdleTimeoutSec:      cfg.IdleTimeoutSec,
+		ProfileDir:          profileDir,
+		ProfileExists:       profileExists,
+		LastURL:             m.lastURL,
+		LastError:           m.lastError,
+	}
+}
+
+// ClearProfile 关闭运行中的浏览器并清空本地保存的登录态目录。
+func (m *Manager) ClearProfile(cfg core.BrowserConfig) error {
+	m.CloseAll()
+	time.Sleep(300 * time.Millisecond)
+	dir := core.BrowserProfileDir()
+	if err := os.RemoveAll(dir); err != nil {
+		return fmt.Errorf("清除登录态失败（请确认没有其他浏览器进程占用）: %w", err)
+	}
+	m.mu.Lock()
+	m.lastURL = ""
+	m.lastError = ""
+	m.mu.Unlock()
+	return nil
+}
+
+// OpenLoginWindow 启动可见浏览器窗口供用户手动登录内网。
+func (m *Manager) OpenLoginWindow(cfg core.BrowserConfig, startURL string) error {
+	cfg.Normalize()
+	if startURL = strings.TrimSpace(startURL); startURL != "" {
+		if !strings.Contains(startURL, "://") {
+			startURL = "http://" + startURL
+		}
+		if _, err := CheckURL(startURL, cfg.AllowedHosts); err != nil && len(cfg.AllowedHosts) > 0 {
+			return err
+		}
+	} else if len(cfg.AllowedHosts) > 0 {
+		first := strings.TrimSpace(cfg.AllowedHosts[0])
+		if first != "" && !strings.Contains(first, "*") && !strings.Contains(first, "/") {
+			if strings.Contains(first, "://") {
+				startURL = first
+			} else {
+				startURL = "http://" + first
+			}
+		}
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.loginProc != nil && m.loginProc.Alive() {
+		return errors.New("内网登录窗口已经打开，请在弹出的窗口中完成登录")
+	}
+	// 先停掉后台自动化进程，避免共用 browser-profile 文件锁冲突。
+	m.closeAutomationLocked()
+	time.Sleep(250 * time.Millisecond)
+
+	p, err := startVisibleLoginBrowser(cfg, core.BrowserProfileDir(), startURL)
+	if err != nil {
+		m.lastError = err.Error()
+		return err
+	}
+	m.loginProc = p
+	m.lastError = ""
+	return nil
+}
+
+// TestConnection 验证所选浏览器引擎能否正常建立本机 CDP 会话。
+func (m *Manager) TestConnection(ctx context.Context, cfg core.BrowserConfig) (string, error) {
+	cfg.Normalize()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.loginProc != nil && m.loginProc.Alive() {
+		return "", errors.New("当前正在打开“内网登录窗口”，请先完成登录并关闭该窗口后再测试")
+	}
+	conn, err := m.ensureConnLocked(ctx, cfg)
+	if err != nil {
+		m.lastError = err.Error()
+		return "", err
+	}
+	var title string
+	if err := conn.Eval(ctx, "document.title", &title); err != nil {
+		m.lastError = err.Error()
+		return "", fmt.Errorf("CDP 已连接但页面求值失败: %w", err)
+	}
+	m.lastError = ""
+	return fmt.Sprintf("连接正常（引擎：%s，CDP：%s）", detectEngineLabel(cfg), m.cdpBaseURL), nil
+}
+
+func (m *Manager) ensureConnLocked(ctx context.Context, cfg core.BrowserConfig) (*CDPConn, error) {
+	m.ensureIdleWatcherLocked()
+	if m.loginProc != nil && m.loginProc.Alive() {
+		return nil, errors.New("内网登录窗口正在打开，请先完成登录并关闭窗口后再执行自动化抓取")
+	}
+	// 若引擎类型变化，先重置旧连接
+	if m.conn != nil && m.conn.Alive() && m.cfg.Engine == cfg.Engine && m.cfg.CDPURL == cfg.CDPURL && m.cfg.ExecutablePath == cfg.ExecutablePath {
+		m.cfg = cfg
+		m.lastUsed = time.Now()
+		return m.conn, nil
+	}
+	m.closeAutomationLocked()
+	m.cfg = cfg
+
+	var baseURL string
+	var proc procHandle
+	var err error
+
+	if cfg.Engine == "cdp_url" {
+		u, uerr := CheckCDPURL(cfg.CDPURL)
+		if uerr != nil {
+			return nil, uerr
+		}
+		u.Path = ""
+		baseURL = strings.TrimRight(u.String(), "/")
+	} else {
+		port, perr := freeLocalPort()
+		if perr != nil {
+			return nil, perr
+		}
+		proc, err = startHeadlessBrowser(cfg, core.BrowserProfileDir(), port)
+		if err != nil {
+			return nil, err
+		}
+		baseURL = fmt.Sprintf("http://127.0.0.1:%d", port)
+	}
+
+	wsURL, targetID, err := waitForPageTarget(ctx, baseURL, proc)
+	if err != nil {
+		if proc != nil {
+			proc.Kill()
+		}
+		return nil, err
+	}
+
+	conn, err := DialCDP(ctx, wsURL)
+	if err != nil {
+		if proc != nil {
+			proc.Kill()
+		}
+		return nil, fmt.Errorf("连接浏览器 CDP WebSocket 失败: %w", err)
+	}
+
+	_ = conn.Call(ctx, "Page.enable", nil, nil)
+	_ = conn.Call(ctx, "Runtime.enable", nil, nil)
+	if err := conn.InstallFetchGuard(ctx, func() (string, bool, []string) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.cfg.Mode, m.cfg.BlockPostInReadOnly, m.cfg.AllowedHosts
+	}, func(reason string) {
+		m.mu.Lock()
+		m.lastError = reason
+		m.mu.Unlock()
+		core.Logf("browser: 拦截请求: %s", reason)
+	}); err != nil {
+		core.Logf("browser: Fetch.enable 失败（继续运行）: %v", err)
+	}
+
+	m.conn = conn
+	m.proc = proc
+	m.cdpBaseURL = baseURL
+	m.activeTarget = targetID
+	m.lastUsed = time.Now()
+	m.lastError = ""
+	return conn, nil
+}
+
+func waitForPageTarget(ctx context.Context, baseURL string, proc procHandle) (wsURL, targetID string, err error) {
+	deadline := time.Now().Add(15 * time.Second)
+	var lastErr error
+	for time.Now().Before(deadline) {
+		if ctx.Err() != nil {
+			return "", "", ctx.Err()
+		}
+		if proc != nil && !proc.Alive() {
+			return "", "", errors.New("浏览器进程已提前退出（请确认 WebView2 或浏览器路径可用）")
+		}
+		targets, derr := DiscoverTargets(ctx, baseURL)
+		if derr == nil {
+			for _, t := range targets {
+				if t.Type == "page" && t.WebSocketDebuggerURL != "" {
+					return t.WebSocketDebuggerURL, t.ID, nil
+				}
+			}
+		} else {
+			lastErr = derr
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	if lastErr != nil {
+		return "", "", fmt.Errorf("等待浏览器 CDP 就绪超时: %w", lastErr)
+	}
+	return "", "", errors.New("等待浏览器 CDP 页面目标超时")
+}
+
+func freeLocalPort() (int, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	defer ln.Close()
+	return ln.Addr().(*net.TCPAddr).Port, nil
+}
+
+// Open 打开指定白名单内的网址并等待页面稳定。
+func (m *Manager) Open(ctx context.Context, cfg core.BrowserConfig, rawURL string) (*OpenResult, error) {
+	cfg.Normalize()
+	if !cfg.Enabled {
+		return nil, errors.New("浏览器自动化尚未启用，请先到「设置 → 浏览器自动化」开启")
+	}
+	u, err := CheckURL(rawURL, cfg.AllowedHosts)
+	if err != nil {
+		return nil, err
+	}
+
+	m.mu.Lock()
+	conn, err := m.ensureConnLocked(ctx, cfg)
+	m.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+
+	if err := conn.Navigate(ctx, u.String()); err != nil {
+		return nil, err
+	}
+	waitPageStable(ctx, conn, 12*time.Second)
+
+	curURL, title := readPageMeta(ctx, conn)
+	if curURL != "" && curURL != "about:blank" {
+		if _, err := CheckURL(curURL, cfg.AllowedHosts); err != nil {
+			_ = conn.Navigate(ctx, "about:blank")
+			return nil, fmt.Errorf("页面跳转到了白名单外地址（%s），已中止: %w", curURL, err)
+		}
+	}
+
+	m.mu.Lock()
+	m.lastURL = curURL
+	m.lastUsed = time.Now()
+	m.mu.Unlock()
+	return &OpenResult{URL: curURL, Title: title}, nil
+}
+
+// Observe 提取当前页面的结构化文本、Markdown 表格、带编号交互元素和可选截图。
+func (m *Manager) Observe(ctx context.Context, cfg core.BrowserConfig, opt ObserveOptions, wantScreenshot bool) (*ObserveResult, error) {
+	cfg.Normalize()
+	if !cfg.Enabled {
+		return nil, errors.New("浏览器自动化尚未启用，请先到「设置 → 浏览器自动化」开启")
+	}
+
+	m.mu.Lock()
+	conn, err := m.ensureConnLocked(ctx, cfg)
+	m.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+
+	curURL, _ := readPageMeta(ctx, conn)
+	if curURL == "" || curURL == "about:blank" {
+		return nil, errors.New("当前还没有打开任何网页，请先调用 browser_open 打开白名单内的网址")
+	}
+	if _, err := CheckURL(curURL, cfg.AllowedHosts); err != nil {
+		return nil, fmt.Errorf("当前页面不在白名单内（%s）: %w", curURL, err)
+	}
+
+	var snap PageSnapshot
+	if err := conn.Eval(ctx, snapshotJS, &snap); err != nil {
+		return nil, fmt.Errorf("提取页面快照失败: %w", err)
+	}
+
+	var shot []byte
+	if wantScreenshot {
+		_ = conn.Eval(ctx, setMarksJS(true), nil)
+		shot, _ = conn.Screenshot(ctx)
+		_ = conn.Eval(ctx, setMarksJS(false), nil)
+	}
+
+	m.mu.Lock()
+	m.lastURL = snap.URL
+	m.lastUsed = time.Now()
+	m.mu.Unlock()
+
+	return &ObserveResult{
+		Snapshot:      &snap,
+		Text:          FormatSnapshot(&snap, opt),
+		ScreenshotPNG: shot,
+	}, nil
+}
+
+// InspectTarget 在执行交互前检查目标控件是否为写入/提交操作。
+func (m *Manager) InspectTarget(ctx context.Context, cfg core.BrowserConfig, req ActRequest) (ElementInfo, bool, error) {
+	cfg.Normalize()
+	if !cfg.Enabled {
+		return ElementInfo{}, false, errors.New("浏览器自动化尚未启用，请先到「设置 → 浏览器自动化」开启")
+	}
+	m.mu.Lock()
+	conn, err := m.ensureConnLocked(ctx, cfg)
+	m.mu.Unlock()
+	if err != nil {
+		return ElementInfo{}, false, err
+	}
+
+	act := strings.ToLower(strings.TrimSpace(req.Action))
+	switch act {
+	case "scroll", "wait", "back", "forward":
+		return ElementInfo{}, false, nil
+	}
+
+	var targetExpr string
+	switch {
+	case req.ElementID > 0:
+		targetExpr = fmt.Sprintf("(window.__w7h_els||{})[%d]", req.ElementID)
+	case strings.TrimSpace(req.Selector) != "":
+		sel, _ := json.Marshal(req.Selector)
+		targetExpr = fmt.Sprintf("document.querySelector(%s)", string(sel))
+	case req.X > 0 || req.Y > 0:
+		targetExpr = fmt.Sprintf("document.elementFromPoint(%v,%v)", req.X, req.Y)
+	}
+
+	if targetExpr != "" {
+		js := fmt.Sprintf(`(function(){
+  var el=%s;
+  if(!el)return null;
+  var r=el.getBoundingClientRect();
+  var tag=(el.tagName||'').toLowerCase();
+  var f=el.closest?el.closest('form'):null;
+  var inSearch=false;
+  if(f){
+    var m=(f.getAttribute('method')||'get').toLowerCase();
+    var act=(f.getAttribute('action')||'').toLowerCase();
+    var cls=((f.className||'')+' '+(f.id||'')).toLowerCase();
+    inSearch=(m==='get'&&act.indexOf('delete')<0&&act.indexOf('save')<0&&act.indexOf('submit')<0)||/search|query|filter/.test(cls);
+  }
+  return {
+    id:%d,
+    tag:tag,
+    type:(tag==='input'||tag==='button')?(el.type||''):'',
+    role:el.getAttribute('role')||'',
+    label:(el.getAttribute('aria-label')||el.innerText||el.value||el.getAttribute('placeholder')||'').trim().slice(0,80),
+    in_search_form:inSearch,
+    disabled:!!el.disabled,
+    rect:{x:r.left,y:r.top,w:r.width,h:r.height}
+  };
+})()`, targetExpr, req.ElementID)
+		var el ElementInfo
+		if err := conn.Eval(ctx, js, &el); err != nil {
+			return ElementInfo{}, false, err
+		}
+		if el.Tag == "" {
+			if req.ElementID > 0 {
+				return ElementInfo{}, false, fmt.Errorf("未找到元素编号 #%d（页面可能已刷新，请先调用 browser_observe 重新获取元素列表）", req.ElementID)
+			}
+			return ElementInfo{}, false, nil
+		}
+		if act == "press_key" && strings.EqualFold(req.Key, "Enter") && !el.InSearchForm {
+			return el, true, nil
+		}
+		return el, IsMutatingElement(el), nil
+	}
+
+	if act == "press_key" && strings.EqualFold(req.Key, "Enter") {
+		return ElementInfo{Tag: "key", Label: "Enter"}, true, nil
+	}
+	return ElementInfo{}, false, nil
+}
+
+// ExecuteAct 执行网页交互动作并等待页面稳定。
+func (m *Manager) ExecuteAct(ctx context.Context, cfg core.BrowserConfig, req ActRequest) (*ActResult, error) {
+	cfg.Normalize()
+	m.mu.Lock()
+	conn, err := m.ensureConnLocked(ctx, cfg)
+	m.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+
+	act := strings.ToLower(strings.TrimSpace(req.Action))
+	var msg string
+
+	switch act {
+	case "wait":
+		ms := req.WaitMS
+		if ms <= 0 {
+			ms = 1000
+		}
+		if ms > 10000 {
+			ms = 10000
+		}
+		select {
+		case <-time.After(time.Duration(ms) * time.Millisecond):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		msg = fmt.Sprintf("等待了 %d ms", ms)
+	case "scroll":
+		dir := strings.ToLower(strings.TrimSpace(req.Direction))
+		var js string
+		switch dir {
+		case "up":
+			js = "window.scrollBy(0, -Math.round((window.innerHeight||700)*0.75))"
+		case "top":
+			js = "window.scrollTo(0, 0)"
+		case "bottom":
+			js = "window.scrollTo(0, document.body?document.body.scrollHeight:99999)"
+		default:
+			dir = "down"
+			js = "window.scrollBy(0, Math.round((window.innerHeight||700)*0.75))"
+		}
+		if err := conn.Eval(ctx, js, nil); err != nil {
+			return nil, err
+		}
+		msg = "页面已向 " + dir + " 滚动"
+	case "back":
+		if err := conn.Eval(ctx, "history.back()", nil); err != nil {
+			return nil, err
+		}
+		time.Sleep(500 * time.Millisecond)
+		msg = "已执行后退"
+	case "forward":
+		if err := conn.Eval(ctx, "history.forward()", nil); err != nil {
+			return nil, err
+		}
+		time.Sleep(500 * time.Millisecond)
+		msg = "已执行前进"
+	case "click":
+		x, y, ok, err := resolveElementCenter(ctx, conn, req)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			if err := conn.ClickPoint(ctx, x, y); err != nil {
+				return nil, err
+			}
+		} else if req.X > 0 || req.Y > 0 {
+			if err := conn.ClickPoint(ctx, req.X, req.Y); err != nil {
+				return nil, err
+			}
+		} else {
+			return nil, errors.New("click 需要提供 element 编号、selector 或 x/y 坐标")
+		}
+		time.Sleep(600 * time.Millisecond)
+		waitPageStable(ctx, conn, 6*time.Second)
+		msg = "已完成点击"
+	case "type":
+		x, y, ok, err := resolveElementCenter(ctx, conn, req)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, errors.New("type 需要提供有效的 element 编号或 selector")
+		}
+		if err := conn.ClickPoint(ctx, x, y); err != nil {
+			return nil, err
+		}
+		// 清空原有内容后再写入
+		_ = conn.Eval(ctx, focusAndClearJS(req), nil)
+		if req.Text != "" {
+			if err := conn.InsertText(ctx, req.Text); err != nil {
+				return nil, err
+			}
+		}
+		time.Sleep(250 * time.Millisecond)
+		msg = fmt.Sprintf("已输入 %d 个字符", len([]rune(req.Text)))
+	case "select":
+		valJSON, _ := json.Marshal(req.Text)
+		js := fmt.Sprintf(`(function(){
+  var el = %s;
+  if(!el || (el.tagName||'').toLowerCase()!=='select') return false;
+  var target = %s;
+  for(var i=0;i<el.options.length;i++){
+    var o=el.options[i];
+    if((o.text||'').trim()===target || o.value===target || (o.text||'').indexOf(target)>=0){
+      el.selectedIndex=i;
+      el.dispatchEvent(new Event('change',{bubbles:true}));
+      return true;
+    }
+  }
+  return false;
+})()`, elementLookupJS(req), string(valJSON))
+		var matched bool
+		if err := conn.Eval(ctx, js, &matched); err != nil {
+			return nil, err
+		}
+		if !matched {
+			return nil, fmt.Errorf("未在下拉框中找到选项 %q", req.Text)
+		}
+		time.Sleep(400 * time.Millisecond)
+		msg = fmt.Sprintf("已选择选项 %q", req.Text)
+	case "press_key":
+		key := strings.TrimSpace(req.Key)
+		if key == "" {
+			return nil, errors.New("press_key 缺少 key 参数")
+		}
+		if req.ElementID > 0 || req.Selector != "" {
+			if x, y, ok, err := resolveElementCenter(ctx, conn, req); err == nil && ok {
+				_ = conn.ClickPoint(ctx, x, y)
+			}
+		}
+		if err := conn.PressKey(ctx, key); err != nil {
+			return nil, err
+		}
+		time.Sleep(500 * time.Millisecond)
+		waitPageStable(ctx, conn, 6*time.Second)
+		msg = "已按键 " + key
+	default:
+		return nil, fmt.Errorf("不支持的动作 %q（支持 click/type/select/press_key/scroll/wait/back/forward）", req.Action)
+	}
+
+	curURL, title := readPageMeta(ctx, conn)
+	if curURL != "" && curURL != "about:blank" {
+		if _, err := CheckURL(curURL, cfg.AllowedHosts); err != nil {
+			_ = conn.Eval(ctx, "history.back()", nil)
+			return nil, fmt.Errorf("交互后跳转到白名单外地址（%s），已自动回退: %w", curURL, err)
+		}
+	}
+
+	m.mu.Lock()
+	m.lastURL = curURL
+	m.lastUsed = time.Now()
+	m.mu.Unlock()
+	return &ActResult{Message: msg, URL: curURL, Title: title}, nil
+}
+
+// Tabs 列出、切换或关闭标签页。
+func (m *Manager) Tabs(ctx context.Context, cfg core.BrowserConfig, action, targetID string) (string, error) {
+	cfg.Normalize()
+	if !cfg.Enabled {
+		return "", errors.New("浏览器自动化尚未启用")
+	}
+	m.mu.Lock()
+	conn, err := m.ensureConnLocked(ctx, cfg)
+	baseURL := m.cdpBaseURL
+	curID := m.activeTarget
+	m.mu.Unlock()
+	if err != nil {
+		return "", err
+	}
+
+	targets, err := DiscoverTargets(ctx, baseURL)
+	if err != nil {
+		return "", err
+	}
+	var pages []TargetInfo
+	for _, t := range targets {
+		if t.Type == "page" {
+			pages = append(pages, t)
+		}
+	}
+
+	switch strings.ToLower(strings.TrimSpace(action)) {
+	case "", "list":
+		if len(pages) == 0 {
+			return "当前没有打开的页面标签。", nil
+		}
+		var b strings.Builder
+		b.WriteString("当前标签页：\n")
+		for i, p := range pages {
+			mark := " "
+			if p.ID == curID {
+				mark = "*"
+			}
+			fmt.Fprintf(&b, "%s [%d] id=%s 标题=%q URL=%s\n", mark, i+1, p.ID, p.Title, p.URL)
+		}
+		return b.String(), nil
+	case "switch":
+		idx, _ := strconv.Atoi(strings.TrimSpace(targetID))
+		var chosen *TargetInfo
+		for i := range pages {
+			if pages[i].ID == targetID || (idx > 0 && i+1 == idx) {
+				chosen = &pages[i]
+				break
+			}
+		}
+		if chosen == nil || chosen.WebSocketDebuggerURL == "" {
+			return "", fmt.Errorf("未找到目标标签页 %q", targetID)
+		}
+		if chosen.URL != "" && chosen.URL != "about:blank" {
+			if _, err := CheckURL(chosen.URL, cfg.AllowedHosts); err != nil {
+				return "", fmt.Errorf("目标标签页不在白名单内: %w", err)
+			}
+		}
+		newConn, err := DialCDP(ctx, chosen.WebSocketDebuggerURL)
+		if err != nil {
+			return "", err
+		}
+		_ = newConn.Call(ctx, "Page.enable", nil, nil)
+		_ = newConn.Call(ctx, "Runtime.enable", nil, nil)
+		_ = newConn.InstallFetchGuard(ctx, func() (string, bool, []string) {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			return m.cfg.Mode, m.cfg.BlockPostInReadOnly, m.cfg.AllowedHosts
+		}, nil)
+
+		m.mu.Lock()
+		old := m.conn
+		m.conn = newConn
+		m.activeTarget = chosen.ID
+		m.lastURL = chosen.URL
+		m.lastUsed = time.Now()
+		m.mu.Unlock()
+		if old != nil && old != newConn {
+			_ = old.Close()
+		}
+		return fmt.Sprintf("已切换到标签页 %q (%s)", chosen.Title, chosen.URL), nil
+	case "close":
+		if targetID == "" {
+			targetID = curID
+		}
+		if err := conn.Call(ctx, "Target.closeTarget", map[string]interface{}{"targetId": targetID}, nil); err != nil {
+			return "", err
+		}
+		return "已关闭标签页 " + targetID, nil
+	default:
+		return "", fmt.Errorf("不支持的 tabs 动作: %s（支持 list/switch/close）", action)
+	}
+}
+
+func elementLookupJS(req ActRequest) string {
+	if req.ElementID > 0 {
+		return fmt.Sprintf("(window.__w7h_els||{})[%d]", req.ElementID)
+	}
+	if strings.TrimSpace(req.Selector) != "" {
+		sel, _ := json.Marshal(req.Selector)
+		return fmt.Sprintf("document.querySelector(%s)", string(sel))
+	}
+	return "null"
+}
+
+func focusAndClearJS(req ActRequest) string {
+	return fmt.Sprintf(`(function(){
+  var el=%s;
+  if(!el)return;
+  el.focus();
+  if('value' in el){el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));}
+})()`, elementLookupJS(req))
+}
+
+func resolveElementCenter(ctx context.Context, conn *CDPConn, req ActRequest) (x, y float64, ok bool, err error) {
+	if req.ElementID <= 0 && strings.TrimSpace(req.Selector) == "" {
+		return 0, 0, false, nil
+	}
+	js := fmt.Sprintf(`(function(){
+  var el=%s;
+  if(!el)return {found:false};
+  if(el.scrollIntoView)el.scrollIntoView({block:'center',inline:'center'});
+  var r=el.getBoundingClientRect();
+  return {found:true,x:r.left+r.width/2,y:r.top+r.height/2};
+})()`, elementLookupJS(req))
+	var res struct {
+		Found bool    `json:"found"`
+		X     float64 `json:"x"`
+		Y     float64 `json:"y"`
+	}
+	if err := conn.Eval(ctx, js, &res); err != nil {
+		return 0, 0, false, err
+	}
+	if !res.Found {
+		return 0, 0, false, fmt.Errorf("页面上找不到指定控件（请先调用 browser_observe 刷新编号）")
+	}
+	return res.X, res.Y, true, nil
+}
+
+func waitPageStable(ctx context.Context, conn *CDPConn, maxWait time.Duration) {
+	deadline := time.Now().Add(maxWait)
+	for time.Now().Before(deadline) {
+		if ctx.Err() != nil {
+			return
+		}
+		var state string
+		if err := conn.Eval(ctx, "document.readyState", &state); err == nil && state == "complete" {
+			time.Sleep(350 * time.Millisecond)
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+func readPageMeta(ctx context.Context, conn *CDPConn) (curURL, title string) {
+	var res struct {
+		URL   string `json:"url"`
+		Title string `json:"title"`
+	}
+	if err := conn.Eval(ctx, "({url:location.href,title:document.title||''})", &res); err == nil {
+		return res.URL, res.Title
+	}
+	return "", ""
+}
+
+func detectEngineLabel(cfg core.BrowserConfig) string {
+	switch cfg.Engine {
+	case "cdp_url":
+		return "外部 CDP (" + cfg.CDPURL + ")"
+	case "webview2":
+		if _, err := ResolveWebView2Runtime(); err == nil {
+			return "随包 WebView2 109"
+		}
+		return "WebView2 109（未找到运行时）"
+	case "chrome":
+		if p := resolveChromePath(cfg.ExecutablePath); p != "" {
+			return "Chrome (" + filepath.Base(p) + ")"
+		}
+		return "Chrome（未找到）"
+	case "edge":
+		if p := resolveEdgePath(cfg.ExecutablePath); p != "" {
+			return "Edge (" + filepath.Base(p) + ")"
+		}
+		return "Edge（未找到）"
+	default:
+		if _, err := ResolveWebView2Runtime(); err == nil {
+			return "自动 → 随包 WebView2 109"
+		}
+		if p := resolveChromePath(cfg.ExecutablePath); p != "" {
+			return "自动 → Chrome"
+		}
+		if p := resolveEdgePath(cfg.ExecutablePath); p != "" {
+			return "自动 → Edge"
+		}
+		return "未检测到可用浏览器引擎"
+	}
+}

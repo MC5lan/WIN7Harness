@@ -36,6 +36,7 @@ func (c *Config) Clone() *Config {
 		}
 	}
 	cp.Hooks = append([]Hook(nil), c.Hooks...)
+	cp.Browser.AllowedHosts = append([]string(nil), c.Browser.AllowedHosts...)
 	cp.MCPServers = make([]MCPServer, len(c.MCPServers))
 	for i, m := range c.MCPServers {
 		m.Args = append([]string(nil), m.Args...)
@@ -96,6 +97,11 @@ func DefaultConfig() *Config {
 		// 8 千字符约等于 2 千 token，够放结论与关键证据，又不至于挤掉主对话的上下文
 		SubTaskMaxChars: 8000,
 		ReasoningOn:     false,
+		Browser: BrowserConfig{
+			Engine:         "auto",
+			Mode:           "readonly",
+			IdleTimeoutSec: 300,
+		},
 	}
 }
 

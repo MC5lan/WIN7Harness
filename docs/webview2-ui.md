@@ -61,7 +61,7 @@ powershell -ExecutionPolicy Bypass -File scripts\webui_probe.ps1 `
 - Microsoft 已停止 Win7/8.1 的 WebView2 支持，109 是最后可运行版本。
 - 109 不再有安全更新，只能当作**本地 UI 渲染器**使用。
 - 页面只允许本地资源；禁用外部导航、DevTools、模型输出中的脚本和远程资源。
-- 不把 WebView2 当作通用浏览器，不打开用户/模型提供的 URL。
+- 不把主界面 WebView2 当作通用浏览器，不打开用户/模型提供的 URL；“浏览器自动化”功能通过独立的 `--browser-host` 子进程和隔离目录 `browser-profile` 运行，并受内网域名白名单与只读策略限制。
 
 ## 目录与构建
 

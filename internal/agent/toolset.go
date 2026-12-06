@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"win7harness/internal/core"
 	"win7harness/internal/llm"
 	"win7harness/internal/tools"
 )
@@ -24,7 +25,11 @@ func (e *Engine) toolDefsForTurn() []llm.ToolDef {
 		extras = append(extras, n)
 	}
 	sort.Strings(extras)
-	key := fmt.Sprintf("%s|%t|%d|%s", profile, e.PlanMode, rev, strings.Join(extras, ","))
+	browserOn := false
+	if cfg := core.Get(); cfg != nil && cfg.Browser.Enabled {
+		browserOn = true
+	}
+	key := fmt.Sprintf("%s|%t|%t|%d|%s", profile, e.PlanMode, browserOn, rev, strings.Join(extras, ","))
 	if e.toolsKey == key && e.toolsCache != nil {
 		return e.toolsCache
 	}
@@ -35,6 +40,11 @@ func (e *Engine) toolDefsForTurn() []llm.ToolDef {
 		allow := map[string]bool{}
 		for _, n := range tools.CoreTools() {
 			allow[n] = true
+		}
+		if browserOn {
+			for _, n := range []string{"browser_open", "browser_observe", "browser_act", "browser_tabs", "browser_close"} {
+				allow[n] = true
+			}
 		}
 		for _, n := range extras {
 			allow[n] = true

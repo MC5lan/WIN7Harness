@@ -24,7 +24,7 @@ func (b *Backend) slashList() []map[string]interface{} {
 		{"/doctor", "自检与诊断"}, {"/selftest", "自检"}, {"/diagnostics", "诊断"},
 		{"/update", "检查更新"}, {"/status", "状态与用量"}, {"/usage", "用量"},
 		{"/cost", "成本"}, {"/context", "上下文设置"}, {"/perm", "权限设置"},
-		{"/remote", "远程指挥台"}, {"/theme", "主题"}, {"/compare", "并列比较"},
+		{"/remote", "远程指挥台"}, {"/browser", "浏览器自动化"}, {"/theme", "主题"}, {"/compare", "并列比较"},
 		{"/export", "导出会话"}, {"/resume", "恢复中断任务"},
 	}
 	out := make([]map[string]interface{}, 0, len(entries)+8)
@@ -42,7 +42,7 @@ func (b *Backend) slashList() []map[string]interface{} {
 const slashHelp = `可用命令：
 /help · /new · /settings · /model · /dir · /workspace
 /doctor · /selftest · /diagnostics · /update · /status · /usage · /cost
-/context · /perm · /remote · /theme · /compare · /export · /resume
+/context · /perm · /remote · /browser · /theme · /compare · /export · /resume
 也可以直接输入 /自定义命令（来自 .harness/commands 或全局 commands 目录）。`
 
 // slash keeps the most-used local commands out of the model request and
@@ -80,6 +80,8 @@ func (b *Backend) slash(text string) slashResult {
 		return slashResult{Handled: true, Action: "settings:perm"}
 	case "/remote", "/phone":
 		return slashResult{Handled: true, Action: "settings:remote"}
+	case "/browser":
+		return slashResult{Handled: true, Action: "settings:browser"}
 	case "/theme", "/font":
 		return slashResult{Handled: true, Action: "settings:look"}
 	case "/compare":
