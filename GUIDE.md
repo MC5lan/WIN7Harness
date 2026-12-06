@@ -383,9 +383,9 @@ ask:write_file:*.env
 
 ### 9.1 助理（内置技能）
 
-9 个内置技能是固定注入的，不需要安装：
+11 个内置技能默认启用、无需安装，可在「助理」或「设置 → 扩展」页随时启用/禁用（持久化到 `disabled_skills`）：
 
-`bug-repro`、`context-recovery`、`go-fix-loop`、`incident-triage`、`release-check`、`repo-onboarding`、`review-diff`、`safe-refactor`、`win7-compat`。
+`bug-repro`、`context-recovery`、`go-fix-loop`、`incident-triage`、`release-check`、`repo-onboarding`、`review-diff`、`safe-refactor`、`win7-compat`、`word-authoring`、`visio-diagramming`。
 
 点“开始”会新建会话并预填角色提示词；补充具体任务后发送。
 
@@ -408,8 +408,7 @@ tags: 标签
 正文：步骤、检查清单、约束。
 ```
 
-- 扩展页可以把项目技能“复制到全局”，或全局技能“复制到项目”；同名不覆盖。
-- 内置技能显示“内置 · 固定注入”，不提供复制按钮。
+- 扩展页与助理页支持为任意技能（含内置、全局与项目技能）切换“启用 / 禁用”，下轮对话立即生效；项目技能可“复制到全局”，全局技能可“复制到项目”（同名不覆盖）。
 - 助理页点“开始”只是预填提示词；模型会按技能清单用 `skill_use` 加载正文。
 
 ### 9.3 子代理
@@ -449,8 +448,9 @@ rounds: 8
 ### 10.1 导入
 
 - 点“导入文档”，选择多个文件；或把文件拖到输入框（不会自动进资料库，需在资料库页导入）。
-- 支持 UTF-8 / GBK 纯文本、Markdown、代码文件，以及 `.xlsx`（最多前 5 个工作表）、`.docx`（Word 正文与表格）与 `.pptx`（幻灯片文本）；PDF 与旧版 `.doc`/`.xls` 暂不解析。
+- 支持 UTF-8 / GBK 纯文本、Markdown、代码文件，以及 `.xlsx`（最多前 5 个工作表）、`.docx`（Word 正文与表格）、`.pptx`（幻灯片文本）与 `.vsdx`（Visio 页面节点与连接关系）；PDF 与旧版 `.doc`/`.xls`/`.vsd` 暂不直接解析（装有本机 Word/Visio 时可用 `word_doc` / `visio_draw` 工具读取与生成）。
 - 统计工具 `datatable` 支持 CSV / TSV / JSON / JSONL / `.xlsx`（自动识别 GBK 编码 CSV 与多工作表 `sheet` 参数）。
+- 若本机已安装 Microsoft Word / Visio（推荐 2013/2016，兼容 2010），可直接让 AI 使用内置工具 `word_doc`（新建文档、Markdown 自动排版、套模板替换/追加表格行、读取 `.docx`/`.doc`、导出 PDF）与 `visio_draw`（读取 `.vsdx`/`.vsd`、绘制流程图/架构图/泳道图并同时导出 PNG/PDF），并配套内置技能 `word-authoring` 与 `visio-diagramming`；注意不要将沙箱模式设为 `low`（Low IL 会拦截 COM 自动化）。
 - 单文件 ≤ 4 MB；一次最多 20 个/24 MB；最多 200 个文档。
 - 按内容 SHA256 去重，重复内容不会重复入库。
 - 导入后显示名称、大小、字数、导入时间和预览。

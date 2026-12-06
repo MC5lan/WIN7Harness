@@ -98,6 +98,7 @@ func TestBuiltinSkillsEmbedded(t *testing.T) {
 		"repo-onboarding": false, "go-fix-loop": false, "bug-repro": false,
 		"safe-refactor": false, "review-diff": false, "win7-compat": false,
 		"release-check": false, "incident-triage": false, "context-recovery": false,
+		"word-authoring": false, "visio-diagramming": false,
 	}
 	for _, sk := range list {
 		if _, ok := want[sk.Name]; ok {
@@ -170,5 +171,25 @@ func TestBuiltinCanBeDisabled(t *testing.T) {
 		if sk.Name == "release-check" {
 			t.Fatal("禁用列表未生效")
 		}
+	}
+}
+
+func TestScanMetaAllIncludesDisabled(t *testing.T) {
+	t.Setenv("WIN7H_DISABLE_BUILTIN_SKILLS", "")
+	t.Setenv("WIN7H_DISABLED_SKILLS", "release-check")
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	wd := t.TempDir()
+	if strings.Contains(Block(wd), "release-check") {
+		t.Fatal("disabled skill must not appear in Block")
+	}
+	foundDisabled := false
+	for _, sk := range ScanMetaAll(wd) {
+		if sk.Name == "release-check" {
+			foundDisabled = sk.Disabled
+			break
+		}
+	}
+	if !foundDisabled {
+		t.Fatal("ScanMetaAll should include disabled skill with Disabled=true")
 	}
 }

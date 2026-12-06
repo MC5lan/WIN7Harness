@@ -146,6 +146,8 @@ func (s *knowledgeStore) add(name string, raw []byte) (knowledgeDoc, bool, error
 		text, err = coreutil.ExtractDOCXText(raw)
 	case ".pptx":
 		text, err = coreutil.ExtractPPTXText(raw)
+	case ".vsdx":
+		text, err = coreutil.ExtractVSDXText(raw)
 	default:
 		text, err = decodeKnowledgeText(raw)
 	}

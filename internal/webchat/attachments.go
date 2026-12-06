@@ -157,6 +157,8 @@ func extractOfficeAttachment(name string, raw []byte) string {
 		text, err = coreutil.ExtractDOCXText(raw)
 	case ".pptx":
 		text, err = coreutil.ExtractPPTXText(raw)
+	case ".vsdx":
+		text, err = coreutil.ExtractVSDXText(raw)
 	case ".xlsx":
 		tbl, sheets, xerr := coreutil.ParseXLSXBytes(raw, "")
 		if xerr == nil && tbl != nil {

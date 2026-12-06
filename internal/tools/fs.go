@@ -14,12 +14,13 @@ import (
 	"win7harness/internal/session"
 
 	"win7harness/internal/core"
+	"win7harness/internal/coreutil"
 )
 
 func init() {
 	register(Tool{
 		Name: "read_file",
-		Desc: "读取文本文件内容。返回带行号的文本，便于后续精确编辑。大文件请用 offset/limit 分页读取。",
+		Desc: "读取文本文件内容（也支持直接提取 .docx / .pptx / .vsdx 文本与结构）。返回带行号的文本，便于后续精确编辑。大文件请用 offset/limit 分页读取。",
 		Schema: `{
   "type":"object",
   "properties":{
@@ -157,19 +158,48 @@ func runReadFile(ctx *Context, args map[string]interface{}) (Result, error) {
 	if st.IsDir() {
 		return Result{}, fmt.Errorf("%s 是目录，请用 list_dir", p)
 	}
-	if st.Size() > 8<<20 {
-		return Result{}, fmt.Errorf("文件过大（%s），请用 offset/limit 分段读取", core.HumanSize(st.Size()))
-	}
-	text, meta, err := readTextFile(p)
-	if err != nil {
-		if errors.Is(err, errBinaryText) {
-			return Result{}, fmt.Errorf("%s 看起来是二进制文件，read_file 只读取文本；如需查看请用系统工具打开", filepath.Base(p))
+	ext := strings.ToLower(filepath.Ext(p))
+	var text, label string
+	switch ext {
+	case ".docx", ".pptx", ".vsdx":
+		if st.Size() > 16<<20 {
+			return Result{}, fmt.Errorf("Office 文件过大（%s），超过 16 MB 上限", core.HumanSize(st.Size()))
 		}
-		return Result{}, err
+		raw, rerr := os.ReadFile(p)
+		if rerr != nil {
+			return Result{}, rerr
+		}
+		switch ext {
+		case ".docx":
+			text, err = coreutil.ExtractDOCXText(raw)
+			label = "DOCX 提取正文；编辑或生成请用 word_doc 工具"
+		case ".pptx":
+			text, err = coreutil.ExtractPPTXText(raw)
+			label = "PPTX 提取文本"
+		case ".vsdx":
+			text, err = coreutil.ExtractVSDXText(raw)
+			label = "Visio VSDX 提取结构；修改或画图请用 visio_draw 工具"
+		}
+		if err != nil {
+			return Result{}, err
+		}
+	default:
+		if st.Size() > 8<<20 {
+			return Result{}, fmt.Errorf("文件过大（%s），请用 offset/limit 分段读取", core.HumanSize(st.Size()))
+		}
+		t, meta, rerr := readTextFile(p)
+		if rerr != nil {
+			if errors.Is(rerr, errBinaryText) {
+				return Result{}, fmt.Errorf("%s 看起来是二进制文件，read_file 只读取文本；如需查看请用系统工具打开", filepath.Base(p))
+			}
+			return Result{}, rerr
+		}
+		text = t
+		label = meta.label()
+		// 记录完整文件的读取基线（不是 offset/limit 切片）：
+		// 后续 write/edit/patch 用它判断“模型读到之后文件是否被外部改过”。
+		noteRead(ctx, p)
 	}
-	// 记录完整文件的读取基线（不是 offset/limit 切片）：
-	// 后续 write/edit/patch 用它判断“模型读到之后文件是否被外部改过”。
-	noteRead(ctx, p)
 	// 展示层统一用 LF：模型不需要看到 \r，edit_file 的 old_string 也就能直接用 \n。
 	text = normalizeForMatch(text)
 	lines := strings.Split(text, "\n")
@@ -208,9 +238,9 @@ func runReadFile(ctx *Context, args map[string]interface{}) (Result, error) {
 	}
 	var header string
 	if printed == 0 {
-		header = fmt.Sprintf("%s（%s；共 %d 行，offset=%d 超出范围，未显示任何内容）\n", filepath.Base(p), meta.label(), total, offset)
+		header = fmt.Sprintf("%s（%s；共 %d 行，offset=%d 超出范围，未显示任何内容）\n", filepath.Base(p), label, total, offset)
 	} else {
-		header = fmt.Sprintf("%s（%s；共 %d 行，显示第 %d-%d 行）\n", filepath.Base(p), meta.label(), total, offset, offset+printed-1)
+		header = fmt.Sprintf("%s（%s；共 %d 行，显示第 %d-%d 行）\n", filepath.Base(p), label, total, offset, offset+printed-1)
 	}
 	out := header + b.String()
 	if offset+printed <= total {

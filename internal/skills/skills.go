@@ -46,6 +46,7 @@ type Skill struct {
 	Source   string `json:"source,omitempty"` // file / embedded
 	HasDoc   bool   `json:"has_doc"`
 	ReadOnly bool   `json:"readonly,omitempty"`
+	Disabled bool   `json:"disabled,omitempty"`
 }
 
 const (
@@ -103,12 +104,17 @@ func ScanMeta(workDir string) []Skill {
 	}
 	metaCache.Unlock()
 
-	list := scanMetaUncached(workDir)
+	list := scanMetaInternal(workDir, false)
 	metaCache.Lock()
 	metaCache.key = key
 	metaCache.list = append([]Skill(nil), list...)
 	metaCache.Unlock()
 	return append([]Skill(nil), list...)
+}
+
+// ScanMetaAll 返回所有技能元数据（包含已禁用的技能，Disabled=true），供管理界面展示开关。
+func ScanMetaAll(workDir string) []Skill {
+	return scanMetaInternal(workDir, true)
 }
 
 // Scan 列出所有可用技能并加载正文（项目级优先，同名去重），按优先级/名称排序。
@@ -372,7 +378,7 @@ func disabled(name string) bool {
 	return false
 }
 
-func scanMetaUncached(workDir string) []Skill {
+func scanMetaInternal(workDir string, includeDisabled bool) []Skill {
 	seen := map[string]bool{}
 	var out []Skill
 	for _, sd := range scopeDirs(workDir) {
@@ -401,9 +407,14 @@ func scanMetaUncached(workDir string) []Skill {
 				defName = strings.TrimSuffix(e.Name(), filepath.Ext(e.Name()))
 			}
 			sk, err := loadMeta(file, defName, sd.scope)
-			if err != nil || sk.Name == "" || disabled(sk.Name) {
+			if err != nil || sk.Name == "" {
 				continue
 			}
+			isDis := disabled(sk.Name)
+			if isDis && !includeDisabled {
+				continue
+			}
+			sk.Disabled = isDis
 			if seen[strings.ToLower(sk.Name)] {
 				continue
 			}
@@ -413,9 +424,11 @@ func scanMetaUncached(workDir string) []Skill {
 	}
 	// 内置技能最后加入：用户同名技能优先，且内置不可被项目文件覆盖。
 	for _, sk := range BuiltinSkills() {
-		if disabled(sk.Name) || seen[strings.ToLower(sk.Name)] {
+		isDis := disabled(sk.Name)
+		if (isDis && !includeDisabled) || seen[strings.ToLower(sk.Name)] {
 			continue
 		}
+		sk.Disabled = isDis
 		seen[strings.ToLower(sk.Name)] = true
 		out = append(out, sk)
 	}

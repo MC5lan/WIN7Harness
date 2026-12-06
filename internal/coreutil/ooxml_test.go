@@ -65,3 +65,36 @@ func TestExtractPPTXText(t *testing.T) {
 		t.Fatalf("unexpected slide order or content:\n%s", got)
 	}
 }
+
+func TestExtractVSDXText(t *testing.T) {
+	raw := buildZipBytes(t, map[string]string{
+		"visio/pages/pages.xml": `<?xml version="1.0" encoding="UTF-8"?>
+<Pages xmlns="http://schemas.microsoft.com/office/visio/2012/main">
+  <Page ID="0" Name="登录流程" NameU="FlowPage"/>
+</Pages>`,
+		"visio/pages/page1.xml": `<?xml version="1.0" encoding="UTF-8"?>
+<PageContents xmlns="http://schemas.microsoft.com/office/visio/2012/main">
+  <Shapes>
+    <Shape ID="1" Name="Start"><Text>开始</Text></Shape>
+    <Shape ID="2" Name="Process"><Text>校验账号</Text></Shape>
+    <Shape ID="3" Name="Dynamic connector"><Text>提交</Text></Shape>
+  </Shapes>
+  <Connects>
+    <Connect FromSheet="3" FromCell="BeginX" ToSheet="1" ToCell="PinX"/>
+    <Connect FromSheet="3" FromCell="EndX" ToSheet="2" ToCell="PinX"/>
+  </Connects>
+</PageContents>`,
+	})
+	got, err := ExtractVSDXText(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"## 页面：登录流程", "- #1: 开始", "- #2: 校验账号", "开始 --(提交)--> 校验账号"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in:\n%s", want, got)
+		}
+	}
+	if _, err := ExtractVSDXText([]byte("not-a-zip")); err == nil {
+		t.Fatal("expected error for non-zip .vsdx")
+	}
+}

@@ -244,3 +244,285 @@ func extractPPTXSlide(f *zip.File) (string, error) {
 	}
 	return strings.TrimSpace(out.String()), nil
 }
+
+// ExtractVSDXText 使用 Go 标准库提取 .vsdx 各页面的形状文本与连接关系（零第三方依赖）。
+func ExtractVSDXText(data []byte) (string, error) {
+	if len(data) == 0 {
+		return "", fmt.Errorf("VSDX 内容为空")
+	}
+	if len(data) > maxOOXMLBytes {
+		return "", fmt.Errorf("VSDX 体积超过 %s 上限", HumanSize(maxOOXMLBytes))
+	}
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return "", fmt.Errorf("不是有效的 .vsdx 文件（旧版 .vsd 请使用 visio_draw 工具读取）：%v", err)
+	}
+
+	var pagesMeta *zip.File
+	type pageEntry struct {
+		num int
+		f   *zip.File
+	}
+	var pages []pageEntry
+	for _, f := range zr.File {
+		norm := strings.ToLower(strings.TrimPrefix(path.Clean(f.Name), "/"))
+		if norm == "visio/pages/pages.xml" {
+			pagesMeta = f
+			continue
+		}
+		if strings.HasPrefix(norm, "visio/pages/page") && strings.HasSuffix(norm, ".xml") {
+			numStr := strings.TrimSuffix(strings.TrimPrefix(norm, "visio/pages/page"), ".xml")
+			if n, convErr := strconv.Atoi(numStr); convErr == nil && n > 0 {
+				pages = append(pages, pageEntry{num: n, f: f})
+			}
+		}
+	}
+	if len(pages) == 0 {
+		return "", fmt.Errorf("未在 .vsdx 中找到 visio/pages/page*.xml")
+	}
+	sort.Slice(pages, func(i, j int) bool { return pages[i].num < pages[j].num })
+
+	pageNames := parseVSDXPageNames(pagesMeta)
+
+	var out strings.Builder
+	for idx, p := range pages {
+		name := ""
+		if idx < len(pageNames) {
+			name = pageNames[idx]
+		}
+		if name == "" {
+			name = fmt.Sprintf("第 %d 页", p.num)
+		}
+		sec, err := extractVSDXPage(p.f, name)
+		if err != nil || strings.TrimSpace(sec) == "" {
+			continue
+		}
+		out.WriteString(sec)
+		out.WriteString("\n\n")
+	}
+	res := strings.TrimSpace(out.String())
+	if res == "" {
+		return "", fmt.Errorf("VSDX 未提取到形状或连接内容")
+	}
+	return res, nil
+}
+
+func parseVSDXPageNames(f *zip.File) []string {
+	if f == nil {
+		return nil
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return nil
+	}
+	defer rc.Close()
+	dec := xml.NewDecoder(io.LimitReader(rc, maxOOXMLXMLBytes))
+	var names []string
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			break
+		}
+		se, ok := tok.(xml.StartElement)
+		if !ok || se.Name.Local != "Page" {
+			continue
+		}
+		var name, nameU string
+		for _, a := range se.Attr {
+			switch a.Name.Local {
+			case "Name":
+				name = strings.TrimSpace(a.Value)
+			case "NameU":
+				nameU = strings.TrimSpace(a.Value)
+			}
+		}
+		if name != "" {
+			names = append(names, name)
+		} else {
+			names = append(names, nameU)
+		}
+	}
+	return names
+}
+
+func extractVSDXPage(f *zip.File, pageName string) (string, error) {
+	rc, err := f.Open()
+	if err != nil {
+		return "", err
+	}
+	defer rc.Close()
+	dec := xml.NewDecoder(io.LimitReader(rc, maxOOXMLXMLBytes))
+
+	type vsdxShape struct {
+		id    string
+		name  string
+		text  string
+		isCon bool
+	}
+	type vsdxConn struct {
+		fromSheet string
+		fromCell  string
+		toSheet   string
+	}
+
+	var shapes []*vsdxShape
+	shapeByID := map[string]*vsdxShape{}
+	var conns []vsdxConn
+
+	var stack []*vsdxShape
+	inText := false
+	var textBuf strings.Builder
+
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "Shape":
+				sh := &vsdxShape{}
+				for _, a := range t.Attr {
+					switch a.Name.Local {
+					case "ID":
+						sh.id = strings.TrimSpace(a.Value)
+					case "Name":
+						sh.name = strings.TrimSpace(a.Value)
+					case "NameU":
+						if sh.name == "" {
+							sh.name = strings.TrimSpace(a.Value)
+						}
+					}
+				}
+				if strings.Contains(strings.ToLower(sh.name), "connector") || strings.Contains(sh.name, "连接") {
+					sh.isCon = true
+				}
+				stack = append(stack, sh)
+			case "Text":
+				if len(stack) > 0 {
+					inText = true
+					textBuf.Reset()
+				}
+			case "Connect":
+				var c vsdxConn
+				for _, a := range t.Attr {
+					switch a.Name.Local {
+					case "FromSheet":
+						c.fromSheet = strings.TrimSpace(a.Value)
+					case "FromCell":
+						c.fromCell = strings.TrimSpace(a.Value)
+					case "ToSheet":
+						c.toSheet = strings.TrimSpace(a.Value)
+					}
+				}
+				if c.fromSheet != "" && c.toSheet != "" {
+					conns = append(conns, c)
+				}
+			}
+		case xml.EndElement:
+			switch t.Name.Local {
+			case "Text":
+				if inText && len(stack) > 0 {
+					top := stack[len(stack)-1]
+					txt := strings.Join(strings.Fields(textBuf.String()), " ")
+					if txt != "" {
+						if top.text != "" {
+							top.text += " "
+						}
+						top.text += txt
+					}
+					inText = false
+				}
+			case "Shape":
+				if len(stack) > 0 {
+					sh := stack[len(stack)-1]
+					stack = stack[:len(stack)-1]
+					if sh.id != "" {
+						shapes = append(shapes, sh)
+						shapeByID[sh.id] = sh
+					}
+				}
+			}
+		case xml.CharData:
+			if inText {
+				textBuf.Write(t)
+			}
+		}
+	}
+
+	type edge struct {
+		fromID string
+		toID   string
+		label  string
+	}
+	connEnds := map[string]*edge{}
+	for _, c := range conns {
+		e := connEnds[c.fromSheet]
+		if e == nil {
+			e = &edge{}
+			if cs := shapeByID[c.fromSheet]; cs != nil {
+				e.label = cs.text
+				cs.isCon = true
+			}
+			connEnds[c.fromSheet] = e
+		}
+		if strings.EqualFold(c.fromCell, "BeginX") || strings.EqualFold(c.fromCell, "BeginY") {
+			e.fromID = c.toSheet
+		} else if strings.EqualFold(c.fromCell, "EndX") || strings.EqualFold(c.fromCell, "EndY") {
+			e.toID = c.toSheet
+		}
+	}
+
+	var nodes []string
+	for _, sh := range shapes {
+		if sh.isCon || sh.text == "" {
+			continue
+		}
+		nodes = append(nodes, fmt.Sprintf("- #%s: %s", sh.id, sh.text))
+	}
+
+	labelOf := func(id string) string {
+		if sh := shapeByID[id]; sh != nil {
+			if sh.text != "" {
+				return sh.text
+			}
+			if sh.name != "" {
+				return sh.name
+			}
+		}
+		return "#" + id
+	}
+	var edges []string
+	for _, e := range connEnds {
+		if e.fromID == "" || e.toID == "" {
+			continue
+		}
+		if e.label != "" {
+			edges = append(edges, fmt.Sprintf("- %s --(%s)--> %s", labelOf(e.fromID), e.label, labelOf(e.toID)))
+		} else {
+			edges = append(edges, fmt.Sprintf("- %s --> %s", labelOf(e.fromID), labelOf(e.toID)))
+		}
+	}
+	sort.Strings(edges)
+
+	if len(nodes) == 0 && len(edges) == 0 {
+		return "", nil
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "## 页面：%s\n", pageName)
+	if len(nodes) > 0 {
+		out.WriteString("\n### 节点与文本\n")
+		out.WriteString(strings.Join(nodes, "\n"))
+		out.WriteByte('\n')
+	}
+	if len(edges) > 0 {
+		out.WriteString("\n### 连接关系\n")
+		out.WriteString(strings.Join(edges, "\n"))
+		out.WriteByte('\n')
+	}
+	return strings.TrimSpace(out.String()), nil
+}

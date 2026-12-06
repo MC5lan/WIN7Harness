@@ -254,6 +254,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("contextResolve", b.contextResolve)
 	_ = b.w.Bind("slashList", b.slashList)
 	_ = b.w.Bind("copySkill", b.copySkill)
+	_ = b.w.Bind("toggleSkill", b.toggleSkill)
 	_ = b.w.Bind("setPermMode", b.setPermMode)
 	_ = b.w.Bind("fetchModels", b.fetchModels)
 	_ = b.w.Bind("downloadUpdate", b.downloadUpdate)

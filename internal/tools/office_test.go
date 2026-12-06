@@ -1,0 +1,168 @@
+package tools
+
+import (
+	"archive/zip"
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func makeTestZip(t *testing.T, entries map[string]string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, body := range entries {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestParseMarkdownToWordBlocks(t *testing.T) {
+	md := "# 周报总结\n\n本周完成两项核心任务。\n\n## 进度表\n\n| 模块 | 状态 |\n| --- | --- |\n| OA 抓取 | 完成 |\n\n- 项一\n- 项二\n\n1. 第一步\n2. 第二步\n\n```go\nfmt.Println(\"ok\")\n```"
+	blocks := parseMarkdownToWordBlocks(md)
+	if len(blocks) < 6 {
+		t.Fatalf("expected >= 6 blocks, got %d: %+v", len(blocks), blocks)
+	}
+	if blocks[0].Type != "heading" || blocks[0].Level != 1 || blocks[0].Text != "周报总结" {
+		t.Fatalf("unexpected first block: %+v", blocks[0])
+	}
+	if blocks[1].Type != "paragraph" || !strings.Contains(blocks[1].Text, "本周完成") {
+		t.Fatalf("unexpected paragraph block: %+v", blocks[1])
+	}
+	if blocks[3].Type != "table" || len(blocks[3].Rows) != 2 {
+		t.Fatalf("unexpected table block: %+v", blocks[3])
+	}
+	if blocks[4].Type != "bullet" || len(blocks[4].Items) != 2 {
+		t.Fatalf("unexpected bullet block: %+v", blocks[4])
+	}
+	if blocks[5].Type != "numbered" || len(blocks[5].Items) != 2 {
+		t.Fatalf("unexpected numbered block: %+v", blocks[5])
+	}
+	if blocks[6].Type != "code" || !strings.Contains(blocks[6].Text, "Println") {
+		t.Fatalf("unexpected code block: %+v", blocks[6])
+	}
+}
+
+func TestLayoutVisioDiagram(t *testing.T) {
+	spec := visioDiagramSpec{
+		DiagramType: "flowchart",
+		Direction:   "TB",
+		PageName:    "主流程",
+		Nodes: []visioNodeSpec{
+			{ID: "start", Label: "开始", Shape: "start", Group: "g1"},
+			{ID: "check", Label: "是否通过", Shape: "decision", Group: "g1"},
+			{ID: "done", Label: "结束", Shape: "end"},
+		},
+		Edges: []visioEdgeSpec{
+			{From: "start", To: "check", Label: "提交"},
+			{From: "check", To: "done", Label: "是"},
+			{From: "check", To: "start", Label: "驳回", Dashed: true}, // intentional cycle
+		},
+		Groups: []visioGroupSpec{
+			{ID: "g1", Label: "审批阶段"},
+		},
+	}
+	job := layoutVisioDiagram(spec)
+	if len(job.Nodes) != 3 || len(job.Edges) != 3 || len(job.Groups) != 1 {
+		t.Fatalf("unexpected layout counts: nodes=%d edges=%d groups=%d", len(job.Nodes), len(job.Edges), len(job.Groups))
+	}
+	if job.PageWidth < 11.69 || job.PageHeight < 8.27 {
+		t.Fatalf("page too small: %vx%v", job.PageWidth, job.PageHeight)
+	}
+	// In TB layout with Visio bottom-left origin, start (layer 0) has higher PinY than check (layer 1).
+	if job.Nodes[0].PinY <= job.Nodes[1].PinY {
+		t.Fatalf("expected layer 0 higher than layer 1: y0=%v y1=%v", job.Nodes[0].PinY, job.Nodes[1].PinY)
+	}
+	g := job.Groups[0]
+	if g.X2 <= g.X1 || g.Y2 <= g.Y1 {
+		t.Fatalf("invalid group bounds: %+v", g)
+	}
+
+	// LR direction check
+	spec.Direction = "LR"
+	lr := layoutVisioDiagram(spec)
+	if lr.Nodes[0].PinX >= lr.Nodes[1].PinX {
+		t.Fatalf("expected LR layer 0 left of layer 1: x0=%v x1=%v", lr.Nodes[0].PinX, lr.Nodes[1].PinX)
+	}
+}
+
+func TestReadFileAndOfficeFastPaths(t *testing.T) {
+	dir := t.TempDir()
+	docxPath := filepath.Join(dir, "weekly.docx")
+	vsdxPath := filepath.Join(dir, "flow.vsdx")
+
+	docxBytes := makeTestZip(t, map[string]string{
+		"word/document.xml": `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Word 测试正文</w:t></w:r></w:p></w:body></w:document>`,
+	})
+	vsdxBytes := makeTestZip(t, map[string]string{
+		"visio/pages/pages.xml": `<Pages><Page ID="0" Name="架构页"/></Pages>`,
+		"visio/pages/page1.xml": `<PageContents><Shapes><Shape ID="1" Name="A"><Text>网关</Text></Shape><Shape ID="2" Name="B"><Text>服务</Text></Shape><Shape ID="3" Name="Dynamic connector"><Text>调用</Text></Shape></Shapes><Connects><Connect FromSheet="3" FromCell="BeginX" ToSheet="1"/><Connect FromSheet="3" FromCell="EndX" ToSheet="2"/></Connects></PageContents>`,
+	})
+	if err := os.WriteFile(docxPath, docxBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(vsdxPath, vsdxBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := &Context{WorkDir: dir, PreApproved: true}
+	r1, err := runReadFile(ctx, map[string]interface{}{"path": "weekly.docx"})
+	if err != nil || !strings.Contains(r1.Output, "Word 测试正文") {
+		t.Fatalf("read_file docx failed: err=%v out=%q", err, r1.Output)
+	}
+	r2, err := runReadFile(ctx, map[string]interface{}{"path": "flow.vsdx"})
+	if err != nil || !strings.Contains(r2.Output, "网关 --(调用)--> 服务") {
+		t.Fatalf("read_file vsdx failed: err=%v out=%q", err, r2.Output)
+	}
+
+	wRes, err := runWordDoc(ctx, map[string]interface{}{"action": "read", "path": "weekly.docx"})
+	if err != nil || !strings.Contains(wRes.Output, "Word 测试正文") {
+		t.Fatalf("word_doc read failed: err=%v out=%q", err, wRes.Output)
+	}
+	vRes, err := runVisioDraw(ctx, map[string]interface{}{"action": "read", "path": "flow.vsdx"})
+	if err != nil || !strings.Contains(vRes.Output, "网关 --(调用)--> 服务") {
+		t.Fatalf("visio_draw read failed: err=%v out=%q", err, vRes.Output)
+	}
+}
+
+func TestOfficeToolsLowILGuardAndSearch(t *testing.T) {
+	dir := t.TempDir()
+	lowCtx := &Context{WorkDir: dir, PreApproved: true, SandboxMode: "low"}
+
+	if _, err := runWordDoc(lowCtx, map[string]interface{}{
+		"action":      "create",
+		"output_path": "out.docx",
+		"markdown":    "# 标题",
+	}); err == nil || !strings.Contains(err.Error(), "Low IL") {
+		t.Fatalf("expected Low IL guard error on word_doc, got: %v", err)
+	}
+
+	if _, err := runVisioDraw(lowCtx, map[string]interface{}{
+		"action":      "create",
+		"output_path": "out.vsdx",
+		"nodes":       []interface{}{map[string]interface{}{"id": "a", "label": "A"}},
+	}); err == nil || !strings.Contains(err.Error(), "Low IL") {
+		t.Fatalf("expected Low IL guard error on visio_draw, got: %v", err)
+	}
+
+	if _, ok := Find("word_doc"); !ok {
+		t.Fatal("word_doc must be registered")
+	}
+	if _, ok := Find("visio_draw"); !ok {
+		t.Fatal("visio_draw must be registered")
+	}
+	if IsReadOnly("word_doc") || IsReadOnly("visio_draw") {
+		t.Fatal("word_doc and visio_draw must not be read-only")
+	}
+}
