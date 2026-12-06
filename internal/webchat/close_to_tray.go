@@ -28,6 +28,7 @@ var (
 	trayReady     atomic.Bool
 	trayTipShown  atomic.Bool
 	allowExit     atomic.Bool
+	onBeforeHide  func(win32.HWND)
 )
 
 // markTrayReady 托盘图标添加成功后调用；没有托盘时不允许把窗口藏起来，
@@ -99,6 +100,9 @@ func (b *Backend) requestExit() {
 func hideToTray(h win32.HWND) bool {
 	if !shouldHideToTray() {
 		return false
+	}
+	if onBeforeHide != nil {
+		onBeforeHide(h)
 	}
 	win32.ShowWindow(h, win32.SW_HIDE)
 	core.Logf("webchat: 窗口已收进托盘")

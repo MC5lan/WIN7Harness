@@ -29,6 +29,7 @@ func (c *Config) Clone() *Config {
 	cp.DisabledSkills = append([]string(nil), c.DisabledSkills...)
 	cp.PermRules = append([]string(nil), c.PermRules...)
 	cp.PermDirs = append([]string(nil), c.PermDirs...)
+	cp.TrustedUNC = append([]string(nil), c.TrustedUNC...)
 	if c.KeyBindings != nil {
 		cp.KeyBindings = make(map[string]string, len(c.KeyBindings))
 		for k, v := range c.KeyBindings {

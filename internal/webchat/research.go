@@ -184,6 +184,10 @@ func (b *Backend) researchView() map[string]interface{} {
 }
 
 func (b *Backend) startResearch(query, depth string) (map[string]interface{}, error) {
+	return b.startResearchWithSource(query, depth, "auto")
+}
+
+func (b *Backend) startResearchWithSource(query, depth, source string) (map[string]interface{}, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return nil, errors.New("请填写研究问题")
@@ -205,6 +209,7 @@ func (b *Backend) startResearch(query, depth string) (map[string]interface{}, er
 	if !b.researchBusy.CompareAndSwap(false, true) {
 		return nil, errors.New("已有研究报告在生成，请稍候")
 	}
+	src := normalizeResearchSource(source, b.cfg.OfflineMode)
 	run := researchRun{
 		ID: newResearchID(), Query: query, Depth: d.Label,
 		Status: "running", Started: time.Now(),
@@ -213,12 +218,31 @@ func (b *Backend) startResearch(query, depth string) (map[string]interface{}, er
 	b.researchStore().add(run)
 	b.dispatch("researchChanged", b.researchView())
 	core.SafeGo("webchat/research.go:run", func() {
-		b.runResearch(run, d)
+		b.runResearch(run, d, src)
 	})
 	return b.researchView(), nil
 }
 
-func (b *Backend) runResearch(run researchRun, d researchDepth) {
+func normalizeResearchSource(source string, offline bool) string {
+	switch strings.ToLower(strings.TrimSpace(source)) {
+	case "web", "公网":
+		if offline {
+			return "local"
+		}
+		return "web"
+	case "intranet", "内网":
+		return "intranet"
+	case "local", "本地":
+		return "local"
+	default:
+		if offline {
+			return "local"
+		}
+		return "auto"
+	}
+}
+
+func (b *Backend) runResearch(run researchRun, d researchDepth, source string) {
 	defer b.researchBusy.Store(false)
 	finish := func(status, errText, summary string, tokens int) {
 		dur := time.Since(run.Started).Milliseconds()
@@ -305,7 +329,7 @@ func (b *Backend) runResearch(run researchRun, d researchDepth) {
 	eng.TurnLogDir = ""
 	eng.MaxToolRounds = d.Rounds
 	eng.VerifyMode = "off"
-	eng.Send(researchPrompt(run.Query, d))
+	eng.Send(researchPrompt(run.Query, d, source))
 	status := "ok"
 	select {
 	case <-done:
@@ -347,17 +371,29 @@ func (b *Backend) runResearch(run researchRun, d researchDepth) {
 	finish("ok", "", summary, tokens)
 }
 
-func researchPrompt(query string, d researchDepth) string {
+func researchPrompt(query string, d researchDepth, source string) string {
+	sourceGuide := "1. 先检查工具；如果 web_search / web_fetch 还不可用，用 tool_search 加载它们。\n" +
+		"2. 至少进行 " + fmt.Sprintf("%d", d.Searches) + " 次不同关键词/角度的搜索，抓取关键来源正文，不能只看搜索摘要。\n"
+	switch source {
+	case "intranet":
+		sourceGuide = "1. 本次研究限定为【内网来源】：请使用 web_fetch（仅限白名单内网域名）、browser_* 或 read_file / grep_search 等本地工具收集信息，不要调用公网 web_search。\n" +
+			"2. 至少从 " + fmt.Sprintf("%d", d.Searches) + " 个不同页面、接口或本地文档角度交叉采集正文内容。\n"
+	case "local":
+		sourceGuide = "1. 本次研究限定为【纯本地工作区/知识库来源】：请使用 read_file、grep_search、glob_files、list_dir 等本地工具检索当前工作区与本地文档，禁止联网调用 web_search / web_fetch。\n" +
+			"2. 至少从 " + fmt.Sprintf("%d", d.Searches) + " 个不同文件或检索关键词角度交叉核查细节。\n"
+	case "web":
+		sourceGuide = "1. 本次研究优先使用【公网搜索】：如果 web_search / web_fetch 还不可用，用 tool_search 加载它们。\n" +
+			"2. 至少进行 " + fmt.Sprintf("%d", d.Searches) + " 次不同关键词/角度的搜索，抓取关键来源正文，不能只看搜索摘要。\n"
+	}
 	return "你是 WIN7 Harness 的深度研究助理。请对下面的问题做一次可核查的研究，最终只输出 Markdown 报告。\n\n" +
 		"研究问题：" + query + "\n" +
-		"研究深度：" + d.Label + "（至少 " + fmt.Sprintf("%d", d.Searches) + " 次不同角度的搜索）\n\n" +
+		"研究深度：" + d.Label + "（至少 " + fmt.Sprintf("%d", d.Searches) + " 次不同角度的检索）\n\n" +
 		"要求：\n" +
-		"1. 先检查工具；如果 web_search / web_fetch 还不可用，用 tool_search 加载它们。\n" +
-		"2. 至少进行 " + fmt.Sprintf("%d", d.Searches) + " 次不同关键词/角度的搜索，抓取关键来源正文，不能只看搜索摘要。\n" +
+		sourceGuide +
 		"3. 优先交叉核对：同一事实至少两个独立来源；区分“已证实 / 存在分歧 / 不确定”。\n" +
 		"4. 不要编造链接，不要引用打不开的页面；无法核实的写进“不确定”。\n" +
-		"5. 报告结构：标题、摘要、关键发现（每条附来源链接）、证据与细节、分歧与不确定性、结论、参考来源。\n" +
-		"6. 引用格式：正文内 [标题](URL)，文末集中列出全部来源。\n" +
+		"5. 报告结构：标题、摘要、关键发现（每条附来源链接或文件路径）、证据与细节、分歧与不确定性、结论、参考来源。\n" +
+		"6. 引用格式：正文内 [标题](URL或路径)，文末集中列出全部来源。\n" +
 		"7. 不要写文件，不要把报告包进代码块；直接把 Markdown 作为最终回答。"
 }
 

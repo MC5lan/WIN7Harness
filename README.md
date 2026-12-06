@@ -64,7 +64,8 @@ Gitee 仓库已同步源码和 `v3.6.0` tag；Release 大附件受 100 MB 限制
 - **助理与专家**：内置技能作为助理，自定义技能作为专家，`.harness/agents` 子代理和 MCP 连接器分栏；可在页面内新建/删除子代理。
 - **任务看板**：顶栏实时显示 `todo_write` 清单、进度、当前阶段、子任务数和目标收敛结论。
 - **深度研究**：快速/标准/深入三档，后台多轮搜索、抓正文、交叉核对，生成带引用 Markdown 报告，可导出离线 HTML。
-- **浏览器自动化（内网抓取）**：内置轻量 CDP 浏览器控制（`browser_open` / `browser_observe` / `browser_act` / `browser_export_table` / `browser_tabs` / `browser_close`），自动穿透同源 `iframe`、合并分体表格、检测登录态失效、支持白名单内网自签 HTTPS 与「试抓页面结构」预览，登录窗口带多站点快捷导航，可配合「自动化」定时整理周报与统计 Bug/代码检视。
+- **浏览器自动化（内网抓取）**：内置轻量 CDP 浏览器控制（`browser_open` / `browser_observe` / `browser_act` / `browser_export_table` / `browser_downloads` / `browser_tabs` / `browser_close`），自动穿透同源 `iframe`、合并分体表格、检测登录态失效、支持受控下载、白名单内网自签 HTTPS 与「试抓页面结构」预览，拦截域名可一键加入白名单，登录窗口带多站点快捷导航，可配合「自动化」定时整理周报与统计 Bug/代码检视。
+- **内网 Win7 VM 与交互增强**：支持虚拟机低资源模式（禁用动画/阴影并自动 `--disable-gpu`）、窗口位置/尺寸记忆、纯内网/离线模式与本地 `.exe`/`.zip` 更新包导入、`web_fetch` 白名单内网域名与 GBK/自定义 CA、`.docx`/`.pptx` 原生提取、受信任 UNC 共享前缀与工作区快照撤销、深度研究来源筛选、仅改外观不重启引擎、设置侧栏过滤、长代码折叠、重新生成、编辑并重发、`Ctrl+F` 对话查找、跨会话全文搜索、浮动回到底部，以及远程指挥台桌面宽屏双栏伴侣视图。
 - **界面与窗口**：文案/字号/对比度更新，回答一键复制、双击会话改名、双击建议直接发送、`Ctrl+S` 保存；启动全屏、`F11` 切换、X 收托盘。
 - **修复**：`openKnown` / `deleteResearch` / `exportResearch` 绑定撞名导致“打开目录/删除/导出”失效；诊断自检按钮未禁用；用量状态行缺失。
 - **文档**：新增 [完整使用指南 GUIDE.md](GUIDE.md)，并随安装包/便携 ZIP 分发。

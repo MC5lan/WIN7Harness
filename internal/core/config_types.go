@@ -125,6 +125,22 @@ type Config struct {
 	// 0 表示用内置默认值（侧栏 232 / 检查器 272）。
 	SideW int `json:"side_w,omitempty"`
 	InspW int `json:"insp_w,omitempty"`
+	// 窗口位置与尺寸记忆（非全屏普通窗口）
+	WinX   int  `json:"win_x,omitempty"`
+	WinY   int  `json:"win_y,omitempty"`
+	WinW   int  `json:"win_w,omitempty"`
+	WinH   int  `json:"win_h,omitempty"`
+	WinMax bool `json:"win_max,omitempty"`
+	// DisableGPU 禁用主界面 WebView2 GPU 加速（重启生效），适合无 3D 加速的 Win7 VM / RDP。
+	DisableGPU bool `json:"disable_gpu,omitempty"`
+	// VMMode 前端虚拟机省资源模式：关闭过渡动画、持续动画与大阴影。
+	VMMode bool `json:"vm_mode,omitempty"`
+	// OfflineMode 纯内网/离线模式：跳过外网更新检查与公网搜索。
+	OfflineMode bool `json:"offline_mode,omitempty"`
+	// WebFetchAllowIntranet 允许 web_fetch 访问浏览器白名单内的内网域名。
+	WebFetchAllowIntranet bool `json:"web_fetch_allow_intranet,omitempty"`
+	// TrustedUNC 受信任的 UNC 共享目录前缀（如 \\vmware-host\Shared Folders），免重复弹窗确认。
+	TrustedUNC []string `json:"trusted_unc,omitempty"`
 	// ShowInsp 记忆检查器是否展开：关掉的人重启后不该又冒出来，
 	// 开着的人也不该每次都要重新点一遍。
 	ShowInsp    bool   `json:"show_insp,omitempty"`

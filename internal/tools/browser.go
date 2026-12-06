@@ -101,6 +101,20 @@ func init() {
 }`,
 		Run: runBrowserExportTable,
 	})
+
+	register(Tool{
+		Name: "browser_downloads",
+		Desc: "查看或复制受控浏览器下载目录中的文件（例如点击 OA 页面“导出 Excel/CSV”触发下载的文件）到工作区。",
+		Schema: `{
+  "type":"object",
+  "properties":{
+    "action":{"type":"string","description":"list（列出已下载文件，默认）| copy（复制到工作区）"},
+    "file":{"type":"string","description":"action=copy 时要复制的下载文件名"},
+    "dest":{"type":"string","description":"action=copy 时工作区内的目标相对路径（留空则放到工作区根目录同名文件）"}
+  }
+}`,
+		Run: runBrowserDownloads,
+	})
 }
 
 func currentBrowserCfg() core.BrowserConfig {
@@ -277,6 +291,56 @@ func runBrowserExportTable(ctx *Context, args map[string]interface{}) (Result, e
 		Display: true,
 		Title:   "导出网页表格",
 	}, nil
+}
+
+func runBrowserDownloads(ctx *Context, args map[string]interface{}) (Result, error) {
+	act := strings.ToLower(strings.TrimSpace(Get(args, "action")))
+	if act == "" {
+		act = "list"
+	}
+	switch act {
+	case "list":
+		items, err := browser.Default().ListDownloads()
+		if err != nil {
+			return Result{}, err
+		}
+		if len(items) == 0 {
+			return Result{Output: "受控下载目录暂无文件：" + browser.DownloadsDir(), Title: "浏览器下载"}, nil
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "受控下载目录：%s\n共 %d 个文件：\n", browser.DownloadsDir(), len(items))
+		for _, it := range items {
+			fmt.Fprintf(&b, "- %s (%s, %s)\n", it.Name, core.HumanSize(it.Size), it.ModTime.Format("01-02 15:04:05"))
+		}
+		return Result{Output: b.String(), Title: "浏览器下载"}, nil
+	case "copy":
+		file := strings.TrimSpace(Get(args, "file"))
+		if file == "" {
+			return Result{}, fmt.Errorf("file 不能为空")
+		}
+		dest := strings.TrimSpace(Get(args, "dest"))
+		if dest == "" {
+			dest = filepath.Base(file)
+		}
+		p := core.ResolvePath(ctx.WorkDir, dest)
+		if err := core.ValidateWindowsPathSyntax(p); err != nil {
+			return Result{}, err
+		}
+		if err := guardEscapes(ctx, p, "写入"); err != nil {
+			return Result{}, err
+		}
+		n, err := browser.Default().CopyDownloadTo(file, p)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{
+			Output:  fmt.Sprintf("已复制 %s (%s) 到 %s，现在可用 datatable 读取统计。", file, core.HumanSize(n), p),
+			Display: true,
+			Title:   "复制下载文件",
+		}, nil
+	default:
+		return Result{}, fmt.Errorf("不支持的 action：%s（支持 list / copy）", act)
+	}
 }
 
 func getFloatArg(args map[string]interface{}, key string) float64 {

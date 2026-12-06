@@ -226,6 +226,9 @@ func guardUNC(ctx *Context, p, action string) error {
 	if !core.IsUNCPath(p) {
 		return nil
 	}
+	if cfg := core.Get(); cfg != nil && isTrustedUNC(p, cfg.TrustedUNC) {
+		return nil
+	}
 	if ctx.Confirm == nil {
 		return fmt.Errorf("%s 指向 UNC 网络路径，当前没有确认通道（子代理/无人值守），已拒绝：%s", action, p)
 	}
@@ -233,6 +236,20 @@ func guardUNC(ctx *Context, p, action string) error {
 		return fmt.Errorf("用户拒绝%s UNC 路径 %s", action, p)
 	}
 	return nil
+}
+
+func isTrustedUNC(p string, prefixes []string) bool {
+	norm := strings.ToLower(strings.TrimRight(strings.ReplaceAll(strings.TrimSpace(p), "/", `\`), `\`))
+	for _, raw := range prefixes {
+		pre := strings.ToLower(strings.TrimRight(strings.ReplaceAll(strings.TrimSpace(raw), "/", `\`), `\`))
+		if pre == "" || !core.IsUNCPath(pre) {
+			continue
+		}
+		if norm == pre || strings.HasPrefix(norm, pre+`\`) {
+			return true
+		}
+	}
+	return false
 }
 
 // guardEscapes 在路径越出工作区时请求用户确认。

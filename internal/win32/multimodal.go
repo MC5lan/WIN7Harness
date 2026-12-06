@@ -272,6 +272,34 @@ func OpenCertDialog(hwnd HWND, title string) string {
 	return syscall.UTF16ToString(buf)
 }
 
+// OpenUpdatePackageDialog 弹出文件选择器，用于导入本地/内网共享更新包（.exe / .zip）。
+func OpenUpdatePackageDialog(hwnd HWND, title string) string {
+	const bufSize = 4096
+	buf := make([]uint16, bufSize)
+	filter := openFileFilter(
+		"更新包 (*.exe;*.zip)",
+		"*.exe;*.zip",
+		"所有文件 (*.*)",
+		"*.*",
+	)
+	t := syscall.StringToUTF16(title)
+	ofn := openFileNameW{
+		hwndOwner:    uintptr(hwnd),
+		lpstrFilter:  &filter[0],
+		nFilterIndex: 1,
+		lpstrFile:    &buf[0],
+		nMaxFile:     bufSize,
+		lpstrTitle:   &t[0],
+		Flags:        OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_HIDEREADONLY,
+	}
+	ofn.lStructSize = uint32(unsafe.Sizeof(ofn))
+	r, _, _ := pcall(pGetOpenFile, uintptr(unsafe.Pointer(&ofn)))
+	if r == 0 {
+		return ""
+	}
+	return syscall.UTF16ToString(buf)
+}
+
 // joinPath 手写拼接，避免引入 path/filepath 的平台差异。
 func joinPath(dir, name string) string {
 	if dir == "" {

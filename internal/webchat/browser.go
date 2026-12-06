@@ -5,6 +5,7 @@ package webchat
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"win7harness/internal/browser"
@@ -113,7 +114,27 @@ func (b *Backend) browserPreview(rawURL string) (browser.PreviewResult, error) {
 	defer cancel()
 	res, err := browser.Default().PreviewPage(ctx, cfg, rawURL)
 	if err != nil {
+		if res != nil && res.BlockedHost != "" {
+			return *res, err
+		}
 		return browser.PreviewResult{}, err
 	}
 	return *res, nil
+}
+
+func (b *Backend) browserAddHost(host string) (browser.Status, error) {
+	if b.cfg == nil {
+		return browser.Status{}, errors.New("配置未加载")
+	}
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return b.browserStatus(), errors.New("域名不能为空")
+	}
+	b.cfg.Browser.AllowedHosts = append(b.cfg.Browser.AllowedHosts, host)
+	b.cfg.Browser.Normalize()
+	if err := b.cfg.Save(); err != nil {
+		return b.browserStatus(), err
+	}
+	core.PublishConfig(b.cfg)
+	return b.browserStatus(), nil
 }

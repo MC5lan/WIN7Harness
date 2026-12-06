@@ -40,18 +40,23 @@ type settingsForm struct {
 	ReasoningEffort string `json:"reasoning_effort"`
 	NoFoldTools     bool   `json:"no_fold_tools"`
 	DiffPreview     string `json:"diff_preview"`
+	DisableGPU      bool   `json:"disable_gpu"`
+	VMMode          bool   `json:"vm_mode"`
 
 	PermMode    string `json:"perm_mode"`
 	AutoApprove bool   `json:"auto_approve"`
 	SandboxMode string `json:"sandbox_mode"`
 	PermRules   string `json:"perm_rules"`
 	PermDirs    string `json:"perm_dirs"`
+	TrustedUNC  string `json:"trusted_unc"`
 
-	ProxyMode   string `json:"proxy_mode"`
-	ProxyURL    string `json:"proxy_url"`
-	TLSExtraCA  string `json:"tls_extra_ca"`
-	TLSInsecure bool   `json:"tls_insecure"`
-	TimeoutSec  int    `json:"timeout_sec"`
+	ProxyMode             string `json:"proxy_mode"`
+	ProxyURL              string `json:"proxy_url"`
+	TLSExtraCA            string `json:"tls_extra_ca"`
+	TLSInsecure           bool   `json:"tls_insecure"`
+	TimeoutSec            int    `json:"timeout_sec"`
+	OfflineMode           bool   `json:"offline_mode"`
+	WebFetchAllowIntranet bool   `json:"web_fetch_allow_intranet"`
 
 	UpdateSource       string `json:"update_source"`
 	UpdateRepo         string `json:"update_repo"`
@@ -94,6 +99,9 @@ func (b *Backend) saveSettings(f settingsForm) (map[string]interface{}, error) {
 		return nil, errors.New("没有可用的模型接入方式")
 	}
 
+	// 记录引擎关键字段变化：仅改主题/字号/动画等纯外观选项时不重建会话引擎。
+	prevEngineSig := engineConfigSignature(cfg, cfg.Provider())
+	mcpChanged := false
 	idx := -1
 	for i, p := range cfg.Providers {
 		if p.ID == strings.TrimSpace(f.ProviderID) {
@@ -173,12 +181,15 @@ func (b *Backend) saveSettings(f settingsForm) (map[string]interface{}, error) {
 	cfg.ReasoningEffort = choose(f.ReasoningEffort, []string{"auto", "low", "medium", "high"}, "auto")
 	cfg.NoFoldTools = f.NoFoldTools
 	cfg.DiffPreview = choose(f.DiffPreview, []string{"off", "large", "always"}, "large")
+	cfg.DisableGPU = f.DisableGPU
+	cfg.VMMode = f.VMMode
 
 	cfg.PermMode = choose(f.PermMode, []string{"ask", "auto", "plan"}, "ask")
 	cfg.AutoApprove = f.AutoApprove
 	cfg.SandboxMode = choose(f.SandboxMode, []string{"off", "restricted", "low"}, "restricted")
 	cfg.PermRules = splitLines(f.PermRules)
 	cfg.PermDirs = splitLines(f.PermDirs)
+	cfg.TrustedUNC = splitLines(f.TrustedUNC)
 
 	cfg.ProxyMode = choose(f.ProxyMode, []string{"system", "direct", "manual"}, "system")
 	cfg.ProxyURL = strings.TrimSpace(f.ProxyURL)
@@ -187,6 +198,8 @@ func (b *Backend) saveSettings(f settingsForm) (map[string]interface{}, error) {
 	if f.TimeoutSec > 0 {
 		cfg.TimeoutSec = f.TimeoutSec
 	}
+	cfg.OfflineMode = f.OfflineMode
+	cfg.WebFetchAllowIntranet = f.WebFetchAllowIntranet
 
 	cfg.UpdateSource = choose(f.UpdateSource, []string{core.UpdateSourceGitHub, core.UpdateSourceManifest}, core.UpdateSourceGitHub)
 	cfg.UpdateRepo = strings.TrimSpace(f.UpdateRepo)
@@ -231,14 +244,65 @@ func (b *Backend) saveSettings(f settingsForm) (map[string]interface{}, error) {
 	}
 	core.SetLowMemory(cfg.LowMemory)
 	core.PublishConfig(cfg)
-	b.bootMCP(true)
-	core.Logf("webchat: settings saved provider=%s model=%s", cfg.Provider().ID, cfg.Model)
+	nextEngineSig := engineConfigSignature(cfg, cfg.Provider())
+	if prevEngineSig != nextEngineSig || mcpChanged || b.eng == nil {
+		b.bootMCP(true)
+		core.Logf("webchat: settings saved (rebuilt engine) provider=%s model=%s", cfg.Provider().ID, cfg.Model)
+		rec := b.activeSession()
+		if err := b.startEngine(rec); err != nil {
+			return nil, err
+		}
+		st := b.state()
+		st["restarted"] = true
+		return st, nil
+	}
+	core.Logf("webchat: look/ui settings saved without engine rebuild")
+	st := b.state()
+	st["restarted"] = false
+	return st, nil
+}
 
-	rec := b.activeSession()
-	if err := b.startEngine(rec); err != nil {
+type lookPrefsForm struct {
+	Theme string `json:"theme"`
+}
+
+// saveLookPrefs 仅保存主题等轻量外观偏好，不中断或重建当前引擎。
+func (b *Backend) saveLookPrefs(f lookPrefsForm) (map[string]interface{}, error) {
+	if b.cfg == nil {
+		return nil, errors.New("配置未加载")
+	}
+	b.cfg.Theme = choose(f.Theme, []string{"light", "dark", "hc"}, "light")
+	if err := b.cfg.Save(); err != nil {
 		return nil, err
 	}
-	return b.state(), nil
+	core.PublishConfig(b.cfg)
+	return map[string]interface{}{"ok": true, "theme": b.cfg.Theme}, nil
+}
+
+func engineConfigSignature(cfg *core.Config, p core.Provider) string {
+	if cfg == nil {
+		return ""
+	}
+	return strings.Join([]string{
+		p.ID, p.BaseURL, p.APIKey, boolStr(p.NoAuth),
+		cfg.Model, cfg.WorkDir, cfg.ToolProfile, cfg.PromptCache,
+		cfg.SystemPrompt, cfg.ReasoningEffort, boolStr(cfg.ReasoningOn),
+		boolStr(cfg.LowMemory), cfg.PermMode, boolStr(cfg.AutoApprove),
+		cfg.SandboxMode, strings.Join(cfg.PermRules, ";"), strings.Join(cfg.PermDirs, ";"),
+		strings.Join(cfg.TrustedUNC, ";"),
+		cfg.ProxyMode, cfg.ProxyURL, cfg.TLSExtraCA, boolStr(cfg.TLSInsecure),
+		itoa(cfg.TimeoutSec), boolStr(cfg.OfflineMode), boolStr(cfg.WebFetchAllowIntranet),
+		cfg.VerifyMode, boolStr(cfg.RouterOn), cfg.FastModel,
+		itoa(cfg.MaxTokens), itoa(cfg.ContextWindow), itoa(cfg.MaxToolRounds),
+		itoa(cfg.SubAgentTimeoutSec), itoa(cfg.MaxSubTasks),
+	}, "|")
+}
+
+func boolStr(v bool) string {
+	if v {
+		return "1"
+	}
+	return "0"
 }
 
 func (b *Backend) settingsView() map[string]interface{} {
@@ -288,18 +352,23 @@ func (b *Backend) settingsView() map[string]interface{} {
 		"reasoning_effort": cfg.ReasoningEffort,
 		"no_fold_tools":    cfg.NoFoldTools,
 		"diff_preview":     cfg.DiffPreview,
+		"disable_gpu":      cfg.DisableGPU,
+		"vm_mode":          cfg.VMMode,
 
 		"perm_mode":    cfg.PermMode,
 		"auto_approve": cfg.AutoApprove,
 		"sandbox_mode": cfg.SandboxMode,
 		"perm_rules":   strings.Join(cfg.PermRules, "\n"),
 		"perm_dirs":    strings.Join(cfg.PermDirs, "\n"),
+		"trusted_unc":  strings.Join(cfg.TrustedUNC, "\n"),
 
-		"proxy_mode":   cfg.ProxyMode,
-		"proxy_url":    cfg.ProxyURL,
-		"tls_extra_ca": cfg.TLSExtraCA,
-		"tls_insecure": cfg.TLSInsecure,
-		"timeout_sec":  cfg.TimeoutSec,
+		"proxy_mode":               cfg.ProxyMode,
+		"proxy_url":                cfg.ProxyURL,
+		"tls_extra_ca":             cfg.TLSExtraCA,
+		"tls_insecure":             cfg.TLSInsecure,
+		"timeout_sec":              cfg.TimeoutSec,
+		"offline_mode":             cfg.OfflineMode,
+		"web_fetch_allow_intranet": cfg.WebFetchAllowIntranet,
 
 		"update_source":         cfg.UpdateSource,
 		"update_repo":           cfg.UpdateRepo,

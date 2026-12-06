@@ -16,6 +16,7 @@ import (
 	"win7harness/internal/browser"
 	"win7harness/internal/core"
 	"win7harness/internal/mcp"
+	"win7harness/internal/session"
 	"win7harness/internal/skills"
 	"win7harness/internal/tools"
 	"win7harness/internal/win32"
@@ -107,13 +108,48 @@ func (b *Backend) workspace() map[string]interface{} {
 		gitText = strings.TrimSpace(string(out))
 	}
 	return map[string]interface{}{
-		"workdir": b.workDir,
-		"exists":  err == nil,
-		"entries": items,
-		"git_ok":  gitOK,
-		"git":     gitText,
-		"config":  core.ConfigPath(),
+		"workdir":   b.workDir,
+		"exists":    err == nil,
+		"is_unc":    core.IsUNCPath(b.workDir),
+		"entries":   items,
+		"git_ok":    gitOK,
+		"git":       gitText,
+		"config":    core.ConfigPath(),
+		"snapshots": b.snapshotsView(30),
 	}
+}
+
+func (b *Backend) snapshotsView(limit int) []map[string]interface{} {
+	list := session.ListSnapshots(limit)
+	out := make([]map[string]interface{}, 0, len(list))
+	for _, s := range list {
+		out = append(out, map[string]interface{}{
+			"id":       s.ID,
+			"path":     s.Path,
+			"existed":  s.Existed,
+			"at":       s.At,
+			"size":     s.Size,
+			"oversize": s.Oversize,
+		})
+	}
+	return out
+}
+
+func (b *Backend) undoSnapshot(id string) (map[string]interface{}, error) {
+	if b.eng != nil && b.eng.Running() {
+		return nil, errors.New("正在生成，先停止当前任务再回滚快照")
+	}
+	res, err := session.RestoreSnapshotByID(id)
+	if err != nil {
+		return nil, err
+	}
+	w := b.workspace()
+	action := "已恢复原文件内容"
+	if !res.Existed {
+		action = "已删除新建文件"
+	}
+	w["undo_msg"] = action + "：" + res.Path
+	return w, nil
 }
 
 func (b *Backend) extensions() map[string]interface{} {

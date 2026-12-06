@@ -114,6 +114,8 @@ type Server struct {
 	deviceVerify func(tok string) bool
 	deviceAdd    func(name, tok string)
 	metricsFn    func() interface{}
+	sessSwitchFn func(id string) error
+	sessNewFn    func() (string, error)
 }
 
 // NewServer 建一个未启动的服务。statusFn/submitFn 由 app 注入：
@@ -469,7 +471,63 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/devices", s.auth(s.handleDevices))
 	mux.HandleFunc("/api/revoke", s.auth(s.handleRevoke))
 	mux.HandleFunc("/api/metrics", s.auth(s.handleMetrics))
+	mux.HandleFunc("/api/session/switch", s.auth(s.handleSessionSwitch))
+	mux.HandleFunc("/api/session/new", s.auth(s.handleSessionNew))
 	return securityHeaders(mux)
+}
+
+// SetSessionSwitchHook 注册切换会话与新建会话回调（供桌面宽屏伴侣端使用）。
+func (s *Server) SetSessionSwitchHook(switchFn func(id string) error, newFn func() (string, error)) {
+	s.mu.Lock()
+	s.sessSwitchFn = switchFn
+	s.sessNewFn = newFn
+	s.mu.Unlock()
+}
+
+func (s *Server) handleSessionSwitch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]interface{}{"ok": false, "error": "只支持 POST"})
+		return
+	}
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := readJSON(r, &req); err != nil || strings.TrimSpace(req.ID) == "" {
+		writeJSON(w, 400, map[string]interface{}{"ok": false, "error": "缺少会话 ID"})
+		return
+	}
+	s.mu.Lock()
+	fn := s.sessSwitchFn
+	s.mu.Unlock()
+	if fn == nil {
+		writeJSON(w, 501, map[string]interface{}{"ok": false, "error": "当前未启用会话切换"})
+		return
+	}
+	if err := fn(strings.TrimSpace(req.ID)); err != nil {
+		writeJSON(w, 200, map[string]interface{}{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]interface{}{"ok": true, "id": strings.TrimSpace(req.ID)})
+}
+
+func (s *Server) handleSessionNew(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]interface{}{"ok": false, "error": "只支持 POST"})
+		return
+	}
+	s.mu.Lock()
+	fn := s.sessNewFn
+	s.mu.Unlock()
+	if fn == nil {
+		writeJSON(w, 501, map[string]interface{}{"ok": false, "error": "当前未启用新建会话"})
+		return
+	}
+	id, err := fn()
+	if err != nil {
+		writeJSON(w, 200, map[string]interface{}{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]interface{}{"ok": true, "id": id})
 }
 
 // securityHeaders 给每个响应统一加安全头：

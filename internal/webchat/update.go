@@ -3,13 +3,17 @@
 package webchat
 
 import (
+	"archive/zip"
 	"errors"
+	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"win7harness/internal/core"
 	"win7harness/internal/update"
+	"win7harness/internal/win32"
 )
 
 // scheduleUpdateHealth 在新进程启动后写入更新健康标记。
@@ -48,6 +52,18 @@ func (b *Backend) stagedUpdatePath() string {
 }
 
 func (b *Backend) checkUpdate() map[string]interface{} {
+	if b.cfg != nil && b.cfg.OfflineMode {
+		return map[string]interface{}{
+			"newer":                false,
+			"offline":              true,
+			"error":                "当前处于纯内网/离线模式，已跳过联网检查更新；可导入本地更新包手动升级",
+			"version":              "",
+			"notes":                "",
+			"page_url":             "",
+			"staged":               b.stagedUpdatePath() != "",
+			"install_dir_writable": update.InstallDirWritable(),
+		}
+	}
 	uc, newer, err := b.loadUpdate()
 	out := map[string]interface{}{
 		"newer":                newer,
@@ -155,4 +171,101 @@ func (b *Backend) installUpdate() (map[string]interface{}, error) {
 		b.requestExit()
 	})
 	return map[string]interface{}{"installing": true, "script": script}, nil
+}
+
+// importLocalUpdate lets intranet/offline users select a local .exe or .zip release package and stages it for installUpdate.
+func (b *Backend) importLocalUpdate() (map[string]interface{}, error) {
+	var hwnd win32.HWND
+	if b.w != nil {
+		hwnd = win32.HWND(uintptr(b.w.Window()))
+	}
+	picked := strings.TrimSpace(win32.OpenUpdatePackageDialog(hwnd, "选择本地更新包 (.exe 或 .zip)"))
+	if picked == "" {
+		return map[string]interface{}{"canceled": true}, nil
+	}
+	want := update.ExeArchOfSelf()
+	if want == "" {
+		want = core.RuntimeArch()
+	}
+	dir := update.UpdatesDir()
+	if err := update.PrepareUpdate(dir); err != nil {
+		return nil, err
+	}
+	candidate := picked
+	ext := strings.ToLower(filepath.Ext(picked))
+	switch ext {
+	case ".exe":
+		// use directly
+	case ".zip":
+		extracted, err := extractExeFromUpdateZip(picked, dir, want)
+		if err != nil {
+			return nil, err
+		}
+		candidate = extracted
+	default:
+		return nil, errors.New("仅支持 .exe 或 .zip 格式的更新包")
+	}
+	if err := update.CheckUpdateArch(candidate, want); err != nil {
+		return nil, err
+	}
+	if err := update.StageUpdate(dir, candidate); err != nil {
+		return nil, err
+	}
+	staged := update.PendingUpdateExe(dir)
+	if staged == "" {
+		staged = filepath.Join(dir, "WIN7Harness.exe.new")
+	}
+	b.updateMu.Lock()
+	b.stagedUpdate = staged
+	b.updateMu.Unlock()
+	return map[string]interface{}{
+		"staged": true,
+		"path":   staged,
+		"file":   filepath.Base(picked),
+	}, nil
+}
+
+func extractExeFromUpdateZip(zipPath, outDir, wantArch string) (string, error) {
+	zr, err := zip.OpenReader(zipPath)
+	if err != nil {
+		return "", err
+	}
+	defer zr.Close()
+	wantName := "win7harness-" + strings.ToLower(wantArch) + ".exe"
+	var chosen *zip.File
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		base := strings.ToLower(filepath.Base(f.Name))
+		if base == wantName {
+			chosen = f
+			break
+		}
+		if chosen == nil && strings.HasSuffix(base, ".exe") && strings.Contains(base, "win7harness") {
+			chosen = f
+		}
+	}
+	if chosen == nil {
+		return "", errors.New("压缩包中未找到匹配的 WIN7Harness 可执行文件")
+	}
+	rc, err := chosen.Open()
+	if err != nil {
+		return "", err
+	}
+	defer rc.Close()
+	dstPath := filepath.Join(outDir, "local-import-"+filepath.Base(chosen.Name))
+	out, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	if err != nil {
+		return "", err
+	}
+	_, copyErr := io.Copy(out, io.LimitReader(rc, 256<<20))
+	closeErr := out.Close()
+	if copyErr != nil {
+		return "", copyErr
+	}
+	if closeErr != nil {
+		return "", closeErr
+	}
+	return dstPath, nil
 }

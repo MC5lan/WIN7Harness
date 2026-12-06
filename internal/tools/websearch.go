@@ -56,6 +56,9 @@ type searchHit struct {
 }
 
 func runWebSearch(ctx *Context, args map[string]interface{}) (Result, error) {
+	if cfg := core.Get(); cfg != nil && cfg.OfflineMode {
+		return Result{}, fmt.Errorf("当前已开启「纯内网 / 离线模式」，公网搜索已禁用；请改用本地文件、资料库或白名单内网浏览器")
+	}
 	q := strings.TrimSpace(Get(args, "query"))
 	if q == "" {
 		return Result{}, fmt.Errorf("query 为空")
