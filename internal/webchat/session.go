@@ -233,3 +233,11 @@ func historyView(msgs []llm.Message) []map[string]interface{} {
 	}
 	return out
 }
+
+func isReusableEmptySession(rec *sessionRecord) bool {
+	if rec == nil || rec.Archived || len(rec.Messages) > 0 {
+		return false
+	}
+	t := strings.TrimSpace(rec.Title)
+	return t == "" || t == "新会话"
+}

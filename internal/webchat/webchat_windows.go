@@ -241,6 +241,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("slash", b.slash)
 	_ = b.w.Bind("stopGeneration", b.stop)
 	_ = b.w.Bind("sessionNew", b.newSession)
+	_ = b.w.Bind("sessionNewInGroup", b.newSessionInGroup)
 	_ = b.w.Bind("sessionSelect", b.selectSession)
 	_ = b.w.Bind("sessionArchive", b.archiveSession)
 	_ = b.w.Bind("sessionRename", b.renameSession)
@@ -250,6 +251,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("sessionGroup", b.sessionGroup)
 	_ = b.w.Bind("workGroupAdd", b.workGroupAdd)
 	_ = b.w.Bind("workGroupRemove", b.workGroupRemove)
+	_ = b.w.Bind("workGroupSwitch", b.workGroupSwitch)
 	_ = b.w.Bind("contextList", b.contextList)
 	_ = b.w.Bind("contextResolve", b.contextResolve)
 	_ = b.w.Bind("slashList", b.slashList)
@@ -514,12 +516,83 @@ func (b *Backend) saveCurrent() error {
 }
 
 func (b *Backend) newSession() (map[string]interface{}, error) {
+	targetGroup := ""
+	if cur := b.activeSession(); cur != nil {
+		targetGroup = strings.TrimSpace(cur.Group)
+	} else {
+		targetGroup = strings.TrimSpace(loadWorkGroups().Current)
+	}
+	return b.createOrReuseSession(targetGroup)
+}
+
+func (b *Backend) newSessionInGroup(group string) (map[string]interface{}, error) {
+	group = strings.TrimSpace(group)
+	if group == "未分组" {
+		group = ""
+	}
+	return b.createOrReuseSession(group)
+}
+
+func (b *Backend) createOrReuseSession(targetGroup string) (map[string]interface{}, error) {
 	if b.eng != nil && b.eng.Running() {
 		return nil, errors.New("正在生成，先停止当前任务")
 	}
 	_ = b.saveCurrent()
-	rec := &sessionRecord{ID: newSessionID(), Title: "新会话"}
-	_ = b.store.save(rec)
+	targetGroup = normalizeSessionGroup(targetGroup)
+	if targetGroup == "未分组" {
+		targetGroup = ""
+	}
+	cur := b.activeSession()
+	if isReusableEmptySession(cur) && strings.EqualFold(strings.TrimSpace(cur.Group), targetGroup) {
+		if targetGroup != "" {
+			f := loadWorkGroups()
+			if g := f.find(targetGroup); g != nil {
+				f.Current = g.Name
+				_ = saveWorkGroups(f)
+				if err := b.switchWorkDir(g.WorkDir); err != nil {
+					return nil, err
+				}
+			}
+		}
+		st := b.state()
+		st["reused"] = true
+		return st, nil
+	}
+	for _, c := range b.store.list() {
+		cand := c
+		if isReusableEmptySession(&cand) && strings.EqualFold(strings.TrimSpace(cand.Group), targetGroup) {
+			st, err := b.selectSession(cand.ID)
+			if err != nil {
+				return nil, err
+			}
+			st["reused"] = true
+			return st, nil
+		}
+	}
+	var canonicalGroup string
+	if targetGroup != "" {
+		f := loadWorkGroups()
+		g := f.find(targetGroup)
+		if g == nil {
+			f.Groups = append(f.Groups, workGroup{Name: targetGroup, WorkDir: b.workDir})
+			canonicalGroup = targetGroup
+		} else {
+			canonicalGroup = g.Name
+		}
+		f.Current = canonicalGroup
+		if err := saveWorkGroups(f); err != nil {
+			return nil, err
+		}
+		if g != nil {
+			if err := b.switchWorkDir(g.WorkDir); err != nil {
+				return nil, err
+			}
+		}
+	}
+	rec := &sessionRecord{ID: newSessionID(), Title: "新会话", Group: canonicalGroup}
+	if err := b.store.save(rec); err != nil {
+		return nil, err
+	}
 	b.sessionMu.Lock()
 	b.session = rec
 	b.sessionMu.Unlock()
@@ -527,6 +600,7 @@ func (b *Backend) newSession() (map[string]interface{}, error) {
 	if b.eng != nil {
 		b.attachSession(b.eng, rec)
 	}
+	b.dispatch("sessionsChanged", b.sessionsView())
 	return b.state(), nil
 }
 
@@ -542,9 +616,12 @@ func (b *Backend) selectSession(id string) (map[string]interface{}, error) {
 	if err != nil {
 		return nil, fmt.Errorf("读取会话失败：%v", err)
 	}
-	// 会话归属的分组绑定了别的工作目录时，先切工作区再挂引擎。
+	// 会话归属的分组绑定了别的工作目录时，先同步当前分组并切工作区再挂引擎。
 	if g := strings.TrimSpace(rec.Group); g != "" {
-		if grp := loadWorkGroups().find(g); grp != nil {
+		f := loadWorkGroups()
+		if grp := f.find(g); grp != nil {
+			f.Current = grp.Name
+			_ = saveWorkGroups(f)
 			if err := b.switchWorkDir(grp.WorkDir); err != nil {
 				return nil, err
 			}
@@ -606,6 +683,7 @@ func (b *Backend) sessionsView() []map[string]interface{} {
 			"title":    rec.Title,
 			"group":    rec.Group,
 			"archived": rec.Archived,
+			"empty":    len(rec.Messages) == 0,
 			"updated":  rec.Updated.Format(time.RFC3339),
 		})
 	}

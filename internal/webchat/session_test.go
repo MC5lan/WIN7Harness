@@ -5,6 +5,7 @@ package webchat
 import (
 	"testing"
 
+	"win7harness/internal/core"
 	"win7harness/internal/llm"
 )
 
@@ -101,5 +102,88 @@ func TestHistoryViewRestoresToolCallsAndReasoning(t *testing.T) {
 	tools, ok := hist[0]["tools"].([]map[string]interface{})
 	if !ok || len(tools) != 1 || tools[0]["name"] != "read_file" || tools[0]["detail"] != "contents" {
 		t.Fatalf("tools = %+v", hist[0]["tools"])
+	}
+}
+
+func TestNewSessionReusesEmpty(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	dir := t.TempDir()
+	cfg := core.DefaultConfig()
+	cfg.WorkDir = dir
+	store := &sessionStore{dir: t.TempDir()}
+
+	emptyA := &sessionRecord{ID: "empty-a", Title: "新会话", Group: "projA"}
+	if err := store.save(emptyA); err != nil {
+		t.Fatal(err)
+	}
+	b := &Backend{cfg: cfg, workDir: dir, store: store, session: emptyA}
+
+	// 1. 当前已是空会话且就在 projA 时，newSession() 复用 empty-a 而不新建文件。
+	st, err := b.newSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st["session_id"] != "empty-a" || st["reused"] != true || len(store.list()) != 1 {
+		t.Fatalf("expected reuse current empty session in projA, got id=%v reused=%v count=%d", st["session_id"], st["reused"], len(store.list()))
+	}
+
+	// 2. 当前在 projA 的空会话，但点了 projB 的 +：在 projB 单独建一个空会话，不挪走 empty-a。
+	st, err = b.newSessionInGroup("projB")
+	if err != nil {
+		t.Fatal(err)
+	}
+	idB, _ := st["session_id"].(string)
+	if idB == "" || idB == "empty-a" || st["reused"] == true || len(store.list()) != 2 {
+		t.Fatalf("expected separate new empty session in projB, got id=%v reused=%v count=%d", idB, st["reused"], len(store.list()))
+	}
+	if gotA, err := store.load("empty-a"); err != nil || gotA.Group != "projA" {
+		t.Fatalf("empty-a should remain in projA, got %+v err=%v", gotA, err)
+	}
+
+	// 3. 再点一次 projB 的 +：复用 projB 自己的空会话（count 仍为 2）。
+	st, err = b.newSessionInGroup("projB")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st["session_id"] != idB || st["reused"] != true || len(store.list()) != 2 {
+		t.Fatalf("expected reuse projB empty session, got id=%v reused=%v count=%d", st["session_id"], st["reused"], len(store.list()))
+	}
+
+	// 4. 切换到 projA 的有内容会话后点「新会话」，应按当前分组 projA 复用 empty-a（不是 projB 的 idB）。
+	nonEmptyA := &sessionRecord{
+		ID: "non-empty-a", Title: "已有提问", Group: "projA",
+		Messages: []llm.Message{{Role: "user", Content: "hi"}},
+	}
+	if err := store.save(nonEmptyA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.selectSession("non-empty-a"); err != nil {
+		t.Fatal(err)
+	}
+	st, err = b.newSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st["session_id"] != "empty-a" || st["reused"] != true || len(store.list()) != 3 {
+		t.Fatalf("expected reuse empty-a for projA, got id=%v reused=%v count=%d", st["session_id"], st["reused"], len(store.list()))
+	}
+
+	// 5. projA 删除默认空会话、仅剩手工改名的空会话时，不应劫持改名空会话，应新建。
+	if _, err := b.selectSession("non-empty-a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.delete("empty-a"); err != nil {
+		t.Fatal(err)
+	}
+	renamedEmpty := &sessionRecord{ID: "renamed-empty", Title: "保留标题", Group: "projA"}
+	if err := store.save(renamedEmpty); err != nil {
+		t.Fatal(err)
+	}
+	st, err = b.newSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st["session_id"] == "renamed-empty" || st["session_id"] == "non-empty-a" || st["session_id"] == idB || st["reused"] == true || len(store.list()) != 4 {
+		t.Fatalf("expected new session in projA instead of hijacking renamed empty, got id=%v reused=%v count=%d", st["session_id"], st["reused"], len(store.list()))
 	}
 }
