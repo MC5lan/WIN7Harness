@@ -132,6 +132,8 @@ var defaultToolMeta = map[string]Tool{
 	"repo_map":       {Category: "analysis", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project", Core: true},
 	"toolchain":      {Category: "analysis", Effects: EffectRead | EffectExec, Trust: "system"},
 	"datatable":      {Category: "analysis", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project"},
+	"word_doc":       {Category: "office", Effects: EffectRead | EffectWrite | EffectExec, Trust: "project"},
+	"visio_draw":     {Category: "office", Effects: EffectRead | EffectWrite | EffectExec, Trust: "project"},
 	"quality":        {Category: "analysis", Effects: EffectRead | EffectWrite | EffectExec | EffectHarnessState, Trust: "project"},
 	"read_image":     {Category: "multimodal", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project"},
 	"read_artifact":  {Category: "filesystem", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "external", Core: true},

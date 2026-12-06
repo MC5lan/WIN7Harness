@@ -153,12 +153,12 @@ func (b *Backend) undoSnapshot(id string) (map[string]interface{}, error) {
 }
 
 func (b *Backend) extensions() map[string]interface{} {
-	sk := skills.ScanMeta(b.workDir)
+	sk := skills.ScanMetaAll(b.workDir)
 	skillItems := make([]map[string]interface{}, 0, len(sk))
 	for _, s := range sk {
 		skillItems = append(skillItems, map[string]interface{}{
 			"name": s.Name, "desc": s.Desc, "scope": s.Scope,
-			"category": s.Category, "readonly": s.ReadOnly,
+			"category": s.Category, "readonly": s.ReadOnly, "enabled": !s.Disabled,
 		})
 	}
 	agents, agentWarn := core.LoadAgentDefs(b.workDir)

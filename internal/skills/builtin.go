@@ -16,7 +16,7 @@ import (
 var builtinFS embed.FS
 
 // builtinRevision 参与 ScanMeta 缓存键；改内置技能内容时同步 +1。
-const builtinRevision = "1"
+const builtinRevision = "2"
 
 var (
 	builtinOnce sync.Once

@@ -64,7 +64,7 @@
 | 无障碍仍是浏览器级 | WebView2 自带可访问性，但未做 Win7 读屏专项回归；旧 GDI/MSAA 路径已删除 | 读屏用户先在目标 Win7 VM 实测；复杂操作仍需人工验证 |
 | 高 DPI 受系统限制 | Win7 没有 per-monitor DPI v2；WebView2 页面随系统缩放 | 多显示器混合 DPI 可能模糊/错位；已在 96/120/144 DPI 做页面回归，仍需按具体场景反馈 |
 | 全屏/托盘是窗口级行为 | 全屏只覆盖窗口所在显示器；托盘气泡受系统通知策略影响；托盘图标创建前点 X 仍会退出 | F11 切回；`WIN7H_FULLSCREEN=1` 开启启动全屏、`WIN7H_CLOSE_TO_TRAY=0` 关闭收托盘；不要把“收托盘”当后台服务保证 |
-| 资料库与表格支持 | 资料库与附件支持 UTF-8/GBK 纯文本、`.xlsx`（最多前 5 个工作表）、`.docx` 与 `.pptx`（零依赖原生提取），`datatable` 支持 CSV(含 GBK)/JSON/JSONL/XLSX；PDF、旧版 `.doc`/`.xls` 与图片 OCR 暂不解析 | 先转成 UTF-8/GBK 文本或 `.docx`/`.pptx`/`.xlsx`/`.csv`；敏感资料按本机文件管理，不要当加密库 |
+| 资料库与表格/办公文档支持 | 资料库、附件与 `read_file` 支持 UTF-8/GBK 纯文本、`.xlsx`（最多前 5 个工作表）、`.docx`、`.pptx` 与 `.vsdx`（零依赖原生提取），`datatable` 支持 CSV(含 GBK)/JSON/JSONL/XLSX；若本机安装 Word/Visio，可用 `word_doc`/`visio_draw` 通过 COM 读写 `.docx`/`.doc`/`.vsdx`/`.vsd` 并导出 PDF/PNG（`low` Low IL 沙箱下无法调用 COM）；PDF/旧版 `.xls`/图片 OCR 暂不直接解析 | 优先使用 `.docx`/`.pptx`/`.vsdx`/`.xlsx`/`.csv`；使用 Word/Visio 自动化时保持沙箱为 `restricted` 或 `off` |
 | 定时/守护任务需要程序在运行 | 关机或退出程序不执行；无人值守时默认拒绝未授权写操作 | 保持托盘运行；可为定时任务设置工作区内的“报告自动保存目录”放行 `.md`/`.csv`/`.txt` 落盘，或切换 `auto` 权限模式 |
 | 浏览器自动化受白名单与登录态限制 | 依赖手工配置内网域名白名单与独立 `browser-profile` 登录态；支持同源 `iframe`、分体表格、受控下载（`browser_downloads`）与白名单自签 HTTPS 证书（可选开启），但跨域 `iframe` 与无 DOM 文字的纯图片/Canvas 图表仍受限 | 在“设置 → 浏览器自动化”配置白名单（支持拦截域名一键加白）、先手动登录一次并用“试抓页面结构”验证；登录态失效时重新登录即可 |
 | 深度研究依赖外部搜索/抓取 | 结果受网络、搜索质量和页面可访问性影响；不能保证事实正确，报告只存本机 | 重要结论按引用人工复核；不要把研究输出直接当决策依据 |

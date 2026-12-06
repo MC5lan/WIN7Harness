@@ -3263,4 +3263,5 @@
   .snap-meta { min-width: 0; flex: 1; }
   .snap-path { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .snap-sub { font-size: var(--fs-micro); color: var(--text-tertiary); margin-top: 2px; }
+  .is-disabled { opacity: 0.58; }
 }

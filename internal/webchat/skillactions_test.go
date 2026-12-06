@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"win7harness/internal/core"
+	"win7harness/internal/skills"
 )
 
 func TestCopyUserSkillBetweenScopes(t *testing.T) {
@@ -42,5 +45,52 @@ func TestCopyUserSkillBetweenScopes(t *testing.T) {
 	}
 	if _, err := b.copySkill("team-flow", "bogus"); err == nil {
 		t.Fatal("invalid scope should fail")
+	}
+}
+
+func TestToggleSkill(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	t.Setenv("WIN7H_DISABLE_BUILTIN_SKILLS", "")
+	t.Setenv("WIN7H_DISABLED_SKILLS", "")
+
+	cfg := core.DefaultConfig()
+	b := &Backend{cfg: cfg, workDir: t.TempDir(), store: &sessionStore{dir: t.TempDir()}}
+	core.PublishConfig(cfg)
+	t.Cleanup(func() { core.PublishConfig(core.DefaultConfig()) })
+
+	ext, err := b.toggleSkill("release-check", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(skills.Block(b.workDir), "release-check") {
+		t.Fatal("disabled skill should be omitted from skills.Block")
+	}
+	list := ext["skills"].([]map[string]interface{})
+	foundDisabled := false
+	for _, it := range list {
+		if it["name"] == "release-check" && it["enabled"] == false {
+			foundDisabled = true
+		}
+	}
+	if !foundDisabled {
+		t.Fatal("extensions should list disabled skill with enabled=false")
+	}
+
+	ext2, err := b.toggleSkill("release-check", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(skills.Block(b.workDir), "release-check") {
+		t.Fatal("re-enabled skill should return to skills.Block")
+	}
+	list2 := ext2["skills"].([]map[string]interface{})
+	foundEnabled := false
+	for _, it := range list2 {
+		if it["name"] == "release-check" && it["enabled"] == true {
+			foundEnabled = true
+		}
+	}
+	if !foundEnabled {
+		t.Fatal("extensions should list re-enabled skill with enabled=true")
 	}
 }

@@ -92,3 +92,42 @@ func skillMarkdown(sk skills.Skill) string {
 	b.WriteString("\n")
 	return b.String()
 }
+
+// toggleSkill 启用或禁用指定技能（含内置/全局/项目技能），持久化至 config.disabled_skills 并立即发布配置。
+func (b *Backend) toggleSkill(name string, enabled bool) (map[string]interface{}, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, errors.New("技能名称不能为空")
+	}
+	if b.cfg == nil {
+		return nil, errors.New("配置未加载")
+	}
+	seen := map[string]bool{}
+	next := make([]string, 0, len(b.cfg.DisabledSkills)+1)
+	for _, existing := range b.cfg.DisabledSkills {
+		trimmed := strings.TrimSpace(existing)
+		low := strings.ToLower(trimmed)
+		if low == "" || seen[low] {
+			continue
+		}
+		if strings.EqualFold(trimmed, name) {
+			if !enabled {
+				seen[low] = true
+				next = append(next, trimmed)
+			}
+			continue
+		}
+		seen[low] = true
+		next = append(next, trimmed)
+	}
+	if !enabled && !seen[strings.ToLower(name)] {
+		next = append(next, name)
+	}
+	b.cfg.DisabledSkills = next
+	if err := b.cfg.Save(); err != nil {
+		return nil, err
+	}
+	core.PublishConfig(b.cfg)
+	core.Logf("webchat: skill toggled name=%s enabled=%v", name, enabled)
+	return b.extensions(), nil
+}
