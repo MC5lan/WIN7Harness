@@ -143,6 +143,7 @@ var defaultToolMeta = map[string]Tool{
 	"browser_tabs":         {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: true, Trust: "external"},
 	"browser_close":        {Category: "network", Effects: EffectRead, ReadOnly: true, Trust: "system"},
 	"browser_export_table": {Category: "network", Effects: EffectRead | EffectWrite, ReadOnly: false, Trust: "project"},
+	"browser_downloads":    {Category: "network", Effects: EffectRead | EffectWrite, ReadOnly: false, Trust: "project"},
 	"history_search": {Category: "history", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "external"},
 	"memory_list":    {Category: "memory", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "model-notes"},
 	"memory_search":  {Category: "memory", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "model-notes"},

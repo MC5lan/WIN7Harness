@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"win7harness/internal/core"
+	"win7harness/internal/coreutil"
 )
 
 const (
@@ -148,6 +149,38 @@ func isInlineText(raw []byte) bool {
 	return len(raw) <= maxInlineTextBytes && utf8.Valid(raw) && !bytes.ContainsRune(raw, 0)
 }
 
+func extractOfficeAttachment(name string, raw []byte) string {
+	var text string
+	var err error
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".docx":
+		text, err = coreutil.ExtractDOCXText(raw)
+	case ".pptx":
+		text, err = coreutil.ExtractPPTXText(raw)
+	case ".xlsx":
+		tbl, sheets, xerr := coreutil.ParseXLSXBytes(raw, "")
+		if xerr == nil && tbl != nil {
+			var sb strings.Builder
+			if len(sheets) > 1 {
+				fmt.Fprintf(&sb, "工作表：%s\n\n", strings.Join(sheets, ", "))
+			}
+			sb.WriteString(tbl.Markdown(80))
+			text = sb.String()
+		}
+		err = xerr
+	default:
+		return ""
+	}
+	if err != nil || strings.TrimSpace(text) == "" {
+		return ""
+	}
+	r := []rune(strings.TrimSpace(text))
+	if len(r) > 24000 {
+		return string(r[:24000]) + "\n…（Office 附件正文过长已截断，完整表格可用 datatable 读取原文件）"
+	}
+	return string(r)
+}
+
 // sendWithAttachments 是带附件的发送入口：图片进入多模态 Parts，文本内联，
 // 二进制只把本地路径交给模型（由 read_file/命令行按权限处理）。
 func (b *Backend) buildMessageWithAttachments(text string, refs []attachmentRef) (string, []string, error) {
@@ -174,6 +207,8 @@ func (b *Backend) buildMessageWithAttachments(text string, refs []attachmentRef)
 		}
 		if isInlineText(data) {
 			fmt.Fprintf(&blocks, "\n<attachment name=%q type=\"text\">\n%s\n</attachment>\n", name, string(data))
+		} else if extracted := extractOfficeAttachment(name, data); extracted != "" {
+			fmt.Fprintf(&blocks, "\n<attachment name=%q type=\"office\" path=%q>\n%s\n</attachment>\n", name, ref.Path, extracted)
 		} else {
 			fmt.Fprintf(&blocks, "\n- 附件 %s：%s（%s，非 UTF-8/二进制；如需读取请用工具并遵守权限确认）", name, ref.Path, core.HumanSize(int64(len(data))))
 		}

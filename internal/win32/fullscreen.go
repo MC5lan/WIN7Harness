@@ -120,6 +120,47 @@ func isZoomedWindow(h HWND) bool {
 	return r != 0
 }
 
+// IsZoomed reports whether the window is currently maximized.
+func IsZoomed(h HWND) bool { return isZoomedWindow(h) }
+
+// RestoreWindowPlacement restores window position, size, and maximized state,
+// clamping into the nearest monitor work area so offscreen coordinates are avoided.
+func RestoreWindowPlacement(h HWND, x, y, w, ht int, maximized bool) {
+	if h == 0 || w < 640 || ht < 480 {
+		return
+	}
+	work, ok := MonitorWorkAreaAt(int32(x+w/2), int32(y+ht/2))
+	if !ok {
+		work, ok = MonitorWorkAreaAt(0, 0)
+	}
+	if ok {
+		maxW := int(work.Right - work.Left)
+		maxH := int(work.Bottom - work.Top)
+		if w > maxW {
+			w = maxW
+		}
+		if ht > maxH {
+			ht = maxH
+		}
+		if x < int(work.Left) {
+			x = int(work.Left)
+		}
+		if y < int(work.Top) {
+			y = int(work.Top)
+		}
+		if x+w > int(work.Right) {
+			x = int(work.Right) - w
+		}
+		if y+ht > int(work.Bottom) {
+			y = int(work.Bottom) - ht
+		}
+	}
+	SetWindowPos(h, 0, int32(x), int32(y), int32(w), int32(ht), SWP_NOZORDER|SWP_SHOWWINDOW)
+	if maximized {
+		ShowWindow(h, SW_MAXIMIZE)
+	}
+}
+
 // IsFullscreen 返回窗口当前是否由 SetFullscreen 置于全屏。
 func IsFullscreen(h HWND) bool {
 	fsMu.Lock()

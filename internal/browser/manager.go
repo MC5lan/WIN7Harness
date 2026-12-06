@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -38,6 +40,7 @@ type Status struct {
 	ProfileExists       bool     `json:"profile_exists"`
 	LastURL             string   `json:"last_url"`
 	LastError           string   `json:"last_error"`
+	LastBlockedHost     string   `json:"last_blocked_host,omitempty"`
 }
 
 // PreviewResult 是「试抓页面结构」返回给 UI 的轻量结构化摘要（不消耗模型 Token）。
@@ -46,6 +49,7 @@ type PreviewResult struct {
 	Title           string   `json:"title"`
 	LoginDetected   bool     `json:"login_detected"`
 	LoginReason     string   `json:"login_reason,omitempty"`
+	BlockedHost     string   `json:"blocked_host,omitempty"`
 	FramesCount     int      `json:"frames_count"`
 	TablesCount     int      `json:"tables_count"`
 	TotalRows       int      `json:"total_rows"`
@@ -103,9 +107,10 @@ type Manager struct {
 	proc         procHandle
 	loginProc    procHandle
 	lastUsed     time.Time
-	lastURL      string
-	lastError    string
-	idleStarted  bool
+	lastURL         string
+	lastError       string
+	lastBlockedHost string
+	idleStarted     bool
 	stopIdle     chan struct{}
 }
 
@@ -233,7 +238,22 @@ func (m *Manager) Status(cfg core.BrowserConfig) Status {
 		ProfileExists:       profileExists,
 		LastURL:             m.lastURL,
 		LastError:           m.lastError,
+		LastBlockedHost:     m.lastBlockedHost,
 	}
+}
+
+// DownloadsDir 返回浏览器自动化受控下载目录。
+func DownloadsDir() string {
+	return filepath.Join(core.LocalDataDir(), "browser-downloads")
+}
+
+func configureDownloadBehavior(ctx context.Context, conn *CDPConn) {
+	dir := DownloadsDir()
+	_ = os.MkdirAll(dir, 0o755)
+	_ = conn.Call(ctx, "Page.setDownloadBehavior", map[string]interface{}{
+		"behavior":     "allow",
+		"downloadPath": dir,
+	}, nil)
 }
 
 // ClearProfile 关闭运行中的浏览器并清空本地保存的登录态目录。
@@ -369,6 +389,7 @@ func (m *Manager) ensureConnLocked(ctx context.Context, cfg core.BrowserConfig) 
 
 	_ = conn.Call(ctx, "Page.enable", nil, nil)
 	_ = conn.Call(ctx, "Runtime.enable", nil, nil)
+	configureDownloadBehavior(ctx, conn)
 	if err := conn.InstallFetchGuard(ctx, func() (string, bool, []string) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -455,12 +476,18 @@ func (m *Manager) Open(ctx context.Context, cfg core.BrowserConfig, rawURL strin
 	if curURL != "" && curURL != "about:blank" {
 		if _, err := CheckURL(curURL, cfg.AllowedHosts); err != nil {
 			_ = conn.Navigate(ctx, "about:blank")
+			blocked := extractHost(curURL)
+			m.mu.Lock()
+			m.lastBlockedHost = blocked
+			m.lastError = err.Error()
+			m.mu.Unlock()
 			return nil, fmt.Errorf("页面跳转到了白名单外地址（%s），已中止: %w", curURL, err)
 		}
 	}
 
 	m.mu.Lock()
 	m.lastURL = curURL
+	m.lastBlockedHost = ""
 	m.lastUsed = time.Now()
 	m.mu.Unlock()
 	return &OpenResult{URL: curURL, Title: title}, nil
@@ -657,6 +684,7 @@ func (m *Manager) ExecuteAct(ctx context.Context, cfg core.BrowserConfig, req Ac
 		time.Sleep(500 * time.Millisecond)
 		msg = "已执行前进"
 	case "click":
+		beforeDL := snapshotDownloadFiles()
 		x, y, ok, err := resolveElementCenter(ctx, conn, req)
 		if err != nil {
 			return nil, err
@@ -675,6 +703,9 @@ func (m *Manager) ExecuteAct(ctx context.Context, cfg core.BrowserConfig, req Ac
 		time.Sleep(600 * time.Millisecond)
 		waitPageStable(ctx, conn, 6*time.Second)
 		msg = "已完成点击"
+		if newFiles := detectNewDownloads(beforeDL); len(newFiles) > 0 {
+			msg += fmt.Sprintf("（检测到新下载文件：%s，可用 browser_downloads 复制到工作区并用 datatable 分析）", strings.Join(newFiles, ", "))
+		}
 	case "type":
 		x, y, ok, err := resolveElementCenter(ctx, conn, req)
 		if err != nil {
@@ -817,8 +848,9 @@ func (m *Manager) Tabs(ctx context.Context, cfg core.BrowserConfig, action, targ
 		if err != nil {
 			return "", err
 		}
-		_ = newConn.Call(ctx, "Page.enable", nil, nil)
-		_ = newConn.Call(ctx, "Runtime.enable", nil, nil)
+	_ = newConn.Call(ctx, "Page.enable", nil, nil)
+	_ = newConn.Call(ctx, "Runtime.enable", nil, nil)
+	configureDownloadBehavior(ctx, newConn)
 		_ = newConn.InstallFetchGuard(ctx, func() (string, bool, []string) {
 			m.mu.Lock()
 			defer m.mu.Unlock()
@@ -970,6 +1002,12 @@ func (m *Manager) PreviewPage(ctx context.Context, cfg core.BrowserConfig, rawUR
 		return nil, errors.New("浏览器自动化尚未启用，请先勾选“启用浏览器自动化”并保存配置")
 	}
 	if _, err := m.Open(ctx, cfg, rawURL); err != nil {
+		m.mu.Lock()
+		bh := m.lastBlockedHost
+		m.mu.Unlock()
+		if bh != "" {
+			return &PreviewResult{URL: rawURL, BlockedHost: bh, DurationMS: time.Since(started).Milliseconds()}, err
+		}
 		return nil, err
 	}
 	obs, err := m.Observe(ctx, cfg, ObserveOptions{
@@ -1134,4 +1172,115 @@ func (m *Manager) ExportTablesCSV(ctx context.Context, cfg core.BrowserConfig, o
 		return written, headers, err
 	}
 	return written, headers, nil
+}
+
+// DownloadItem 描述浏览器受控下载目录中的文件。
+type DownloadItem struct {
+	Name    string
+	Size    int64
+	ModTime time.Time
+}
+
+// ListDownloads 列出受控下载目录中的已完成文件（排除临时未完成文件）。
+func (m *Manager) ListDownloads() ([]DownloadItem, error) {
+	dir := DownloadsDir()
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var out []DownloadItem
+	for _, e := range ents {
+		if e.IsDir() {
+			continue
+		}
+		n := e.Name()
+		low := strings.ToLower(n)
+		if strings.HasSuffix(low, ".crdownload") || strings.HasSuffix(low, ".tmp") {
+			continue
+		}
+		info, ierr := e.Info()
+		if ierr != nil {
+			continue
+		}
+		out = append(out, DownloadItem{Name: n, Size: info.Size(), ModTime: info.ModTime()})
+	}
+	return out, nil
+}
+
+// CopyDownloadTo 把受控下载目录中的指定文件复制到工作区目标路径。
+func (m *Manager) CopyDownloadTo(fileName, destPath string) (int64, error) {
+	base := filepath.Base(strings.TrimSpace(fileName))
+	if base == "" || base == "." || base == ".." {
+		return 0, errors.New("下载文件名无效")
+	}
+	src := filepath.Join(DownloadsDir(), base)
+	in, err := os.Open(src)
+	if err != nil {
+		return 0, fmt.Errorf("打开下载文件失败: %w", err)
+	}
+	defer in.Close()
+	if err := os.MkdirAll(filepath.Dir(destPath), 0o755); err != nil {
+		return 0, err
+	}
+	out, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return 0, err
+	}
+	n, cerr := io.Copy(out, in)
+	if closeErr := out.Close(); closeErr != nil && cerr == nil {
+		cerr = closeErr
+	}
+	return n, cerr
+}
+
+func extractHost(rawURL string) string {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
+func snapshotDownloadFiles() map[string]int64 {
+	dir := DownloadsDir()
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	m := make(map[string]int64, len(ents))
+	for _, e := range ents {
+		if e.IsDir() {
+			continue
+		}
+		if info, err := e.Info(); err == nil {
+			m[e.Name()] = info.Size()
+		}
+	}
+	return m
+}
+
+func detectNewDownloads(before map[string]int64) []string {
+	dir := DownloadsDir()
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range ents {
+		if e.IsDir() {
+			continue
+		}
+		n := e.Name()
+		low := strings.ToLower(n)
+		if strings.HasSuffix(low, ".crdownload") || strings.HasSuffix(low, ".tmp") {
+			continue
+		}
+		if _, existed := before[n]; !existed {
+			out = append(out, n)
+		}
+	}
+	return out
 }

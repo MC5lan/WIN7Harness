@@ -139,9 +139,14 @@ func (s *knowledgeStore) add(name string, raw []byte) (knowledgeDoc, bool, error
 	}
 	var text string
 	var err error
-	if strings.EqualFold(filepath.Ext(name), ".xlsx") {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".xlsx":
 		text, err = decodeKnowledgeXLSX(raw)
-	} else {
+	case ".docx":
+		text, err = coreutil.ExtractDOCXText(raw)
+	case ".pptx":
+		text, err = coreutil.ExtractPPTXText(raw)
+	default:
 		text, err = decodeKnowledgeText(raw)
 	}
 	if err != nil {

@@ -361,6 +361,55 @@ func bakPathFor(root string, e snapshotEntry) (string, error) {
 
 // UndoLast 回滚最近一次文件改动。没有快照时返回明确错误。
 func UndoLast() (UndoResult, error) {
+	return RestoreSnapshotByID("")
+}
+
+// SnapshotInfo 描述一条可回滚的快照摘要（供 UI 展示）。
+type SnapshotInfo struct {
+	ID       string `json:"id"`
+	Path     string `json:"path"`
+	Existed  bool   `json:"existed"`
+	At       string `json:"at"`
+	Size     int64  `json:"size"`
+	Oversize bool   `json:"oversize,omitempty"`
+}
+
+// ListSnapshots 按时间倒序列出当前会话（及兼容无 convID 的旧记录）的快照。
+func ListSnapshots(limit int) []SnapshotInfo {
+	snapMu.Lock()
+	defer snapMu.Unlock()
+
+	root := SnapshotsDir()
+	entries := scanSnapshots(root)
+	if len(entries) == 0 {
+		return nil
+	}
+	if limit <= 0 {
+		limit = 30
+	}
+	out := make([]SnapshotInfo, 0, limit)
+	for i := len(entries) - 1; i >= 0 && len(out) < limit; i-- {
+		e := entries[i]
+		if !e.metaOK {
+			continue
+		}
+		if e.meta.ConvID != "" && e.meta.ConvID != currentSnapConv {
+			continue
+		}
+		out = append(out, SnapshotInfo{
+			ID:       e.id,
+			Path:     e.meta.Path,
+			Existed:  e.meta.Existed,
+			At:       e.meta.At,
+			Size:     e.meta.Size,
+			Oversize: e.meta.Oversize,
+		})
+	}
+	return out
+}
+
+// RestoreSnapshotByID 按快照 ID 回滚文件；id 为空时回滚当前会话最近一条。
+func RestoreSnapshotByID(id string) (UndoResult, error) {
 	snapMu.Lock()
 	defer snapMu.Unlock()
 
@@ -369,7 +418,7 @@ func UndoLast() (UndoResult, error) {
 	if len(entries) == 0 {
 		return UndoResult{}, fmt.Errorf("没有可回滚的文件改动")
 	}
-	// 只撤销当前会话的快照：从最新往前找，跳过别的会话留下的改动。
+	id = strings.TrimSpace(id)
 	var target *snapshotEntry
 	for i := len(entries) - 1; i >= 0; i-- {
 		m := entries[i].meta
@@ -379,22 +428,33 @@ func UndoLast() (UndoResult, error) {
 		if m.ConvID != "" && m.ConvID != currentSnapConv {
 			continue
 		}
+		if id != "" && entries[i].id != id {
+			continue
+		}
 		t := entries[i]
 		target = &t
 		break
 	}
 	if target == nil {
+		if id != "" {
+			return UndoResult{}, fmt.Errorf("未找到指定快照：%s", id)
+		}
 		return UndoResult{}, fmt.Errorf("当前会话没有可回滚的文件改动")
 	}
+	return restoreEntryLocked(root, *target)
+}
+
+func restoreEntryLocked(root string, target snapshotEntry) (UndoResult, error) {
 	meta := target.meta
 	res := UndoResult{Path: meta.Path, Existed: meta.Existed}
+	if meta.Oversize {
+		return res, fmt.Errorf("该文件超过 64MB 快照上限，仅记录指纹未保存备份：%s", meta.Path)
+	}
 	if meta.Existed {
-		bakPath, err := bakPathFor(root, *target)
+		bakPath, err := bakPathFor(root, target)
 		if err != nil {
 			return res, err
 		}
-		// 恢复前校验 .bak 与元数据的大小一致；不符说明快照半截（盘满/断电），
-		// 不能把半截内容写回用户文件——宁可报错并保留 .bak 供人工查看。
 		if meta.Size > 0 {
 			if st, err := os.Stat(bakPath); err != nil || st.Size() != meta.Size {
 				return res, fmt.Errorf("快照文件损坏或不完整（.bak 大小与记录不符），已中止回滚：%s", bakPath)
@@ -414,7 +474,6 @@ func UndoLast() (UndoResult, error) {
 			return res, err
 		}
 	} else {
-		// 原文件是本次新建的，撤销即删除
 		if err := os.Remove(meta.Path); err != nil && !os.IsNotExist(err) {
 			return res, err
 		}

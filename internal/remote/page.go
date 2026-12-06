@@ -57,6 +57,25 @@ button:disabled{opacity:.5}
 .card .r button{padding:8px 12px;font-size:13px}
 .sec{font-size:13px;color:#a0a6b0;margin:14px 0 4px}
 #stopTip{font-size:12px;color:#d9c98a;position:fixed;bottom:78px;left:14px;right:14px;text-align:center}
+.msg pre{position:relative;margin:8px 0;padding:10px 12px;background:#16191e;border:1px solid #313641;border-radius:6px;overflow:auto;font-family:Consolas,monospace;font-size:13px;line-height:1.5;white-space:pre}
+.msg pre button.cp{position:absolute;top:4px;right:6px;padding:2px 8px;font-size:11px;background:#2b313c;border-radius:4px}
+.msg details{margin:4px 0}
+.msg details summary{cursor:pointer;color:#9fd8b6;font-size:13px}
+#deskSide{display:none}
+@media (min-width:900px){
+  body{padding-bottom:0;height:100vh;display:flex;flex-direction:column}
+  #main{flex:1;display:grid;grid-template-columns:280px 1fr;grid-template-rows:auto 1fr;min-height:0}
+  .tabs{grid-column:2;grid-row:1}
+  #deskSide{display:flex;flex-direction:column;grid-column:1;grid-row:1/3;background:#202329;border-right:1px solid #313641;min-height:0;overflow:auto;padding:10px}
+  #deskSide .ds-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:13px;color:#a0a6b0}
+  #deskSide .ds-head button{padding:6px 10px;font-size:12px}
+  #deskSide .conv{border-radius:6px;margin-bottom:4px;cursor:pointer}
+  #deskSide .conv:hover{background:#282c34}
+  #deskSide .conv.on{background:#33415c}
+  #log,#convs,#lines,#plans{grid-column:2;grid-row:2;overflow:auto;padding:16px 24px}
+  #bar{position:static;grid-column:2;padding:12px 24px}
+  #bar textarea{flex:1;padding:10px 12px;background:#23262c;border:1px solid #313641;color:#e6e8eb;border-radius:8px;font-size:14px;font-family:inherit;resize:none;min-height:44px;max-height:160px}
+}
 </style>
 </head>
 <body>
@@ -81,6 +100,10 @@ button:disabled{opacity:.5}
 </div>
 
 <div id="main" class="hide">
+  <aside id="deskSide">
+    <div class="ds-head"><b>会话列表</b><button id="btnDeskNew" type="button">新会话</button></div>
+    <div id="deskConvs"></div>
+  </aside>
   <div class="tabs">
     <div class="tab on" id="tabLive">实时</div>
     <div class="tab" id="tabConvs">会话</div>
@@ -93,7 +116,7 @@ button:disabled{opacity:.5}
 </div>
 
 <div id="bar" class="hide">
-  <input id="txt" placeholder="让它干点什么…">
+  <textarea id="txt" rows="1" placeholder="让它干点什么…（Ctrl+Enter 发送）"></textarea>
   <button id="btnSend">发送</button>
   <button id="btnStop" class="ghost">停止</button>
 </div>
@@ -105,14 +128,71 @@ var last = parseInt(localStorage.getItem("harness_seq") || "0", 10) || 0;
 var liveAt = true, curConv = "", convTotal = 0, askId = "";
 function $(id){return document.getElementById(id)}
 function setDot(on){$("dot").className = "dot" + (on?"":" off")}
+function renderMD(el, text){
+  var re = new RegExp("\\x60\\x60\\x60([a-zA-Z0-9_-]*)\\n([\\s\\S]*?)\\x60\\x60\\x60", "g");
+  var parts = String(text||"").split(re);
+  for(var i=0;i<parts.length;i++){
+    if(i%3===0){
+      if(parts[i]){
+        var p=document.createElement("div"); p.textContent=parts[i]; el.appendChild(p);
+      }
+    }else if(i%3===2){
+      var pre=document.createElement("pre"), code=document.createElement("code");
+      code.textContent=parts[i]; pre.appendChild(code);
+      var cp=document.createElement("button"); cp.type="button"; cp.className="cp"; cp.textContent="复制";
+      cp.onclick=(function(txt,b){return function(){
+        if(navigator.clipboard) navigator.clipboard.writeText(txt).then(function(){b.textContent="已复制";setTimeout(function(){b.textContent="复制"},1500)});
+      }})(parts[i],cp);
+      pre.appendChild(cp); el.appendChild(pre);
+    }
+  }
+}
 function add(text, cls){
   var d = document.createElement("div");
   d.className = "msg" + (cls?" "+cls:"");
-  d.textContent = text;
+  if(cls==="tool"){
+    var det=document.createElement("details"), sum=document.createElement("summary"), pre=document.createElement("div");
+    var first=(String(text||"").split("\n")[0]||"工具调用").slice(0,80);
+    sum.textContent=first; pre.textContent=text;
+    det.appendChild(sum); det.appendChild(pre); d.appendChild(det);
+  }else if(String(text||"").indexOf("\x60\x60\x60")>=0){
+    renderMD(d, text);
+  }else{
+    d.textContent = text;
+  }
   $("log").appendChild(d);
-  if(liveAt) window.scrollTo(0, document.body.scrollHeight);
+  if(liveAt){ $("log").scrollTop = $("log").scrollHeight; window.scrollTo(0, document.body.scrollHeight); }
   while($("log").childNodes.length > 300) $("log").removeChild($("log").firstChild);
 }
+function loadDeskConvs(){
+  if(!$("deskConvs")||!tok) return;
+  get("/api/convs").then(function(j){
+    var list=j.convs||[], box=$("deskConvs"); box.innerHTML="";
+    list.forEach(function(c){
+      var d=document.createElement("div");
+      d.className="conv"+(curConv===c.id?" on":"");
+      var t=document.createElement("div"); t.className="t"; t.textContent=c.title+"（"+c.msgs+"）";
+      var p=document.createElement("div"); p.className="p"; p.textContent=c.preview||"";
+      d.appendChild(t); d.appendChild(p);
+      d.onclick=function(){
+        api("/api/session/switch",{id:c.id}).then(function(r){
+          if(r.error){ add(r.error,"err"); return; }
+          curConv=c.id; loadDeskConvs(); openConv(c.id);
+        });
+      };
+      box.appendChild(d);
+    });
+  });
+}
+$("btnDeskNew").onclick=function(){
+  api("/api/session/new",{}).then(function(r){
+    if(r.error){ add(r.error,"err"); return; }
+    curConv=r.id||""; $("log").innerHTML=""; loadDeskConvs(); setTab("Live");
+  });
+};
+$("txt").addEventListener("keydown",function(e){
+  if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){ e.preventDefault(); $("btnSend").click(); }
+});
 function api(path, body, method){
   return fetch(path, {
     method: method || "POST",
@@ -365,9 +445,10 @@ function fetchConv(){
 function startLoops(){
   pollLive();
   pollAsk();
+  loadDeskConvs();
 }
 setInterval(function(){ if(curConv) fetchConv() }, 2500);
-setInterval(function(){ if(!curConv && $("convs").className === "") loadConvs() }, 10000);
+setInterval(function(){ if(!curConv && $("convs").className === "") loadConvs(); loadDeskConvs(); }, 10000);
 
 /* 扫码进来时 hash 里带配对码：自动配对，省掉手输 */
 (function(){

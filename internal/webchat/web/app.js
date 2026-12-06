@@ -131,8 +131,15 @@ function toolIcon(name){
 }
 function isToolTab(tab){return !!TOOL_SETTINGS[tab]}
 function appendText(el,text){if(text)el.appendChild(document.createTextNode(text))}
-function scroll(){if(autoScroll)chat.scrollTop=chat.scrollHeight}
-chat.addEventListener('scroll',()=>{autoScroll=chat.scrollTop+chat.clientHeight>=chat.scrollHeight-40});
+function scroll(){if(autoScroll)chat.scrollTop=chat.scrollHeight;syncScrollBottomBtn()}
+function syncScrollBottomBtn(){
+  const b=$('scrollBottomBtn');if(!b)return;
+  if(chat.hidden){b.hidden=true;return}
+  const dist=chat.scrollHeight-chat.scrollTop-chat.clientHeight;
+  b.hidden=dist<=180;
+}
+function scrollChatToBottom(){autoScroll=true;chat.scrollTop=chat.scrollHeight;syncScrollBottomBtn()}
+chat.addEventListener('scroll',()=>{autoScroll=chat.scrollTop+chat.clientHeight>=chat.scrollHeight-40;syncScrollBottomBtn()},{passive:true});
 function setBusy(v){
   busy=v;sendBtn.hidden=!!v;sendBtn.disabled=!!v;stopBtn.hidden=!v;stopBtn.disabled=!v;input.disabled=!!v;
   input.placeholder=appState.ready?'有什么要我做的？直接说就行（@ 引用文件 · / 调指令 · Enter 发送）':'还没配置模型——先在设置里填好端点和 API Key，就能开始';
@@ -281,6 +288,16 @@ function formatMarkdownInto(container,text){
       cbtn.innerHTML=ico('i-copy','ico-sm')+'<span>复制</span>';
       cbtn.addEventListener('click',()=>{copyText(code.textContent).then(ok=>showToast(ok?'已复制代码':'复制失败',!ok))});
       pre.appendChild(cbtn);
+      if(buf.length>24){
+        pre.classList.add('is-collapsed');
+        const fbtn=document.createElement('button');fbtn.type='button';fbtn.className='md-fold-btn';
+        fbtn.textContent='展开全部 ('+buf.length+' 行)';
+        fbtn.addEventListener('click',()=>{
+          const collapsed=pre.classList.toggle('is-collapsed');
+          fbtn.textContent=collapsed?('展开全部 ('+buf.length+' 行)'):'收起代码';
+        });
+        pre.appendChild(fbtn);
+      }
       container.appendChild(pre);continue;
     }
     const h=line.match(/^(#{1,6})\s+(.*)$/);
@@ -816,15 +833,25 @@ function renderHistory(hist,keepScroll){
   chat.textContent='';resetAssistant();autoScroll=true;
   const list=hist||[];const start=Math.max(0,list.length-historyLimit);
   if(start>0){const btn=document.createElement('button');btn.className='older-btn';btn.textContent='显示更早 '+start+' 条';btn.onclick=()=>{historyLimit+=100;renderHistory(list,true)};chat.appendChild(btn)}
+  let uIdx=0;
+  for(let k=0;k<start;k++){if(list[k].role==='user'||list[k].role==='你')uIdx++}
+  let lastAstIdx=-1;
+  for(let k=start;k<list.length;k++){if(list[k].role!=='user'&&list[k].role!=='你'&&String(list[k].text||'').trim())lastAstIdx=k}
   for(let i=start;i<list.length;i++){
     const m=list[i];
+    const isUser=m.role==='user'||m.role==='你';
     const a=addMsg(m.role||'WIN7 Harness',m.text||'');
     if(m.reasoning){const r=ensureReasoning(a);r.open=false;a.reasonChars=m.reasoning.length;setReasonLabel(a,'思考过程 · '+fmtNum(m.reasoning.length)+' 字');a.reasonText.textContent=m.reasoning}
     for(let ti=0;ti<(m.tools||[]).length;ti++)addHistoryTool(m.tools[ti],appState.session_id+':'+i+':'+ti)
-    if(m.role!=='user'&&m.role!=='你'&&String(m.text||'').trim())addMsgActions(a);
+    if(isUser){
+      addUserMsgActions(a,m.text||'',uIdx++);
+    }else if(String(m.text||'').trim()){
+      addMsgActions(a,i===lastAstIdx);
+    }
   }
   setEmpty(list.length===0);
   if(keepScroll)chat.scrollTop=chat.scrollHeight-oldH+oldT;else chat.scrollTop=chat.scrollHeight;
+  syncScrollBottomBtn();
   return list.length>0
 }
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -832,17 +859,27 @@ function selOpts(list,cur){return (list||[]).map(x=>'<option value="'+esc(x[0])+
 function presetOpts(list,cur){const vals=(list||[]).map(x=>[String(x[0]),x[1]]);const c=cur==null?'':String(cur);if(c!==''&&!vals.some(x=>x[0]===c))vals.push([c,'当前值 '+c]);return selOpts(vals,c)}
 function setMsg(text,cls){const el=$('settingsMsg');if(!el)return;el.textContent=text||'';el.className='settings-foot'+(cls?' '+cls:'')}
 function applyTheme(theme){const t=String(theme||'light').toLowerCase();document.body.dataset.theme=t==='dark'?'dark':(t==='hc'||t==='high-contrast')?'hc':'light'}
-function applyUiPrefs(){const scale=Math.max(80,Math.min(200,Number(appSettings.font_scale||100)));document.documentElement.style.setProperty('--fs-scale',(scale/100).toFixed(3))}
+function applyUiPrefs(){
+  const scale=Math.max(80,Math.min(200,Number(appSettings.font_scale||100)));
+  document.documentElement.style.setProperty('--fs-scale',(scale/100).toFixed(3));
+  document.body.classList.toggle('vm-mode',!!(appSettings&&appSettings.vm_mode));
+}
 function previewTheme(v){applyTheme(v);if(appSettings)appSettings.theme=v}
-// 顶栏主题切换：light → dark → hc → light，切换后标记为未保存。
-function cycleTheme(){
+// 顶栏主题切换：light → dark → hc → light，即时保存外观偏好，不重建引擎。
+async function cycleTheme(){
   const order=['light','dark','hc'];
   const cur=document.body.dataset.theme||'light';
   const next=order[(order.indexOf(cur)+1)%order.length];
   previewTheme(next);
   const sel=$('s_theme');if(sel)sel.value=next;
-  if(appSettings){appSettings.theme=next;markSettingsDirty()}
-  showToast('主题：'+({light:'浅色 · 暖纸',dark:'深色 · 暖炭',hc:'高对比'}[next])+'（保存设置后固定）')
+  if(appSettings)appSettings.theme=next;
+  try{
+    await window.saveLookPrefs({theme:next});
+    showToast('主题：'+({light:'浅色 · 暖纸',dark:'深色 · 暖炭',hc:'高对比'}[next])+'（已立即保存）');
+  }catch(e){
+    if(appSettings)markSettingsDirty();
+    showToast('主题：'+({light:'浅色 · 暖纸',dark:'深色 · 暖炭',hc:'高对比'}[next])+'（保存设置后固定）');
+  }
 }
 function markSettingsDirty(){if(settingsDirty)return;settingsDirty=true;const b=$('dirtyBadge');if(b)b.hidden=false;syncSaveButton()}
 function clearSettingsDirty(){settingsDirty=false;const b=$('dirtyBadge');if(b)b.hidden=true;syncSaveButton()}
@@ -895,15 +932,56 @@ function bubbleText(a){
   if(!el)return '';
   return String(el.innerText||el.textContent||'');
 }
-function addMsgActions(a){
+function addMsgActions(a,isLast){
+  if(!a||!a.root)return;
+  const b=a.root.querySelector('.bubble');if(!b)return;
+  let bar=b.querySelector('.msg-actions');
+  if(!bar){
+    bar=document.createElement('div');bar.className='msg-actions';
+    const btn=document.createElement('button');btn.type='button';btn.className='msg-act-btn';btn.textContent='复制';
+    btn.addEventListener('click',()=>{
+      copyText(bubbleText(a)).then(ok=>showToast(ok?'已复制到剪贴板':'复制失败，请手动选中',!ok)).catch(()=>showToast('复制失败，请手动选中',true));
+    });
+    bar.appendChild(btn);
+    b.appendChild(bar);
+  }
+  if(isLast&&!bar.querySelector('.msg-regen-btn')){
+    const rbtn=document.createElement('button');rbtn.type='button';rbtn.className='msg-act-btn msg-regen-btn';rbtn.textContent='重新生成';
+    rbtn.addEventListener('click',()=>regenerateUI());
+    bar.appendChild(rbtn);
+  }
+}
+function addUserMsgActions(a,text,userIdx){
   if(!a||!a.root)return;
   const b=a.root.querySelector('.bubble');if(!b||b.querySelector('.msg-actions'))return;
   const bar=document.createElement('div');bar.className='msg-actions';
-  const btn=document.createElement('button');btn.type='button';btn.textContent='复制';
-  btn.addEventListener('click',()=>{
-    copyText(bubbleText(a)).then(ok=>showToast(ok?'已复制到剪贴板':'复制失败，请手动选中',!ok)).catch(()=>showToast('复制失败，请手动选中',true));
+  const cbtn=document.createElement('button');cbtn.type='button';cbtn.className='msg-act-btn';cbtn.textContent='复制';
+  cbtn.addEventListener('click',()=>{
+    copyText(text||'').then(ok=>showToast(ok?'已复制提问':'复制失败',!ok)).catch(()=>showToast('复制失败',true));
   });
-  bar.appendChild(btn);b.appendChild(bar);
+  const ebtn=document.createElement('button');ebtn.type='button';ebtn.className='msg-act-btn';ebtn.textContent='编辑并重发';
+  ebtn.addEventListener('click',()=>startEditResend(userIdx,text||''));
+  bar.appendChild(cbtn);bar.appendChild(ebtn);b.appendChild(bar);
+}
+async function regenerateUI(){
+  if(busy)return;
+  try{
+    setBusy(true);setStatus('正在重新生成…');
+    const st=await window.regenerate();
+    if(st){applyState(st);renderHistory(st.history||[])}
+  }catch(e){setBusy(false);setStatus('重新生成失败');showToast('重新生成失败：'+e,true)}
+}
+let editingUserIdx=-1;
+function startEditResend(userIdx,text){
+  if(busy)return;
+  editingUserIdx=userIdx;
+  if($('editResendBar'))$('editResendBar').hidden=false;
+  if($('editResendLabel'))$('editResendLabel').textContent='正在编辑第 '+(userIdx+1)+' 条提问并重发（将截断其后对话）';
+  fillPrompt(text);
+}
+function cancelEditResend(){
+  editingUserIdx=-1;
+  if($('editResendBar'))$('editResendBar').hidden=true;
 }
 function copyLastAnswer(){
   const list=Array.from(document.querySelectorAll('#chat .msg:not(.toolmsg):not(.user)'));
@@ -973,17 +1051,17 @@ function captureSettings(){
  if(!appSettings)appSettings={};
  switch(settingsTab){
   case 'model': appSettings.provider_id=gv('s_provider',appSettings.provider_id||'');appSettings.base_url=gv('s_base',appSettings.base_url||'');appSettings.model=gv('s_model',appSettings.model||'');appSettings.work_dir=gv('s_workdir',appSettings.work_dir||'');appSettings.api_key=gv('s_key','');appSettings.clear_key=gc('s_clear_key');appSettings.no_auth=gc('s_noauth');appSettings.temperature=nm('s_temp',appSettings.temperature||0);appSettings.max_tokens=ni('s_maxtok',appSettings.max_tokens||0);appSettings.context_window=ni('s_ctx',appSettings.context_window||0);appSettings.tool_profile=gv('s_toolprofile',appSettings.tool_profile||'auto');appSettings.prompt_cache=gv('s_promptcache',appSettings.prompt_cache||'auto');appSettings.reasoning_effort=gv('s_effort',appSettings.reasoning_effort||'auto');appSettings.system_prompt=gv('s_sysprompt',appSettings.system_prompt||'');appSettings.max_tool_rounds=ni('s_maxrounds',appSettings.max_tool_rounds||0);break;
-  case 'look': appSettings.theme=gv('s_theme',appSettings.theme||'light');appSettings.font_scale=ni('s_fontscale',appSettings.font_scale||100);appSettings.send_on_enter=gc('s_sendenter');appSettings.show_thinking=gc('s_think');appSettings.show_inspector=gc('s_insp');appSettings.cost_board=gc('s_costboard');appSettings.low_memory=gc('s_lowmem');appSettings.reasoning_on=gc('s_reasoning');appSettings.no_fold_tools=gc('s_nofold');appSettings.diff_preview=gv('s_diff',appSettings.diff_preview||'large');break;
-  case 'perm': appSettings.perm_mode=gv('s_permmode',appSettings.perm_mode||'ask');appSettings.auto_approve=gc('s_autoapprove');appSettings.sandbox_mode=gv('s_sandbox',appSettings.sandbox_mode||'restricted');appSettings.perm_rules=gv('s_permrules',appSettings.perm_rules||'');appSettings.perm_dirs=gv('s_permdirs',appSettings.perm_dirs||'');break;
-  case 'network': appSettings.proxy_mode=gv('s_proxymode',appSettings.proxy_mode||'system');appSettings.proxy_url=gv('s_proxyurl',appSettings.proxy_url||'');appSettings.tls_extra_ca=gv('s_tlsca',appSettings.tls_extra_ca||'');appSettings.tls_insecure=gc('s_tlsinsecure');appSettings.timeout_sec=ni('s_timeout',appSettings.timeout_sec||0);appSettings.update_source=gv('s_updsource',appSettings.update_source||'github');appSettings.update_repo=gv('s_updrepo',appSettings.update_repo||'');appSettings.update_url=gv('s_updurl',appSettings.update_url||'');appSettings.check_update_on_start=gc('s_updcheck');appSettings.auto_download_update=gc('s_updauto');appSettings.remote_enabled=gc('s_remote');appSettings.remote_port=ni('s_remoteport',appSettings.remote_port||8765);appSettings.remote_lan=gv('s_remotelan','0')==='1';appSettings.remote_https=gc('s_remotehttps');appSettings.remote_approval=gc('s_remoteapproval');break;
+  case 'look': appSettings.theme=gv('s_theme',appSettings.theme||'light');appSettings.font_scale=ni('s_fontscale',appSettings.font_scale||100);appSettings.send_on_enter=gc('s_sendenter');appSettings.show_thinking=gc('s_think');appSettings.show_inspector=gc('s_insp');appSettings.cost_board=gc('s_costboard');appSettings.low_memory=gc('s_lowmem');appSettings.reasoning_on=gc('s_reasoning');appSettings.no_fold_tools=gc('s_nofold');appSettings.vm_mode=gc('s_vmmode');appSettings.disable_gpu=gc('s_disablegpu');appSettings.diff_preview=gv('s_diff',appSettings.diff_preview||'large');break;
+  case 'perm': appSettings.perm_mode=gv('s_permmode',appSettings.perm_mode||'ask');appSettings.auto_approve=gc('s_autoapprove');appSettings.sandbox_mode=gv('s_sandbox',appSettings.sandbox_mode||'restricted');appSettings.perm_rules=gv('s_permrules',appSettings.perm_rules||'');appSettings.perm_dirs=gv('s_permdirs',appSettings.perm_dirs||'');appSettings.trusted_unc=gv('s_trustedunc',appSettings.trusted_unc||'');break;
+  case 'network': appSettings.proxy_mode=gv('s_proxymode',appSettings.proxy_mode||'system');appSettings.proxy_url=gv('s_proxyurl',appSettings.proxy_url||'');appSettings.tls_extra_ca=gv('s_tlsca',appSettings.tls_extra_ca||'');appSettings.tls_insecure=gc('s_tlsinsecure');appSettings.offline_mode=gc('s_offline');appSettings.web_fetch_allow_intranet=gc('s_webfetch_intra');appSettings.timeout_sec=ni('s_timeout',appSettings.timeout_sec||0);appSettings.update_source=gv('s_updsource',appSettings.update_source||'github');appSettings.update_repo=gv('s_updrepo',appSettings.update_repo||'');appSettings.update_url=gv('s_updurl',appSettings.update_url||'');appSettings.check_update_on_start=gc('s_updcheck');appSettings.auto_download_update=gc('s_updauto');appSettings.remote_enabled=gc('s_remote');appSettings.remote_port=ni('s_remoteport',appSettings.remote_port||8765);appSettings.remote_lan=gv('s_remotelan','0')==='1';appSettings.remote_https=gc('s_remotehttps');appSettings.remote_approval=gc('s_remoteapproval');break;
   case 'budget': appSettings.max_cost=nm('s_maxcost',appSettings.max_cost||0);appSettings.budget_tokens=ni('s_budget',appSettings.budget_tokens||0);appSettings.budget_warn=gc('s_budgetwarn');appSettings.price_in=nm('s_pricein',appSettings.price_in||0);appSettings.price_out=nm('s_priceout',appSettings.price_out||0);appSettings.subagent_timeout_sec=ni('s_subto',appSettings.subagent_timeout_sec||0);appSettings.router_on=gc('s_router');appSettings.fast_model=gv('s_fastmodel',appSettings.fast_model||'');break;
   case 'auto': appSettings.verify_mode=gv('s_verify',appSettings.verify_mode||'auto');appSettings.max_sub_tasks=ni('s_maxtasks',appSettings.max_sub_tasks||3);break;
  }
 }
 function settingsModelHTML(){const p=appSettings||{};const curProv=(p.providers||[]).find(x=>x.id===p.provider_id)||((p.providers||[])[0]||{});const noAuth=(p.no_auth!=null)?!!p.no_auth:!!curProv.no_auth;return `<div class="settings-card"><h2>接入方式 <small>OpenAI Chat Completions 兼容端点</small></h2><div class="sgrid"><div class="sfield"><label>提供方</label><div class="srow"><select id="s_provider" class="flex1" data-onchange="providerChanged()">${selOpts((p.providers||[]).map(x=>[x.id,x.name]),p.provider_id)}</select><button type="button" data-onclick="openProviderModal()">新增</button><button type="button" id="s_provRemove" class="ghost" ${curProv.builtin?'hidden':''} data-onclick="removeActiveProvider()">删除</button></div><span class="help">支持多个内网/云端端点；切换提供方会载入它自己的 Base URL、模型和 Key 状态。</span></div><div class="sfield"><label class="lbl"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-key"/></svg>API Key</label><div class="srow"><input id="s_key" type="password" autocomplete="off" class="flex1" placeholder="${noAuth?'当前提供方免鉴权，可留空':(p.has_key?'已配置；留空保持，填写覆盖':'尚未配置')}"><button type="button" id="s_keyToggle" data-onclick="toggleKeyVisible()">显示</button></div><div class="srow mt10"><label class="check p0"><input id="s_noauth" type="checkbox" ${noAuth?'checked':''}>无需 API Key（内网免密网关/本地模型）</label><label class="check p0"><input id="s_clear_key" type="checkbox">清除已保存的 Key</label></div></div><div class="sfield"><label class="lbl">Base URL<span class="req">*</span></label><div class="srow"><input id="s_base" class="flex1" value="${esc(p.base_url)}" placeholder="https://api.example.com/v1" data-oninput="modelInputChanged()"><button type="button" id="s_doctorBtn" data-onclick="runEndpointDoctor()">测试连接</button></div><pre id="s_doctorOut" class="diag-pre mt10" hidden></pre></div><div class="sfield"><label class="lbl">模型 ID<span class="req">*</span></label><div class="srow"><input id="s_model" value="${esc(p.model)}" placeholder="模型 ID" class="flex1" data-oninput="modelInputChanged()"><button data-onclick="refreshModelsUI()">拉取模型</button></div><input id="s_modelFilter" class="mt10" type="search" autocomplete="off" placeholder="过滤已获取的模型 ID…" data-oninput="filterModelsUI()"><select id="s_modelList" class="mt10" title="已获取的模型：选择即可填入模型 ID" data-onchange="settingsModelSelected()"></select><span class="help">可从端点的 /models 拉取列表；下拉选择会填入上方模型 ID，仍可手输自定义 ID。</span><div id="s_modelCatalog" class="help mt10"></div></div><div class="sfield"><label class="lbl"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>默认工作目录</label><div class="srow"><input id="s_workdir" value="${esc(p.work_dir)}" placeholder="C:\\Users\\me\\project" class="flex1"><button data-onclick="pickWorkDir()">选择</button></div><span class="help">新会话/Agent 的默认工作区；留空保持当前值。</span></div></div><div class="divider"></div><div class="sgrid"><div class="sfield"><label>创造力（温度）</label><select id="s_temp">${presetOpts([[0,'0.0 · 稳定精确'],[0.2,'0.2 · 很稳健'],[0.3,'0.3 · 稳健'],[0.5,'0.5 · 平衡'],[0.7,'0.7 · 稍微灵活'],[1,'1.0 · 发散'],[1.3,'1.3 · 很有创意'],[1.5,'1.5 · 高创意'],[2,'2.0 · 最大发散']],p.temperature)}</select><span class="help">越低越稳定，越高越发散；不确定就选 0.5–0.7。</span></div><div class="sfield"><label>单次回复长度</label><select id="s_maxtok" data-onchange="updateModelAutoHints()">${presetOpts([[0,'自动（按模型）'],[1024,'1,024 · 短回答'],[2048,'2,048 · 简短'],[4096,'4,096 · 常规'],[8192,'8,192 · 较长'],[16384,'16,384 · 长回答'],[32768,'32,768 · 很长'],[65536,'65,536 · 超长']],p.max_tokens)}</select><span id="s_maxtokHint" class="help">选「自动」会根据所选模型自动决定；手动选择则优先按你的设置。</span></div><div class="sfield"><label>记忆窗口（上下文）</label><select id="s_ctx" data-onchange="updateModelAutoHints()">${presetOpts([[0,'自动（按模型）'],[32768,'32K · 轻量'],[65536,'64K · 常规'],[128000,'128K · DeepSeek/GLM'],[131072,'128K · Qwen'],[200000,'200K · Claude'],[262144,'256K · Kimi'],[524288,'512K'],[1048576,'1M · Gemini/GPT']],p.context_window)}</select><span id="s_ctxHint" class="help">选「自动」会根据 /models 元数据或模型名自动适配。</span></div><div class="sfield"><label>工具定义 profile</label><select id="s_toolprofile" data-onchange="updateModelAutoHints()">${selOpts([['auto','auto（按窗口）'],['core','core（精简）'],['full','full（全部）'],['plan','plan（只读）']],p.tool_profile)}</select><span id="s_toolprofileHint" class="help"></span></div><div class="sfield"><label>提示缓存</label><select id="s_promptcache">${selOpts([['auto','auto'],['off','off'],['anthropic','anthropic cache_control']],p.prompt_cache)}</select></div><div class="sfield"><label>思考强度</label><select id="s_effort">${selOpts([['auto','自动'],['low','低'],['medium','中'],['high','高']],p.reasoning_effort||'auto')}</select></div><div class="sfield"><label>工具调用轮数上限</label><select id="s_maxrounds">${presetOpts([[0,'自动（120 轮）'],[20,'20 轮 · 快速'],[40,'40 轮 · 常规'],[60,'60 轮'],[80,'80 轮'],[120,'120 轮 · 推荐'],[160,'160 轮'],[240,'240 轮 · 长任务']],p.max_tool_rounds)}</select><span class="help">一次任务最多允许多少轮“思考 → 调工具”；复杂任务可调高。</span></div></div><div class="sfield mt14" ><label>用户全局指令</label><textarea id="s_sysprompt" placeholder="回答用中文，先给结论，不要寒暄…">${esc(p.system_prompt)}</textarea></div></div>`}
-function settingsLookHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>外观与交互 <small>与 GDI 暖纸 / 深色 / 高对比主题同源</small></h2><div class="sgrid"><div class="sfield"><label>主题</label><select id="s_theme" data-onchange="previewTheme(this.value)">${selOpts([['light','浅色 · 暖纸'],['dark','深色 · 暖炭'],['hc','高对比']],p.theme)}</select></div><div class="sfield"><label>对话字号</label><select id="s_fontscale">${presetOpts([[80,'80% · 紧凑'],[90,'90%'],[100,'100% · 默认'],[110,'110%'],[125,'125% · 舒适'],[150,'150%'],[175,'175%'],[200,'200% · 最大']],p.font_scale)}</select><span class="help">只调整聊天内容字号，不改变 Windows 系统 DPI。</span></div><div class="sfield"><label>差异预览</label><select id="s_diff">${selOpts([['off','关闭'],['large','大块变更'],['always','始终']],p.diff_preview)}</select></div></div><div class="sgrid mt12" ><label class="check"><input id="s_sendenter" type="checkbox" ${p.send_on_enter?'checked':''}>Enter 发送，Shift+Enter 换行</label><label class="check"><input id="s_think" type="checkbox" ${p.show_thinking?'checked':''}>显示思考过程</label><label class="check"><input id="s_costboard" type="checkbox" ${p.cost_board?'checked':''}>在状态栏显示成本</label><label class="check"><input id="s_lowmem" type="checkbox" ${p.low_memory?'checked':''}>低内存模式</label><label class="check"><input id="s_reasoning" type="checkbox" ${p.reasoning_on?'checked':''}>默认开启推理内容</label></div><div class="divider"></div><p class="help">WebView2 页使用同一套暖纸色板和珊瑚强调色；主题保存后立即预览。</p></div>`}
-function settingsPermHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>权限与审批 <small>程序侧闸门，优先于模型提示词</small></h2><div class="sgrid"><div class="sfield"><label>审批模式</label><select id="s_permmode">${selOpts([['ask','每次确认'],['auto','自动执行'],['plan','只读计划']],p.perm_mode)}</select><span class="help">auto 仍会对删除、复制、解释器等高危操作逐次确认。</span></div><div class="sfield"><label>子进程沙箱</label><select id="s_sandbox">${selOpts([['off','off（兼容）'],['restricted','restricted（推荐，去最高权限）'],['low','low（Low IL，只读）']],p.sandbox_mode)}</select></div></div><label class="check pt12" ><input id="s_autoapprove" type="checkbox" ${p.auto_approve?'checked':''}>自动放行低风险操作</label><div class="sgrid one mt12" ><div class="sfield"><label>权限规则（每行一条）</label><textarea id="s_permrules" placeholder="allow:run_command:go *&#10;deny:run_command:rm -rf *">${esc(p.perm_rules)}</textarea></div><div class="sfield"><label>额外可写目录（每行一条）</label><textarea id="s_permdirs">${esc(p.perm_dirs)}</textarea></div></div></div>`}
-function settingsNetworkHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>网络与证书</h2><div class="sgrid"><div class="sfield"><label>代理</label><select id="s_proxymode">${selOpts([['system','跟随系统'],['direct','直连'],['manual','手动']],p.proxy_mode)}</select></div><div class="sfield"><label>手动代理</label><input id="s_proxyurl" value="${esc(p.proxy_url)}" placeholder="http://127.0.0.1:7890"></div><div class="sfield"><label>补充根证书（PEM）</label><div class="srow"><input id="s_tlsca" value="${esc(p.tls_extra_ca)}" placeholder="C:\\\\certs\\\\corp-root.pem" class="flex1"><button data-onclick="pickCA()">选择证书</button></div></div><div class="sfield"><label>网络超时</label><select id="s_timeout">${presetOpts([[30,'30 秒 · 快速失败'],[60,'1 分钟'],[120,'2 分钟'],[300,'5 分钟 · 默认'],[600,'10 分钟'],[900,'15 分钟']],p.timeout_sec)}</select><span class="help">连接模型端点或下载资源的超时时间；网络慢可适当调高。</span></div></div><label class="check pt12" ><input id="s_tlsinsecure" type="checkbox" ${p.tls_insecure?'checked':''}>跳过 TLS 证书校验（仅排障）</label></div><div class="settings-card"><h2>更新</h2><div class="sgrid"><div class="sfield"><label>更新源</label><select id="s_updsource">${selOpts([['github','GitHub Releases'],['manifest','签名清单']],p.update_source)}</select></div><div class="sfield"><label>GitHub 仓库</label><input id="s_updrepo" value="${esc(p.update_repo)}" placeholder="owner/repo"></div><div class="sfield"><label>清单地址</label><input id="s_updurl" value="${esc(p.update_url)}" placeholder="https://…/latest.json"></div></div><div class="sgrid mt12" ><label class="check"><input id="s_updcheck" type="checkbox" ${p.check_update_on_start?'checked':''}>启动时检查更新</label><label class="check"><input id="s_updauto" type="checkbox" ${p.auto_download_update?'checked':''}>发现新版本时自动下载</label></div></div><div class="settings-card"><h2>远程指挥台</h2><div class="sgrid"><div class="sfield"><label>端口</label><input id="s_remoteport" type="number" min="1" max="65535" value="${esc(p.remote_port)}"></div><div class="sfield"><label>访问范围</label><select id="s_remotelan">${selOpts([['0','仅本机 127.0.0.1'],['1','局域网（手机可访问）']],p.remote_lan?'1':'0')}</select></div></div><label class="check pt12" ><input id="s_remote" type="checkbox" ${p.remote_enabled?'checked':''}>启用远程指挥台</label><label class="check"><input id="s_remotehttps" type="checkbox" ${p.remote_https?'checked':''}>使用自签 HTTPS</label><label class="check"><input id="s_remoteapproval" type="checkbox" ${p.remote_approval?'checked':''}>把高危确认同步推到手机</label><p class="help">默认关闭；打开局域网监听前请确认 Wi-Fi 与防火墙环境。</p></div>`}
+function settingsLookHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>外观与交互 <small>与 GDI 暖纸 / 深色 / 高对比主题同源</small></h2><div class="sgrid"><div class="sfield"><label>主题</label><select id="s_theme" data-onchange="previewTheme(this.value)">${selOpts([['light','浅色 · 暖纸'],['dark','深色 · 暖炭'],['hc','高对比']],p.theme)}</select></div><div class="sfield"><label>对话字号</label><select id="s_fontscale">${presetOpts([[80,'80% · 紧凑'],[90,'90%'],[100,'100% · 默认'],[110,'110%'],[125,'125% · 舒适'],[150,'150%'],[175,'175%'],[200,'200% · 最大']],p.font_scale)}</select><span class="help">只调整聊天内容字号，不改变 Windows 系统 DPI。</span></div><div class="sfield"><label>差异预览</label><select id="s_diff">${selOpts([['off','关闭'],['large','大块变更'],['always','始终']],p.diff_preview)}</select></div></div><div class="sgrid mt12" ><label class="check"><input id="s_sendenter" type="checkbox" ${p.send_on_enter?'checked':''}>Enter 发送，Shift+Enter 换行</label><label class="check"><input id="s_think" type="checkbox" ${p.show_thinking?'checked':''}>显示思考过程</label><label class="check"><input id="s_costboard" type="checkbox" ${p.cost_board?'checked':''}>在状态栏显示成本</label><label class="check"><input id="s_lowmem" type="checkbox" ${p.low_memory?'checked':''}>低内存模式</label><label class="check"><input id="s_reasoning" type="checkbox" ${p.reasoning_on?'checked':''}>默认开启推理内容</label><label class="check"><input id="s_vmmode" type="checkbox" ${p.vm_mode?'checked':''}>虚拟机低资源模式（禁用动画、模糊与阴影，并自动启用软件渲染）</label><label class="check"><input id="s_disablegpu" type="checkbox" ${p.disable_gpu?'checked':''}>禁用 WebView2 GPU 硬件加速（--disable-gpu，重启生效）</label></div><div class="divider"></div><p class="help">WebView2 页使用同一套暖纸色板和珊瑚强调色；仅改外观与体验选项时不会重建会话引擎。</p></div>`}
+function settingsPermHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>权限与审批 <small>程序侧闸门，优先于模型提示词</small></h2><div class="sgrid"><div class="sfield"><label>审批模式</label><select id="s_permmode">${selOpts([['ask','每次确认'],['auto','自动执行'],['plan','只读计划']],p.perm_mode)}</select><span class="help">auto 仍会对删除、复制、解释器等高危操作逐次确认。</span></div><div class="sfield"><label>子进程沙箱</label><select id="s_sandbox">${selOpts([['off','off（兼容）'],['restricted','restricted（推荐，去最高权限）'],['low','low（Low IL，只读）']],p.sandbox_mode)}</select></div></div><label class="check pt12" ><input id="s_autoapprove" type="checkbox" ${p.auto_approve?'checked':''}>自动放行低风险操作</label><div class="sgrid one mt12" ><div class="sfield"><label>权限规则（每行一条）</label><textarea id="s_permrules" placeholder="allow:run_command:go *&#10;deny:run_command:rm -rf *">${esc(p.perm_rules)}</textarea></div><div class="sfield"><label>额外可写目录（每行一条）</label><textarea id="s_permdirs">${esc(p.perm_dirs)}</textarea></div><div class="sfield"><label>受信任的 UNC 共享前缀（每行一条，如 \\\\fileserver\\docs）</label><textarea id="s_trustedunc" placeholder="\\\\fileserver\\docs&#10;\\\\10.0.0.5\\shared">${esc(p.trusted_unc)}</textarea></div></div></div>`}
+function settingsNetworkHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>网络与证书</h2><div class="sgrid"><div class="sfield"><label>代理</label><select id="s_proxymode">${selOpts([['system','跟随系统'],['direct','直连'],['manual','手动']],p.proxy_mode)}</select></div><div class="sfield"><label>手动代理</label><input id="s_proxyurl" value="${esc(p.proxy_url)}" placeholder="http://127.0.0.1:7890"></div><div class="sfield"><label>补充根证书（PEM）</label><div class="srow"><input id="s_tlsca" value="${esc(p.tls_extra_ca)}" placeholder="C:\\\\certs\\\\corp-root.pem" class="flex1"><button data-onclick="pickCA()">选择证书</button></div></div><div class="sfield"><label>网络超时</label><select id="s_timeout">${presetOpts([[30,'30 秒 · 快速失败'],[60,'1 分钟'],[120,'2 分钟'],[300,'5 分钟 · 默认'],[600,'10 分钟'],[900,'15 分钟']],p.timeout_sec)}</select><span class="help">连接模型端点或下载资源的超时时间；网络慢可适当调高。</span></div></div><label class="check pt12" ><input id="s_tlsinsecure" type="checkbox" ${p.tls_insecure?'checked':''}>跳过 TLS 证书校验（仅排障）</label><label class="check"><input id="s_offline" type="checkbox" ${p.offline_mode?'checked':''}>纯内网/离线模式（禁用公网搜索与联网检查更新）</label><label class="check"><input id="s_webfetch_intra" type="checkbox" ${p.web_fetch_allow_intranet?'checked':''}>允许 web_fetch 访问浏览器白名单中的内网域名（支持自定义 CA 与 GBK 解码）</label></div><div class="settings-card"><h2>更新</h2><div class="sgrid"><div class="sfield"><label>更新源</label><select id="s_updsource">${selOpts([['github','GitHub Releases'],['manifest','签名清单']],p.update_source)}</select></div><div class="sfield"><label>GitHub 仓库</label><input id="s_updrepo" value="${esc(p.update_repo)}" placeholder="owner/repo"></div><div class="sfield"><label>清单地址</label><input id="s_updurl" value="${esc(p.update_url)}" placeholder="https://…/latest.json"></div></div><div class="sgrid mt12" ><label class="check"><input id="s_updcheck" type="checkbox" ${p.check_update_on_start?'checked':''}>启动时检查更新</label><label class="check"><input id="s_updauto" type="checkbox" ${p.auto_download_update?'checked':''}>发现新版本时自动下载</label></div></div><div class="settings-card"><h2>远程指挥台</h2><div class="sgrid"><div class="sfield"><label>端口</label><input id="s_remoteport" type="number" min="1" max="65535" value="${esc(p.remote_port)}"></div><div class="sfield"><label>访问范围</label><select id="s_remotelan">${selOpts([['0','仅本机 127.0.0.1'],['1','局域网（手机可访问）']],p.remote_lan?'1':'0')}</select></div></div><label class="check pt12" ><input id="s_remote" type="checkbox" ${p.remote_enabled?'checked':''}>启用远程指挥台</label><label class="check"><input id="s_remotehttps" type="checkbox" ${p.remote_https?'checked':''}>使用自签 HTTPS</label><label class="check"><input id="s_remoteapproval" type="checkbox" ${p.remote_approval?'checked':''}>把高危确认同步推到手机</label><p class="help">默认关闭；打开局域网监听前请确认 Wi-Fi 与防火墙环境。</p></div>`}
 function settingsBudgetHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>预算与成本</h2><div class="sgrid"><div class="sfield"><label>单会话花费上限（美元，0=不限）</label><input id="s_maxcost" type="number" min="0" step="0.01" value="${esc(p.max_cost)}"></div><div class="sfield"><label>单会话 token 上限</label><select id="s_budget">${presetOpts([[0,'不限'],[100000,'100K · 轻量'],[250000,'250K'],[500000,'500K · 常规'],[1000000,'1M · 长会话'],[2000000,'2M'],[5000000,'5M · 超大']],p.budget_tokens)}</select><span class="help">达到上限会停止本轮并提示；不确定就选不限。</span></div><div class="sfield"><label>输入单价（美元/百万 token）</label><input id="s_pricein" type="number" min="0" step="0.01" value="${esc(p.price_in)}"></div><div class="sfield"><label>输出单价（美元/百万 token）</label><input id="s_priceout" type="number" min="0" step="0.01" value="${esc(p.price_out)}"></div><div class="sfield"><label>子代理超时</label><select id="s_subto">${presetOpts([[0,'自动（20 分钟）'],[300,'5 分钟'],[600,'10 分钟'],[1200,'20 分钟 · 默认'],[1800,'30 分钟'],[3600,'60 分钟'],[7200,'120 分钟']],p.subagent_timeout_sec)}</select><span class="help">单个子代理任务的最长运行时间；超过后自动终止。</span></div><div class="sfield"><label>快速模型 ID（可空）</label><input id="s_fastmodel" value="${esc(p.fast_model)}" placeholder="用于压缩/只读子代理"></div></div><div class="sgrid mt12" ><label class="check"><input id="s_budgetwarn" type="checkbox" ${p.budget_warn?'checked':''}>达到 80% 时提示</label><label class="check"><input id="s_router" type="checkbox" ${p.router_on?'checked':''}>启用轻任务模型路由</label></div></div>`}
 function settingsAutoHTML(){const p=appSettings||{},hooks=p.hooks||[];const rows=hooks.map((h,i)=>`<div class="hookrow"><code>${esc(h.event)}</code><span>${esc(h.match)}</span><span title="${esc(h.command)}">${esc(h.command)}</span><button data-onclick="removeHook(${i})">删除</button></div>`).join('');return `<div class="settings-card"><h2>自动化执行</h2><div class="sgrid"><div class="sfield"><label>自动验证</label><select id="s_verify">${selOpts([['auto','auto（改完跑构建/测试）'],['off','off']],p.verify_mode)}</select></div><div class="sfield"><label>子任务并行上限</label><select id="s_maxtasks">${presetOpts([[1,'1 · 串行'],[2,'2'],[3,'3 · 推荐'],[4,'4'],[6,'6'],[8,'8 · 最多']],p.max_sub_tasks)}</select><span class="help">并行越多越快，但也更吃网络与 token 预算。</span></div></div></div><div class="settings-card"><h2>工具钩子 <small>pre_tool / post_tool / turn_end</small></h2><div class="hooks">${rows||'<span class="help">还没有钩子。钩子可以在工具执行前后自动跑本地命令，例如 gofmt。</span>'}</div><div class="sgrid three mt12" ><div class="sfield"><label>事件</label><select id="hook_event">${selOpts([['post_tool','post_tool'],['pre_tool','pre_tool'],['turn_end','turn_end']],'post_tool')}</select></div><div class="sfield"><label>工具匹配</label><input id="hook_match" placeholder="write_file,edit_file" value="*"></div><div class="sfield"><label>命令</label><input id="hook_cmd" placeholder="gofmt -w ."></div></div><div class="settings-actions mt10" ><button data-onclick="addHook()">添加钩子</button><span class="help">pre_tool 非零退出会阻止本次调用；默认超时 30 秒。</span></div></div>`}
 function settingsToolsHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>关于</h2><div class="sgrid"><div class="sfield"><label>版本</label><div class="aboutline">WIN7 Harness v${esc(p.version)}</div></div><div class="sfield"><label>WebView2 运行时</label><div class="aboutline">${esc(p.runtime)}</div></div><div class="sfield"><label>配置文件</label><div class="aboutline">${esc(p.config_path)}</div></div></div><div class="divider"></div><p class="help">工作区、扩展、用量、诊断、通知、并列比较和远程指挥台已纳入设置页统一管理。</p><div class="settings-actions mt12" ><button data-onclick="showView('chat')">返回对话</button></div></div>`}
@@ -1413,7 +1491,17 @@ async function renderUsage(){
 function setUsageMsg(s){const e=$('usageMsg');if(e)e.textContent=s||''}
 function renderDiagnosticIntro(){const c=sectionTarget('diagnosticsContent');if(!c)return;c.innerHTML='<div class="settings-card"><h2>离线自检</h2><p class="help">在客户机当前环境中运行 77 项自检，覆盖沙箱、工具、权限、索引、后台任务、远程台和更新校验。自检不会调用模型，可能创建一个临时工作区。</p><div class="settings-actions mt12" ><button id="diagBtn" class="primary" data-onclick="runDiagnostics()">运行自检</button></div></div>'}
 async function runDiagnostics(){const btn=$('diagBtn');const refresh=$('settingsRefresh');if(btn)btn.disabled=true;if(refresh)refresh.disabled=true;const c=sectionTarget('diagnosticsContent');if(c)c.innerHTML='<div class="settings-card">正在运行自检，请稍候…</div>';try{const r=await window.diagnostics()||{};if(c)c.innerHTML=`<div class="settings-card"><h2>自检结果 <small>${r.ok?'通过':'有失败'}</small></h2><div class="sgrid three"><div class="sfield"><label>通过</label><div class="aboutline stat-ok" >${r.pass}</div></div><div class="sfield"><label>失败</label><div class="aboutline stat-bad" >${r.fail}</div></div><div class="sfield"><label>跳过 / 总计</label><div class="aboutline stat" >${r.skip} / ${r.total}</div></div></div></div><div class="settings-card"><h2>明细</h2><pre class="diag-pre">${esc(r.text)}</pre></div>`}catch(e){if(c)c.innerHTML='<div class="settings-card"><h2>自检失败</h2><p class="help">'+esc(e)+'</p></div>'}finally{if(btn)btn.disabled=false;if(refresh)refresh.disabled=false}}
-async function renderWorkspace(){const c=sectionTarget('workspaceContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取工作区…</div>';try{const w=await window.workspace()||{};const rows=(w.entries||[]).map(e=>`<tr><td>${ico(e.dir?'i-folder':'i-file','ico-sm')} ${esc(e.name)}</td><td>${e.dir?'目录':fmtNum(e.size)+' B'}</td><td>${esc(e.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">目录为空或不可读。</td></tr>';const wg=appState.workgroups||{};const wgroups=wg.groups||[];const grow=wgroups.map(g=>`<tr><td>${esc(g.name)}</td><td>${esc(g.workdir)}</td><td>${g.current?'当前':''}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">还没有工作区分组。</td></tr>';c.innerHTML=`<div class="settings-card"><h2>工作区 <small>${esc(w.workdir)}</small></h2><div class="sgrid"><div class="sfield"><label>Git</label><div class="aboutline">${w.git_ok?'已检测':'未检测到 Git 或不是仓库'}</div></div><div class="sfield"><label>配置文件</label><div class="aboutline">${esc(w.config)}</div></div></div>${w.git_ok?`<pre class="diag-pre mt12" >${esc(w.git)}</pre>`:''}</div><div class="settings-card"><h2>顶层文件 <small>最多显示 200 项</small></h2><table class="usage-table"><thead><tr><th>名称</th><th>大小</th><th>修改</th></tr></thead><tbody>${rows}</tbody></table></div><div class="settings-card"><h2>工作区分组 <small>${wgroups.length} 个 · 当前 ${esc(wg.current||'未分组')}</small></h2><table class="usage-table"><thead><tr><th>分组</th><th>工作目录</th><th>状态</th></tr></thead><tbody>${grow}</tbody></table><div class="settings-actions mt10"><button class="primary" data-onclick="openWorkspaceManager()">管理工作区分组</button></div><p class="help">每个分组绑定一个目录；切换分组会切换引擎工作区，打开会话时自动回到对应目录。</p></div>`;setMsgTo('workspaceMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>工作区读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
+async function renderWorkspace(){const c=sectionTarget('workspaceContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取工作区…</div>';try{const w=await window.workspace()||{};const rows=(w.entries||[]).map(e=>`<tr><td>${ico(e.dir?'i-folder':'i-file','ico-sm')} ${esc(e.name)}</td><td>${e.dir?'目录':fmtNum(e.size)+' B'}</td><td>${esc(e.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">目录为空或不可读。</td></tr>';const wg=appState.workgroups||{};const wgroups=wg.groups||[];const grow=wgroups.map(g=>`<tr><td>${esc(g.name)}</td><td>${esc(g.workdir)}</td><td>${g.current?'当前':''}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">还没有工作区分组。</td></tr>';const uncWarn=w.is_unc?`<div class="settings-card"><h2>UNC 网络共享提示</h2><p class="help">当前工作区为 UNC 路径，大仓库遍历或执行脚本可能较慢；建议映射为本地盘符（如 <code>net use Z: \\\\server\\share</code>），或在「权限与安全」中添加受信任的 UNC 前缀。</p></div>`:'';const snaps=(w.snapshots||[]).map(s=>`<div class="snap-row"><div class="snap-meta"><div class="snap-path">${esc(s.path||'')}</div><div class="snap-sub">${esc(s.time||'')} · ${esc(s.op||'')}</div></div><button type="button" data-onclick="undoSnapshotUI('${esc(s.id)}')">撤销到此版本</button></div>`).join('')||'<p class="help">暂无文件修改快照。</p>';c.innerHTML=`${uncWarn}<div class="settings-card"><h2>工作区 <small>${esc(w.workdir)}</small></h2><div class="sgrid"><div class="sfield"><label>Git</label><div class="aboutline">${w.git_ok?'已检测':'未检测到 Git 或不是仓库'}</div></div><div class="sfield"><label>配置文件</label><div class="aboutline">${esc(w.config)}</div></div></div>${w.git_ok?`<pre class="diag-pre mt12" >${esc(w.git)}</pre>`:''}</div><div class="settings-card"><h2>顶层文件 <small>最多显示 200 项</small></h2><table class="usage-table"><thead><tr><th>名称</th><th>大小</th><th>修改</th></tr></thead><tbody>${rows}</tbody></table></div><div class="settings-card"><h2>文件修改快照 <small>支持按记录撤回改写</small></h2><div class="snap-list">${snaps}</div></div><div class="settings-card"><h2>工作区分组 <small>${wgroups.length} 个 · 当前 ${esc(wg.current||'未分组')}</small></h2><table class="usage-table"><thead><tr><th>分组</th><th>工作目录</th><th>状态</th></tr></thead><tbody>${grow}</tbody></table><div class="settings-actions mt10"><button class="primary" data-onclick="openWorkspaceManager()">管理工作区分组</button></div><p class="help">每个分组绑定一个目录；切换分组会切换引擎工作区，打开会话时自动回到对应目录。</p></div>`;setMsgTo('workspaceMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>工作区读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
+async function undoSnapshotUI(id){
+  if(!id)return;
+  const ok=await openConfirmModal('撤销文件修改','确定将文件恢复到该快照记录时的内容吗？','确认撤销');
+  if(!ok)return;
+  try{
+    const r=await window.undoSnapshot(id)||{};
+    showToast('已恢复：'+(r.path||id));
+    await renderWorkspace();
+  }catch(e){showToast('撤销失败：'+e,true)}
+}
 function setMsgTo(id,s,cls){const e=$(id);if(e){e.textContent=s||'';e.className='settings-foot'+(cls?' '+cls:'')}}
 async function renderKnowledge(){
   const c=sectionTarget('knowledgeContent');if(!c)return;
@@ -1598,10 +1686,11 @@ function closeResearchModal(){const m=$('researchModal');if(m)m.classList.remove
 async function submitResearch(){
   const query=($('researchQuery')&&$('researchQuery').value||'').trim();
   const depth=($('researchDepth')&&$('researchDepth').value||'standard');
+  const source=($('researchSource')&&$('researchSource').value||'auto');
   const err=$('researchError');
   if(!query){if(err)err.textContent='请填写研究问题';return}
   try{
-    const v=await window.startResearch(query,depth)||{};
+    const v=await (source==='auto'?window.startResearch(query,depth):window.startResearchWithSource(query,depth,source))||{};
     researchReports=v.reports||[];
     closeResearchModal();
     showToast('深度研究已开始，完成后会通知');
@@ -1756,7 +1845,8 @@ function taskFailCardHTML(list){
   return `<div class="settings-card"><h2>后台任务失败</h2><table class="usage-table"><thead><tr><th>时间</th><th>任务</th><th>状态</th><th>原因</th></tr></thead><tbody>${rows}</tbody></table><div class="settings-actions mt10"><button data-onclick="showView('automation')">打开自动化</button></div></div>`;
 }
 async function renderNotices(){const c=sectionTarget('noticesContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取通知…</div>';try{const n=await window.notices()||{};const crashes=(n.crashes||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${fmtNum(x.size)} B</td><td>${esc(x.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">没有异常报告。</td></tr>';c.innerHTML=`<div class="settings-card"><h2>启动与配置</h2>${n.startup?`<p class="help txt-bad" >${esc(n.startup)}</p>`:'<p class="help">没有未处理的启动恢复提示。</p>'}${n.config_error?`<p class="help txt-bad" >配置错误：${esc(n.config_error)}</p>`:''}</div>${taskFailCardHTML(n.task_failures||[])}${updateCardHTML()}<div class="settings-card"><h2>异常报告</h2><table class="usage-table"><thead><tr><th>文件</th><th>大小</th><th>时间</th></tr></thead><tbody>${crashes}</tbody></table><div class="settings-actions mt10" ><button class="primary" data-onclick="exportDiagnosticsUI()">导出诊断包</button><label class="check"><input id="diagDump" type="checkbox" checked>包含 minidump（可能含内存片段）</label><button data-onclick="openKnown('crash')">打开报告目录</button><button data-onclick="openKnown('logs')">打开日志</button></div><p id="noticesMsg" class="settings-foot"></p></div>`;setMsgTo('noticesMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>通知读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}async function exportDiagnosticsUI(){const dump=!!($('diagDump')&&$('diagDump').checked);setMsgTo('noticesMsg','正在导出诊断包…');try{const p=await window.exportDiagnostics(dump);setMsgTo('noticesMsg','已导出：'+p+'（已打开所在目录）','ok')}catch(e){setMsgTo('noticesMsg','导出失败：'+e,'bad')}}
-function updateCardHTML(){const u=updateInfo||{};let action='<button data-onclick="checkUpdateUI()">检查更新</button>';if(u.newer&&!u.staged&&u.install_dir_writable!==false)action+='<button class="primary" data-onclick="downloadUpdateUI()">下载更新</button>';if(u.staged&&u.install_dir_writable!==false){if(u.confirmInstall){action+='<button class="primary" data-onclick="installUpdateUI(true)">确认安装并重启</button><button data-onclick="cancelUpdateInstall()">取消</button>'}else{action+='<button class="primary" data-onclick="installUpdateUI()">安装并重启</button>'}}let msg='';if(u.checking)msg='正在检查…';else if(u.downloading)msg='正在下载并校验更新包…';else if(u.installing)msg='正在退出并安装，程序会自动重启…';else if(u.error)msg='<span class="txt-bad">'+esc(u.error)+'</span>';else if(u.staged)msg='版本 '+(u.version||'')+' 已下载并通过校验，可以安装。';else if(u.newer)msg='发现新版本 '+(u.version||'')+'。';else if(u.checked)msg='当前已是最新版本。';const help=u.install_dir_writable===false?'当前程序目录不可写（通常是“所有用户”安装或只读介质），请使用新版安装包升级。':'更新包会校验 SHA256/签名；安装会关闭当前程序并自动重启，失败时脚本会回滚。';return `<div class="settings-card" id="updateCard"><h2>更新</h2><div class="settings-actions">${action}<span class="help">${msg}</span></div><p class="help">${help}</p></div>`}
+function updateCardHTML(){const u=updateInfo||{};let action='<button data-onclick="checkUpdateUI()">检查更新</button><button data-onclick="importLocalUpdateUI()">导入本地更新包</button>';if(u.newer&&!u.staged&&u.install_dir_writable!==false)action+='<button class="primary" data-onclick="downloadUpdateUI()">下载更新</button>';if(u.staged&&u.install_dir_writable!==false){if(u.confirmInstall){action+='<button class="primary" data-onclick="installUpdateUI(true)">确认安装并重启</button><button data-onclick="cancelUpdateInstall()">取消</button>'}else{action+='<button class="primary" data-onclick="installUpdateUI()">安装并重启</button>'}}let msg='';if(u.checking)msg='正在检查…';else if(u.downloading)msg='正在下载并校验更新包…';else if(u.installing)msg='正在退出并安装，程序会自动重启…';else if(u.error)msg='<span class="txt-bad">'+esc(u.error)+'</span>';else if(u.staged)msg='版本 '+(u.version||'本地包')+' 已校验就绪，可以安装。';else if(u.newer)msg='发现新版本 '+(u.version||'')+'。';else if(u.checked)msg='当前已是最新版本。';const help=u.install_dir_writable===false?'当前程序目录不可写（通常是“所有用户”安装或只读介质），请使用新版安装包升级。':'更新包会校验 SHA256/签名或架构；纯内网可导入本地 .exe/.zip 更新包。安装会关闭当前程序并自动重启。';return `<div class="settings-card" id="updateCard"><h2>更新</h2><div class="settings-actions">${action}<span class="help">${msg}</span></div><p class="help">${help}</p></div>`}
+async function importLocalUpdateUI(){try{const r=await window.importLocalUpdate()||{};if(r.canceled)return;updateInfo=Object.assign({},updateInfo,{staged:true,version:r.file||'本地包',error:''});refreshUpdateCard();showToast('已导入更新包：'+(r.file||''))}catch(e){updateInfo=Object.assign({},updateInfo,{error:'导入失败：'+e});refreshUpdateCard();showToast('导入失败：'+e,true)}}
 function refreshUpdateCard(){const c=$('updateCard');if(c)c.outerHTML=updateCardHTML()}
 async function checkUpdateUI(){updateInfo={checking:true};refreshUpdateCard();try{const r=await window.checkUpdate()||{};updateInfo=Object.assign({},r,{checked:true});refreshUpdateCard();if(r.newer)showToast('发现新版本 '+(r.version||''))}catch(e){updateInfo={error:'检查失败：'+e,checked:true};refreshUpdateCard()}}
 async function downloadUpdateUI(){if(updateInfo)updateInfo.downloading=true;refreshUpdateCard();try{const r=await window.downloadUpdate()||{};updateInfo=Object.assign({},updateInfo,{downloading:false,staged:true,version:r.version||updateInfo.version});refreshUpdateCard();showToast('更新包已下载并通过校验')}catch(e){updateInfo=Object.assign({},updateInfo,{downloading:false,error:'下载失败：'+e});refreshUpdateCard()}}
@@ -1784,6 +1874,7 @@ async function renderBrowser(){
         </div>
         ${b.last_url?`<p class="help mt10">最近访问：${esc(b.last_url)}</p>`:''}
         ${b.last_error?`<p class="help mt10">最近拦截/提示：${esc(b.last_error)}</p>`:''}
+        ${b.last_blocked_host?`<div class="settings-actions mt10"><button type="button" class="primary" data-onclick="browserAddHostUI('${esc(b.last_blocked_host)}')">将 ${esc(b.last_blocked_host)} 加入白名单</button></div>`:''}
         <div class="sfield mt12">
           <label for="b_loginUrl">登录起始网址（可选，留空自动取首个白名单地址或打开引导页）</label>
           <div class="srow">
@@ -1919,6 +2010,12 @@ async function previewBrowserPage(){
   if(box){box.hidden=false;box.innerHTML='<span class="help">正在打开页面并提取结构…</span>';}
   try{
     const r=await window.browserPreview(url)||{};
+    if(r.error){
+      const addBtn=r.blocked_host?`<div class="settings-actions mt10"><button type="button" class="primary" data-onclick="browserAddHostUI('${esc(r.blocked_host)}')">将 ${esc(r.blocked_host)} 加入白名单</button></div>`:'';
+      if(box){box.hidden=false;box.innerHTML='<p class="help txt-bad">试抓失败：'+esc(r.error)+'</p>'+addBtn;}
+      setMsg('试抓失败：'+r.error,'bad');
+      return;
+    }
     const badges=[
       `<span class="pbadge ${r.login_detected?'warn':'ok'}">${r.login_detected?'疑似登录页（'+esc(r.login_reason||'需重登')+'）':'登录态正常'}</span>`,
       `<span class="pbadge">同源 iframe：${r.frames_count||0}</span>`,
@@ -1939,6 +2036,14 @@ async function previewBrowserPage(){
     if(box){box.hidden=false;box.innerHTML='<p class="help">试抓失败：'+esc(e)+'</p>';}
     setMsg('试抓失败：'+e,'bad');
   }finally{if(btn)btn.disabled=false;}
+}
+async function browserAddHostUI(host){
+  if(!host)return;
+  try{
+    await window.browserAddHost(host);
+    showToast('已将 '+host+' 加入白名单');
+    await renderBrowser();
+  }catch(e){setMsg('加入白名单失败：'+e,'bad')}
 }
 function goBrowserAutomation(){showView('automation')}
 const toolSections={};
@@ -2114,7 +2219,7 @@ async function runEndpointDoctor(){
 async function refreshModelsUI(){if(busy)return;try{let r;if(currentView==='settings'&&settingsTab==='model'&&$('s_base')){r=await window.probeEndpoint({provider_id:gv('s_provider',appSettings&&appSettings.provider_id||''),base_url:gv('s_base',''),api_key:gv('s_key',''),clear_key:gc('s_clear_key'),no_auth:gc('s_noauth'),model:gv('s_model',''),models_only:true})||{}}else{r=await window.fetchModels()||{}}const list=r.models||[];const pid=($('s_provider')&&$('s_provider').value)||appSettings.provider_id;const p=(appSettings.providers||[]).find(x=>x.id===pid);if(p){p.models=list;if(r.model_caps)p.model_caps=r.model_caps}populateRuntime();populateSettingsModels();markSettingsDirty();showToast(list.length?('已获取 '+list.length+' 个模型'):'端点未返回模型；请检查 Base URL / Key，或手动填写模型 ID')}catch(e){const cat=$('s_modelCatalog');if(cat)cat.textContent='拉取模型失败：'+e;showToast('拉取模型失败：'+e)}}async function runtimeChanged(){if(runtimePending)return runtimePending;if(busy)return false;const model=$('composerModel')?$('composerModel').value.trim():'';const effort=$('composerEffort')?$('composerEffort').value:'auto';runtimePending=(async()=>{try{const st=await window.updateRuntime(model,effort);applyState(st);if(appSettings){appSettings.model=st.model||model;appSettings.reasoning_effort=st.reasoning_effort||effort;const p=(appSettings.providers||[]).find(x=>x.id===appSettings.provider_id);if(p)p.model=appSettings.model}setStatus('');refreshSideUsage();return true}catch(e){setStatus('切换失败：'+e);if(currentView==='chat')addMsg('WIN7 Harness','切换失败：'+e,'error');return false}})();try{return await runtimePending}finally{runtimePending=null}}
 function addHook(){captureSettings();markSettingsDirty();const ev=gv('hook_event','post_tool'),m=gv('hook_match','*').trim()||'*',cmd=gv('hook_cmd','').trim();if(!cmd){setMsg('钩子命令不能为空','bad');return}appSettings.hooks=appSettings.hooks||[];appSettings.hooks.push({event:ev,match:m,command:cmd,timeout:30});renderSettings();setMsg('已添加钩子，保存设置后生效','ok')}
 function removeHook(i){captureSettings();if(!appSettings.hooks)return;appSettings.hooks.splice(i,1);markSettingsDirty();renderSettings()}
-async function saveSettingsForm(){captureSettings();const payload=Object.assign({},appSettings,{hooks:appSettings.hooks||[]});try{const st=await window.saveSettings(payload);appSettings=await window.settings()||appSettings;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);clearSettingsDirty();renderSettings();setMsg('设置已保存。注意：当前会话已重建。','ok')}catch(e){setMsg('保存失败：'+e,'bad')}}
+async function saveSettingsForm(){captureSettings();const payload=Object.assign({},appSettings,{hooks:appSettings.hooks||[]});try{const st=await window.saveSettings(payload);appSettings=await window.settings()||appSettings;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);clearSettingsDirty();renderSettings();const msg=(st&&st.restarted===false)?'已保存（未重启引擎，立即生效）':'设置已保存。注意：当前会话已重建。';setMsg(msg,'ok');showToast(msg)}catch(e){setMsg('保存失败：'+e,'bad')}}
 async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(!st.ready)setStatus(st.note||'模型尚未配置');else setStatus('');showView('chat');refreshSideUsage();refreshBell();refreshTaskBoard();syncFullscreenState();const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();openSettingsTab('perm')})}catch(e){setStatus('初始化失败：'+e)}}
 async function refreshSideUsage(){if(!appState.ready)return;try{const u=await window.usage()||{};if(!u.ready)return;const el=$('sideUsage');if(el){const n=(u.tok_in||0)+(u.tok_out||0);el.textContent=n?(fmtNum(n)+' tok'+(appSettings&&appSettings.cost_board?' · '+fmtCost(u.cost||0):'')):'—'}}catch(e){}}
 async function newSession(){if(busy)return;try{showView('chat');const st=await window.sessionNew();applyState(st);const cur=(st.workgroups&&st.workgroups.current)||defaultGroup||'';if(cur&&st.session_id){const st2=await window.sessionGroup(st.session_id,cur);applyState(st2);renderHistory(st2.history)}else renderHistory(st.history);setStatus(st.ready?'就绪 · 新会话':'模型未配置');refreshSideUsage()}catch(e){setStatus('新建会话失败：'+e)}}
@@ -2295,6 +2400,20 @@ async function resolveMentionContext(){
 async function sendMsg(){
   const text=input.value.trim();
   if((!text&&!attachments.length&&!mentions.length)||busy||!appState.ready)return;
+  if(editingUserIdx>=0){
+    const idx=editingUserIdx;
+    cancelEditResend();
+    setBusy(true);setStatus('正在重发…');
+    try{
+      const st=await window.editResend(idx,text);
+      input.value='';autoGrowInput();clearAttachments();clearMentions();closeAssist();
+      if(st){applyState(st);renderHistory(st.history||[])}
+    }catch(e){
+      addMsg('WIN7 Harness','重发失败：'+e,'error');
+      setBusy(false);setStatus('重发失败');
+    }
+    return;
+  }
   const wantModel=$('composerModel')?$('composerModel').value.trim():'';
   const wantEffort=$('composerEffort')?$('composerEffort').value:'auto';
   if(wantModel&&(wantModel!==appState.model||(wantEffort||'auto')!==(appState.reasoning_effort||'auto'))){
@@ -2557,7 +2676,9 @@ document.addEventListener('keydown',e=>{
     return;
   }
   if((e.ctrlKey||e.metaKey)&&String(e.key||'').toLowerCase()==='k'){e.preventDefault();if(paletteOpen)closePalette();else openPalette();return}
+  if((e.ctrlKey||e.metaKey)&&String(e.key||'').toLowerCase()==='f'&&currentView==='chat'){e.preventDefault();openChatFind();return}
   if(e.key==='F11'){e.preventDefault();toggleFullscreen();return}
+  if(e.key==='Escape'&&$('chatFindBar')&&!$('chatFindBar').hidden){e.preventDefault();closeChatFind();return}
   if(paletteOpen){
     if(e.key==='Escape'){e.preventDefault();closePalette()}
     else if(e.key==='ArrowDown'){e.preventDefault();paletteMove(1)}
@@ -2620,3 +2741,105 @@ function focusFirstMissing(){
   },60);
 }
 init().then(afterStartup);
+
+function filterSettingsNav(){
+  const q=(($('settingsNavFilter')&&$('settingsNavFilter').value)||'').toLowerCase().trim();
+  document.querySelectorAll('#settingsNav .snav-group').forEach(grp=>{
+    let vis=0;
+    grp.querySelectorAll('.snavitem').forEach(btn=>{
+      const ok=!q||String(btn.textContent||'').toLowerCase().includes(q);
+      btn.hidden=!ok;
+      if(ok)vis++;
+    });
+    grp.hidden=vis===0;
+  });
+}
+
+function onSessionSearchInput(){
+  renderSessions();
+  const q=(($('sessionSearch')&&$('sessionSearch').value)||'').trim();
+  const box=$('sessionSearchResults');
+  if(!q&&box){box.hidden=true;box.innerHTML=''}
+}
+
+async function searchSessionsUI(){
+  const q=(($('sessionSearch')&&$('sessionSearch').value)||'').trim();
+  const box=$('sessionSearchResults');
+  if(!box)return;
+  if(!q){box.hidden=true;box.innerHTML='';showToast('请先输入搜索关键词');return}
+  box.hidden=false;box.innerHTML='<div class="ssr-item"><div class="ssr-snip">正在全文搜索…</div></div>';
+  try{
+    const list=await window.searchSessions(q)||[];
+    if(!list.length){box.innerHTML='<div class="ssr-item"><div class="ssr-snip">没有匹配的会话内容</div></div>';return}
+    box.innerHTML=list.map(it=>`<button type="button" class="ssr-item" data-onclick="pickSearchSession('${esc(it.id)}')"><div class="ssr-title"><span>${esc(it.title||'新会话')}</span><small>${it.hits||1} 处</small></div><div class="ssr-snip">${esc(it.snippet||'')}</div></button>`).join('');
+  }catch(e){box.innerHTML='<div class="ssr-item"><div class="ssr-snip">搜索失败：'+esc(e)+'</div></div>'}
+}
+
+function pickSearchSession(id){
+  const box=$('sessionSearchResults');
+  if(box){box.hidden=true;box.innerHTML=''}
+  selectSession(id);
+}
+
+let chatFindHits=[], chatFindCur=-1;
+function openChatFind(){
+  const bar=$('chatFindBar'), inp=$('chatFindInput');
+  if(!bar||!inp)return;
+  bar.hidden=false;inp.focus();inp.select();
+  if(inp.value)runChatFind();
+}
+function closeChatFind(){
+  clearChatFindMarks();
+  const bar=$('chatFindBar');if(bar)bar.hidden=true;
+  if($('chatFindCount'))$('chatFindCount').textContent='';
+}
+function clearChatFindMarks(){
+  chat.querySelectorAll('mark.chat-hit').forEach(m=>{
+    const p=m.parentNode;if(!p)return;
+    p.replaceChild(document.createTextNode(m.textContent),m);
+    p.normalize();
+  });
+  chatFindHits=[];chatFindCur=-1;
+}
+function runChatFind(){
+  clearChatFindMarks();
+  const q=(($('chatFindInput')&&$('chatFindInput').value)||'').trim();
+  const cnt=$('chatFindCount');
+  if(!q){if(cnt)cnt.textContent='';return}
+  const lowQ=q.toLowerCase();
+  const walker=document.createTreeWalker(chat,NodeFilter.SHOW_TEXT,{
+    acceptNode(n){
+      if(!n.nodeValue||!n.parentElement)return NodeFilter.FILTER_REJECT;
+      const tag=n.parentElement.tagName;
+      if(tag==='SCRIPT'||tag==='STYLE'||tag==='MARK')return NodeFilter.FILTER_REJECT;
+      return n.nodeValue.toLowerCase().includes(lowQ)?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP;
+    }
+  });
+  const nodes=[];
+  while(walker.nextNode())nodes.push(walker.currentNode);
+  nodes.forEach(node=>{
+    const text=node.nodeValue, low=text.toLowerCase();
+    let idx=0, pos=low.indexOf(lowQ,idx);
+    if(pos<0)return;
+    const frag=document.createDocumentFragment();
+    while(pos>=0){
+      if(pos>idx)frag.appendChild(document.createTextNode(text.slice(idx,pos)));
+      const mk=document.createElement('mark');mk.className='chat-hit';mk.textContent=text.slice(pos,pos+q.length);
+      frag.appendChild(mk);chatFindHits.push(mk);
+      idx=pos+q.length;pos=low.indexOf(lowQ,idx);
+    }
+    if(idx<text.length)frag.appendChild(document.createTextNode(text.slice(idx)));
+    node.parentNode.replaceChild(frag,node);
+  });
+  if(chatFindHits.length){stepChatFind(1)}
+  else if(cnt){cnt.textContent='0/0'}
+}
+function stepChatFind(delta){
+  if(!chatFindHits.length){if($('chatFindCount'))$('chatFindCount').textContent='0/0';return}
+  if(chatFindCur>=0&&chatFindHits[chatFindCur])chatFindHits[chatFindCur].classList.remove('cur');
+  chatFindCur=(chatFindCur+delta+chatFindHits.length)%chatFindHits.length;
+  const cur=chatFindHits[chatFindCur];
+  cur.classList.add('cur');
+  try{cur.scrollIntoView({block:'center',behavior:'auto'})}catch(e){}
+  if($('chatFindCount'))$('chatFindCount').textContent=(chatFindCur+1)+'/'+chatFindHits.length;
+}

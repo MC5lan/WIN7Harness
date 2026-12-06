@@ -3109,4 +3109,158 @@
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
+
+  /* ── VM low-resource mode ── */
+  body.vm-mode,
+  body.vm-mode *,
+  body.vm-mode *::before,
+  body.vm-mode *::after {
+    transition-duration: 0.001ms;
+    animation-duration: 0.001ms;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  /* ── Cross-session full-text search ── */
+  .side-search-btn {
+    flex-shrink: 0;
+    padding: 3px 8px;
+    font-size: var(--fs-micro);
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .side-search-btn:hover { color: var(--text-primary); border-color: var(--border-strong); }
+  .session-search-results {
+    margin: 4px 10px 8px;
+    max-height: 220px;
+    overflow-y: auto;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-md);
+    background: var(--bg-elevated);
+  }
+  .ssr-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 7px 10px;
+    border: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+  .ssr-item:last-child { border-bottom: 0; }
+  .ssr-item:hover { background: var(--bg-hover); }
+  .ssr-title { font-size: var(--fs-xs); font-weight: 600; display: flex; justify-content: space-between; gap: 6px; }
+  .ssr-snip { font-size: var(--fs-micro); color: var(--text-tertiary); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ── In-chat Ctrl+F find bar & highlights ── */
+  .chat-findbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+  }
+  .chat-findbar[hidden] { display: none; }
+  .chat-findbar input { flex: 1; max-width: 320px; }
+  .chat-find-count { font-size: var(--fs-micro); color: var(--text-tertiary); min-width: 48px; }
+  mark.chat-hit { background: rgba(250, 204, 21, 0.35); color: inherit; border-radius: 2px; padding: 0 1px; }
+  mark.chat-hit.cur { background: rgba(245, 158, 11, 0.85); color: #111; }
+
+  /* ── Floating scroll-to-bottom & edit-resend bar ── */
+  .scroll-bottom-btn {
+    position: absolute;
+    right: 26px;
+    bottom: 124px;
+    z-index: 20;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    font-size: var(--fs-micro);
+    cursor: pointer;
+    box-shadow: var(--shadow-md);
+  }
+  .scroll-bottom-btn[hidden] { display: none; }
+  .edit-resend-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    margin-bottom: 6px;
+    border-radius: var(--r-sm);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: var(--fs-micro);
+  }
+  .edit-resend-bar[hidden] { display: none; }
+
+  /* ── Collapsible long code blocks & message actions ── */
+  .md-code.is-collapsed pre { max-height: 360px; overflow: hidden; }
+  .md-fold-btn {
+    display: block;
+    width: 100%;
+    padding: 4px 10px;
+    border: 0;
+    border-top: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    font-size: var(--fs-micro);
+    cursor: pointer;
+    text-align: center;
+  }
+  .md-fold-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
+  .msg-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    opacity: 0.78;
+  }
+  .msg-actions:hover { opacity: 1; }
+  .msg-act-btn {
+    padding: 2px 8px;
+    font-size: var(--fs-micro);
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .msg-act-btn:hover { color: var(--text-primary); border-color: var(--border-strong); }
+
+  /* ── Settings nav filter & workspace snapshot rows ── */
+  .snav-filter {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 10px 10px;
+    padding: 5px 8px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-sm);
+    background: var(--bg-surface);
+  }
+  .snav-filter input { border: 0; background: transparent; padding: 0; width: 100%; font-size: var(--fs-xs); color: var(--text-primary); outline: none; }
+  .snap-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .snap-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-sm);
+    background: var(--bg-surface);
+    font-size: var(--fs-xs);
+  }
+  .snap-meta { min-width: 0; flex: 1; }
+  .snap-path { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .snap-sub { font-size: var(--fs-micro); color: var(--text-tertiary); margin-top: 2px; }
 }

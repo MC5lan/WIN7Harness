@@ -134,6 +134,17 @@ func (b *Backend) startRemote() (map[string]interface{}, error) {
 		return true, ""
 	})
 	srv.SetMetricsHook(func() interface{} { return b.usage() })
+	srv.SetSessionSwitchHook(func(id string) error {
+		_, err := b.selectSession(id)
+		return err
+	}, func() (string, error) {
+		st, err := b.newSession()
+		if err != nil {
+			return "", err
+		}
+		id, _ := st["session_id"].(string)
+		return id, nil
+	})
 
 	addr := remote.ListenAddr(cfg.RemoteLAN, cfg.RemotePort)
 	var err error

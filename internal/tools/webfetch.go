@@ -14,7 +14,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	"golang.org/x/text/encoding/simplifiedchinese"
+	"golang.org/x/text/transform"
+
+	"win7harness/internal/browser"
 	"win7harness/internal/core"
 	"win7harness/internal/llm"
 	"win7harness/internal/netbridge"
@@ -57,7 +62,7 @@ func runWebFetch(ctx *Context, args map[string]interface{}) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("地址不合法: %v", err)
 	}
-	if err := checkPublicURL(u); err != nil {
+	if err := checkFetchURL(u, core.Get()); err != nil {
 		return Result{}, err
 	}
 
@@ -71,12 +76,12 @@ func runWebFetch(ctx *Context, args map[string]interface{}) (Result, error) {
 
 	client := &http.Client{
 		Timeout:   25 * time.Second,
-		Transport: safeTransport(),
+		Transport: safeTransportFor(core.Get()),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
 				return fmt.Errorf("重定向超过 5 次")
 			}
-			return checkPublicURL(req.URL)
+			return checkFetchURL(req.URL, core.Get())
 		},
 	}
 
@@ -119,7 +124,7 @@ func runWebFetch(ctx *Context, args map[string]interface{}) (Result, error) {
 
 	ctype := resp.Header.Get("Content-Type")
 	charset := charsetOf(ctype, body)
-	text := string(body)
+	text := decodeFetchBody(body, charset)
 	title := ""
 	if GetBool(args, "raw", false) {
 		// 原样返回，仅截断
@@ -135,10 +140,6 @@ func runWebFetch(ctx *Context, args map[string]interface{}) (Result, error) {
 			Output: fmt.Sprintf("URL: %s\n状态: %s\n类型: %s\n大小: %s\n\n该类型不是文本，未提取正文。"+
 				"如需内容请换成网页地址，或让用户提供文件。", u.String(), resp.Status, ctype, core.HumanSize(int64(len(body)))),
 		}, nil
-	}
-
-	if charset != "" && !isUTF8Compatible(charset) {
-		text = "（注意：该页面声明编码 " + charset + "，本工具只按 UTF-8 解码，正文可能有乱码）\n" + text
 	}
 
 	full := len([]rune(text))
@@ -170,8 +171,9 @@ func runWebFetch(ctx *Context, args map[string]interface{}) (Result, error) {
 
 // safeTransport 建立连接时再校验一次 IP，避免 DNS 重新解析指向内网（DNS rebinding）。
 var (
-	transportOnce sync.Once
+	transportMu   sync.Mutex
 	transportPool *http.Transport
+	transportKey  string
 
 	// envProxyHosts：HTTP_PROXY/HTTPS_PROXY/ALL_PROXY 里显式配置的代理主机。
 	// 这类代理是用户自己选的（公司内网代理、本地 Clash/V2Ray），
@@ -193,61 +195,112 @@ func init() {
 }
 
 func safeTransport() *http.Transport {
-	transportOnce.Do(func() {
-		dialer := &net.Dialer{Timeout: 8 * time.Second, KeepAlive: 30 * time.Second}
-		proxyFunc := http.ProxyFromEnvironment
-		if llm.SystemProxyConfigured() {
-			if s, err := netbridge.Ensure(llm.ResolveProxyForURL); err == nil && s != nil {
-				if pu, perr := url.Parse(s.URL); perr == nil {
-					envProxyHosts[strings.ToLower(pu.Hostname())] = true
-					proxyFunc = http.ProxyURL(pu)
-				}
+	return safeTransportFor(core.Get())
+}
+
+func safeTransportFor(cfg *core.Config) *http.Transport {
+	extraCA := ""
+	insecure := false
+	if cfg != nil {
+		extraCA = strings.TrimSpace(cfg.TLSExtraCA)
+		insecure = cfg.TLSInsecure
+	}
+	key := fmt.Sprintf("%s|%v", extraCA, insecure)
+
+	transportMu.Lock()
+	defer transportMu.Unlock()
+	if transportPool != nil && transportKey == key {
+		return transportPool
+	}
+
+	dialer := &net.Dialer{Timeout: 8 * time.Second, KeepAlive: 30 * time.Second}
+	proxyFunc := http.ProxyFromEnvironment
+	if llm.SystemProxyConfigured() {
+		if s, err := netbridge.Ensure(llm.ResolveProxyForURL); err == nil && s != nil {
+			if pu, perr := url.Parse(s.URL); perr == nil {
+				envProxyHosts[strings.ToLower(pu.Hostname())] = true
+				proxyFunc = http.ProxyURL(pu)
 			}
 		}
-		transportPool = &http.Transport{
-			Proxy: proxyFunc,
-			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-				host, port, err := net.SplitHostPort(addr)
-				if err != nil {
-					return nil, err
+	}
+	tlsCfg, terr := llm.NewTLSConfig(llm.TLSOptions{ExtraCAFile: extraCA, Insecure: insecure})
+	if terr != nil {
+		tlsCfg = &tls.Config{MinVersion: tls.VersionTLS12}
+	}
+	transportPool = &http.Transport{
+		Proxy: proxyFunc,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			// 环境变量显式指定的代理：直接放行（代理本身由用户配置）
+			if envProxyHosts[strings.ToLower(host)] {
+				return dialer.DialContext(ctx, network, addr)
+			}
+			if isAllowlistedIntranetHost(core.Get(), host) {
+				return dialer.DialContext(ctx, network, addr)
+			}
+			ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+			if err != nil {
+				return nil, err
+			}
+			for _, ip := range ips {
+				if !isPublicIP(ip.IP) {
+					return nil, fmt.Errorf("拒绝连接内网地址 %s（解析为 %s）", host, ip.IP)
 				}
-				// 环境变量显式指定的代理：直接放行（代理本身由用户配置）
-				if envProxyHosts[strings.ToLower(host)] {
-					return dialer.DialContext(ctx, network, addr)
+			}
+			// 逐个尝试已校验的 IP，避免二次解析
+			var lastErr error
+			for _, ip := range ips {
+				conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
+				if err == nil {
+					return conn, nil
 				}
-				ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-				if err != nil {
-					return nil, err
-				}
-				for _, ip := range ips {
-					if !isPublicIP(ip.IP) {
-						return nil, fmt.Errorf("拒绝连接内网地址 %s（解析为 %s）", host, ip.IP)
-					}
-				}
-				// 逐个尝试已校验的 IP，避免二次解析
-				var lastErr error
-				for _, ip := range ips {
-					conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
-					if err == nil {
-						return conn, nil
-					}
-					lastErr = err
-				}
-				if lastErr == nil {
-					lastErr = fmt.Errorf("无法连接 %s", host)
-				}
-				return nil, lastErr
-			},
-			TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12},
-			TLSHandshakeTimeout:   10 * time.Second,
-			ResponseHeaderTimeout: 15 * time.Second,
-			MaxIdleConns:          16,
-			MaxIdleConnsPerHost:   4,
-			IdleConnTimeout:       90 * time.Second,
-			DisableCompression:    false,
-		}
-	})
+				lastErr = err
+			}
+			if lastErr == nil {
+				lastErr = fmt.Errorf("无法连接 %s", host)
+			}
+			return nil, lastErr
+		},
+		TLSClientConfig:       tlsCfg,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 15 * time.Second,
+		MaxIdleConns:          16,
+		MaxIdleConnsPerHost:   4,
+		IdleConnTimeout:       90 * time.Second,
+		DisableCompression:    false,
+	}
+	transportKey = key
 	return transportPool
+}
+
+func isAllowlistedIntranetHost(cfg *core.Config, host string) bool {
+	if cfg == nil || !cfg.WebFetchAllowIntranet || len(cfg.Browser.AllowedHosts) == 0 {
+		return false
+	}
+	_, err := browser.CheckURL("http://"+host, cfg.Browser.AllowedHosts)
+	return err == nil
+}
+
+func checkFetchURL(u *url.URL, cfg *core.Config) error {
+	if cfg != nil && cfg.WebFetchAllowIntranet && len(cfg.Browser.AllowedHosts) > 0 {
+		if _, err := browser.CheckURL(u.String(), cfg.Browser.AllowedHosts); err == nil {
+			return nil
+		}
+	}
+	return checkPublicURL(u)
+}
+
+func decodeFetchBody(body []byte, charset string) string {
+	cs := strings.ToLower(strings.TrimSpace(charset))
+	if cs == "gbk" || cs == "gb2312" || cs == "gb18030" || (!utf8.Valid(body) && !isUTF8Compatible(cs)) {
+		if decoded, _, err := transform.Bytes(simplifiedchinese.GBK.NewDecoder(), body); err == nil && utf8.Valid(decoded) {
+			return string(decoded)
+		}
+	}
+	return string(body)
 }
 
 // checkPublicURL 拦截非 http(s) 与非公网目标。

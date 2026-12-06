@@ -27,6 +27,7 @@ import (
 	"win7harness/internal/bootstrap"
 	"win7harness/internal/browser"
 	"win7harness/internal/core"
+	"win7harness/internal/llm"
 	"win7harness/internal/remote"
 	"win7harness/internal/update"
 	"win7harness/internal/win32"
@@ -94,6 +95,17 @@ func Run(cfg *core.Config, opt Options) int {
 	}
 	core.Logf("webchat: data=%s", dataPath)
 
+	if cfg.DisableGPU || cfg.VMMode || strings.TrimSpace(os.Getenv("WIN7H_DISABLE_GPU")) == "1" {
+		extra := strings.TrimSpace(os.Getenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"))
+		if !strings.Contains(extra, "--disable-gpu") {
+			if extra != "" {
+				extra += " "
+			}
+			extra += "--disable-gpu"
+			_ = os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", extra)
+		}
+	}
+
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		Debug:                   opt.Debug,
 		AutoFocus:               true,
@@ -114,13 +126,17 @@ func Run(cfg *core.Config, opt Options) int {
 	defer w.Destroy()
 	applyWindowIcon(w)
 	// 标题栏 X / Alt+F4 改成收进托盘；真正退出走托盘菜单或安装更新。
-	installCloseToTray(win32.HWND(uintptr(w.Window())))
+	mainHWND := win32.HWND(uintptr(w.Window()))
+	installCloseToTray(mainHWND)
+	onBeforeHide = func(h win32.HWND) { saveWindowGeometry(h, cfg) }
 	// 默认普通窗口启动；WIN7H_FULLSCREEN=1 可开启启动即全屏。
 	if startFullscreen() {
-		if h := win32.HWND(uintptr(w.Window())); h != 0 {
-			win32.SetFullscreen(h, true)
+		if mainHWND != 0 {
+			win32.SetFullscreen(mainHWND, true)
 			core.Logf("webchat: 启动全屏")
 		}
+	} else if mainHWND != 0 && cfg.WinW >= 640 && cfg.WinH >= 480 {
+		win32.RestoreWindowPlacement(mainHWND, cfg.WinX, cfg.WinY, cfg.WinW, cfg.WinH, cfg.WinMax)
 	}
 
 	b := &Backend{
@@ -165,6 +181,7 @@ func Run(cfg *core.Config, opt Options) int {
 		}
 		_, _ = b.stopRemote()
 		_ = b.saveCurrent()
+		saveWindowGeometry(win32.HWND(uintptr(w.Window())), b.cfg)
 		win32.ForgetFullscreen(win32.HWND(uintptr(w.Window())))
 	}()
 	w.Run()
@@ -240,6 +257,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("setPermMode", b.setPermMode)
 	_ = b.w.Bind("fetchModels", b.fetchModels)
 	_ = b.w.Bind("downloadUpdate", b.downloadUpdate)
+	_ = b.w.Bind("importLocalUpdate", b.importLocalUpdate)
 	_ = b.w.Bind("installUpdate", b.installUpdate)
 	_ = b.w.Bind("settings", b.settings)
 	_ = b.w.Bind("portableStatus", b.portableStatus)
@@ -247,6 +265,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("setPortablePassword", b.setPortablePassword)
 	_ = b.w.Bind("clearPortableSecrets", b.clearPortableSecrets)
 	_ = b.w.Bind("saveSettings", b.saveSettings)
+	_ = b.w.Bind("saveLookPrefs", b.saveLookPrefs)
 	_ = b.w.Bind("addProvider", b.addProvider)
 	_ = b.w.Bind("removeProvider", b.removeProvider)
 	_ = b.w.Bind("probeEndpoint", b.probeEndpoint)
@@ -272,6 +291,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("saveAgent", b.saveAgent)
 	_ = b.w.Bind("deleteAgent", b.deleteAgent)
 	_ = b.w.Bind("startResearch", b.startResearch)
+	_ = b.w.Bind("startResearchWithSource", b.startResearchWithSource)
 	_ = b.w.Bind("researchList", b.researchList)
 	_ = b.w.Bind("researchReport", b.researchReport)
 	_ = b.w.Bind("researchDelete", b.deleteResearch)
@@ -290,6 +310,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("browserLogin", b.browserLogin)
 	_ = b.w.Bind("browserTest", b.browserTest)
 	_ = b.w.Bind("browserPreview", b.browserPreview)
+	_ = b.w.Bind("browserAddHost", b.browserAddHost)
 	_ = b.w.Bind("browserStop", b.browserStop)
 	_ = b.w.Bind("browserClearProfile", b.browserClearProfile)
 	_ = b.w.Bind("mcpTemplates", b.mcpTemplates)
@@ -308,6 +329,10 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("confirmResult", b.confirmResult)
 	_ = b.w.Bind("confirmChoice", b.confirmChoice)
 	_ = b.w.Bind("diffResult", b.diffResult)
+	_ = b.w.Bind("regenerate", b.regenerate)
+	_ = b.w.Bind("editResend", b.editResend)
+	_ = b.w.Bind("searchSessions", b.searchSessions)
+	_ = b.w.Bind("undoSnapshot", b.undoSnapshot)
 	_ = b.w.Bind("toggleWindowFullscreen", b.toggleFullscreen)
 	_ = b.w.Bind("windowFullscreenState", b.fullscreenState)
 }
@@ -596,6 +621,175 @@ func (b *Backend) stop() error {
 	}
 	_ = b.saveCurrent()
 	return nil
+}
+
+func (b *Backend) regenerate() (map[string]interface{}, error) {
+	if b.eng == nil {
+		return nil, errors.New("引擎未就绪")
+	}
+	if b.eng.Running() {
+		return nil, errors.New("正在生成，请先停止当前任务")
+	}
+	_ = b.saveCurrent()
+	b.sessionMu.Lock()
+	rec := b.session
+	if rec == nil {
+		b.sessionMu.Unlock()
+		return nil, errors.New("当前没有活动会话")
+	}
+	lastIdx := -1
+	lastText := ""
+	for i := len(rec.Messages) - 1; i >= 0; i-- {
+		if rec.Messages[i].Role == "user" && strings.TrimSpace(rec.Messages[i].Content) != "" {
+			lastIdx = i
+			lastText = rec.Messages[i].Content
+			break
+		}
+	}
+	if lastIdx < 0 {
+		b.sessionMu.Unlock()
+		return nil, errors.New("当前会话没有可重新生成的提问")
+	}
+	rec.Messages = append([]llm.Message(nil), rec.Messages[:lastIdx]...)
+	_ = b.store.save(rec)
+	b.sessionMu.Unlock()
+	b.attachSession(b.eng, rec)
+	return b.send(lastText)
+}
+
+func (b *Backend) editResend(userIdx int, newText string) (map[string]interface{}, error) {
+	newText = strings.TrimSpace(newText)
+	if newText == "" {
+		return nil, errors.New("请输入新的内容")
+	}
+	if b.eng == nil {
+		return nil, errors.New("引擎未就绪")
+	}
+	if b.eng.Running() {
+		return nil, errors.New("正在生成，请先停止当前任务")
+	}
+	_ = b.saveCurrent()
+	b.sessionMu.Lock()
+	rec := b.session
+	if rec == nil {
+		b.sessionMu.Unlock()
+		return nil, errors.New("当前没有活动会话")
+	}
+	targetMsgIdx := -1
+	seen := 0
+	for i, m := range rec.Messages {
+		if m.Role == "user" && strings.TrimSpace(m.Content) != "" {
+			if seen == userIdx {
+				targetMsgIdx = i
+				break
+			}
+			seen++
+		}
+	}
+	if targetMsgIdx < 0 {
+		b.sessionMu.Unlock()
+		return nil, errors.New("未找到对应的用户消息")
+	}
+	rec.Messages = append([]llm.Message(nil), rec.Messages[:targetMsgIdx]...)
+	_ = b.store.save(rec)
+	b.sessionMu.Unlock()
+	b.attachSession(b.eng, rec)
+	return b.send(newText)
+}
+
+func (b *Backend) searchSessions(query string) []map[string]interface{} {
+	q := strings.ToLower(strings.TrimSpace(query))
+	if q == "" || b.store == nil {
+		return []map[string]interface{}{}
+	}
+	records := b.store.list()
+	out := make([]map[string]interface{}, 0, 16)
+	for _, rec := range records {
+		msgs := rec.Messages
+		if len(msgs) == 0 {
+			if loaded, err := b.store.load(rec.ID); err == nil && loaded != nil {
+				msgs = loaded.Messages
+			}
+		}
+		hits := 0
+		snippet := ""
+		if strings.Contains(strings.ToLower(rec.Title), q) {
+			hits++
+			snippet = rec.Title
+		}
+		for _, m := range msgs {
+			if strings.TrimSpace(m.Content) == "" {
+				continue
+			}
+			low := strings.ToLower(m.Content)
+			if idx := strings.Index(low, q); idx >= 0 {
+				hits++
+				if snippet == "" {
+					snippet = excerptAround(m.Content, q, 60)
+				}
+			}
+		}
+		if hits == 0 {
+			continue
+		}
+		out = append(out, map[string]interface{}{
+			"id":       rec.ID,
+			"title":    rec.Title,
+			"group":    rec.Group,
+			"archived": rec.Archived,
+			"updated":  rec.Updated.Format(time.RFC3339),
+			"hits":     hits,
+			"snippet":  snippet,
+		})
+		if len(out) >= 30 {
+			break
+		}
+	}
+	return out
+}
+
+func excerptAround(text, q string, radius int) string {
+	clean := strings.Join(strings.Fields(text), " ")
+	r := []rune(clean)
+	low := strings.ToLower(clean)
+	byteIdx := strings.Index(low, q)
+	if byteIdx < 0 {
+		return clipRunes(clean, radius*2)
+	}
+	runeIdx := len([]rune(clean[:byteIdx]))
+	start := runeIdx - radius/2
+	if start < 0 {
+		start = 0
+	}
+	end := start + radius*2
+	if end > len(r) {
+		end = len(r)
+	}
+	s := string(r[start:end])
+	if start > 0 {
+		s = "…" + s
+	}
+	if end < len(r) {
+		s += "…"
+	}
+	return s
+}
+
+func saveWindowGeometry(h win32.HWND, cfg *core.Config) {
+	if h == 0 || cfg == nil || win32.IsFullscreen(h) {
+		return
+	}
+	max := win32.IsZoomed(h)
+	cfg.WinMax = max
+	if !max {
+		if r, ok := win32.WindowRect(h); ok && r.Width() >= 480 && r.Height() >= 360 {
+			cfg.WinX = int(r.Left)
+			cfg.WinY = int(r.Top)
+			cfg.WinW = int(r.Width())
+			cfg.WinH = int(r.Height())
+		}
+	}
+	_ = cfg.Save()
 }
 
 func (b *Backend) confirmResult(ok bool) error {
