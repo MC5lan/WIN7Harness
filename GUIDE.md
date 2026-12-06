@@ -603,8 +603,8 @@ rounds: 8
 ### 16.2 全屏
 
 - 顶栏“全屏”按钮或 **F11** 切换。
-- 启动默认全屏；退出时恢复进入前的窗口位置、尺寸、最大化状态。
-- 环境变量 `WIN7H_FULLSCREEN=0` 可关闭启动全屏。
+- 默认普通窗口启动；进入全屏后退出时恢复进入前的窗口位置、尺寸、最大化状态。
+- 环境变量 `WIN7H_FULLSCREEN=1` 可开启启动全屏。
 
 ### 16.3 托盘与关闭
 
@@ -680,7 +680,7 @@ WIN7Harness-amd64.exe -script .\tasks.txt --workdir D:\proj --keep-going
 - `-ui=webview2`：兼容接受；GDI 已移除。
 - `WIN7H_WEBVIEW2_RUNTIME`：指定 Fixed 109 运行时目录。
 - `WIN7HARNESS_HOME`：覆盖数据目录（测试/多实例隔离）。
-- `WIN7H_FULLSCREEN=0`、`WIN7H_CLOSE_TO_TRAY=0`：关闭启动全屏/关闭收托盘。
+- `WIN7H_FULLSCREEN=1`、`WIN7H_CLOSE_TO_TRAY=0`：开启启动全屏/关闭收托盘。
 
 ---
 
