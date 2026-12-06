@@ -114,7 +114,7 @@ func Run(cfg *core.Config, opt Options) int {
 	applyWindowIcon(w)
 	// 标题栏 X / Alt+F4 改成收进托盘；真正退出走托盘菜单或安装更新。
 	installCloseToTray(win32.HWND(uintptr(w.Window())))
-	// 启动即全屏；WIN7H_FULLSCREEN=0 可以关掉（自动化探针、远程桌面等场景）。
+	// 默认普通窗口启动；WIN7H_FULLSCREEN=1 可开启启动即全屏。
 	if startFullscreen() {
 		if h := win32.HWND(uintptr(w.Window())); h != 0 {
 			win32.SetFullscreen(h, true)
@@ -813,15 +813,15 @@ func workDir(cfg *core.Config) string {
 	return "."
 }
 
-// startFullscreen 决定启动时是否直接全屏。默认开启；
-// WIN7H_FULLSCREEN=0/false/off 时保持普通窗口。
+// startFullscreen 决定启动时是否直接全屏。默认关闭（普通窗口启动）；
+// WIN7H_FULLSCREEN=1/true/on/yes 时开启启动即全屏。
 func startFullscreen() bool {
 	v := strings.ToLower(strings.TrimSpace(os.Getenv("WIN7H_FULLSCREEN")))
 	switch v {
-	case "0", "false", "off", "no":
-		return false
-	default:
+	case "1", "true", "on", "yes":
 		return true
+	default:
+		return false
 	}
 }
 

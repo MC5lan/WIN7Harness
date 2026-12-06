@@ -537,14 +537,14 @@
   window.clearSettingsDirty();
   check('settings-dirty-clear', !!$('dirtyBadge') && $('dirtyBadge').hidden);
 
-  // 全屏切换：启动默认全屏，按钮能切回窗口、再切回全屏，且状态可读。
+  // 全屏切换：默认普通窗口启动，按钮能切进全屏、再切回窗口，且状态可读。
   if (typeof window.toggleWindowFullscreen === 'function' && typeof window.windowFullscreenState === 'function') {
     const before = await window.windowFullscreenState();
     check('fullscreen-start', !!before && typeof before.fullscreen === 'boolean', JSON.stringify(before));
     const r1 = await window.toggleWindowFullscreen();
     await sleep(250);
     const after = await window.windowFullscreenState();
-    check('fullscreen-toggle-return', !!r1 && r1.fullscreen === false, JSON.stringify(r1));
+    check('fullscreen-toggle-return', !!before && !!r1 && r1.fullscreen === !before.fullscreen, JSON.stringify(r1));
     check('fullscreen-toggle', !!before && !!after && before.fullscreen !== after.fullscreen, JSON.stringify(after));
     await window.toggleWindowFullscreen();
     await sleep(250);
