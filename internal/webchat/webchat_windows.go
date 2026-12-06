@@ -247,6 +247,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("saveSettings", b.saveSettings)
 	_ = b.w.Bind("updateRuntime", b.updateRuntime)
 	_ = b.w.Bind("usage", b.usage)
+	_ = b.w.Bind("usageOverview", b.usageOverview)
 	_ = b.w.Bind("diagnostics", b.diagnostics)
 	_ = b.w.Bind("exportDiagnostics", b.exportDiagnostics)
 	_ = b.w.Bind("workspace", b.workspace)
@@ -406,6 +407,35 @@ func (b *Backend) attachSession(e *agent.Engine, rec *sessionRecord) {
 	}
 	e.Reset()
 	e.LoadHistory(rec.Messages)
+	if rec.Stats != nil {
+		tools := make([]agent.ToolStat, 0, len(rec.Stats.ToolStats))
+		for _, ts := range rec.Stats.ToolStats {
+			tools = append(tools, agent.ToolStat{
+				Name:  ts.Name,
+				Calls: ts.Calls,
+				Fails: ts.Fails,
+				Total: time.Duration(ts.TotalMs) * time.Millisecond,
+				Max:   time.Duration(ts.MaxMs) * time.Millisecond,
+			})
+		}
+		e.RestoreUsageStats(agent.UsageRestore{
+			Turns:        rec.Stats.Turns,
+			TokIn:        rec.Stats.TokIn,
+			TokOut:       rec.Stats.TokOut,
+			Cached:       rec.Stats.Cached,
+			CacheW:       rec.Stats.CacheW,
+			LastHit:      rec.Stats.LastHit,
+			FastTurns:    rec.Stats.FastTurns,
+			FastTokIn:    rec.Stats.FastTokIn,
+			FastTokOut:   rec.Stats.FastTokOut,
+			SubTurns:     rec.Stats.SubTurns,
+			SubTokIn:     rec.Stats.SubTokIn,
+			SubTokOut:    rec.Stats.SubTokOut,
+			CompactCount: rec.Stats.CompactCount,
+			Timing:       rec.Stats.Timing,
+			Tools:        tools,
+		})
+	}
 	e.SetSessionID(rec.ID)
 	// 快照按会话隔离；不设置的话所有会话都会落到 _none，
 	// 撤销时可能恢复另一个会话的文件。
@@ -437,6 +467,7 @@ func (b *Backend) saveCurrent() error {
 	}
 	if b.eng != nil {
 		rec.Messages = b.eng.History()
+		rec.Stats = snapshotSessionStats(b.eng, rec.Stats, time.Now())
 	}
 	err := b.store.save(rec)
 	b.sessionMu.Unlock()

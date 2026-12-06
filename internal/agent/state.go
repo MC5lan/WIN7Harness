@@ -290,13 +290,53 @@ func (t *turnState) reset() {
 	t.verifyMu.Unlock()
 }
 
+// TimingSpan 记录一次阶段性耗时片段，供时间线占比条展示。
+type TimingSpan struct {
+	Kind    string `json:"kind"` // ttft | reasoning | text | toolarg | tools | other
+	StartMs int64  `json:"start_ms"`
+	EndMs   int64  `json:"end_ms"`
+}
+
+// TimingSnapshot 汇总会话的细分耗时与时间线片段。
+type TimingSnapshot struct {
+	WallMs          int64        `json:"wall_ms"`
+	ModelMs         int64        `json:"model_ms"`
+	TTFTMs          int64        `json:"ttft_ms"`
+	GenMs           int64        `json:"gen_ms"`
+	ReasoningMs     int64        `json:"reasoning_ms"`
+	TextMs          int64        `json:"text_ms"`
+	ToolArgMs       int64        `json:"tool_arg_ms"`
+	ToolMs          int64        `json:"tool_ms"`
+	ModelCalls      int          `json:"model_calls"`
+	ReasoningBlocks int          `json:"reasoning_blocks"`
+	TextBlocks      int          `json:"text_blocks"`
+	ToolArgBlocks   int          `json:"tool_arg_blocks"`
+	ToolCalls       int          `json:"tool_calls"`
+	ModelTokens     int          `json:"model_tokens"`
+	SlowestModelMs  int64        `json:"slowest_model_ms"`
+	Spans           []TimingSpan `json:"spans,omitempty"`
+}
+
+const maxTimingSpans = 400
+
 type toolStatsState struct {
-	toolMu         sync.Mutex
-	toolStats      map[string]*ToolStat
-	toolTotalMs    int64
-	modelTotalMs   int64
-	modelTokens    int
-	slowestModelMs int64
+	toolMu          sync.Mutex
+	toolStats       map[string]*ToolStat
+	toolTotalMs     int64
+	modelTotalMs    int64
+	modelTokens     int
+	slowestModelMs  int64
+	ttftMs          int64
+	genMs           int64
+	reasoningMs     int64
+	textMs          int64
+	toolArgMs       int64
+	modelCalls      int
+	reasoningBlocks int
+	textBlocks      int
+	toolArgBlocks   int
+	toolCalls       int
+	spans           []TimingSpan
 }
 
 func (s *toolStatsState) reset() {
@@ -306,6 +346,17 @@ func (s *toolStatsState) reset() {
 	s.modelTotalMs = 0
 	s.modelTokens = 0
 	s.slowestModelMs = 0
+	s.ttftMs = 0
+	s.genMs = 0
+	s.reasoningMs = 0
+	s.textMs = 0
+	s.toolArgMs = 0
+	s.modelCalls = 0
+	s.reasoningBlocks = 0
+	s.textBlocks = 0
+	s.toolArgBlocks = 0
+	s.toolCalls = 0
+	s.spans = nil
 	s.toolMu.Unlock()
 }
 

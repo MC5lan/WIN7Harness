@@ -425,6 +425,29 @@
   check('effort-control', $('composerEffort') && $('composerEffort').value === 'high');
 
   await call('backend.usage', () => window.usage());
+  const ov = await call('backend.usage-overview', () => window.usageOverview('30d', 'all'));
+  check('usage-overview-shape', !!ov && !!ov.summary && Array.isArray(ov.sessions) && Array.isArray(ov.days), ov ? Object.keys(ov).join(',') : 'missing');
+  window.openSettingsTab('usage');
+  await waitFor(() => {
+    const c = $('usageContent');
+    return !!c && !!c.querySelector('.uc-head') && !!c.querySelector('.uc-card');
+  }, 2500);
+  check('usage-session-dashboard', !!document.querySelector('#usageContent .uc-core') && !!document.querySelector('#usageContent .uc-donut'));
+  window.setUsageMode('overview');
+  await waitFor(() => !!document.querySelector('#usageContent .uc-ov-first') && !!document.querySelector('#usageContent .uc-ov-kpis'), 2500);
+  check('usage-overview-dashboard', !!document.querySelector('#usageContent .uc-ov-first') && !!document.querySelector('#usageContent .uc-ov-kpis'));
+  const r7 = document.querySelector('#usageContent [data-range="7d"]');
+  if (r7) {
+    r7.click();
+    await waitFor(() => !!document.querySelector('#usageContent [data-range="7d"].active'), 2500);
+  }
+  check('usage-dataset-range-switch', !!document.querySelector('#usageContent [data-range="7d"].active'));
+  window.setUsageCurrency('cny');
+  await waitFor(() => String(($('usageContent') || {}).textContent || '').includes('¥'), 2500);
+  check('usage-currency-cny', String(($('usageContent') || {}).textContent || '').includes('¥'));
+  window.setUsageCurrency('usd');
+  window.setUsageMode('session');
+  await waitFor(() => !!document.querySelector('#usageContent .uc-core'), 2500);
   await call('backend.workspace', () => window.workspace());
   await call('backend.extensions', () => window.extensions());
   await call('backend.automation', () => window.automation());

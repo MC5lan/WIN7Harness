@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"win7harness/internal/core"
 )
 
 // 耗时与 token 归因。
@@ -53,18 +54,98 @@ func (e *Engine) recordTool(name string, d time.Duration, failed bool) {
 	if d > st.Max {
 		st.Max = d
 	}
-	e.toolTotalMs += d.Milliseconds()
+	ms := d.Milliseconds()
+	e.toolTotalMs += ms
+	e.toolCalls++
+	if ms > 0 {
+		end := time.Now().UnixMilli()
+		e.appendSpansLocked(TimingSpan{
+			Kind:    "tools",
+			StartMs: end - ms,
+			EndMs:   end,
+		})
+	}
+}
+
+type modelTurnTiming struct {
+	ttftMs          int64
+	reasoningMs     int64
+	textMs          int64
+	toolArgMs       int64
+	reasoningBlocks int
+	textBlocks      int
+	toolArgBlocks   int
+	spans           []TimingSpan
+}
+
+func (e *Engine) appendSpansLocked(spans ...TimingSpan) {
+	for _, sp := range spans {
+		if sp.EndMs <= sp.StartMs || sp.Kind == "" {
+			continue
+		}
+		e.spans = append(e.spans, sp)
+	}
+	if len(e.spans) > maxTimingSpans {
+		e.spans = append([]TimingSpan(nil), e.spans[len(e.spans)-maxTimingSpans:]...)
+	}
 }
 
 // recordModel 记一轮模型调用的耗时，用于算"模型慢还是工具慢"与每秒 token。
 func (e *Engine) recordModel(d time.Duration, u int) {
+	e.recordModelTurn(d, u, modelTurnTiming{})
+}
+
+func (e *Engine) recordModelTurn(d time.Duration, u int, detail modelTurnTiming) {
+	ms := d.Milliseconds()
 	e.toolMu.Lock()
 	defer e.toolMu.Unlock()
-	e.modelTotalMs += d.Milliseconds()
+	e.modelTotalMs += ms
 	e.modelTokens += u
-	if d > time.Duration(e.slowestModelMs)*time.Millisecond {
-		e.slowestModelMs = d.Milliseconds()
+	e.modelCalls++
+	if ms > e.slowestModelMs {
+		e.slowestModelMs = ms
 	}
+	// 防止浮点/时钟抖动导致分项之和超过总耗时
+	ttft := detail.ttftMs
+	if ttft < 0 {
+		ttft = 0
+	}
+	if ttft > ms {
+		ttft = ms
+	}
+	rem := ms - ttft
+	reason := detail.reasoningMs
+	if reason < 0 {
+		reason = 0
+	}
+	if reason > rem {
+		reason = rem
+	}
+	rem -= reason
+	txt := detail.textMs
+	if txt < 0 {
+		txt = 0
+	}
+	if txt > rem {
+		txt = rem
+	}
+	rem -= txt
+	targ := detail.toolArgMs
+	if targ < 0 {
+		targ = 0
+	}
+	if targ > rem {
+		targ = rem
+	}
+	e.ttftMs += ttft
+	e.reasoningMs += reason
+	e.textMs += txt
+	e.toolArgMs += targ
+	e.genMs += reason + txt + targ
+	e.reasoningBlocks += detail.reasoningBlocks
+	e.textBlocks += detail.textBlocks
+	e.toolArgBlocks += detail.toolArgBlocks
+	e.appendSpansLocked(detail.spans...)
 }
 
 // ToolStats 返回按总耗时降序排列的工具统计。
@@ -152,4 +233,126 @@ func (e *Engine) StatItems(limit int) []ToolStat {
 		stats = stats[:limit]
 	}
 	return stats
+}
+
+// TimingSnapshot 返回细粒度的耗时快照与时间线片段。
+func (e *Engine) TimingSnapshot() TimingSnapshot {
+	e.toolMu.Lock()
+	defer e.toolMu.Unlock()
+	spans := make([]TimingSpan, len(e.spans))
+	copy(spans, e.spans)
+	return TimingSnapshot{
+		WallMs:          e.modelTotalMs + e.toolTotalMs,
+		ModelMs:         e.modelTotalMs,
+		TTFTMs:          e.ttftMs,
+		GenMs:           e.genMs,
+		ReasoningMs:     e.reasoningMs,
+		TextMs:          e.textMs,
+		ToolArgMs:       e.toolArgMs,
+		ToolMs:          e.toolTotalMs,
+		ModelCalls:      e.modelCalls,
+		ReasoningBlocks: e.reasoningBlocks,
+		TextBlocks:      e.textBlocks,
+		ToolArgBlocks:   e.toolArgBlocks,
+		ToolCalls:       e.toolCalls,
+		ModelTokens:     e.modelTokens,
+		SlowestModelMs:  e.slowestModelMs,
+		Spans:           spans,
+	}
+}
+
+// PriceInfo 返回当前生效的计价配置与是否为用户精确配置。
+func (e *Engine) PriceInfo() (core.Price, bool) {
+	return e.price()
+}
+
+// LoadedSkills 返回本会话通过 skill_use 加载过的技能名（已排序）。
+func (e *Engine) LoadedSkills() []string {
+	e.skillMu.Lock()
+	out := make([]string, 0, len(e.loadedSkills))
+	for name := range e.loadedSkills {
+		out = append(out, name)
+	}
+	e.skillMu.Unlock()
+	sort.Strings(out)
+	return out
+}
+
+// UsageRestore 用于切换或恢复会话时回填引擎统计。
+type UsageRestore struct {
+	Turns        int
+	TokIn        int
+	TokOut       int
+	Cached       int
+	CacheW       int
+	LastHit      float64
+	FastTurns    int
+	FastTokIn    int
+	FastTokOut   int
+	SubTurns     int
+	SubTokIn     int
+	SubTokOut    int
+	CompactCount int
+	Timing       TimingSnapshot
+	Tools        []ToolStat
+}
+
+// RestoreUsageStats 将持久化的用量与耗时统计回填到当前引擎。
+func (e *Engine) RestoreUsageStats(r UsageRestore) {
+	e.usageMu.Lock()
+	e.turns = r.Turns
+	e.tokIn = r.TokIn
+	e.tokOut = r.TokOut
+	e.tokCached = r.Cached
+	e.tokCacheW = r.CacheW
+	e.fastTurns = r.FastTurns
+	e.fastTokIn = r.FastTokIn
+	e.fastTokOut = r.FastTokOut
+	e.subTurns = r.SubTurns
+	e.subTokIn = r.SubTokIn
+	e.subTokOut = r.SubTokOut
+	e.usageMu.Unlock()
+
+	e.turnState.setLastHit(r.LastHit)
+	e.turnState.verifyMu.Lock()
+	e.turnState.compactCount = r.CompactCount
+	e.turnState.verifyMu.Unlock()
+
+	e.toolMu.Lock()
+	e.modelTotalMs = r.Timing.ModelMs
+	e.toolTotalMs = r.Timing.ToolMs
+	e.ttftMs = r.Timing.TTFTMs
+	e.genMs = r.Timing.GenMs
+	e.reasoningMs = r.Timing.ReasoningMs
+	e.textMs = r.Timing.TextMs
+	e.toolArgMs = r.Timing.ToolArgMs
+	e.modelCalls = r.Timing.ModelCalls
+	e.reasoningBlocks = r.Timing.ReasoningBlocks
+	e.textBlocks = r.Timing.TextBlocks
+	e.toolArgBlocks = r.Timing.ToolArgBlocks
+	e.toolCalls = r.Timing.ToolCalls
+	e.modelTokens = r.Timing.ModelTokens
+	e.slowestModelMs = r.Timing.SlowestModelMs
+	if len(r.Timing.Spans) > 0 {
+		start := 0
+		if len(r.Timing.Spans) > maxTimingSpans {
+			start = len(r.Timing.Spans) - maxTimingSpans
+		}
+		e.spans = append([]TimingSpan(nil), r.Timing.Spans[start:]...)
+	} else {
+		e.spans = nil
+	}
+	if len(r.Tools) > 0 {
+		e.toolStats = make(map[string]*ToolStat, len(r.Tools))
+		for _, st := range r.Tools {
+			if st.Name == "" {
+				continue
+			}
+			cp := st
+			e.toolStats[st.Name] = &cp
+		}
+	} else {
+		e.toolStats = nil
+	}
+	e.toolMu.Unlock()
 }
