@@ -152,9 +152,7 @@ func (b *Backend) installUpdate() (map[string]interface{}, error) {
 	// script waits for this process to exit, replaces the exe and relaunches.
 	core.SafeGo("webchat:update-quit", func() {
 		time.Sleep(700 * time.Millisecond)
-		if b.w != nil {
-			b.w.Destroy()
-		}
+		b.requestExit()
 	})
 	return map[string]interface{}{"installing": true, "script": script}, nil
 }
