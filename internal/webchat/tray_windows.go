@@ -199,11 +199,7 @@ func showTrayMenu(h win32.HWND) {
 	case cmd == 4:
 		showMainWindow()
 	case cmd == 5:
-		go func() {
-			if b.w != nil {
-				b.w.Dispatch(func() { b.w.Destroy() })
-			}
-		}()
+		go b.requestExit()
 	}
 }
 
