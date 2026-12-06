@@ -31,6 +31,7 @@ const imp = (css.match(/!important/g) || []).length;
 ok('!important ≤ 5', imp <= 5, imp + ' 处');
 ok('无浅色覆盖式补丁', !/body\[data-theme="light"\]/.test(css));
 ok('无 10px 字号', !/font-size:\s*10px/.test(css));
+ok('无 11px 字号', !/font-size:\s*11px/.test(css));
 const dead = ['sidefoot', 'chipline', 'navmore', 'sidecard-link', 'stoplink', 'side-title', 'toolico', 'brand-icon'];
 const deadLeft = dead.filter(c => new RegExp('\\.' + c + '\\b').test(css));
 ok('无遗留死类', deadLeft.length === 0, deadLeft.join(','));
