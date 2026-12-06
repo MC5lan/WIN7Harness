@@ -62,7 +62,7 @@
   check('group-menu-actions', !!document.querySelector('[data-onclick="newGroupFromMenu()"]') && !!document.querySelector('[data-onclick="pickLocalFolderGroup()"]'));
   window.closeGroupMenu();
   check('group-menu-close', !!$('groupMenu') && $('groupMenu').hidden);
-  check('composer-at-entry', !!document.querySelector('[data-onclick="openAssist(\'@\')"]'));
+  check('composer-at-button-removed', !document.querySelector('[data-onclick="openAssist(\'@\')"]'));
   check('notice-bell', !!$('bellBtn') && !!$('bellBadge'));
   check('perm-chip-cycle', !!$('permChip') && String($('permChip').getAttribute('data-onclick') || '').indexOf('cyclePermMode') >= 0);
   try {
@@ -83,12 +83,12 @@
   input.value = '';
   check('composer-send-before-config-opens-settings', $('settingspane') && !$('settingspane').hidden);
 
-  for (const view of ['assistants', 'automation', 'chat', 'settings']) {
+  for (const view of ['assistants', 'automation', 'settings']) {
     const el = document.querySelector('.navitem[data-view="' + view + '"]');
     if (!el) { check('nav-' + view, false, 'missing button'); continue; }
     el.click();
     await sleep(150);
-    const pane = view === 'chat' ? $('chatpane') : view === 'automation' ? $('automationpane') : view === 'assistants' ? $('assistantspane') : $('settingspane');
+    const pane = view === 'automation' ? $('automationpane') : view === 'assistants' ? $('assistantspane') : $('settingspane');
     check('nav-' + view, !!pane && !pane.hidden);
     if (view === 'automation' || view === 'assistants') {
       check('nav-' + view + '-keeps-sidebar', getComputedStyle(document.querySelector('.side')).display !== 'none',
@@ -99,6 +99,10 @@
         getComputedStyle(document.querySelector('.side')).display);
     }
   }
+  window.showView('chat');
+  await sleep(150);
+  check('nav-chat', !!$('chatpane') && !$('chatpane').hidden);
+  check('nav-chat-no-duplicate-item', !document.querySelector('.navitem[data-view="chat"]'));
   window.showView('automation');
   await sleep(250);
   check('automation-schedule-form', !!$('schedSpec') && !!$('schedPrompt'));
@@ -245,8 +249,16 @@
     check('settings-brand-home', !!active && active.dataset.tab === 'model', active ? active.dataset.tab : 'missing');
   }
 
-  const composerModel = $('composerModel');
-  check('composer-model-select', !!composerModel && composerModel.tagName === 'SELECT', composerModel ? composerModel.tagName : 'missing');
+  const runtimeChip = $('runtimeChip');
+  check('composer-model-select', !!runtimeChip && runtimeChip.tagName === 'BUTTON' && !!$('runtimeMenu'), runtimeChip ? runtimeChip.tagName : 'missing');
+  window.toggleRuntimeMenu();
+  check('runtime-menu-open', !!$('runtimeMenu') && !$('runtimeMenu').hidden);
+  check('runtime-menu-filter', !!$('runtimeModelFilter') && !!$('runtimeRefreshBtn'));
+  check('runtime-menu-effort-seg', document.querySelectorAll('#runtimeEffortSeg button').length === 4,
+    document.querySelectorAll('#runtimeEffortSeg button').length);
+  window.toggleRuntimeMenu();
+  check('runtime-menu-close', !!$('runtimeMenu') && $('runtimeMenu').hidden);
+  check('runtime-chip-no-native-select', !$('composerModel') && !$('composerEffort'));
   window.showView('settings');
   window.setSettingsTab('model');
   const modelList = $('s_modelList');
@@ -286,11 +298,9 @@
   window.openSettingsTab('model');
 
   for (const ctab of Array.from(document.querySelectorAll('.ctab'))) {
-    const name = ctab.dataset.ctab || 'unknown';
-    ctab.click();
-    await sleep(100);
-    check('ctab-' + name, true);
+    check('ctab-removed', false, 'legacy ctab still present');
   }
+  check('topbar-no-ctabs', document.querySelectorAll('.ctab').length === 0);
   window.showView('chat');
   check('chat-sidebar-restored', getComputedStyle(document.querySelector('.side')).display !== 'none',
     getComputedStyle(document.querySelector('.side')).display);
@@ -381,6 +391,15 @@
       window.clearMentions();
     }
     window.closeAssist();
+    input.value = '';
+    // 工具栏 @ 按钮已移除，但 openAssist('@') 调用路径（键盘联想同源）必须仍然可用。
+    window.openAssist('@');
+    await waitFor(() => $('assistPanel') && !$('assistPanel').hidden && $('assistPanel').children.length > 0, 2500);
+    check('composer-at-entry', $('assistPanel') && !$('assistPanel').hidden && $('assistPanel').children.length > 0,
+      $('assistPanel') ? $('assistPanel').children.length : 0);
+    window.closeAssist();
+    input.value = '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
     input.value = '/';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => $('assistPanel') && !$('assistPanel').hidden && $('assistPanel').children.length > 0, 2500);
@@ -418,13 +437,10 @@
   const configuredSettings = await call('backend.settings-configured', () => window.settings());
   check('api-key-persisted', configuredSettings && configuredSettings.has_key === true);
   check('composer-still-editable', !$('input').disabled);
-  if ($('composerModel')) $('composerModel').value = 'probe-model';
-  if ($('composerEffort')) {
-    $('composerEffort').value = 'high';
-    $('composerEffort').dispatchEvent(new Event('change', { bubbles: true }));
-    await sleep(300);
-  }
-  check('effort-control', $('composerEffort') && $('composerEffort').value === 'high');
+  await window.applyRuntime('probe-model', 'high');
+  await sleep(400);
+  check('effort-control', appState.reasoning_effort === 'high' && String(($('runtimeChipLabel') || {}).textContent || '').indexOf('思考高') >= 0,
+    appState.reasoning_effort + '/' + (($('runtimeChipLabel') || {}).textContent || ''));
 
   await call('backend.usage', () => window.usage());
   const ov = await call('backend.usage-overview', () => window.usageOverview('30d', 'all'));
@@ -488,6 +504,7 @@
   const afterPhases = document.querySelectorAll('.msg').length;
   check('phase-rounds', afterPhases >= beforePhases + 3, afterPhases - beforePhases);
   check('phase-final', !!document.querySelector('.msg.final .final-label'), document.querySelectorAll('.msg.final').length);
+  check('statusbar-usage-tokens', String(($('usage') || {}).textContent || '').indexOf('tok') >= 0, ($('usage') || {}).textContent);
   const liveTool = document.querySelector('.toolmsg .tool');
   check('phase-tool-collapsible', !!liveTool && liveTool.tagName === 'DETAILS', liveTool ? liveTool.tagName : 'missing');
   check('phase-tool-open', !!liveTool && liveTool.open, liveTool ? liveTool.open : false);
@@ -555,10 +572,18 @@
   check('shortcut-palette', !!$('palette') && !$('palette').hidden);
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   check('shortcut-escape-palette', !!$('palette') && $('palette').hidden);
-  window.toggleSide(true);
-  check('sidebar-open', document.body.classList.contains('side-open'));
-  window.toggleSide(false);
-  check('sidebar-close', !document.body.classList.contains('side-open'));
+  if (innerWidth > 760) {
+    // 桌面端：toggleSide 语义 = 收起/展开（body.side-collapsed）
+    window.toggleSide(false);
+    check('sidebar-open', document.body.classList.contains('side-collapsed'));
+    window.toggleSide(true);
+    check('sidebar-close', !document.body.classList.contains('side-collapsed'));
+  } else {
+    window.toggleSide(true);
+    check('sidebar-open', document.body.classList.contains('side-open'));
+    window.toggleSide(false);
+    check('sidebar-close', !document.body.classList.contains('side-open'));
+  }
   window.showView('settings');
   window.setSettingsTab('model');
   const dirtyKey = $('s_key');
@@ -584,8 +609,8 @@
     const back = await window.windowFullscreenState();
     check('fullscreen-restore', !!back && !!before && back.fullscreen === before.fullscreen, JSON.stringify(back));
     const fsBtn = $('fsBtn');
-    check('fullscreen-button', !!fsBtn && String(fsBtn.getAttribute('data-onclick') || '').indexOf('toggleFullscreen') >= 0,
-      fsBtn ? fsBtn.textContent : 'missing');
+    check('fullscreen-button', !!fsBtn && String(fsBtn.getAttribute('data-onclick') || '').indexOf('toggleFullscreen') >= 0 && !!fsBtn.querySelector('svg use'),
+      fsBtn ? fsBtn.innerHTML.slice(0, 60) : 'missing');
   }
 
   // 回答操作条：复制按钮存在且点击不抛错（剪贴板不可用时走 execCommand 兜底）。
@@ -601,6 +626,69 @@
     'bindings renamed');
   const delProbe = await window.researchDelete('probe-nonexistent').then(() => true, e => !/Maximum call stack/i.test(String(e)));
   check('research-delete-no-recursion', delProbe === true);
+
+  // ── 分组树 / 侧栏收起 / 空态热力图 / 遥测条 ──
+  window.showView('chat');
+  await sleep(200);
+  const gblock = document.querySelector('#sessions .groupblock');
+  check('session-group-tree', !!gblock && !!gblock.querySelector('.grouphead .groupchev') && !!gblock.querySelector('.group-items'),
+    gblock ? 'ok' : 'missing groupblock');
+  if (gblock) {
+    const chev = gblock.querySelector('.groupchev');
+    chev.click();
+    await sleep(100);
+    const collapsed = document.querySelector('#sessions .groupblock.is-collapsed');
+    check('group-collapse-toggle', !!collapsed && getComputedStyle(collapsed.querySelector('.group-items')).display === 'none',
+      collapsed ? getComputedStyle(collapsed.querySelector('.group-items')).display : 'missing');
+    const chev2 = document.querySelector('#sessions .groupblock.is-collapsed .groupchev');
+    if (chev2) chev2.click();
+    await sleep(100);
+    check('group-expand-toggle', !document.querySelector('#sessions .groupblock.is-collapsed'));
+  }
+  const sessMore = document.querySelector('#sessions .session .session-more');
+  check('session-more-button', !!sessMore && !!sessMore.querySelector('svg use[href="#i-more"]'), sessMore ? 'ok' : 'missing');
+  if (innerWidth > 760) {
+    window.setSideCollapsed(true);
+    await sleep(150);
+    check('sidebar-desktop-collapse', document.body.classList.contains('side-collapsed') && getComputedStyle(document.querySelector('.side')).display === 'none',
+      getComputedStyle(document.querySelector('.side')).display);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true }));
+    await sleep(150);
+    check('sidebar-ctrl-b-expand', !document.body.classList.contains('side-collapsed'));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true }));
+    await sleep(150);
+    check('sidebar-ctrl-b-collapse', document.body.classList.contains('side-collapsed'));
+    window.setSideCollapsed(false);
+    await sleep(150);
+    check('sidebar-desktop-expand', !document.body.classList.contains('side-collapsed') && getComputedStyle(document.querySelector('.side')).display !== 'none');
+  } else {
+    check('sidebar-desktop-collapse', true, 'narrow window: drawer mode');
+    check('sidebar-ctrl-b-expand', true, 'narrow window: drawer mode');
+    check('sidebar-ctrl-b-collapse', true, 'narrow window: drawer mode');
+    check('sidebar-desktop-expand', true, 'narrow window: drawer mode');
+  }
+  window.renderHistory([]);
+  await waitFor(() => { const h = $('heroActivity'); return !!h && !h.hidden && h.querySelectorAll('.hero-cell').length > 300; }, 5000);
+  const hero = $('heroActivity');
+  check('hero-activity-grid', !!hero && !hero.hidden && hero.querySelectorAll('.hero-cell').length > 300,
+    hero ? hero.querySelectorAll('.hero-cell').length : 'missing');
+  check('hero-month-axis', !!$('heroMonths') && $('heroMonths').children.length >= 12, $('heroMonths') ? $('heroMonths').children.length : 0);
+  window.setHeroMetric('tokens');
+  check('hero-metric-tokens', !!document.querySelector('.hero-metric-btn[data-metric="tokens"].active'));
+  window.setHeroMetric('sessions');
+  check('hero-metric-sessions', !!document.querySelector('.hero-metric-btn[data-metric="sessions"].active'));
+  check('hero-group-filter', !!$('heroGroupFilter') && $('heroGroupFilter').options.length >= 1,
+    $('heroGroupFilter') ? $('heroGroupFilter').options.length : 0);
+  if ($('heroGroupFilter')) {
+    // 点击分组下拉不得冒泡到卡片跳转：必须仍停留在对话视图
+    $('heroGroupFilter').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await sleep(150);
+    check('hero-group-filter-no-nav', !!$('chatpane') && !$('chatpane').hidden && !!$('settingspane') && $('settingspane').hidden,
+      'chatHidden=' + ($('chatpane') ? $('chatpane').hidden : 'missing'));
+  }
+  check('hero-scroll-wrapper', !!document.querySelector('#heroActivity .hero-scroll #heroGrid') && !!document.querySelector('#heroActivity .hero-scroll #heroMonths'));
+  check('hero-grid-click-navigates', String((document.querySelector('#heroActivity .hero-scroll') || {}).getAttribute ? document.querySelector('#heroActivity .hero-scroll').getAttribute('data-onclick') : '').indexOf('openSettingsTab') >= 0);
+  check('statusbar-telemetry', !!$('statusbar') && !!$('usage') && !!$('ctxPill') && $('statusbar').getAttribute('role') === 'status' && $('statusbar').getAttribute('aria-live') === 'polite');
 
   const buttons = Array.from(document.querySelectorAll('button')).filter(b => !b.disabled);
   check('button-probe-count', buttons.length > 0, buttons.length);
