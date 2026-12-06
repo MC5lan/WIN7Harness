@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"win7harness/internal/llm"
 )
 
 func TestToolStatsAggregateAndSort(t *testing.T) {
@@ -73,5 +75,110 @@ func TestToolStatsLineLimit(t *testing.T) {
 	got := e.ToolStatsLine(2)
 	if n := strings.Count(got, "\n"); n != 1 {
 		t.Fatalf("limit=2 应输出 2 行，实际换行 %d 次: %s", n, got)
+	}
+}
+
+func TestTimingSnapshotAndRestoreUsageStats(t *testing.T) {
+	e := New(nil, "m", t.TempDir())
+	e.recordModelTurn(1500*time.Millisecond, 300, modelTurnTiming{
+		ttftMs:          400,
+		reasoningMs:     500,
+		textMs:          400,
+		toolArgMs:       200,
+		reasoningBlocks: 1,
+		textBlocks:      1,
+		toolArgBlocks:   2,
+		spans: []TimingSpan{
+			{Kind: "ttft", StartMs: 1000, EndMs: 1400},
+			{Kind: "reasoning", StartMs: 1400, EndMs: 1900},
+			{Kind: "text", StartMs: 1900, EndMs: 2300},
+			{Kind: "toolarg", StartMs: 2300, EndMs: 2500},
+		},
+	})
+	e.recordTool("read_file", 250*time.Millisecond, false)
+
+	ts := e.TimingSnapshot()
+	if ts.ModelMs != 1500 || ts.ToolMs != 250 || ts.WallMs != 1750 {
+		t.Fatalf("TimingSnapshot totals mismatch: %+v", ts)
+	}
+	if ts.TTFTMs != 400 || ts.ReasoningMs != 500 || ts.TextMs != 400 || ts.ToolArgMs != 200 || ts.GenMs != 1100 {
+		t.Fatalf("TimingSnapshot phases mismatch: %+v", ts)
+	}
+	if ts.ModelCalls != 1 || ts.ToolCalls != 1 || len(ts.Spans) != 5 {
+		t.Fatalf("TimingSnapshot counts/spans mismatch: %+v", ts)
+	}
+
+	e2 := New(nil, "m", t.TempDir())
+	e2.RestoreUsageStats(UsageRestore{
+		Turns:        3,
+		TokIn:        1200,
+		TokOut:       300,
+		Cached:       800,
+		LastHit:      0.75,
+		CompactCount: 1,
+		Timing:       ts,
+		Tools:        e.ToolStats(),
+	})
+	snap := e2.CostSnapshot()
+	if snap.Turns != 3 || snap.TokIn != 1200 || snap.TokOut != 300 || snap.Cached != 800 || snap.LastHit != 0.75 {
+		t.Fatalf("Restored CostSnapshot mismatch: %+v", snap)
+	}
+	if e2.CompactCount() != 1 {
+		t.Fatalf("CompactCount = %d, want 1", e2.CompactCount())
+	}
+	ts2 := e2.TimingSnapshot()
+	if ts2.WallMs != 1750 || ts2.TTFTMs != 400 || len(ts2.Spans) != 5 {
+		t.Fatalf("Restored TimingSnapshot mismatch: %+v", ts2)
+	}
+	if len(e2.ToolStats()) != 1 || e2.ToolStats()[0].Name != "read_file" {
+		t.Fatalf("Restored ToolStats mismatch: %+v", e2.ToolStats())
+	}
+}
+
+func TestAnalyzeMessagesAndPreviewPromptStats(t *testing.T) {
+	msgs := []llm.Message{
+		{
+			Role:    "user",
+			Content: "check files",
+			Parts:   []llm.Part{{Type: "image_url"}},
+		},
+		{
+			Role:      "assistant",
+			Reasoning: "let me read and run git",
+			ToolCalls: []llm.ToolCall{
+				{ID: "1", Function: llm.FunctionCall{Name: "read_file", Arguments: `{"path":"a.go"}`}},
+				{ID: "2", Function: llm.FunctionCall{Name: "edit_file", Arguments: `{"path":"a.go"}`}},
+				{ID: "3", Function: llm.FunctionCall{Name: "grep", Arguments: `{"query":"foo"}`}},
+				{ID: "4", Function: llm.FunctionCall{Name: "run_command", Arguments: `{"command":"FOO=1 \"C:\\Program Files\\Git\\bin\\git.exe\" status"}`}},
+			},
+		},
+		{Role: "tool", ToolCallID: "1", Name: "read_file", Content: "package main"},
+		{Role: "assistant", Content: "all done"},
+	}
+
+	an := AnalyzeMessages(msgs)
+	if an.UserInputs != 1 || an.Answers != 1 || an.Steps != 2 {
+		t.Fatalf("counts mismatch: %+v", an)
+	}
+	if an.FileReads != 1 || an.FileWrites != 1 || an.FileSearches != 1 || an.Images != 1 {
+		t.Fatalf("IO counts mismatch: %+v", an)
+	}
+	if an.TotalToolCalls != 4 || an.CommandRuns != 1 || an.CommandCounts["git"] != 1 {
+		t.Fatalf("tool/command counts mismatch: %+v", an)
+	}
+	if an.UserTokens <= 0 || an.ToolCallTokens <= 0 || an.ReasoningTokens <= 0 || an.AnswerTokens <= 0 {
+		t.Fatalf("token estimates should all be > 0: %+v", an)
+	}
+	if an.LastUser != "check files" {
+		t.Fatalf("LastUser = %q", an.LastUser)
+	}
+
+	e := New(nil, "m", t.TempDir())
+	sections := e.PreviewPromptStats()
+	if len(sections) == 0 {
+		t.Fatal("PreviewPromptStats should return sections even before first turn")
+	}
+	if _, breaks := e.PromptPrefixInfo(); breaks != 0 {
+		t.Fatalf("PreviewPromptStats must not mutate prefixBreaks, got %d", breaks)
 	}
 }

@@ -10,24 +10,70 @@ import (
 	"strings"
 	"time"
 
+	"win7harness/internal/agent"
 	"win7harness/internal/core"
 	"win7harness/internal/llm"
 )
 
 const sessionFileVersion = 1
 
+type dailyUsageBucket struct {
+	Tokens  int     `json:"tokens,omitempty"`
+	CostUSD float64 `json:"cost_usd,omitempty"`
+	Turns   int     `json:"turns,omitempty"`
+	Calls   int     `json:"calls,omitempty"`
+}
+
+type persistedToolStat struct {
+	Name    string `json:"name"`
+	Calls   int    `json:"calls"`
+	Fails   int    `json:"fails,omitempty"`
+	TotalMs int64  `json:"total_ms"`
+	MaxMs   int64  `json:"max_ms"`
+}
+
+type sessionUsageStats struct {
+	Model         string                      `json:"model,omitempty"`
+	Turns         int                         `json:"turns,omitempty"`
+	TokIn         int                         `json:"tok_in,omitempty"`
+	TokOut        int                         `json:"tok_out,omitempty"`
+	Cached        int                         `json:"cached,omitempty"`
+	CacheW        int                         `json:"cache_w,omitempty"`
+	LastHit       float64                     `json:"last_hit,omitempty"`
+	Cost          float64                     `json:"cost,omitempty"`
+	CostPlain     float64                     `json:"cost_plain,omitempty"`
+	Precise       bool                        `json:"precise,omitempty"`
+	FastModel     string                      `json:"fast_model,omitempty"`
+	FastTurns     int                         `json:"fast_turns,omitempty"`
+	FastTokIn     int                         `json:"fast_tok_in,omitempty"`
+	FastTokOut    int                         `json:"fast_tok_out,omitempty"`
+	FastCost      float64                     `json:"fast_cost,omitempty"`
+	SubTurns      int                         `json:"sub_turns,omitempty"`
+	SubTokIn      int                         `json:"sub_tok_in,omitempty"`
+	SubTokOut     int                         `json:"sub_tok_out,omitempty"`
+	SubCost       float64                     `json:"sub_cost,omitempty"`
+	RouterOn      bool                        `json:"router_on,omitempty"`
+	CompactCount  int                         `json:"compact_count,omitempty"`
+	ContextWindow int                         `json:"context_window,omitempty"`
+	Timing        agent.TimingSnapshot        `json:"timing,omitempty"`
+	ToolStats     []persistedToolStat         `json:"tool_stats,omitempty"`
+	Daily         map[string]dailyUsageBucket `json:"daily,omitempty"`
+}
+
 // sessionRecord is intentionally separate from the GDI app's session schema.
 // Sharing the old schema requires decoupling the app store first; keeping a
 // dedicated directory avoids corrupting existing desktop sessions while the
 // WebView2 controller is being built.
 type sessionRecord struct {
-	Version  int           `json:"version"`
-	ID       string        `json:"id"`
-	Title    string        `json:"title"`
-	Group    string        `json:"group,omitempty"`
-	Archived bool          `json:"archived,omitempty"`
-	Updated  time.Time     `json:"updated"`
-	Messages []llm.Message `json:"messages"`
+	Version  int                `json:"version"`
+	ID       string             `json:"id"`
+	Title    string             `json:"title"`
+	Group    string             `json:"group,omitempty"`
+	Archived bool               `json:"archived,omitempty"`
+	Created  time.Time          `json:"created,omitempty"`
+	Updated  time.Time          `json:"updated"`
+	Messages []llm.Message      `json:"messages"`
+	Stats    *sessionUsageStats `json:"stats,omitempty"`
 }
 
 type sessionStore struct {
@@ -88,7 +134,11 @@ func (s *sessionStore) load(id string) (*sessionRecord, error) {
 
 func (s *sessionStore) save(rec *sessionRecord) error {
 	rec.Version = sessionFileVersion
-	rec.Updated = time.Now()
+	now := time.Now()
+	if rec.Created.IsZero() {
+		rec.Created = now
+	}
+	rec.Updated = now
 	data, err := json.MarshalIndent(rec, "", "  ")
 	if err != nil {
 		return err

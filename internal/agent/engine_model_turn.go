@@ -27,12 +27,74 @@ func (e *Engine) callModelTurn(ctx context.Context, msgs []llm.Message) modelTur
 
 	e.emit(Event{Kind: "status", Text: "思考中…"})
 	start := time.Now()
+	var (
+		firstAt         time.Time
+		curPhase        string
+		phaseStart      time.Time
+		lastEventAt     time.Time
+		ttftMs          int64
+		reasoningMs     int64
+		textMs          int64
+		toolArgMs       int64
+		reasoningBlocks int
+		textBlocks      int
+		turnSpans       []TimingSpan
+	)
+	flushPhase := func(until time.Time) {
+		if curPhase == "" || phaseStart.IsZero() {
+			return
+		}
+		d := until.Sub(phaseStart).Milliseconds()
+		if d > 0 {
+			switch curPhase {
+			case "reasoning":
+				reasoningMs += d
+			case "text":
+				textMs += d
+			}
+			turnSpans = append(turnSpans, TimingSpan{
+				Kind:    curPhase,
+				StartMs: phaseStart.UnixMilli(),
+				EndMs:   until.UnixMilli(),
+			})
+		}
+		curPhase = ""
+		phaseStart = time.Time{}
+	}
+	onPhase := func(kind string) {
+		now := time.Now()
+		if firstAt.IsZero() {
+			firstAt = now
+			if d := now.Sub(start).Milliseconds(); d > 0 {
+				ttftMs = d
+				turnSpans = append(turnSpans, TimingSpan{
+					Kind:    "ttft",
+					StartMs: start.UnixMilli(),
+					EndMs:   now.UnixMilli(),
+				})
+			}
+		}
+		if curPhase != kind {
+			flushPhase(now)
+			curPhase = kind
+			phaseStart = now
+			if kind == "reasoning" {
+				reasoningBlocks++
+			} else if kind == "text" {
+				textBlocks++
+			}
+		}
+		lastEventAt = now
+	}
+
 	usage, err := e.Client.Chat(ctx, msgs, e.toolDefsForTurn(), e.Temp, e.maxOutputTokens(), llm.Handlers{
 		OnReasoning: func(s string) {
+			onPhase("reasoning")
 			reasoning.WriteString(s)
 			e.emit(Event{Kind: "reasoning", Text: s})
 		},
 		OnContent: func(s string) {
+			onPhase("text")
 			content.WriteString(s)
 			e.emit(Event{Kind: "content", Text: s})
 		},
@@ -43,8 +105,69 @@ func (e *Engine) callModelTurn(ctx context.Context, msgs []llm.Message) modelTur
 			finishReason = reason
 		},
 	})
+	end := time.Now()
+	totalDur := end.Sub(start)
+	totalMs := totalDur.Milliseconds()
+	toolArgBlocks := len(calls)
+	if len(calls) > 0 {
+		if firstAt.IsZero() {
+			if totalMs > 0 {
+				ttftMs = totalMs / 2
+				toolArgMs = totalMs - ttftMs
+				if ttftMs > 0 {
+					turnSpans = append(turnSpans, TimingSpan{
+						Kind:    "ttft",
+						StartMs: start.UnixMilli(),
+						EndMs:   start.UnixMilli() + ttftMs,
+					})
+				}
+				if toolArgMs > 0 {
+					turnSpans = append(turnSpans, TimingSpan{
+						Kind:    "toolarg",
+						StartMs: start.UnixMilli() + ttftMs,
+						EndMs:   end.UnixMilli(),
+					})
+				}
+			}
+		} else {
+			if lastEventAt.IsZero() {
+				lastEventAt = firstAt
+			}
+			flushPhase(lastEventAt)
+			if d := end.Sub(lastEventAt).Milliseconds(); d > 0 {
+				toolArgMs = d
+				turnSpans = append(turnSpans, TimingSpan{
+					Kind:    "toolarg",
+					StartMs: lastEventAt.UnixMilli(),
+					EndMs:   end.UnixMilli(),
+				})
+			}
+		}
+	} else {
+		if firstAt.IsZero() {
+			if totalMs > 0 {
+				ttftMs = totalMs
+				turnSpans = append(turnSpans, TimingSpan{
+					Kind:    "ttft",
+					StartMs: start.UnixMilli(),
+					EndMs:   end.UnixMilli(),
+				})
+			}
+		} else {
+			flushPhase(end)
+		}
+	}
 	// 这一段是"模型在想"，与工具耗时分开记。
-	e.recordModel(time.Since(start), usage.CompletionTokens)
+	e.recordModelTurn(totalDur, usage.CompletionTokens, modelTurnTiming{
+		ttftMs:          ttftMs,
+		reasoningMs:     reasoningMs,
+		textMs:          textMs,
+		toolArgMs:       toolArgMs,
+		reasoningBlocks: reasoningBlocks,
+		textBlocks:      textBlocks,
+		toolArgBlocks:   toolArgBlocks,
+		spans:           turnSpans,
+	})
 	// 用真实 prompt_tokens 校准本地估算。
 	e.calibratePromptTokens(msgs, usage)
 

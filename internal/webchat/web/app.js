@@ -26,6 +26,7 @@ function parseInlineArg(t, el, event){
   if(t==='false') return false;
   if(/^-?\d+(\.\d+)?$/.test(t)) return Number(t);
   if(t==='this.value') return el.value;
+  if(t.startsWith('this.dataset.')) return (el&&el.dataset)?(el.dataset[t.slice(13)]||''):'';
   if(t==='event') return event;
   if(t.length>=2 && (t[0]==="'"||t[0]==='"') && t[t.length-1]===t[0]){
     return t.slice(1,-1).replace(/\\'/g,"'").replace(/\\"/g,'"');
@@ -87,6 +88,7 @@ let kbDocs=[], kbResults=null, kbQuery='';
 let assistantCache={skills:[],agents:[],mcp:[]};
 let taskTimer=null, taskPanelOpen=false, taskData=null;
 let researchReports=[], currentResearchID='', researchPoll=null;
+let usageMode='session', usageCurrency=lsGet('win7h.usage.currency')||'usd', usageRange='30d', usageCoverage='all', usageHeatMetric='tokens', usageDay='', usageGroup='', usagePick=null, usageQuery='', usageSort='recent', usageOverviewCache=null;
 const sessionsEl=$('sessions'), archivedBox=$('archivedBox'), archivedSessionsEl=$('archivedSessions'), archivedCount=$('archivedCount'), archiveSearch=$('archiveSearch'), sessionMenu=$('sessionMenu'), sessionSearch=$('sessionSearch');
 const TOOL_SETTINGS={
   workspace:{title:'工作区',content:'workspaceContent',render:()=>renderWorkspace()},
@@ -972,7 +974,427 @@ function settingsAutoHTML(){const p=appSettings||{},hooks=p.hooks||[];const rows
 function settingsToolsHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>关于</h2><div class="sgrid"><div class="sfield"><label>版本</label><div class="aboutline">WIN7 Harness v${esc(p.version)}</div></div><div class="sfield"><label>WebView2 运行时</label><div class="aboutline">${esc(p.runtime)}</div></div><div class="sfield"><label>配置文件</label><div class="aboutline">${esc(p.config_path)}</div></div></div><div class="divider"></div><p class="help">工作区、扩展、用量、诊断、通知、并列比较和远程指挥台已纳入设置页统一管理。</p><div class="settings-actions mt12" ><button data-onclick="showView('chat')">返回对话</button></div></div>`}
 function fmtNum(n){n=Number(n||0);if(n>=1e9)return (n/1e9).toFixed(1)+'B';if(n>=1e6)return (n/1e6).toFixed(1)+'M';if(n>=1e3)return (n/1e3).toFixed(1)+'k';return String(n)}
 function money(n){return '$'+(Number(n||0)).toFixed(4)}
-async function renderUsage(){const c=sectionTarget('usageContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取用量…</div>';try{const u=await window.usage()||{};if(!u.ready){c.innerHTML='<div class="settings-card"><h2>用量与成本</h2><p class="help">'+esc(u.note||'尚未配置模型或没有可用引擎。')+'</p></div>';return}const tools=u.tool_stats||[];const toolRows=tools.map(t=>`<tr><td><code class="txt-accent2">${esc(t.name)}</code></td><td>${t.calls}</td><td>${t.fails}</td><td>${t.avg_ms}ms</td><td>${t.max_ms}ms</td><td>${t.total_ms}ms</td></tr>`).join('')||'<tr><td colspan="6" class="txt-muted">还没有工具调用数据。</td></tr>';c.innerHTML=`<div class="settings-card"><h2>本会话总览</h2><div class="sgrid three"><div class="sfield"><label>估算费用</label><div class="aboutline stat-accent" >${money(u.cost)}</div><span class="help">未命中缓存时约 ${money(u.cost_plain)}</span></div><div class="sfield"><label>模型调用</label><div class="aboutline stat" >${u.turns}</div><span class="help">轮次</span></div><div class="sfield"><label>token</label><div class="aboutline stat" >${fmtNum(u.tok_in+u.tok_out)}</div><span class="help">${fmtNum(u.tok_in)} 输入 / ${fmtNum(u.tok_out)} 输出</span></div></div><div class="sgrid mt14" ><div class="sfield"><label>提示缓存</label><div class="aboutline">${((u.hit_rate||0)*100).toFixed(0)}% 累计 · 最近 ${((u.last_hit||0)*100).toFixed(0)}%</div><span class="help">缓存命中 ${fmtNum(u.cached)} token</span></div><div class="sfield"><label>上下文</label><div class="aboutline">稳定前缀 ${fmtNum(u.prefix_chars)} / ${fmtNum(u.prefix_total)} chars · 压缩 ${u.compact_count||0} 次</div></div><div class="sfield"><label>模型路由</label><div class="aboutline">${u.router_on?'开启':'关闭'}${u.fast_model?' · '+esc(u.fast_model):''}</div><span class="help">快速 ${u.fast_turns||0} 轮 · 子代理 ${u.sub_turns||0} 轮</span></div></div><div class="divider"></div><div class="sgrid"><div class="sfield"><label>耗时归因</label><div class="aboutline">${esc(u.break_line||'—')}</div></div><div class="sfield"><label>吞吐</label><div class="aboutline">${esc(u.throughput||'—')}</div></div></div></div><div class="settings-card"><h2>工具耗时 <small>按总耗时排序</small></h2><div class="overflow-auto"><table class="usage-table"><thead><tr><th>工具</th><th>调用</th><th>失败</th><th>平均</th><th>最大</th><th>总计</th></tr></thead><tbody>${toolRows}</tbody></table></div></div><p id="usageMsg" class="settings-foot"></p>`;setUsageMsg('')}catch(e){c.innerHTML='<div class="settings-card"><h2>用量读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
+const UC_CNY_RATE=7.2;
+function fmtCost(usd){
+  const v=Number(usd||0)*(usageCurrency==='cny'?UC_CNY_RATE:1);
+  const sym=usageCurrency==='cny'?'¥':'$';
+  if(!(v>0))return sym+'0';
+  if(v<0.01)return sym+v.toFixed(4);
+  if(v<1)return sym+v.toFixed(3);
+  return sym+v.toFixed(2);
+}
+function fmtDur(ms){
+  ms=Math.max(0,Number(ms||0));
+  if(ms===0)return '0s';
+  if(ms<1000)return Math.round(ms)+'ms';
+  const s=ms/1000;
+  if(s<60)return (s>=10?Math.round(s):s.toFixed(1))+'s';
+  const m=Math.floor(s/60);
+  const remS=Math.round(s%60);
+  if(m<60)return remS>0?(m+'m'+remS+'s'):(m+'m');
+  const h=Math.floor(m/60);
+  const remM=m%60;
+  return remM>0?(h+'h'+remM+'m'):(h+'h');
+}
+function fmtRelTime(iso){
+  if(!iso)return '—';
+  const ts=Date.parse(iso);
+  if(!Number.isFinite(ts))return '—';
+  const diff=Math.max(0,Date.now()-ts);
+  const min=Math.floor(diff/60000);
+  if(min<1)return '刚刚';
+  if(min<60)return min+' 分钟前';
+  const hr=Math.floor(min/60);
+  if(hr<24)return hr+' 小时前';
+  const day=Math.floor(hr/24);
+  if(day<30)return day+' 天前';
+  return iso.slice(0,10);
+}
+function fmtPct(part,total){
+  if(!(total>0)||!(part>0))return '0%';
+  const p=part*100/total;
+  if(p<0.1)return '<0.1%';
+  return p.toFixed(1)+'%';
+}
+const UC_CAT_META={
+  system:{label:'系统提示词',color:'var(--uc-indigo)'},
+  tools_schema:{label:'工具定义',color:'var(--uc-orange)'},
+  user:{label:'用户消息',color:'var(--uc-green)'},
+  tool_calls:{label:'工具调用',color:'var(--uc-teal)'},
+  reasoning:{label:'模型思考',color:'var(--uc-violet)'},
+  answers:{label:'模型回复',color:'var(--uc-pink)'},
+  ttft:{label:'模型等待',color:'var(--uc-blue)'},
+  text:{label:'模型回复',color:'var(--uc-pink)'},
+  toolarg:{label:'工具参数',color:'var(--uc-amber)'},
+  tools:{label:'工具执行',color:'var(--uc-teal)'},
+  other:{label:'其他开销',color:'var(--uc-slate)'}
+};
+const UC_PALETTE=['var(--uc-blue)','var(--uc-teal)','var(--uc-orange)','var(--uc-violet)','var(--uc-green)','var(--uc-pink)','var(--uc-indigo)','var(--uc-amber)'];
+function ucColorClass(key){
+  if(UC_CAT_META[key])return 'uc-c-'+key;
+  let h=0;const s=String(key||'');
+  for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;
+  return 'uc-p-'+(Math.abs(h)%8);
+}
+function ucColorVar(key){
+  if(UC_CAT_META[key])return UC_CAT_META[key].color;
+  let h=0;const s=String(key||'');
+  for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;
+  return UC_PALETTE[Math.abs(h)%UC_PALETTE.length];
+}
+function renderDonutSVG(segments,centerTop,centerSub,small){
+  const valid=(segments||[]).filter(s=>Number(s.value)>0);
+  const total=valid.reduce((a,b)=>a+Number(b.value),0);
+  let arcs=[];
+  if(total>0){
+    let acc=0;
+    for(const s of valid){
+      const pct=Number(s.value)/total*100;
+      arcs.push({key:s.key,color:s.color||ucColorVar(s.key),len:pct,offset:100-acc+25});
+      acc+=pct;
+    }
+    if(arcs.length>1){
+      for(const a of arcs){
+        const cut=Math.min(0.25,a.len/4);
+        a.len=Math.max(0.1,a.len-cut*2);
+        a.offset-=cut;
+      }
+    }
+  }
+  const circles=arcs.length
+    ? arcs.map(a=>`<circle class="uc-donut-seg" data-uc-key="${esc(a.key)}" cx="21" cy="21" r="15.9155" stroke="${a.color}" stroke-dasharray="${a.len.toFixed(3)} ${(100-a.len).toFixed(3)}" stroke-dashoffset="${a.offset.toFixed(3)}"></circle>`).join('')
+    : '<circle class="uc-donut-track" cx="21" cy="21" r="15.9155"></circle>';
+  return `<div class="uc-donut${small?' uc-donut-sm':''}"><svg viewBox="0 0 42 42" aria-hidden="true">${circles}</svg><div class="uc-donut-center"><b>${esc(centerTop)}</b>${centerSub?`<span>${esc(centerSub)}</span>`:''}</div></div>`;
+}
+function renderSliceListHTML(rows){
+  if(!rows||!rows.length)return '<div class="uc-empty">暂无统计数据</div>';
+  return `<div class="uc-sl">${rows.map(r=>`<div class="uc-sl-row${r.dim?' uc-chip-dim':''}" data-uc-key="${esc(r.key)}"><div class="uc-sl-main"><i class="uc-dot ${ucColorClass(r.key)}"></i><span class="uc-sl-label">${esc(r.label)}</span><span class="uc-sl-pct">${esc(r.pct)}</span></div><div class="uc-sl-sub">${esc(r.sub)}</div></div>`).join('')}</div>`;
+}
+function renderTimingStripSVG(spans,totalMs){
+  const valid=(spans||[]).filter(s=>s&&Number(s.end_ms)>Number(s.start_ms));
+  if(!valid.length)return '';
+  let sum=0;for(const s of valid)sum+=Number(s.end_ms)-Number(s.start_ms);
+  if(!(sum>0))return '';
+  let x=0;
+  const rects=valid.map(s=>{
+    const dur=Number(s.end_ms)-Number(s.start_ms);
+    const w=dur/sum*1000;
+    const rx=x;x+=w;
+    const meta=UC_CAT_META[s.kind]||{label:s.kind,color:'var(--uc-slate)'};
+    return `<rect class="uc-tstrip-seg" data-uc-key="${esc(s.kind)}" x="${rx.toFixed(2)}" y="0" width="${Math.max(0.8,w).toFixed(2)}" height="12" fill="${meta.color}"><title>${esc(meta.label+' '+fmtDur(dur))}</title></rect>`;
+  }).join('');
+  const axisTotal=totalMs>0?totalMs:sum;
+  const ticks=[0,0.25,0.5,0.75,1].map(f=>`<span>${f===0?'0':fmtDur(axisTotal*f)}</span>`).join('');
+  return `<div class="uc-tstrip"><svg class="uc-tstrip-svg" viewBox="0 0 1000 12" preserveAspectRatio="none" aria-label="耗时时间条">${rects}</svg><div class="uc-tstrip-axis">${ticks}</div></div>`;
+}
+function renderStackedBarSVG(parts,winTokens,limitTokens){
+  const denom=winTokens>0?winTokens:Math.max(1,(parts||[]).reduce((a,b)=>a+Number(b.value||0),0));
+  let x=0;
+  const rects=(parts||[]).filter(p=>Number(p.value)>0).map(p=>{
+    const w=Math.min(1000-x,Number(p.value)/denom*1000);
+    const rx=x;x+=w;
+    const meta=UC_CAT_META[p.key]||{label:p.key,color:ucColorVar(p.key)};
+    return `<rect class="uc-stacked-seg" data-uc-key="${esc(p.key)}" x="${rx.toFixed(2)}" y="0" width="${Math.max(1,w).toFixed(2)}" height="14" fill="${meta.color}"><title>${esc(meta.label+' ≈'+fmtNum(p.value))}</title></rect>`;
+  }).join('');
+  let limitLine='';
+  if(limitTokens>0&&winTokens>0&&limitTokens<winTokens){
+    const lx=(limitTokens/winTokens*1000).toFixed(2);
+    limitLine=`<line x1="${lx}" y1="0" x2="${lx}" y2="14" stroke="var(--status-warn)" stroke-width="2"><title>自动压缩阈值 ≈${fmtNum(limitTokens)}</title></line>`;
+  }
+  return `<svg class="uc-stacked-svg" viewBox="0 0 1000 14" preserveAspectRatio="none" aria-label="当前上下文占比条">${rects}${limitLine}</svg>`;
+}
+function shiftDayStr(dayStr,deltaDays){
+  const parts=String(dayStr||'').split('-').map(Number);
+  if(parts.length!==3||!parts[0])return '';
+  const dt=new Date(parts[0],parts[1]-1,parts[2]);
+  dt.setDate(dt.getDate()+deltaDays);
+  const y=dt.getFullYear(),m=String(dt.getMonth()+1).padStart(2,'0'),d=String(dt.getDate()).padStart(2,'0');
+  return y+'-'+m+'-'+d;
+}
+function render7DayChartSVG(daysList,todayStr){
+  const byKey={};for(const d of (daysList||[]))byKey[d.key]=d;
+  const cols=[];
+  for(let i=-6;i<=0;i++){
+    const k=shiftDayStr(todayStr,i);
+    cols.push({key:k,entry:byKey[k]||{tokens:0,cost_usd:0,sessions:0}});
+  }
+  const hasData=cols.some(c=>Number(c.entry.tokens)>0||Number(c.entry.cost_usd)>0);
+  if(!hasData)return '<div class="uc-empty">近 7 天暂无用量数据</div>';
+  let maxTok=0,maxCost=0;
+  for(const c of cols){
+    if(Number(c.entry.tokens)>maxTok)maxTok=Number(c.entry.tokens);
+    if(Number(c.entry.cost_usd)>maxCost)maxCost=Number(c.entry.cost_usd);
+  }
+  const top=16,bot=126,h=bot-top,left=42,right=316,w=right-left,step=w/cols.length;
+  const grids=[0,0.25,0.5,0.75,1].map(f=>{
+    const y=(bot-h*f).toFixed(1);
+    const tLbl=f===0?'0':fmtNum(Math.round(maxTok*f));
+    const cLbl=maxCost>0?(f===0?'0':fmtCost(maxCost*f)):'—';
+    return `<line class="uc-7d-grid" x1="${left}" y1="${y}" x2="${right}" y2="${y}"></line><text class="uc-7d-axis" x="${left-4}" y="${Number(y)+3}" text-anchor="end">${esc(tLbl)}</text><text class="uc-7d-axis" x="${right+4}" y="${Number(y)+3}" text-anchor="start">${esc(cLbl)}</text>`;
+  }).join('');
+  const bars=cols.map((c,idx)=>{
+    const cx=left+idx*step+step/2;
+    const tok=Number(c.entry.tokens||0),cost=Number(c.entry.cost_usd||0);
+    const th=maxTok>0&&tok>0?Math.max(3,tok/maxTok*h):0;
+    const ch=maxCost>0&&cost>0?Math.max(3,cost/maxCost*h):0;
+    const tip=`${c.key}\nToken ${fmtNum(tok)}\n费用 ${fmtCost(cost)}`;
+    return `<g><title>${esc(tip)}</title><rect class="uc-7d-bar-tok" x="${(cx-10).toFixed(1)}" y="${(bot-th).toFixed(1)}" width="9" height="${th.toFixed(1)}" rx="2"></rect><rect class="uc-7d-bar-cost" x="${(cx+1).toFixed(1)}" y="${(bot-ch).toFixed(1)}" width="9" height="${ch.toFixed(1)}" rx="2"></rect><text class="uc-7d-axis" x="${cx.toFixed(1)}" y="142" text-anchor="middle">${esc(c.key.slice(5))}</text></g>`;
+  }).join('');
+  return `<svg class="uc-7d-svg" viewBox="0 0 364 150" aria-label="近 7 天用量柱状图">${grids}${bars}</svg><div class="uc-7d-key"><span class="uc-7d-key-item"><i class="uc-dot uc-7d-sw-tok"></i>Token</span><span class="uc-7d-key-item"><i class="uc-dot uc-7d-sw-cost"></i>费用</span></div>`;
+}
+function renderHeatmapHTML(daysList,metric,selectedDay,todayStr){
+  const byKey={};for(const d of (daysList||[]))byKey[d.key]=d;
+  const parts=String(todayStr||'').split('-').map(Number);
+  const todayDt=parts.length===3?new Date(parts[0],parts[1]-1,parts[2]):new Date();
+  const wd=(todayDt.getDay()+6)%7; // Monday=0
+  const endSun=new Date(todayDt);endSun.setDate(todayDt.getDate()+(6-wd));
+  const totalWeeks=12;
+  const startMon=new Date(endSun);startMon.setDate(endSun.getDate()-(totalWeeks*7-1));
+  const cols=[];let maxVal=0;
+  for(let w=0;w<totalWeeks;w++){
+    const col=[];
+    for(let r=0;r<7;r++){
+      const dt=new Date(startMon);dt.setDate(startMon.getDate()+w*7+r);
+      const y=dt.getFullYear(),m=String(dt.getMonth()+1).padStart(2,'0'),d=String(dt.getDate()).padStart(2,'0');
+      const k=y+'-'+m+'-'+d;
+      const future=k>todayStr;
+      const entry=byKey[k];
+      const val=entry?(metric==='sessions'?Number(entry.sessions||0):Number(entry.tokens||0)):0;
+      if(!future&&val>maxVal)maxVal=val;
+      col.push({key:k,future,entry,val});
+    }
+    cols.push(col);
+  }
+  const lvlOf=v=>!(v>0)||!(maxVal>0)?0:Math.min(4,Math.ceil(v/maxVal*4));
+  const colsHTML=cols.map((col,wi)=>{
+    const opens=wi===0||col[0].key.slice(0,7)!==col[6].key.slice(0,7)||col[0].key.slice(8)==='01';
+    const monLbl=opens?`<span class="uc-heat-mon">${Number(col[6].key.slice(5,7))}月</span>`:'';
+    const cells=col.map(c=>{
+      if(c.future)return '<span class="uc-heat-cell uc-heat-future" aria-hidden="true"></span>';
+      if(!c.entry||!(c.val>0))return `<span class="uc-heat-cell uc-heat-0" title="${esc(c.key)}"></span>`;
+      const lvl=lvlOf(c.val);
+      const on=selectedDay===c.key?' uc-heat-on':'';
+      const tip=`${c.key} · ${c.entry.sessions||0} 会话 · ${fmtNum(c.entry.tokens||0)} tok`;
+      return `<button type="button" class="uc-heat-cell uc-heat-${lvl}${on}" data-day="${esc(c.key)}" title="${esc(tip)}" aria-label="${esc(tip)}" data-onclick="toggleUsageHeatDay(this.dataset.day)"></button>`;
+    }).join('');
+    return `<div class="uc-heat-col">${monLbl}${cells}</div>`;
+  }).join('');
+  return `<div class="uc-heat-wrap"><div class="uc-heat-grid"><div class="uc-heat-wds"><span class="uc-heat-wd">一</span><span class="uc-heat-wd"></span><span class="uc-heat-wd">三</span><span class="uc-heat-wd"></span><span class="uc-heat-wd">五</span><span class="uc-heat-wd"></span><span class="uc-heat-wd"></span></div>${colsHTML}</div><div class="uc-heat-legend"><span>少</span><span class="uc-heat-cell uc-heat-0"></span><span class="uc-heat-cell uc-heat-1"></span><span class="uc-heat-cell uc-heat-2"></span><span class="uc-heat-cell uc-heat-3"></span><span class="uc-heat-cell uc-heat-4"></span><span>多</span></div></div>`;
+}
+function renderTallyCardHTML(title,iconName,items,kind,selectedName,summaryText){
+  const list=(items||[]).slice(0,24);
+  const maxV=list.reduce((m,x)=>Math.max(m,Number(x.count!=null?x.count:x.tokens||0)),0);
+  const rows=list.length?list.map(x=>{
+    const val=Number(x.count!=null?x.count:x.tokens||0);
+    const pct=maxV>0?Math.max(4,Math.round(val*100/maxV)):0;
+    const on=selectedName===x.name?' active':'';
+    const countTxt=x.count!=null?('×'+fmtNum(val)):(fmtNum(val)+' · '+x.sessions+' 会话');
+    const color=ucColorVar(x.name);
+    return `<button type="button" class="uc-tally-row${on}" data-kind="${esc(kind)}" data-name="${esc(x.name)}" data-onclick="toggleUsageOvPick(this.dataset.kind,this.dataset.name)"><div class="uc-tally-top"><i class="uc-dot uc-dot-round ${ucColorClass(x.name)}"></i><span class="uc-tally-name">${esc(x.name)}</span><span class="uc-tally-count">${esc(countTxt)}</span></div><svg class="uc-tally-bar-svg" viewBox="0 0 100 3" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="${pct}" height="3" rx="1.5" fill="${color}" opacity="0.55"></rect></svg></button>`;
+  }).join(''):'<div class="uc-empty">暂无记录</div>';
+  return `<div class="uc-card uc-ov-tile"><div class="uc-card-head"><span class="uc-card-title">${ico(iconName,'ico-sm')}${esc(title)}</span><span class="uc-card-meta">${esc(summaryText)}</span></div><div class="uc-ov-tile-body">${rows}</div></div>`;
+}
+function renderSessionCardHTML(s){
+  const pct=s.context_window>0?Math.min(100,Math.round((s.context_total||0)*100/s.context_window)):0;
+  const donut=renderDonutSVG((s.parts||[]).map(p=>({key:p.key,value:p.value})),pct+'%',fmtNum(s.context_total||0),true);
+  const curTag=s.current?'<span class="uc-sess-tag uc-sess-tag-cur">当前</span>':'';
+  const archTag=s.archived?'<span class="uc-sess-tag">已归档</span>':'';
+  const grpTag=s.group?`<span class="uc-sess-tag">${esc(s.group)}</span>`:'';
+  const prev=s.last_user?`<div class="uc-sess-preview">最后消息：${esc(s.last_user)}</div>`:'';
+  return `<button type="button" class="uc-sess-card${s.current?' current':''}" data-id="${esc(s.id)}" data-onclick="openUsageSession(this.dataset.id)"><div class="uc-sess-head"><span class="uc-sess-title">${esc(s.title||'未命名会话')}</span><span class="uc-sess-time">${esc(fmtRelTime(s.updated))}</span></div><div class="uc-sess-tags">${curTag}${archTag}${grpTag}</div><div class="uc-sess-body">${donut}<div class="uc-sess-stats"><div class="uc-sess-stat"><span>轮次 / 步数</span><b>${s.turns||0} 轮 · ${s.steps||0} 步</b></div><div class="uc-sess-stat"><span>Token 总用量</span><b>${fmtNum(s.tokens||0)}</b></div><div class="uc-sess-stat"><span>预估费用</span><b>${fmtCost(s.cost_usd||0)}</b></div></div></div>${prev}</button>`;
+}
+function bindUsageHoverSync(root){
+  if(!root||root._ucHoverBound)return;
+  root._ucHoverBound=true;
+  root.addEventListener('mouseover',e=>{
+    const box=e.target&&e.target.closest?e.target.closest('[data-uc-hover]'):null;
+    const item=e.target&&e.target.closest?e.target.closest('[data-uc-key]'):null;
+    if(!box||!item)return;
+    const key=item.getAttribute('data-uc-key');
+    box.classList.add('uc-hover-on');
+    box.querySelectorAll('[data-uc-key]').forEach(el=>el.classList.toggle('is-active',el.getAttribute('data-uc-key')===key));
+  });
+  root.addEventListener('mouseout',e=>{
+    const box=e.target&&e.target.closest?e.target.closest('[data-uc-hover]'):null;
+    if(!box)return;
+    if(e.relatedTarget&&box.contains(e.relatedTarget)){
+      if(!e.relatedTarget.closest||!e.relatedTarget.closest('[data-uc-key]')){
+        box.classList.remove('uc-hover-on');
+        box.querySelectorAll('.is-active').forEach(el=>el.classList.remove('is-active'));
+      }
+      return;
+    }
+    box.classList.remove('uc-hover-on');
+    box.querySelectorAll('.is-active').forEach(el=>el.classList.remove('is-active'));
+  });
+}
+function setUsageMode(m){usageMode=m==='overview'?'overview':'session';renderUsage()}
+function setUsageCurrency(c){usageCurrency=c==='cny'?'cny':'usd';lsSet('win7h.usage.currency',usageCurrency);renderUsage()}
+function setUsageRange(r){usageRange=r||'30d';usageOverviewCache=null;renderUsage()}
+function setUsageHeatMetric(m){usageHeatMetric=m==='sessions'?'sessions':'tokens';renderUsageOverviewView()}
+function toggleUsageHeatDay(d){usageDay=(usageDay===d?'':d);renderUsageOverviewView()}
+function setUsageOvCoverage(v){usageCoverage=v||'all';usageOverviewCache=null;renderUsage()}
+function setUsageOvSort(s){usageSort=s||'recent';renderUsageOverviewView()}
+function setUsageOvSearch(v){usageQuery=v||'';renderUsageOverviewList()}
+function toggleUsageOvGroup(g){usageGroup=(usageGroup===g?'':g);renderUsageOverviewView()}
+function toggleUsageOvPick(kind,name){
+  if(kind==='group'){toggleUsageOvGroup(name);return}
+  if(usagePick&&usagePick.kind===kind&&usagePick.name===name)usagePick=null;
+  else usagePick={kind,name};
+  renderUsageOverviewView();
+}
+function clearUsageOvFilters(){usageDay='';usageGroup='';usagePick=null;usageQuery='';renderUsageOverviewView()}
+async function openUsageSession(id){
+  if(!id)return;
+  if(busy){showToast('当前会话正在生成，请先停止后再切换',true);return}
+  await selectSession(id);
+}
+function renderUsageHeaderHTML(showRange){
+  const rangeBtns=showRange?`<div class="uc-seg" role="group" aria-label="时间范围">${[['today','今天'],['7d','近 7 天'],['30d','近 30 天'],['all','全部']].map(([k,lbl])=>`<button type="button" class="uc-seg-btn${usageRange===k?' active':''}" data-range="${k}" data-onclick="setUsageRange(this.dataset.range)">${lbl}</button>`).join('')}</div>`:'';
+  return `<div class="uc-head"><div class="uc-seg" role="group" aria-label="视图模式"><button type="button" class="uc-seg-btn${usageMode==='session'?' active':''}" data-onclick="setUsageMode('session')">本会话</button><button type="button" class="uc-seg-btn${usageMode==='overview'?' active':''}" data-onclick="setUsageMode('overview')">跨会话洞察</button></div><div class="uc-head-right">${rangeBtns}<div class="uc-seg" role="group" aria-label="币种"><button type="button" class="uc-seg-btn${usageCurrency==='usd'?' active':''}" data-onclick="setUsageCurrency('usd')">$ USD</button><button type="button" class="uc-seg-btn${usageCurrency==='cny'?' active':''}" data-onclick="setUsageCurrency('cny')">¥ CNY</button></div><button type="button" class="uc-pill uc-pill-btn" data-onclick="setSettingsTab('budget')">${ico('i-gear','ico-sm')}单价与预算</button></div></div>`;
+}
+function renderUsageTokenCardHTML(parts,tokIn,tokOut,hitRate,subMeta){
+  const list=(parts||[]).filter(p=>Number(p.value)>0);
+  const total=list.reduce((a,b)=>a+Number(b.value),0)||((tokIn||0)+(tokOut||0));
+  const segs=list.map(p=>({key:p.key,value:p.value}));
+  const rows=list.map(p=>{
+    const meta=UC_CAT_META[p.key]||{label:p.key};
+    return {key:p.key,label:meta.label,pct:fmtPct(p.value,total),sub:'≈'+fmtNum(p.value)};
+  });
+  const hitTxt=hitRate!=null?`缓存命中 ${Number(hitRate).toFixed(1)}%`:(subMeta||'');
+  return `<div class="uc-card" data-uc-hover="tokens"><div class="uc-card-head"><span class="uc-card-title">${ico('i-spark','ico-sm')}Token 统计</span>${hitTxt?`<span class="uc-card-meta">${esc(hitTxt)}</span>`:''}</div><div class="uc-donut-row">${renderDonutSVG(segs,fmtNum(total),'总用量',false)}${renderSliceListHTML(rows)}</div></div>`;
+}
+function renderUsageTimingCardHTML(tm,note){
+  tm=tm||{};
+  const wall=Number(tm.wall_ms||0);
+  const ttft=Number(tm.ttft_ms||0),reason=Number(tm.reasoning_ms||0),txt=Number(tm.text_ms||0),targ=Number(tm.tool_arg_ms||0),tools=Number(tm.tool_ms||0);
+  const known=ttft+reason+txt+targ+tools;
+  const other=Math.max(0,wall-known);
+  const segs=[
+    {key:'ttft',value:ttft,label:'模型等待',sub:`${fmtDur(ttft)} · ${tm.model_calls||0} 次`},
+    {key:'reasoning',value:reason,label:'模型思考',sub:`${fmtDur(reason)} · ${tm.reasoning_blocks||0} 段`},
+    {key:'text',value:txt,label:'模型回复',sub:`${fmtDur(txt)} · ${tm.text_blocks||0} 段`},
+    {key:'toolarg',value:targ,label:'工具参数',sub:`${fmtDur(targ)} · ${tm.tool_arg_blocks||0} 次`},
+    {key:'tools',value:tools,label:'工具执行',sub:`${fmtDur(tools)} · ${tm.tool_calls||0} 次`},
+    {key:'other',value:other,label:'其他开销',sub:fmtDur(other)}
+  ];
+  const rows=segs.map(s=>({key:s.key,label:s.label,pct:fmtPct(s.value,wall),sub:wall>0?s.sub:'—',dim:!(s.value>0)}));
+  const tps=Number(tm.tps||0);
+  const meta=tps>0?`输出速度 ${tps>=10?Math.round(tps):tps.toFixed(1)} tok/s`:(note||'');
+  return `<div class="uc-card" data-uc-hover="timing"><div class="uc-card-head"><span class="uc-card-title">${ico('i-clock','ico-sm')}耗时统计</span>${meta?`<span class="uc-card-meta">${esc(meta)}</span>`:''}</div><div class="uc-donut-row">${renderDonutSVG(segs.filter(s=>s.value>0),wall>0?fmtDur(wall):'—','活跃时长',false)}${renderSliceListHTML(rows)}</div>${renderTimingStripSVG(tm.spans,wall)}</div>`;
+}
+function renderUsageSessionView(u){
+  const c=sectionTarget('usageContent');if(!c)return;
+  if(!u.ready){
+    const sc=u.session_count||0;
+    c.innerHTML=renderUsageHeaderHTML(false)+`<div class="uc-card"><div class="uc-card-head"><span class="uc-card-title">${ico('i-spark','ico-sm')}本会话用量与成本</span></div><p class="help">${esc(u.note||'尚未配置模型或当前会话没有可用引擎。')}</p><div class="settings-actions mt12"><button type="button" class="primary" data-onclick="setSettingsTab('model')">去配置模型</button>${sc>0?'<button type="button" data-onclick="setUsageMode(\'overview\')">查看跨会话洞察（'+sc+' 个会话）</button>':''}</div></div><p id="usageMsg" class="settings-foot"></p>`;
+    return;
+  }
+  const cs=u.context_stats||{};
+  const topTools=(cs.top_tools||[]).slice(0,5);
+  const topCmds=(cs.top_commands||[]).slice(0,5);
+  const toolChips=topTools.length?topTools.map(x=>`<span class="uc-chip"><i class="uc-dot ${ucColorClass(x.name)}"></i><span>${esc(x.name)}</span><b>${x.count}</b></span>`).join(''):'<span class="help">暂无工具调用</span>';
+  const cmdChips=topCmds.length?topCmds.map(x=>`<span class="uc-chip"><i class="uc-dot ${ucColorClass(x.name)}"></i><span>${esc(x.name)}</span><b>${x.count}</b></span>`).join(''):'<span class="help">暂无命令执行</span>';
+  const ioTotal=(cs.user_inputs||0)+(cs.file_reads||0)+(cs.file_writes||0)+(cs.file_searches||0)+(cs.images||0);
+  const totalTok=(u.tok_in||0)+(u.tok_out||0);
+  const subTok=(u.sub_tok_in||0)+(u.sub_tok_out||0);
+  const fastTok=(u.fast_tok_in||0)+(u.fast_tok_out||0);
+  const totalCost=(u.cost||0)+(u.sub_cost||0)+(u.fast_cost||0);
+  const pr=u.pricing||{};
+  const priceTag=pr.precise?`自定义单价（输入 ${fmtCost(pr.in)}/M · 输出 ${fmtCost(pr.out)}/M）`:`按保守默认价估算（输入 ${fmtCost(pr.in||1)}/M · 输出 ${fmtCost(pr.out||3)}/M）`;
+  const savedCost=Math.max(0,(u.cost_plain||0)-(u.cost||0));
+  const bg=u.budget||{};
+  const budgetNote=bg.limit_cost>0||bg.limit_tokens>0?`<span class="uc-pill${bg.exceeded?' uc-pill-bad':(bg.warn?' uc-pill-warn':'')}">预算已用 ${Math.round((bg.used_ratio||0)*100)}%</span>`:'';
+
+  const statsCard=`<div class="uc-card"><div class="uc-card-head"><span class="uc-card-title">${ico('i-list','ico-sm')}会话统计</span><span class="uc-card-meta">${esc(u.model||'—')}</span>${budgetNote}</div><div class="uc-core"><div class="uc-core-tile uc-core-turns"><b>${u.turns||0}</b><span>调用轮次</span></div><div class="uc-core-tile uc-core-steps"><b>${cs.steps||0}</b><span>执行步数</span></div><div class="uc-core-tile uc-core-skills"><b>${cs.skill_loads||0}</b><span>技能加载</span></div><div class="uc-core-tile uc-core-answers"><b>${cs.answers||0}</b><span>模型回答</span></div><div class="uc-core-tile uc-core-events"><span>上下文事件</span><div class="uc-core-events-row"><span class="uc-ev-inject">前缀稳定 ${fmtNum(u.prefix_chars||0)}/${fmtNum(u.prefix_total||0)}</span><span class="uc-ev-sep">/</span><span class="uc-ev-compact">压缩 ${u.compact_count||0}</span><span class="uc-ev-sep">/</span><span class="uc-ev-prune">断开 ${u.prefix_breaks||0}</span></div></div></div><div class="uc-ledger"><div class="uc-ledger-block"><div class="uc-ledger-head"><b>输入与文件活动</b><span class="uc-ledger-total">${ioTotal}</span></div><div class="uc-chips"><span class="uc-chip"><i class="uc-dot uc-c-user"></i><span>用户输入</span><b>${cs.user_inputs||0}</b></span><span class="uc-chip"><i class="uc-dot uc-c-read"></i><span>读文件</span><b>${cs.file_reads||0}</b></span><span class="uc-chip"><i class="uc-dot uc-c-write"></i><span>写文件</span><b>${cs.file_writes||0}</b></span><span class="uc-chip${cs.file_searches?'':' uc-chip-dim'}"><i class="uc-dot uc-c-search"></i><span>搜索</span><b>${cs.file_searches||0}</b></span>${cs.images?`<span class="uc-chip"><i class="uc-dot uc-c-image"></i><span>图片</span><b>${cs.images}</b></span>`:''}</div></div><div class="uc-ledger-block"><div class="uc-ledger-head"><b>工具调用</b><span class="uc-ledger-total">${cs.tool_calls||0}</span></div><div class="uc-chips">${toolChips}</div></div><div class="uc-ledger-block"><div class="uc-ledger-head"><b>命令执行</b><span class="uc-ledger-total">${cs.command_runs||0}</span></div><div class="uc-chips">${cmdChips}</div></div><div class="uc-ledger-block"><div class="uc-ledger-head"><b>用量与费用</b><span class="uc-ledger-total">${fmtNum(totalTok+subTok+fastTok)} / ${fmtCost(totalCost)}</span></div><div class="uc-fleet-rows"><div class="uc-fleet-row"><span>主对话（输入 ${fmtNum(u.tok_in||0)} / 输出 ${fmtNum(u.tok_out||0)}）</span><b>${fmtNum(totalTok)} / ${fmtCost(u.cost||0)}</b></div><div class="uc-fleet-row"><span>轻任务路由（${u.router_on?(u.fast_model||'已开启'):'关闭'} · ${u.fast_turns||0} 轮）</span><b>${fastTok?fmtNum(fastTok)+' / '+fmtCost(u.fast_cost||0):'—'}</b></div><div class="uc-fleet-row"><span>子代理（${u.sub_turns||0} 轮）</span><b>${subTok?fmtNum(subTok)+' / '+fmtCost(u.sub_cost||0):'—'}</b></div></div></div></div><div class="uc-billing-strip"><span>缓存命中：<b>${((u.hit_rate||0)*100).toFixed(1)}%</b> 累计（最近 ${((u.last_hit||0)*100).toFixed(1)}%，命中 ${fmtNum(u.cached||0)} tok）</span><span>无缓存需 <b>${fmtCost(u.cost_plain||0)}</b>，已省 <b>${fmtCost(savedCost)}</b></span><span>${esc(priceTag)}</span></div></div>`;
+
+  const twoCol=`<div class="uc-two-col">${renderUsageTokenCardHTML(u.token_parts,u.tok_in,u.tok_out,(u.hit_rate||0)*100)}${renderUsageTimingCardHTML(u.timing,u.throughput)}</div>`;
+
+  const cc=u.current_context||{};
+  const ccParts=cc.parts||[];
+  const ccTotal=Number(cc.total||0);
+  const ccWin=Number(cc.window||0);
+  const ccLegend=ccParts.map(p=>{
+    const meta=UC_CAT_META[p.key]||{label:p.key};
+    return `<div class="uc-legend-item" data-uc-key="${esc(p.key)}"><i class="uc-dot ${ucColorClass(p.key)}"></i><span class="uc-legend-name">${esc(meta.label)}</span><span class="uc-legend-val">≈${fmtNum(p.value)} · ${fmtPct(p.value,ccWin||ccTotal)}</span></div>`;
+  }).join('');
+  const secs=(cc.prompt_sections||[]).map(s=>`<div class="uc-prompt-sec"><span>${esc(s.title||s.id)}</span><small>≈${fmtNum(s.tokens||0)} tok · ${s.stable?'稳定':'动态'}</small></div>`).join('');
+  const ctxCard=`<div class="uc-card" data-uc-hover="ctx"><div class="uc-card-head"><span class="uc-card-title">${ico('i-panel','ico-sm')}当前上下文</span><span class="uc-card-meta">${esc(u.model||'—')}${cc.limit?' · 压缩阈值 ≈'+fmtNum(cc.limit):''}</span></div><div class="uc-ctx-hero"><b>≈${fmtNum(ccTotal)}</b><span>/ ${ccWin?fmtNum(ccWin):'—'} tokens</span><span class="uc-ctx-pct"><b>${Number(cc.occupancy_pct||0).toFixed(1)}%</b>已占用</span></div>${renderStackedBarSVG(ccParts,ccWin,cc.limit)}<div class="uc-legend">${ccLegend||'<span class="help">暂无上下文内容</span>'}</div>${secs?`<details class="uc-prompt-details"><summary>系统提示分段明细（${cc.prompt_sections.length} 段）</summary><div class="uc-prompt-list">${secs}</div></details>`:''}</div>`;
+
+  const tools=u.tool_stats||[];
+  const toolRows=tools.map(t=>`<tr><td><code class="txt-accent2">${esc(t.name)}</code></td><td>${t.calls}</td><td>${t.fails}</td><td>${t.avg_ms}ms</td><td>${t.max_ms}ms</td><td>${t.total_ms}ms</td></tr>`).join('')||'<tr><td colspan="6" class="txt-muted">还没有工具调用数据。</td></tr>';
+  const toolTable=`<div class="uc-card"><div class="uc-card-head"><span class="uc-card-title">${ico('i-tool','ico-sm')}工具耗时明细</span><span class="uc-card-meta">按总耗时降序</span></div><div class="overflow-auto"><table class="usage-table"><thead><tr><th>工具</th><th>调用</th><th>失败</th><th>平均</th><th>最大</th><th>总计</th></tr></thead><tbody>${toolRows}</tbody></table></div></div>`;
+
+  c.innerHTML=renderUsageHeaderHTML(false)+statsCard+twoCol+ctxCard+toolTable+'<p id="usageMsg" class="settings-foot"></p>';
+  c.querySelectorAll('[data-uc-hover]').forEach(bindUsageHoverSync);
+  setUsageMsg('');
+}
+function renderUsageOverviewView(){
+  const c=sectionTarget('usageContent');const ov=usageOverviewCache;
+  if(!c||!ov)return;
+  const sum=ov.summary||{};
+  const tm=ov.timing||{};
+  const kpis=`<div class="uc-ov-kpis"><div class="uc-ov-kpi"><span class="uc-ov-kpi-label">全部会话</span><span class="uc-ov-kpi-val">${sum.sessions||0}</span><span class="uc-ov-kpi-sub">已归档 ${sum.archived_count||0} 个</span></div><div class="uc-ov-kpi"><span class="uc-ov-kpi-label">Token 消耗</span><span class="uc-ov-kpi-val">${fmtNum(sum.tokens||0)}</span><span class="uc-ov-kpi-sub">轮次 ${fmtNum(sum.turns||0)}</span></div><div class="uc-ov-kpi"><span class="uc-ov-kpi-label">预估费用</span><span class="uc-ov-kpi-val">${fmtCost(sum.cost_usd||0)}</span><span class="uc-ov-kpi-sub">${sum.priced_sessions||0}/${sum.sessions||0} 个会话</span></div><div class="uc-ov-kpi"><span class="uc-ov-kpi-label">缓存命中</span><span class="uc-ov-kpi-val">${Number(sum.cache_hit||0).toFixed(1)}%</span><span class="uc-ov-kpi-sub">含 ${sum.usage_sessions||0} 个会话</span></div><div class="uc-ov-kpi"><span class="uc-ov-kpi-label">工具调用</span><span class="uc-ov-kpi-val">${fmtNum(sum.tool_calls||0)}</span><span class="uc-ov-kpi-sub">耗时 ${fmtDur(sum.tools_ms||0)}</span></div><div class="uc-ov-kpi"><span class="uc-ov-kpi-label">活跃时长</span><span class="uc-ov-kpi-val">${fmtDur(sum.wall_ms||0)}</span><span class="uc-ov-kpi-sub">模型调用 ${fmtNum(sum.model_calls||0)}</span></div></div>`;
+  const chartCard=`<div class="uc-card"><div class="uc-card-head"><span class="uc-card-title">${ico('i-spark','ico-sm')}近 7 天用量</span></div>${render7DayChartSVG(ov.days,ov.today)}</div>`;
+  const heatCard=`<div class="uc-card"><div class="uc-card-head"><span class="uc-card-title">${ico('i-clock','ico-sm')}活跃度</span><div class="uc-seg uc-card-meta"><button type="button" class="uc-seg-btn${usageHeatMetric==='sessions'?' active':''}" data-onclick="setUsageHeatMetric('sessions')">会话</button><button type="button" class="uc-seg-btn${usageHeatMetric==='tokens'?' active':''}" data-onclick="setUsageHeatMetric('tokens')">Token</button></div></div>${renderHeatmapHTML(ov.days,usageHeatMetric,usageDay,ov.today)}</div>`;
+  const firstRow=`<div class="uc-ov-first">${kpis}${chartCard}${heatCard}</div>`;
+
+  const twoCol=`<div class="uc-two-col">${renderUsageTokenCardHTML(ov.token_parts,0,0,null,'跨会话汇总')}${renderUsageTimingCardHTML(tm,'跨会话汇总')}</div>`;
+
+  const grpItems=(ov.groups||[]).map(g=>({name:g.name,tokens:g.tokens,sessions:g.sessions}));
+  const grpTotalTok=grpItems.reduce((a,b)=>a+Number(b.tokens||0),0);
+  const toolItems=ov.tools||[];
+  const toolTotal=toolItems.reduce((a,b)=>a+Number(b.count||0),0);
+  const cmdItems=ov.commands||[];
+  const cmdTotal=cmdItems.reduce((a,b)=>a+Number(b.count||0),0);
+  const tilesRow=`<div class="uc-ov-tiles">${renderTallyCardHTML('工作区分组','i-folder',grpItems,'group',usageGroup,`${grpItems.length} 个分组 · ${fmtNum(grpTotalTok)}`)}${renderTallyCardHTML('工具调用','i-tool',toolItems,'tool',usagePick&&usagePick.kind==='tool'?usagePick.name:'',`${toolItems.length} 个工具 · ${fmtNum(toolTotal)} 次`)}${renderTallyCardHTML('命令执行','i-terminal',cmdItems,'cmd',usagePick&&usagePick.kind==='cmd'?usagePick.name:'',`${cmdItems.length} 个程序 · ${fmtNum(cmdTotal)} 次`)}</div>`;
+
+  const bar=`<div class="uc-ov-bar"><span class="uc-ov-bar-title">会话</span><span id="ucOvCount" class="uc-ov-count">0</span><input id="ucOvSearch" class="uc-ov-search" type="search" placeholder="搜索会话标题、分组或消息…" value="${esc(usageQuery)}" data-oninput="setUsageOvSearch(this.value)"><select class="uc-ov-select" aria-label="会话范围" data-onchange="setUsageOvCoverage(this.value)">${selOpts([['all','全部会话'],['active','仅未归档'],['archived','仅已归档']],usageCoverage)}</select><div class="uc-seg"><button type="button" class="uc-seg-btn${usageSort==='recent'?' active':''}" data-onclick="setUsageOvSort('recent')">最近更新</button><button type="button" class="uc-seg-btn${usageSort==='tokens'?' active':''}" data-onclick="setUsageOvSort('tokens')">Token 总用量</button><button type="button" class="uc-seg-btn${usageSort==='context'?' active':''}" data-onclick="setUsageOvSort('context')">当前上下文</button></div></div>`;
+
+  c.innerHTML=renderUsageHeaderHTML(true)+firstRow+twoCol+tilesRow+bar+'<div id="ucOvListWrap"></div><p id="usageMsg" class="settings-foot"></p>';
+  c.querySelectorAll('[data-uc-hover]').forEach(bindUsageHoverSync);
+  renderUsageOverviewList();
+  setUsageMsg('');
+}
+function renderUsageOverviewList(){
+  const ov=usageOverviewCache;const wrap=$('ucOvListWrap');
+  if(!ov||!wrap)return;
+  let list=(ov.sessions||[]).slice();
+  const q=usageQuery.trim().toLowerCase();
+  if(q)list=list.filter(s=>String(s.title||'').toLowerCase().includes(q)||String(s.group||'').toLowerCase().includes(q)||String(s.last_user||'').toLowerCase().includes(q));
+  if(usageDay)list=list.filter(s=>String(s.updated||'').slice(0,10)===usageDay||s.created_day===usageDay);
+  if(usageGroup)list=list.filter(s=>s.group===usageGroup);
+  if(usagePick){
+    if(usagePick.kind==='tool')list=list.filter(s=>(s.tools||[]).includes(usagePick.name));
+    if(usagePick.kind==='cmd')list=list.filter(s=>(s.commands||[]).includes(usagePick.name));
+  }
+  if(usageSort==='tokens')list.sort((a,b)=>(b.tokens||0)-(a.tokens||0));
+  else if(usageSort==='context')list.sort((a,b)=>(b.context_total||0)-(a.context_total||0));
+  else list.sort((a,b)=>(b.updated_ms||0)-(a.updated_ms||0));
+
+  const cnt=$('ucOvCount');
+  if(cnt)cnt.textContent=String(list.length);
+  const filterChips=(usageDay?`<button type="button" class="uc-ov-filter-chip" data-onclick="toggleUsageHeatDay('')">日期 ${esc(usageDay)} ×</button>`:'')+(usagePick?`<button type="button" class="uc-ov-filter-chip" data-onclick="clearUsageOvFilters()">${usagePick.kind==='tool'?'工具':'命令'} ${esc(usagePick.name)} ×</button>`:'');
+  const filterBar=filterChips?`<div class="uc-ov-chips">${filterChips}</div>`:'';
+  const groupChips=`<div class="uc-ov-chips"><button type="button" class="uc-ov-chip${!usageGroup?' active':''}" data-onclick="toggleUsageOvGroup('')">全部 ${ov.sessions?ov.sessions.length:0}</button>${(ov.groups||[]).map(g=>`<button type="button" class="uc-ov-chip${usageGroup===g.name?' active':''}" data-group="${esc(g.name)}" data-onclick="toggleUsageOvGroup(this.dataset.group)">${esc(g.name)} (${g.sessions})</button>`).join('')}</div>`;
+  const cardsGrid=list.length?`<div class="uc-ov-grid">${list.map(renderSessionCardHTML).join('')}</div>`:'<div class="uc-card"><div class="uc-empty">没有符合当前筛选条件的会话</div></div>';
+  wrap.innerHTML=filterBar+groupChips+cardsGrid;
+}
+async function renderUsage(){
+  const c=sectionTarget('usageContent');if(!c)return;
+  c.innerHTML='<div class="settings-card">正在读取用量…</div>';
+  try{
+    if(usageMode==='overview'){
+      usageOverviewCache=await window.usageOverview(usageRange,usageCoverage)||{};
+      renderUsageOverviewView();
+    }else{
+      const u=await window.usage()||{};
+      renderUsageSessionView(u);
+    }
+  }catch(e){
+    c.innerHTML=renderUsageHeaderHTML(usageMode==='overview')+'<div class="settings-card"><h2>用量读取失败</h2><p class="help">'+esc(e)+'</p></div>';
+  }
+}
 function setUsageMsg(s){const e=$('usageMsg');if(e)e.textContent=s||''}
 function renderDiagnosticIntro(){const c=sectionTarget('diagnosticsContent');if(!c)return;c.innerHTML='<div class="settings-card"><h2>离线自检</h2><p class="help">在客户机当前环境中运行 77 项自检，覆盖沙箱、工具、权限、索引、后台任务、远程台和更新校验。自检不会调用模型，可能创建一个临时工作区。</p><div class="settings-actions mt12" ><button id="diagBtn" class="primary" data-onclick="runDiagnostics()">运行自检</button></div></div>'}
 async function runDiagnostics(){const btn=$('diagBtn');const refresh=$('settingsRefresh');if(btn)btn.disabled=true;if(refresh)refresh.disabled=true;const c=sectionTarget('diagnosticsContent');if(c)c.innerHTML='<div class="settings-card">正在运行自检，请稍候…</div>';try{const r=await window.diagnostics()||{};if(c)c.innerHTML=`<div class="settings-card"><h2>自检结果 <small>${r.ok?'通过':'有失败'}</small></h2><div class="sgrid three"><div class="sfield"><label>通过</label><div class="aboutline stat-ok" >${r.pass}</div></div><div class="sfield"><label>失败</label><div class="aboutline stat-bad" >${r.fail}</div></div><div class="sfield"><label>跳过 / 总计</label><div class="aboutline stat" >${r.skip} / ${r.total}</div></div></div></div><div class="settings-card"><h2>明细</h2><pre class="diag-pre">${esc(r.text)}</pre></div>`}catch(e){if(c)c.innerHTML='<div class="settings-card"><h2>自检失败</h2><p class="help">'+esc(e)+'</p></div>'}finally{if(btn)btn.disabled=false;if(refresh)refresh.disabled=false}}
@@ -1350,7 +1772,7 @@ function addHook(){captureSettings();markSettingsDirty();const ev=gv('hook_event
 function removeHook(i){captureSettings();if(!appSettings.hooks)return;appSettings.hooks.splice(i,1);markSettingsDirty();renderSettings()}
 async function saveSettingsForm(){captureSettings();const payload=Object.assign({},appSettings,{hooks:appSettings.hooks||[]});try{const st=await window.saveSettings(payload);appSettings=await window.settings()||appSettings;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);clearSettingsDirty();renderSettings();setMsg('设置已保存。注意：当前会话已重建。','ok')}catch(e){setMsg('保存失败：'+e,'bad')}}
 async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(!st.ready)setStatus(st.note||'模型尚未配置');else setStatus('');showView('chat');refreshSideUsage();refreshBell();refreshTaskBoard();syncFullscreenState();const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();openSettingsTab('perm')})}catch(e){setStatus('初始化失败：'+e)}}
-async function refreshSideUsage(){if(!appState.ready)return;try{const u=await window.usage()||{};if(!u.ready)return;const el=$('sideUsage');if(el){const n=(u.tok_in||0)+(u.tok_out||0);el.textContent=n?fmtNum(n)+' tok':'—'}}catch(e){}}
+async function refreshSideUsage(){if(!appState.ready)return;try{const u=await window.usage()||{};if(!u.ready)return;const el=$('sideUsage');if(el){const n=(u.tok_in||0)+(u.tok_out||0);el.textContent=n?(fmtNum(n)+' tok'+(appSettings&&appSettings.cost_board?' · '+fmtCost(u.cost||0):'')):'—'}}catch(e){}}
 async function newSession(){if(busy)return;try{showView('chat');const st=await window.sessionNew();applyState(st);const cur=(st.workgroups&&st.workgroups.current)||defaultGroup||'';if(cur&&st.session_id){const st2=await window.sessionGroup(st.session_id,cur);applyState(st2);renderHistory(st2.history)}else renderHistory(st.history);setStatus(st.ready?'就绪 · 新会话':'模型未配置');refreshSideUsage()}catch(e){setStatus('新建会话失败：'+e)}}
 async function selectSession(id){if(busy||id===appState.session_id)return;try{showView('chat');const st=await window.sessionSelect(id);applyState(st);renderHistory(st.history);setStatus(st.ready?'就绪':'模型未配置');refreshSideUsage()}catch(e){setStatus('切换会话失败：'+e)}}
 function renderAttachments(){
