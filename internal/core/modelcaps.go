@@ -13,6 +13,10 @@ const (
 	DefaultAutoContextWindow = 128_000
 	DefaultAutoMaxOutput     = 8192
 	DefaultSmallMaxOutput    = 4096
+	// DefaultAutoMaxOutputCap 自动模式下单次回复长度的默认软顶：
+	// 部分端点在 /models 中会声明超大 max_output（如 393,216），直接全量请求易导致单轮耗时过长或费用失控；
+	// 需要超长输出时用户仍可在设置里手动选择 65,536。
+	DefaultAutoMaxOutputCap = 32_768
 )
 
 // SuggestModelCapabilities 按常见模型名给出保守建议。
@@ -132,6 +136,9 @@ func ResolveModelCapabilities(p Provider, model string) ModelCapabilities {
 	capOut := ctx / 3
 	if capOut < 512 {
 		capOut = 512
+	}
+	if capOut > DefaultAutoMaxOutputCap {
+		capOut = DefaultAutoMaxOutputCap
 	}
 	if maxOut > capOut {
 		maxOut = capOut

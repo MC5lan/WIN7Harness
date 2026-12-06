@@ -269,6 +269,8 @@
     $('s_model').value = 'claude-sonnet-4';
     $('s_model').dispatchEvent(new Event('input', { bubbles: true }));
     check('settings-model-auto-hint', $('s_ctxHint').textContent.indexOf('200K') >= 0, $('s_ctxHint').textContent);
+    check('settings-ctx-auto-label', $('s_ctx').options[0].textContent.indexOf('200K') >= 0, $('s_ctx').options[0].textContent);
+    check('settings-maxtok-auto-label', $('s_maxtok').options[0].textContent.indexOf('8,192') >= 0, $('s_maxtok').options[0].textContent);
     $('s_model').value = prevM;
     $('s_model').dispatchEvent(new Event('input', { bubbles: true }));
   }

@@ -1707,17 +1707,17 @@ function sectionTarget(id){return currentView==='settings'?ensureToolSection(id)
   document.querySelectorAll('.snavitem').forEach(b=>b.classList.toggle('active',b.dataset.tab===settingsTab))
 }
 function renderSettings(){const c=$('settingsContent');if(!c)return;const tool=TOOL_SETTINGS[settingsTab];updateSettingsActions(tool);syncSaveButton();setMsg('');if(tool){c.replaceChildren(ensureToolSection(tool.content));tool.render();return}if(!appSettings||!appSettings.providers){c.innerHTML='<div class="settings-card">设置加载失败。</div>';return}switch(settingsTab){case 'look':c.innerHTML=settingsLookHTML();break;case 'perm':c.innerHTML=settingsPermHTML();break;case 'network':c.innerHTML=settingsNetworkHTML();break;case 'budget':c.innerHTML=settingsBudgetHTML();break;case 'auto':c.innerHTML=settingsAutoHTML();break;case 'tools':c.innerHTML=settingsToolsHTML();break;default:c.innerHTML=settingsModelHTML();populateSettingsModels()}}function refreshSettingsSection(){renderSettings()}
-function collectProviderModels(){const providers=appSettings.providers||[];const active=providers.find(p=>p.id===appSettings.provider_id)||providers[0];const list=[];for(const m of [...(active&&active.models||[]),appState.model,active&&active.model]){if(m&&!list.includes(m))list.push(m)}return list}
+function collectProviderModels(){const providers=appSettings.providers||[];const pid=($('s_provider')&&$('s_provider').value)||appSettings.provider_id;const active=providers.find(p=>p.id===pid)||providers[0];const list=[];for(const m of [...(active&&active.models||[]),appState.model,active&&active.model]){if(m&&!list.includes(m))list.push(m)}return list}
 function populateRuntime(){const sel=$('composerModel');if(!sel)return;const models=collectProviderModels();sel.innerHTML=models.length?models.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join(''):'<option value="">（未获取模型，点右侧刷新）</option>';sel.value=appState.model||models[0]||'';sel.title=models.length?('已获取 '+models.length+' 个模型'):'尚未从端点获取模型';const eff=$('composerEffort');if(eff)eff.value=appState.reasoning_effort||appSettings.reasoning_effort||'auto'}
 function renderSettingsModelOptions(){const sel=$('s_modelList');if(!sel)return;const q=(($('s_modelFilter')||{}).value||'').toLowerCase().trim();const all=collectProviderModels();const models=q?all.filter(m=>m.toLowerCase().includes(q)):all;const current=$('s_model')&&$('s_model').value.trim();sel.innerHTML=models.length?models.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join(''):'<option value="">（没有匹配的模型）</option>';sel.value=models.includes(current)?current:(models[0]||'');sel.disabled=!models.length;const cat=$('s_modelCatalog');if(cat){cat.textContent=all.length?('已获取 '+all.length+' 个模型'+(q?'，匹配 '+models.length+' 个':'')+'：'+models.slice(0,12).join('、')+(models.length>12?' … 更多':'')):'尚未获取模型；点“拉取模型”从 /models 获取，或手动填写模型 ID。'}}
 function fmtCtxTokens(n){if(!n||n<=0)return'128K';if(n===1000000||n===1048576)return'1M';if(n>1000000)return (Math.round(n/100000)/10)+'M';if(n>=1024&&n%1024===0)return (n/1024)+'K';if(n>=1000&&n%1000===0)return (n/1000)+'K';if(n>=1000)return Math.round(n/1024)+'K';return String(n)}
 function inferModelCaps(baseURL,model,capsMap){
   const m=String(model||'').trim(),lm=m.toLowerCase(),lb=String(baseURL||'').toLowerCase().trim();
-  let ctx=0,maxOut=0,source='';
+  let ctx=0,maxOut=0,rawMaxOut=0,source='';
   if(capsMap&&m){
     let meta=capsMap[m];
     if(!meta){for(const k of Object.keys(capsMap)){if(k.toLowerCase()===lm){meta=capsMap[k];break}}}
-    if(meta){ctx=meta.context_window||0;maxOut=meta.max_output||0;if(ctx>0||maxOut>0)source=meta.source||'端点 /models 元数据'}
+    if(meta){ctx=meta.context_window||0;maxOut=meta.max_output||0;rawMaxOut=maxOut;if(ctx>0||maxOut>0)source=meta.source||'端点 /models 元数据'}
   }
   let sCtx=0,sOut=0,sSrc='';
   if(lm){
@@ -1738,9 +1738,10 @@ function inferModelCaps(baseURL,model,capsMap){
   if(maxOut<=0&&sOut>0)maxOut=sOut;
   if(ctx<=0){ctx=128000;if(!source)source='默认兜底 128k'}
   if(maxOut<=0)maxOut=ctx<64000?4096:8192;
-  const capOut=Math.max(512,Math.floor(ctx/3));
+  const autoMaxCap=32768;
+  const capOut=Math.min(autoMaxCap,Math.max(512,Math.floor(ctx/3)));
   if(maxOut>capOut)maxOut=capOut;
-  return {context_window:ctx,max_output:maxOut,source}
+  return {context_window:ctx,max_output:maxOut,raw_max_output:rawMaxOut,capped:rawMaxOut>maxOut,source}
 }
 function updateModelAutoHints(){
   const pid=$('s_provider')?$('s_provider').value:(appSettings.provider_id||'');
@@ -1753,10 +1754,24 @@ function updateModelAutoHints(){
   const maxSel=ni('s_maxtok',appSettings.max_tokens||0);
   const effMax=maxSel>0?Math.min(maxSel,Math.max(512,Math.floor(effCtx/3))):caps.max_output;
   const tpSel=gv('s_toolprofile',appSettings.tool_profile||'auto');
+  const ctxOpt=$('s_ctx')&&$('s_ctx').querySelector('option[value="0"]');
+  if(ctxOpt){ctxOpt.textContent='自动（当前：'+fmtCtxTokens(caps.context_window)+' · '+caps.source+'）'}
+  const maxOpt=$('s_maxtok')&&$('s_maxtok').querySelector('option[value="0"]');
+  if(maxOpt){maxOpt.textContent='自动（当前：'+fmtNum(caps.max_output)+(caps.capped?' · 软顶保护':'')+'）'}
+  const tpOpt=$('s_toolprofile')&&$('s_toolprofile').querySelector('option[value="auto"]');
+  if(tpOpt){tpOpt.textContent='auto（当前：'+(effCtx<64000?'core 精简':'full 全部')+'）'}
   const ch=$('s_ctxHint');
   if(ch){ch.textContent=ctxSel===0?('当前按模型自动选用：'+fmtCtxTokens(caps.context_window)+'（'+caps.source+'）。'):('当前已手动固定为 '+fmtCtxTokens(ctxSel)+'；选「自动」可随模型变化。')}
   const mh=$('s_maxtokHint');
-  if(mh){mh.textContent=maxSel===0?('当前按模型自动选用：'+fmtNum(caps.max_output)+' token（'+caps.source+'）。'):('当前手动设置 '+fmtNum(maxSel)+' token（实际受窗口/3 上限保护为 '+fmtNum(effMax)+'）。')}
+  if(mh){
+    if(maxSel===0){
+      mh.textContent=caps.capped
+        ?('当前按模型自动选用：'+fmtNum(caps.max_output)+' token（已按自动软顶保护；端点声明 '+fmtNum(caps.raw_max_output)+'，如需更长可手动选择）。')
+        :('当前按模型自动选用：'+fmtNum(caps.max_output)+' token（'+caps.source+'）。');
+    }else{
+      mh.textContent='当前已手动固定为 '+fmtNum(maxSel)+' token（受窗口/3 上限保护为 '+fmtNum(effMax)+'）；选「自动」可按模型采用 '+fmtNum(caps.max_output)+'。';
+    }
+  }
   const th=$('s_toolprofileHint');
   if(th){
     if(tpSel==='auto'){th.textContent='当前记忆窗口 '+fmtCtxTokens(effCtx)+'，auto 将使用 '+(effCtx<64000?'core（精简工具集）':'full（全部工具）')+'。'}
@@ -1767,7 +1782,7 @@ function modelInputChanged(){markSettingsDirty();updateModelAutoHints()}
 function populateSettingsModels(){renderSettingsModelOptions();updateModelAutoHints()}
 function filterModelsUI(){renderSettingsModelOptions()}
 function settingsModelSelected(){const sel=$('s_modelList'),input=$('s_model');if(sel&&input&&sel.value){input.value=sel.value;updateModelAutoHints();markSettingsDirty()}}
-async function refreshModelsUI(){if(busy)return;try{const r=await window.fetchModels()||{};const list=r.models||[];const p=(appSettings.providers||[]).find(x=>x.id===appSettings.provider_id);if(p){p.models=list;if(r.model_caps)p.model_caps=r.model_caps}populateRuntime();populateSettingsModels();markSettingsDirty();showToast(list.length?('已获取 '+list.length+' 个模型'):'端点未返回模型；请检查 Base URL / Key，或手动填写模型 ID')}catch(e){const cat=$('s_modelCatalog');if(cat)cat.textContent='拉取模型失败：'+e;showToast('拉取模型失败：'+e)}}async function runtimeChanged(){if(runtimePending)return runtimePending;if(busy)return false;const model=$('composerModel')?$('composerModel').value.trim():'';const effort=$('composerEffort')?$('composerEffort').value:'auto';runtimePending=(async()=>{try{const st=await window.updateRuntime(model,effort);applyState(st);if(appSettings){appSettings.model=st.model||model;appSettings.reasoning_effort=st.reasoning_effort||effort;const p=(appSettings.providers||[]).find(x=>x.id===appSettings.provider_id);if(p)p.model=appSettings.model}setStatus('');refreshSideUsage();return true}catch(e){setStatus('切换失败：'+e);if(currentView==='chat')addMsg('WIN7 Harness','切换失败：'+e,'error');return false}})();try{return await runtimePending}finally{runtimePending=null}}
+async function refreshModelsUI(){if(busy)return;try{const r=await window.fetchModels()||{};const list=r.models||[];const pid=($('s_provider')&&$('s_provider').value)||appSettings.provider_id;const p=(appSettings.providers||[]).find(x=>x.id===pid);if(p){p.models=list;if(r.model_caps)p.model_caps=r.model_caps}populateRuntime();populateSettingsModels();markSettingsDirty();showToast(list.length?('已获取 '+list.length+' 个模型'):'端点未返回模型；请检查 Base URL / Key，或手动填写模型 ID')}catch(e){const cat=$('s_modelCatalog');if(cat)cat.textContent='拉取模型失败：'+e;showToast('拉取模型失败：'+e)}}async function runtimeChanged(){if(runtimePending)return runtimePending;if(busy)return false;const model=$('composerModel')?$('composerModel').value.trim():'';const effort=$('composerEffort')?$('composerEffort').value:'auto';runtimePending=(async()=>{try{const st=await window.updateRuntime(model,effort);applyState(st);if(appSettings){appSettings.model=st.model||model;appSettings.reasoning_effort=st.reasoning_effort||effort;const p=(appSettings.providers||[]).find(x=>x.id===appSettings.provider_id);if(p)p.model=appSettings.model}setStatus('');refreshSideUsage();return true}catch(e){setStatus('切换失败：'+e);if(currentView==='chat')addMsg('WIN7 Harness','切换失败：'+e,'error');return false}})();try{return await runtimePending}finally{runtimePending=null}}
 function addHook(){captureSettings();markSettingsDirty();const ev=gv('hook_event','post_tool'),m=gv('hook_match','*').trim()||'*',cmd=gv('hook_cmd','').trim();if(!cmd){setMsg('钩子命令不能为空','bad');return}appSettings.hooks=appSettings.hooks||[];appSettings.hooks.push({event:ev,match:m,command:cmd,timeout:30});renderSettings();setMsg('已添加钩子，保存设置后生效','ok')}
 function removeHook(i){captureSettings();if(!appSettings.hooks)return;appSettings.hooks.splice(i,1);markSettingsDirty();renderSettings()}
 async function saveSettingsForm(){captureSettings();const payload=Object.assign({},appSettings,{hooks:appSettings.hooks||[]});try{const st=await window.saveSettings(payload);appSettings=await window.settings()||appSettings;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);clearSettingsDirty();renderSettings();setMsg('设置已保存。注意：当前会话已重建。','ok')}catch(e){setMsg('保存失败：'+e,'bad')}}

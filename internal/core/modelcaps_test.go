@@ -31,8 +31,9 @@ func TestResolveModelCapabilitiesAndContextParams(t *testing.T) {
 		BaseURL: "https://api.example.com/v1",
 		Model:   "custom-64k",
 		ModelCaps: map[string]ModelCapabilities{
-			"custom-64k": {ContextWindow: 65536, MaxOutput: 4096, Source: "端点 /models 元数据"},
-			"tiny-8k":    {ContextWindow: 8192, MaxOutput: 8192, Source: "端点 /models 元数据"},
+			"custom-64k":     {ContextWindow: 65536, MaxOutput: 4096, Source: "端点 /models 元数据"},
+			"tiny-8k":        {ContextWindow: 8192, MaxOutput: 8192, Source: "端点 /models 元数据"},
+			"deepseek-flash": {ContextWindow: 1_048_576, MaxOutput: 393_216, Source: "端点 /models 元数据"},
 		},
 	}
 
@@ -40,6 +41,12 @@ func TestResolveModelCapabilitiesAndContextParams(t *testing.T) {
 	caps := ResolveModelCapabilities(p, "custom-64k")
 	if caps.ContextWindow != 65536 || caps.MaxOutput != 4096 {
 		t.Fatalf("metadata caps = %+v, want 65536/4096", caps)
+	}
+
+	// 1b. 超大 max_output 在自动模式下受 32,768 软顶保护
+	ds := ResolveModelCapabilities(p, "deepseek-flash")
+	if ds.ContextWindow != 1_048_576 || ds.MaxOutput != DefaultAutoMaxOutputCap {
+		t.Fatalf("deepseek-flash soft cap = %+v, want 1048576/%d", ds, DefaultAutoMaxOutputCap)
 	}
 
 	// 2. 小窗口安全封顶（max_output <= window / 3）
@@ -88,5 +95,17 @@ func TestResolveModelCapabilitiesAndContextParams(t *testing.T) {
 	cw, mt, _ = ResolveContextParams(cfg, p, "claude-3-7-sonnet")
 	if cw != 65536 || mt != 4096 {
 		t.Fatalf("manual ResolveContextParams = %d/%d, want 65536/4096", cw, mt)
+	}
+	// 手动选 65536 不受自动 32K 软顶限制
+	cfg.ContextWindow = 0
+	cfg.MaxTokens = 65536
+	cw, mt, _ = ResolveContextParams(cfg, p, "deepseek-flash")
+	if cw != 1_048_576 || mt != 65536 {
+		t.Fatalf("manual 65536 ResolveContextParams = %d/%d, want 1048576/65536", cw, mt)
+	}
+	cfg.MaxTokens = 0
+	cw, mt, _ = ResolveContextParams(cfg, p, "deepseek-flash")
+	if cw != 1_048_576 || mt != DefaultAutoMaxOutputCap {
+		t.Fatalf("auto deepseek-flash ResolveContextParams = %d/%d, want 1048576/%d", cw, mt, DefaultAutoMaxOutputCap)
 	}
 }
