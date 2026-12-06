@@ -157,6 +157,40 @@ func (b *Backend) workGroupRemove(name string) (map[string]interface{}, error) {
 	return b.state(), nil
 }
 
+// workGroupSwitch 切换到指定工作区分组及其最近一条会话（无会话则在该分组新建空白会话），
+// 绝不修改原会话的归属分组；移动会话需通过右键菜单的 sessionGroup 显式完成。
+func (b *Backend) workGroupSwitch(name string) (map[string]interface{}, error) {
+	if b.eng != nil && b.eng.Running() {
+		return nil, errors.New("正在生成，先停止当前任务")
+	}
+	_ = b.saveCurrent()
+	name = normalizeSessionGroup(name)
+	if name == "" || name == "未分组" {
+		return nil, errors.New("缺少分组名")
+	}
+	f := loadWorkGroups()
+	canonical := name
+	if g := f.find(name); g != nil {
+		canonical = g.Name
+		f.Current = canonical
+		if err := saveWorkGroups(f); err != nil {
+			return nil, err
+		}
+		if err := b.switchWorkDir(g.WorkDir); err != nil {
+			return nil, err
+		}
+	}
+	if cur := b.activeSession(); cur != nil && !cur.Archived && strings.EqualFold(strings.TrimSpace(cur.Group), canonical) {
+		return b.state(), nil
+	}
+	for _, c := range b.store.list() {
+		if !c.Archived && strings.EqualFold(strings.TrimSpace(c.Group), canonical) {
+			return b.selectSession(c.ID)
+		}
+	}
+	return b.createOrReuseSession(canonical)
+}
+
 // syncCurrentGroupWorkDir 让设置页改的工作目录同步到当前分组，
 // 避免"设置里改了目录，切一次分组又被旧路径拉回去"。
 func (b *Backend) syncCurrentGroupWorkDir(dir string) {

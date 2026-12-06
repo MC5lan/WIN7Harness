@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"win7harness/internal/core"
+	"win7harness/internal/llm"
 )
 
 func TestWorkGroupRoundTrip(t *testing.T) {
@@ -91,5 +92,52 @@ func TestContextResolveFile(t *testing.T) {
 	}
 	if !strings.Contains(out, "已拒绝") || strings.Contains(out, "secret") {
 		t.Fatalf("outside workspace not rejected: %q", out)
+	}
+}
+
+func TestWorkGroupSwitchKeepsSessionGroup(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	cfg := core.DefaultConfig()
+	dirA := t.TempDir()
+	dirB := t.TempDir()
+	cfg.WorkDir = dirA
+	b := &Backend{cfg: cfg, workDir: dirA, store: &sessionStore{dir: t.TempDir()}}
+	if _, err := b.workGroupAdd("grpA", dirA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.workGroupAdd("grpB", dirB); err != nil {
+		t.Fatal(err)
+	}
+	recA := &sessionRecord{
+		ID: "sess-a", Title: "A的任务", Group: "grpA",
+		Messages: []llm.Message{{Role: "user", Content: "hello A"}},
+	}
+	if err := b.store.save(recA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.selectSession("sess-a"); err != nil {
+		t.Fatal(err)
+	}
+
+	// 切换到 grpB：不得把 sess-a 搬进 grpB，应切到 grpB 目录并创建/打开 grpB 自己的会话。
+	st, err := b.workGroupSwitch("grpB")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st["session_id"] == "sess-a" || b.workDir != dirB {
+		t.Fatalf("expected new session in grpB with dirB, got id=%v dir=%s", st["session_id"], b.workDir)
+	}
+	gotA, err := b.store.load("sess-a")
+	if err != nil || gotA.Group != "grpA" {
+		t.Fatalf("sess-a should stay in grpA, got %+v err=%v", gotA, err)
+	}
+
+	// 切回 grpA：应回到 sess-a，且不额外制造空白会话。
+	st, err = b.workGroupSwitch("grpA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st["session_id"] != "sess-a" || b.workDir != dirA || len(b.store.list()) != 2 {
+		t.Fatalf("expected switch back to sess-a in grpA with 2 total sessions, got id=%v dir=%s count=%d", st["session_id"], b.workDir, len(b.store.list()))
 	}
 }

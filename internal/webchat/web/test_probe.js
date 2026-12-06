@@ -762,6 +762,28 @@
   check('hero-grid-click-navigates', String((document.querySelector('#heroActivity .hero-scroll') || {}).getAttribute ? document.querySelector('#heroActivity .hero-scroll').getAttribute('data-onclick') : '').indexOf('openSettingsTab') >= 0);
   check('statusbar-telemetry', !!$('statusbar') && !!$('usage') && !!$('ctxPill') && $('statusbar').getAttribute('role') === 'status' && $('statusbar').getAttribute('aria-live') === 'polite');
 
+  // 空会话按分组隔离复用：同分组不产生重复空会话，不同分组各自最多保留一个空白会话
+  await window.newSession('probe-grp-a');
+  const idGrpA = appState.session_id;
+  await window.newSession('probe-grp-a');
+  check('new-session-reuse-empty', appState.session_id === idGrpA, idGrpA + ' -> ' + appState.session_id);
+  await window.newSession('probe-grp-b');
+  const idGrpB = appState.session_id;
+  await window.newSession('probe-grp-b');
+  check('new-session-per-group-isolated', idGrpB !== idGrpA && appState.session_id === idGrpB,
+    'A=' + idGrpA + ' B=' + idGrpB + ' cur=' + appState.session_id);
+  // 切换工作区分组不得把当前会话搬家到目标分组
+  await window.selectSession(idGrpA);
+  const switchedSt = await window.workGroupSwitch('probe-grp-b');
+  const sessA = (switchedSt && switchedSt.sessions || []).find(s => s.id === idGrpA);
+  check('workgroup-switch-keeps-session-group',
+    !!sessA && sessA.group === 'probe-grp-a' && switchedSt.session_id === idGrpB,
+    'sessA.group=' + (sessA ? sessA.group : 'missing') + ' active=' + (switchedSt && switchedSt.session_id));
+  await window.sessionDelete(idGrpA);
+  await window.sessionDelete(idGrpB);
+  await window.workGroupRemove('probe-grp-a');
+  await window.workGroupRemove('probe-grp-b');
+
   const buttons = Array.from(document.querySelectorAll('button')).filter(b => !b.disabled);
   check('button-probe-count', buttons.length > 0, buttons.length);
   check('ui-errors', errors.length === 0, errors.join(' | '));

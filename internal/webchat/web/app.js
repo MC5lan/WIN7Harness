@@ -687,7 +687,7 @@ function renderSessions(){
       const cnt=document.createElement('span');cnt.className='groupcount';cnt.textContent=items.length;head.appendChild(cnt);
       const add=document.createElement('button');add.type='button';add.className='groupadd';add.title='在该分组新建会话';add.setAttribute('aria-label','在该分组新建会话');
       add.innerHTML=ico('i-plus','ico-sm');
-      add.addEventListener('click',e=>{e.stopPropagation();newSession(g)});
+      add.addEventListener('click',e=>{e.stopPropagation();newSession(g==='未分组'?'':g)});
       head.appendChild(add);
       block.appendChild(head);
       const itemsBox=document.createElement('div');itemsBox.className='group-items';
@@ -748,14 +748,8 @@ function closeGroupMenu(){const m=$('groupMenu');if(m)m.hidden=true;if($('groupC
 function selectGroupFromMenu(){return selectGroupByName(this.dataset.name)}
 async function selectGroupByName(name){
   closeGroupMenu();
-  if(busy){showToast('正在生成，先停止当前任务',true);return}
-  const id=appState.session_id;if(!id)return;
-  try{
-    const st=await window.sessionGroup(id,name);
-    defaultGroup=name;lsSet('win7h.default.group',name);
-    applyState(st);
-    showToast(name?('已切换到分组：'+name+' · '+(appState.workdir||'')):'已移出分组');
-  }catch(e){showToast('切换分组失败：'+e,true)}
+  if(!name)return;
+  await switchWorkspaceGroup(name);
 }
 function newGroupFromMenu(){
   closeGroupMenu();openWorkspaceManager();
@@ -772,15 +766,10 @@ async function pickLocalFolderGroup(){
     const existing=new Set(((appState.workgroups&&appState.workgroups.groups)||[]).map(g=>g.name));
     let name=base,n=2;
     while(existing.has(name)){name=base+' '+n;n++}
-    const id=appState.session_id;
-    if(id){
-      await window.workGroupAdd(name,p);
-      const st=await window.sessionGroup(id,name);
-      defaultGroup=name;lsSet('win7h.default.group',name);
-      applyState(st);
-    }else{
-      applyState(await window.workGroupAdd(name,p)||{});
-    }
+    await window.workGroupAdd(name,p);
+    const st=await window.workGroupSwitch(name);
+    defaultGroup=name;lsSet('win7h.default.group',name);
+    applyState(st);renderHistory(st.history);refreshIdleTelemetry();
     showToast('已新建分组：'+name+' · '+p);
   }catch(e){showToast('选择文件夹失败：'+e,true)}
 }
@@ -882,11 +871,11 @@ async function saveWorkspaceGroup(){
 function switchWorkspaceFromButton(){return switchWorkspaceGroup(this.dataset.name)}
 async function switchWorkspaceGroup(name){
   if(busy){showToast('正在生成，先停止当前任务',true);return}
-  const id=appState.session_id;if(!id){showToast('当前没有会话',true);return}
+  if(!name)return;
   try{
-    const st=await window.sessionGroup(id,name);
+    const st=await window.workGroupSwitch(name);
     defaultGroup=name;lsSet('win7h.default.group',name);
-    applyState(st);renderWorkspaceManager();refreshWorkspaceIfVisible();
+    applyState(st);renderHistory(st.history);renderWorkspaceManager();refreshWorkspaceIfVisible();refreshIdleTelemetry();
     showToast('已切换到 '+name+' · '+(appState.workdir||''));
   }catch(e){showToast('切换失败：'+e,true)}
 }
@@ -2530,7 +2519,20 @@ function addHook(){captureSettings();markSettingsDirty();const ev=gv('hook_event
 function removeHook(i){captureSettings();if(!appSettings.hooks)return;appSettings.hooks.splice(i,1);markSettingsDirty();renderSettings()}
 async function saveSettingsForm(){captureSettings();const payload=Object.assign({},appSettings,{hooks:appSettings.hooks||[]});try{const st=await window.saveSettings(payload);appSettings=await window.settings()||appSettings;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);clearSettingsDirty();renderSettings();const msg=(st&&st.restarted===false)?'已保存（未重启引擎，立即生效）':'设置已保存。注意：当前会话已重建。';setMsg(msg,'ok');showToast(msg)}catch(e){setMsg('保存失败：'+e,'bad')}}
 async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(!st.ready)setStatus(st.note||'模型尚未配置');else setStatus('');showView('chat');refreshIdleTelemetry();refreshBell();refreshTaskBoard();syncFullscreenState();const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();openSettingsTab('perm')})}catch(e){setStatus('初始化失败：'+e)}}
-async function newSession(groupName){if(busy)return;try{showView('chat');const st=await window.sessionNew();applyState(st);const cur=groupName||((st.workgroups&&st.workgroups.current)||defaultGroup||'');if(cur&&st.session_id){const st2=await window.sessionGroup(st.session_id,cur);applyState(st2);renderHistory(st2.history)}else renderHistory(st.history);setStatus(st.ready?'就绪 · 新会话':'模型未配置');refreshIdleTelemetry()}catch(e){setStatus('新建会话失败：'+e)}}
+async function newSession(groupName){
+  if(busy)return;
+  try{
+    showView('chat');
+    const st=(typeof groupName==='string')
+      ? await window.sessionNewInGroup(groupName==='未分组'?'':groupName)
+      : await window.sessionNew();
+    applyState(st);
+    renderHistory(st.history);
+    setStatus(st.ready?(st.reused?'当前分组已有空白会话，已切换复用':'就绪 · 新会话'):'模型未配置');
+    refreshIdleTelemetry();
+    focusComposer();
+  }catch(e){setStatus('新建会话失败：'+e)}
+}
 async function selectSession(id){if(busy||id===appState.session_id)return;try{showView('chat');const st=await window.sessionSelect(id);applyState(st);renderHistory(st.history);setStatus(st.ready?'就绪':'模型未配置');refreshIdleTelemetry()}catch(e){setStatus('切换会话失败：'+e)}}
 function renderAttachments(){
   const bar=$('attachBar');if(!bar)return;
