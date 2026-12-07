@@ -53,8 +53,9 @@ Verify downloads against [`SHA256SUMS.txt`](https://github.com/MC5lan/WIN7Harnes
 
 ### Gitee (China code mirror)
 
-The Gitee repository mirrors the source and the `v3.7.0` tag. Large release attachments remain on GitHub because Gitee limits each attachment to 100 MB.
+The Gitee repository mirrors the source and the `v3.7.0` tag. Its release provides 80 MB split parts plus `WIN7Harness-Gitee-Downloader.exe`, which detects x64/x86, downloads the matching parts, verifies SHA-256 and starts the installer. GitHub remains the home of the complete single-file installers.
 
+- [Gitee Release v3.7.0](https://gitee.com/mc5lan/WIN7Harness/releases/tag/v3.7.0)
 - [Gitee mirror](https://gitee.com/mc5lan/WIN7Harness)
 - [GitHub Release v3.7.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.7.0)
 
