@@ -49,3 +49,6 @@ release/SHA256SUMS.txt
 # 本地解压的发布目录（只保留安装包/整合包，不提交）
 /release/v*/
 release/SHA256SUMS-*.txt
+
+# 本机隔离测试实例（含本机配置/会话，绝不提交）
+/testrun/

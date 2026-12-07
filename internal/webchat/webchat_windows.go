@@ -845,7 +845,11 @@ func (b *Backend) regenerate() (map[string]interface{}, error) {
 	_ = b.store.save(rec)
 	b.sessionMu.Unlock()
 	b.attachSession(b.eng, rec)
-	return b.send(lastText)
+	if _, err := b.send(lastText); err != nil {
+		return nil, err
+	}
+	// 必须返回完整 state：前端拿到 {"ok":true} 会 applyState，把 sessions 清空。
+	return b.state(), nil
 }
 
 func (b *Backend) editResend(userIdx int, newText string) (map[string]interface{}, error) {
@@ -885,7 +889,11 @@ func (b *Backend) editResend(userIdx int, newText string) (map[string]interface{
 	_ = b.store.save(rec)
 	b.sessionMu.Unlock()
 	b.attachSession(b.eng, rec)
-	return b.send(newText)
+	if _, err := b.send(newText); err != nil {
+		return nil, err
+	}
+	// 同 regenerate：返回完整 state，避免前端 applyState 清空侧栏会话。
+	return b.state(), nil
 }
 
 func (b *Backend) searchSessions(query string) []map[string]interface{} {
