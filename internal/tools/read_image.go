@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"win7harness/internal/session"
 
 	"win7harness/internal/core"
 	"win7harness/internal/llm"
@@ -114,7 +113,7 @@ func runReadImage(ctx *Context, args map[string]interface{}) (Result, error) {
 						fmt.Fprintf(&b, "\n（另存失败：目标路径属于系统保护目录：%s）", sp)
 					} else if err := guardEscapes(ctx, sp, "写入"); err != nil {
 						fmt.Fprintf(&b, "\n（另存失败：%v）", err)
-					} else if err := session.SnapshotFile(sp); err != nil {
+					} else if err := snapshotFile(ctx, sp); err != nil {
 						fmt.Fprintf(&b, "\n（另存失败：写前快照失败：%v）", err)
 					} else if err := core.WriteFileAtomic(sp, shrunk, 0o644); err != nil {
 						fmt.Fprintf(&b, "\n（另存失败：%v）", err)

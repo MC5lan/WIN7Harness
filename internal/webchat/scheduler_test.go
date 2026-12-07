@@ -72,7 +72,16 @@ func TestTickSchedulerRunsDueTask(t *testing.T) {
 	}
 	b.tickScheduler()
 
-	runs := b.taskRuns().list(5)
+	// 调度器现在异步启动任务（允许多任务并行），等它落盘后再断言。
+	deadline := time.Now().Add(10 * time.Second)
+	var runs []taskRun
+	for time.Now().Before(deadline) {
+		runs = b.taskRuns().list(5)
+		if len(runs) > 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	if len(runs) != 1 {
 		t.Fatalf("expected one run, got %d", len(runs))
 	}

@@ -128,6 +128,27 @@ func runWordDoc(ctx *Context, args map[string]interface{}) (Result, error) {
 		}
 		out, err := runOfficeScript(ctx, wordPSScript, job, 120*time.Second)
 		if err != nil {
+			// Word COM 已经写出文件但 PDF 导出失败：文档其实成功了，不要误报创建失败。
+			if st, statErr := os.Stat(outPath); statErr == nil && st.Size() > 0 {
+				note := out
+				if strings.TrimSpace(note) == "" {
+					note = "文档已保存。"
+				}
+				note += "\n\n[提示] PDF 导出或后续步骤失败，但 .docx 已成功写入：" + outPath + "\n原因：" + err.Error()
+				return Result{Output: note, Display: true, Title: "已生成 Word：" + filepath.Base(outPath)}, nil
+			}
+			// 本机没有安装/激活 Word（COM 不可用）时，用纯 Go 生成基础 .docx，
+			// 这样 Win7 裸机也能完成「创建 Word」。
+			if strings.EqualFold(filepath.Ext(outPath), ".docx") {
+				if werr := coreutil.WriteDocx(outPath, job.Title, job.Subtitle, wordDocxBlocks(blocks)); werr == nil {
+					msg := "本机 Word/COM 不可用，已用内置 DOCX 引擎生成基础文档：\n" + outPath
+					if job.PDFPath != "" {
+						msg += "\n\n[提示] 未安装 Word，PDF 未导出；需要 PDF 请安装 Word 2010+ 后重试。"
+					}
+					msg += "\n\n原始错误：" + err.Error()
+					return Result{Output: msg, Display: true, Title: "已生成 Word（内置引擎）：" + filepath.Base(outPath)}, nil
+				}
+			}
 			return Result{}, err
 		}
 		return Result{Output: out, Display: true, Title: "已生成 Word：" + filepath.Base(outPath)}, nil
@@ -193,6 +214,25 @@ func runWordDoc(ctx *Context, args map[string]interface{}) (Result, error) {
 	}
 }
 
+// wordDocxBlocks 把 Word 任务块转成纯 Go DOCX 生成器的内容块。
+func wordDocxBlocks(blocks []wordBlockXML) []coreutil.DocxBlock {
+	out := make([]coreutil.DocxBlock, 0, len(blocks))
+	for _, b := range blocks {
+		rows := make([][]string, 0, len(b.Rows))
+		for _, r := range b.Rows {
+			rows = append(rows, append([]string(nil), r.Cells...))
+		}
+		out = append(out, coreutil.DocxBlock{
+			Type:  b.Type,
+			Level: b.Level,
+			Text:  b.Text,
+			Items: append([]string(nil), b.Items...),
+			Rows:  rows,
+		})
+	}
+	return out
+}
+
 func wordSaveFormat(p string) int {
 	if strings.EqualFold(filepath.Ext(p), ".doc") {
 		return 0 // wdFormatDocument
@@ -256,9 +296,9 @@ func collectWordBlocks(args map[string]interface{}) []wordBlockXML {
 				continue
 			}
 			b := wordBlockXML{
-				Type:  strings.ToLower(strings.TrimSpace(fmt.Sprint(m["type"]))),
-				Text:  strings.TrimSpace(fmt.Sprint(m["text"])),
-				Rows:  collectWordRows(m["rows"]),
+				Type: strings.ToLower(strings.TrimSpace(fmt.Sprint(m["type"]))),
+				Text: strings.TrimSpace(fmt.Sprint(m["text"])),
+				Rows: collectWordRows(m["rows"]),
 			}
 			if b.Text == "<nil>" {
 				b.Text = ""

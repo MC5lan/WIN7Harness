@@ -83,7 +83,9 @@ func runCommand(ctx *Context, args map[string]interface{}) (Result, error) {
 		if ctx.Confirm == nil {
 			return Result{}, fmt.Errorf("命令属于%s，当前没有确认通道（子代理/无人值守），已拒绝执行：%s", level, cmdline)
 		}
-		if !ctx.Confirm("执行命令（"+level+"）", "命令：\n"+cmdline+"\n\n目录："+cwd) {
+		// 标题带上工具名：WebView 端据此提供「本会话允许 / 始终允许」，
+		// 否则高风险命令每次都只能点「允许一次」。
+		if !ctx.Confirm("需要授权：run_command（"+level+"）", "命令：\n"+cmdline+"\n\n目录："+cwd) {
 			return Result{}, fmt.Errorf("用户拒绝执行该命令")
 		}
 	}
@@ -110,13 +112,42 @@ func runCommand(ctx *Context, args map[string]interface{}) (Result, error) {
 		return Result{}, err
 	}
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("退出码: %d\n", code))
+	reason := ""
+	if code != 0 {
+		// 非零退出码必须让上层识别成失败：引擎用「错误：」前缀标记 tool_end.err，
+		// 同时保留完整输出给模型自查。Detail 只给界面展示，不重复喂进上下文。
+		reason = fmt.Sprintf("命令退出码 %d", code)
+		if tail := tailString(strings.TrimSpace(out), 1200); tail != "" {
+			reason += "：\n" + tail
+		}
+		b.WriteString("错误：" + reason + "\n")
+	} else {
+		b.WriteString(fmt.Sprintf("退出码: %d\n", code))
+	}
 	if strings.TrimSpace(out) == "" {
 		b.WriteString("（无输出）")
 	} else {
 		b.WriteString(out)
 	}
-	return Result{Output: b.String()}, err
+	res := Result{Output: b.String(), Detail: reason}
+	if err != nil && reason == "" {
+		// 沙箱/启动失败等真正的执行错误仍按原路径回灌。
+		return Result{}, err
+	}
+	return res, nil
+}
+
+// tailString 保留字符串末尾 max 个字符，用于把失败原因塞进一行 Detail，
+// 避免把整段编译日志重复塞进界面提示。
+func tailString(s string, max int) string {
+	if max <= 0 || len(s) <= max {
+		return s
+	}
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[len(r)-max:])
 }
 
 // limitedBuffer 有容量上限的缓冲：超出后继续计数但丢弃内容，保证 Write 永不返回短写。

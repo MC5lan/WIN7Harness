@@ -17,6 +17,16 @@ import (
 	"win7harness/internal/coreutil"
 )
 
+// snapshotFile 按当前工具调用的会话归属保存快照；没有会话 ID 时回落到全局值。
+func snapshotFile(ctx *Context, p string) error {
+	if ctx != nil {
+		if sid := strings.TrimSpace(ctx.SessionID); sid != "" {
+			return session.SnapshotFileFor(sid, p)
+		}
+	}
+	return session.SnapshotFile(p)
+}
+
 func init() {
 	register(Tool{
 		Name: "read_file",
@@ -391,7 +401,7 @@ func runWriteFile(ctx *Context, args map[string]interface{}) (Result, error) {
 		return Result{}, err
 	}
 	// 写前快照失败不写：快照是唯一的后悔药，吞掉它再写等于裸奔。
-	if err := session.SnapshotFile(p); err != nil {
+	if err := snapshotFile(ctx, p); err != nil {
 		return Result{}, fmt.Errorf("写前快照失败：%v——已中止（未写文件）", err)
 	}
 	if err := core.WriteFileAtomic(p, data, 0o644); err != nil {
@@ -470,7 +480,7 @@ func runEditFile(ctx *Context, args map[string]interface{}) (Result, error) {
 		return Result{}, err
 	}
 	// 写前快照失败不写：快照是唯一的后悔药。
-	if err := session.SnapshotFile(p); err != nil {
+	if err := snapshotFile(ctx, p); err != nil {
 		return Result{}, fmt.Errorf("写前快照失败：%v——已中止（未改文件）", err)
 	}
 	if err := core.WriteFileAtomic(p, data, 0o644); err != nil {
@@ -854,7 +864,7 @@ func runDelete(ctx *Context, args map[string]interface{}) (Result, error) {
 	}
 	if !st.IsDir() {
 		// 删除前快照失败不删：删了就没了，快照是唯一的后悔药。
-		if err := session.SnapshotFile(p); err != nil {
+		if err := snapshotFile(ctx, p); err != nil {
 			return Result{}, fmt.Errorf("删除前快照失败：%v——已中止", err)
 		}
 		if err := os.Remove(p); err != nil {

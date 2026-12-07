@@ -10,17 +10,19 @@ import (
 // deleteSession removes a conversation from disk. Deleting the active session
 // switches to the newest remaining active session, or creates a fresh one.
 func (b *Backend) deleteSession(id string) (map[string]interface{}, error) {
-	if b.eng != nil && b.eng.Running() {
-		return nil, errors.New("正在生成，先停止当前任务再删除")
-	}
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return nil, errors.New("缺少会话 ID")
+	}
+	// 只拦目标会话；别的会话在跑不影响删除。
+	if b.sessionRunning(id) {
+		return nil, errors.New("该会话正在生成，先停止它再删除")
 	}
 	_ = b.saveCurrent()
 	if err := b.store.delete(id); err != nil {
 		return nil, err
 	}
+	b.dropRuntime(id)
 	current := b.activeSession()
 	if current != nil && current.ID == id {
 		var next *sessionRecord
@@ -38,11 +40,13 @@ func (b *Backend) deleteSession(id string) (map[string]interface{}, error) {
 				return nil, err
 			}
 		}
+		b.dropRuntime(id)
+		b.eng = nil
 		b.sessionMu.Lock()
 		b.session = next
 		b.sessionMu.Unlock()
-		if b.eng != nil {
-			b.attachSession(b.eng, next)
+		if err := b.activateSession(next); err != nil {
+			return nil, err
 		}
 	}
 	b.dispatch("sessionsChanged", b.sessionsView())

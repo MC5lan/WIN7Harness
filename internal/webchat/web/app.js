@@ -352,9 +352,13 @@ function formatMarkdownInto(container,text,appendMode){
       const lab=document.createElement('span');lab.className='md-lang';lab.textContent=lang||'';head.appendChild(lab);
       const cbtn=document.createElement('button');cbtn.type='button';cbtn.className='md-copy';cbtn.title='复制代码';
       cbtn.innerHTML=ico('i-copy','ico-sm')+'<span>复制</span>';
+      const raw=buf.join('\n');
       const pre=document.createElement('pre');
-      const code=document.createElement('code');code.textContent=buf.join('\n');pre.appendChild(code);
-      cbtn.addEventListener('click',()=>{copyText(code.textContent).then(ok=>showToast(ok?'已复制代码':'复制失败',!ok))});
+      const code=document.createElement('code');
+      if(lang&&lang!=='text'&&lang!=='plain'){code.innerHTML=codeWithLines(highlightCode(raw,lang))}
+      else{code.textContent=raw}
+      pre.appendChild(code);
+      cbtn.addEventListener('click',()=>{copyText(raw).then(ok=>showToast(ok?'已复制代码':'复制失败',!ok))});
       head.appendChild(cbtn);
       wrap.appendChild(head);
       wrap.appendChild(pre);
@@ -417,6 +421,99 @@ function formatMarkdownInto(container,text,appendMode){
   flush();
 }
 
+// ── 轻量语法高亮：不引入 Shiki/Prism，Win7 软渲染也能扛 ──
+function escHTML(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const HL_KEYWORDS={
+  go:'package import func type struct interface var const return if else for range go defer chan map select case switch default break continue nil true false string int int64 bool error make new len append',
+  js:'const let var function return if else for while class extends new this async await try catch finally throw import from export default typeof instanceof null undefined true false',
+  ts:'const let var function return if else for while class extends new this async await try catch finally throw import from export default typeof instanceof null undefined true false interface type enum public private readonly',
+  py:'def class import from return if elif else for while try except finally with as pass raise in is not and or None True False lambda yield async await',
+  sh:'if then else fi for while do done case esac function return export local echo cd mkdir rm cp mv cat grep sed awk',
+  json:'true false null',
+  xml:'',
+  css:'important media supports keyframes font face import'
+};
+function highlightCode(src,lang){
+  const l=String(lang||'').toLowerCase();
+  if(l==='xml'||l==='html'||l==='vue'||l==='svg'){
+    // XML/HTML：标签名 + 属性名 + 属性值，足够看清 Shape/Cell 这类结构。
+    let out='';const re=/(&lt;\/?)([A-Za-z_][\w:.-]*)|([A-Za-z_][\w:.-]*)(=)(&quot;.*?&quot;)/g;
+    let last=0,m;
+    const raw=escHTML(src);
+    while((m=re.exec(raw))){
+      out+=raw.slice(last,m.index);
+      if(m[1])out+='<span class="tok-tag">'+m[1]+m[2]+'</span>';
+      else out+='<span class="tok-attr">'+m[3]+'</span>'+m[4]+'<span class="tok-str">'+m[5]+'</span>';
+      last=re.lastIndex;
+    }
+    out+=raw.slice(last);return out;
+  }
+  const kws=(HL_KEYWORDS[l]||HL_KEYWORDS.js).split(/\s+/).filter(Boolean);
+  if(!kws.length)return escHTML(src);
+  const kwRe=new RegExp('\\b(?:'+kws.map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')\\b');
+  const pattern=[
+    "(\\/\\/[^\\n]*|#[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/)",
+    "(\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|`(?:\\\\.|[^`\\\\])*`)",
+    "(\\b\\d+(?:\\.\\d+)?\\b)",
+    "("+kwRe.source+")"
+  ].join("|");
+  const re=new RegExp(pattern,'g');
+  let out='',last=0,m;
+  while((m=re.exec(src))){
+    out+=escHTML(src.slice(last,m.index));
+    if(m[1])out+='<span class="tok-com">'+escHTML(m[1])+'</span>';
+    else if(m[2])out+='<span class="tok-str">'+escHTML(m[2])+'</span>';
+    else if(m[3])out+='<span class="tok-num">'+escHTML(m[3])+'</span>';
+    else out+='<span class="tok-kw">'+escHTML(m[4])+'</span>';
+    last=re.lastIndex;
+  }
+  out+=escHTML(src.slice(last));return out;
+}
+function codeWithLines(html){
+  const lines=String(html||'').split('\n');
+  return lines.map((l,i)=>'<span class="cl"><span class="ln">'+(i+1)+'</span><span class="lc">'+(l||' ')+'</span></span>').join('\n');
+}
+function unifiedDiffStats(text){
+  let add=0,del=0;
+  for(const l of String(text||'').split('\n')){
+    if(l.startsWith('+')&&!l.startsWith('+++'))add++;
+    else if(l.startsWith('-')&&!l.startsWith('---'))del++;
+  }
+  return {add,del};
+}
+function isUnifiedDiff(text){
+  const s=String(text||'');
+  return /^---\s/m.test(s)&&/^\+\+\+\s/m.test(s)&&/\n@@/m.test(s);
+}
+function renderUnifiedDiffInto(container,text){
+  const lines=String(text||'').split('\n');
+  let path='';let oldNo=0,newNo=0;
+  for(const l of lines){if(l.startsWith('+++ ')){path=l.slice(4).replace(/^b\//,'');break}}
+  const st=unifiedDiffStats(text);
+  const head=document.createElement('div');head.className='tdiff-head';
+  head.innerHTML='<span class="tname">'+escHTML(path||'改动')+'</span><span class="tadd">+'+st.add+'</span><span class="tdel">-'+st.del+'</span>';
+  const box=document.createElement('div');box.className='diffbox tdiffbox';
+  const rows=[];
+  for(const l of lines){
+    if(l.startsWith('---')||l.startsWith('+++'))continue;
+    if(l.startsWith('@@')){
+      const m=l.match(/@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+      if(m){oldNo=parseInt(m[1],10);newNo=parseInt(m[2],10)}
+      rows.push('<div class="dline meta"><span class="no"></span><span class="no"></span><span class="mark"></span><span>'+escHTML(l)+'</span></div>');
+      continue;
+    }
+    const mark=l[0]||' ';
+    if(mark==='+'||mark==='-'||mark===' '){
+      const o=(mark==='+')?'':oldNo++;
+      const n=(mark==='-')?'':newNo++;
+      rows.push('<div class="dline '+(mark==='+'?'add':mark==='-'?'del':'')+'"><span class="no">'+o+'</span><span class="no">'+n+'</span><span class="mark">'+escHTML(mark)+'</span><span>'+escHTML(l.slice(1))+'</span></div>');
+    }else if(l.trim()){
+      rows.push('<div class="dline meta"><span class="no"></span><span class="no"></span><span class="mark"></span><span>'+escHTML(l)+'</span></div>');
+    }
+  }
+  box.innerHTML=rows.join('');
+  container.appendChild(head);container.appendChild(box);
+}
 // 流式渲染节流：文本越长刷新越疏，vm-mode 再放宽 1.8 倍（上限 480ms），避免老 CPU / 软渲染下高频重排掉帧。
 function streamDelay(a){
   const n=(a&&a.mdRaw)?a.mdRaw.length:0;
@@ -512,7 +609,7 @@ function summarizeToolArgs(name,args){
 }
 // 工具轮次渲染成单行步骤条：图标 + 名称 + 参数摘要 + 状态徽标。
 function toolCard(t,name,args,open,key){
-  const card=document.createElement('details');card.className='tool'+(t.err?' bad':'');card.open=key?getToolOpen(key,open):!!open;
+  const card=document.createElement('details');card.className='tool'+(t.err?' bad':'');card.dataset.tool=name||'';card.open=key?getToolOpen(key,open):!!open;
   if(key)card.addEventListener('toggle',()=>setToolOpen(key,card.open));
   const h=document.createElement('summary');
   const n=document.createElement('span');n.className='tname';
@@ -555,18 +652,14 @@ function showModal(title,detail,tool){
   $('mCancel').textContent='拒绝';
   $('mOk').textContent='允许一次';
   $('mSessionTool').hidden=!hasTool;$('mAlwaysTool').hidden=!hasTool;
+  if(hasTool){$('mSessionTool').textContent='本会话允许';$('mAlwaysTool').textContent='始终允许'}
   $('modal').classList.add('on');
   // 默认焦点落在「拒绝」：误触键盘回车不会直接放行。
   focusModal('modal','#mCancel')
 }
 async function onConfirmChoice(choice){
-  // 「始终允许」是持久授权，需要二次确认。
-  if(choice==='always'&&!alwaysArmed){
-    alwaysArmed=true;
-    const b=$('mAlwaysTool');if(b)b.textContent='再点一次确认永久允许';
-    alwaysArmTimer=setTimeout(disarmAlways,4000);
-    return
-  }
+  // 一次点击即生效：用户已经明确选了「本会话允许 / 始终允许」，
+  // 再要求点第二次是反馈里最直接的「点击太频繁」来源。
   disarmAlways();hideModal();
   try{const err=await window.confirmChoice(choice);if(err)showToast(String(err),true)}catch(e){showToast('确认失败：'+e,true)}
 }
@@ -612,9 +705,11 @@ async function answerConfirm(ok){
   }else{try{await window.confirmResult(!!ok)}catch(e){}}
 }
 function sessionRow(s,archived){
-  const d=document.createElement('div');d.className='session'+(archived?' archived':'')+(s.id===appState.session_id?' active':'');d.title=(s.title||'新会话')+'\n单击打开 · 双击改名 · 右键'+(archived?'可恢复':'可归档');
+  const d=document.createElement('div');d.className='session'+(archived?' archived':'')+(s.id===appState.session_id?' active':'')+(s.running?' running':'');d.title=(s.title||'新会话')+'\n单击打开 · 双击改名 · 右键'+(archived?'可恢复':'可归档')+(s.running?'\n该会话正在后台运行':'');
+  if(s.running){const dot=document.createElement('span');dot.className='session-running-dot';dot.title='运行中';d.appendChild(dot)}
   const label=document.createElement('span');label.className='session-title';label.textContent=s.title||'新会话';d.appendChild(label);
-  if(!archived&&s.updated){const t=document.createElement('span');t.className='session-time';t.textContent=fmtRelTime(s.updated);d.appendChild(t)}
+  if(!archived&&s.running){const t=document.createElement('span');t.className='session-time';t.textContent='运行中';d.appendChild(t)}
+  else if(!archived&&s.updated){const t=document.createElement('span');t.className='session-time';t.textContent=fmtRelTime(s.updated);d.appendChild(t)}
   if(archived){
     const restore=document.createElement('button');restore.className='session-restore';restore.textContent='恢复';restore.onclick=e=>{e.stopPropagation();archiveSession(s.id,false)};d.appendChild(restore);
   }else{
@@ -639,7 +734,7 @@ function sessionsSignature(){
   const wg=((appState.workgroups&&appState.workgroups.groups)||[]).map(g=>g.name+':'+(g.workdir||'')).join(',');
   const cur=(appState.workgroups&&appState.workgroups.current)||'';
   const coll=Object.keys(collapsedGroups).filter(k=>collapsedGroups[k]).sort().join(',');
-  const rows=list.map(s=>[s.id,s.title,s.updated,s.group,s.archived?1:0].join('|')).join(';');
+  const rows=list.map(s=>[s.id,s.title,s.updated,s.group,s.archived?1:0,s.running?1:0].join('|')).join(';');
   return [appState.session_id,sq,aq,wg,cur,defaultGroup,coll,rows].join('\u0001');
 }
 function renderSessions(){
@@ -709,11 +804,11 @@ function renderSessions(){
 }
 function renderGroupOptions(active){
   const names=[];
+  // 分组只能在 workgroups 里登记；不要从会话反推，否则删掉的分组会从旧会话里复活。
   for(const g of ((appState.workgroups&&appState.workgroups.groups)||[]))if(g.name&&!names.includes(g.name))names.push(g.name);
-  for(const s of active||[])if(s.group&&!names.includes(s.group))names.push(s.group);
   const cur=active&&active.find(s=>s.id===appState.session_id);
-  const current=(cur&&cur.group)||defaultGroup||'';
-  if(current&&!names.includes(current))names.push(current);
+  const wanted=(cur&&cur.group)||defaultGroup||'';
+  const current=names.includes(wanted)?wanted:'';
   const chip=$('groupChipLabel');if(chip)chip.textContent=current||'选择分组';
   if($('groupChip'))$('groupChip').title=current?('当前分组：'+current):'选择分组（对应工作目录）';
   const dl=$('groupOptions');if(dl)dl.innerHTML=names.map(g=>`<option value="${esc(g)}"></option>`).join('');
@@ -727,11 +822,8 @@ function currentGroupName(){
 function renderGroupMenu(){
   const box=$('groupMenuList');if(!box)return;
   const q=($('groupSearch')&&$('groupSearch').value||'').trim().toLowerCase();
+  // 已删除的分组不能从会话记录里重建（幽灵分组）。
   const groups=((appState.workgroups&&appState.workgroups.groups)||[]).map(g=>Object.assign({},g));
-  for(const s of (appState.sessions||[])){
-    if(!s.group)continue;
-    if(!groups.some(g=>g.name===s.group))groups.push({name:s.group,workdir:''});
-  }
   const current=currentGroupName();
   const shown=groups.filter(g=>!q||String(g.name||'').toLowerCase().includes(q)||String(g.workdir||'').toLowerCase().includes(q));
   box.innerHTML=shown.length?shown.map(g=>`<button type="button" class="groupmenu-item ${g.name===current?'current':''}" data-name="${esc(g.name)}" data-onclick="selectGroupFromMenu()">${ico('i-folder','ico-sm')}<span class="gname">${esc(g.name)}</span><small title="${esc(g.workdir||'')}">${esc(g.workdir||'')}</small>${g.name===current?ico('i-check','ico-sm'):''}</button>`).join(''):'<div class="groupmenu-empty">没有匹配的分组</div>';
@@ -819,7 +911,12 @@ async function clearGroup(){
 }
 async function removeGroup(){
   const name=($('groupInput')&&$('groupInput').value||'').trim();if(!name)return;
-  try{const st=await window.workGroupRemove(name);applyState(st);closeGroup();showToast('已删除分组：'+name)}catch(e){const err=$('groupError');if(err)err.textContent='删除失败：'+e}
+  if(!await openConfirmModal('删除分组','删除「'+name+'」后，该分组下的会话会变成未分组；此操作不会删除会话。','确认删除'))return;
+  try{
+    const st=await window.workGroupRemove(name);
+    if(defaultGroup===name){defaultGroup='';lsSet('win7h.default.group','')}
+    applyState(st);closeGroup();showToast('已删除分组：'+name);
+  }catch(e){const err=$('groupError');if(err)err.textContent='删除失败：'+e}
 }
 async function cyclePermMode(){
   if(busy)return;
@@ -886,8 +983,10 @@ function editWorkspaceFromButton(){
 }
 async function removeWorkspaceFromButton(){
   const name=this.dataset.name||'';if(!name)return;
+  if(!await openConfirmModal('删除分组','删除「'+name+'」后，该分组下的会话会变成未分组；此操作不会删除会话。','确认删除'))return;
   try{
     const st=await window.workGroupRemove(name);
+    if(defaultGroup===name){defaultGroup='';lsSet('win7h.default.group','')}
     applyState(st);renderWorkspaceManager();refreshWorkspaceIfVisible();showToast('已删除分组：'+name);
   }catch(e){const err=$('wsGroupError');if(err)err.textContent='删除失败：'+e}
 }
@@ -1027,7 +1126,15 @@ async function archiveSession(id,archived){hideSessionMenu();const before=appSta
   populateRuntime();renderSessions();setBusy(!!appState.running)
 }
 function permLabel(m){return m==='auto'?'自动执行':m==='plan'?'只读计划':'每次确认'}
-function addHistoryTool(t,key){const row=document.createElement('div');row.className='msg toolmsg';const av=document.createElement('div');av.className='avatar bot';const bubble=document.createElement('div');bubble.className='bubble';const card=toolCard(t,t.name,t.args||'',false,key);if(t.detail){const d=document.createElement('div');d.className='tdetail';d.textContent=t.detail;card.querySelector('.tbody').appendChild(d)}bubble.appendChild(card);row.appendChild(av);row.appendChild(bubble);chat.appendChild(row)}
+function appendToolDetail(card,detail){
+  if(!detail)return;
+  const body=card.querySelector('.tbody')||card;
+  if(isUnifiedDiff(detail)){
+    const d=document.createElement('div');d.className='tdiff';renderUnifiedDiffInto(d,detail);body.appendChild(d);return
+  }
+  const d=document.createElement('div');d.className='tdetail';d.textContent=detail;body.appendChild(d);
+}
+function addHistoryTool(t,key){const row=document.createElement('div');row.className='msg toolmsg';const av=document.createElement('div');av.className='avatar bot';const bubble=document.createElement('div');bubble.className='bubble';const card=toolCard(t,t.name,t.args||'',false,key);appendToolDetail(card,t.detail);bubble.appendChild(card);row.appendChild(av);row.appendChild(bubble);chat.appendChild(row)}
 function renderHistory(hist,keepScroll){
   const oldH=chat.scrollHeight,oldT=chat.scrollTop;
   chat.textContent='';resetAssistant();autoScroll=true;
@@ -1260,7 +1367,7 @@ function providerChanged(){
   populateSettingsModels();updateModelAutoHints();markSettingsDirty();
 }
 function gv(id,fallback){const e=$(id);return e?e.value:fallback}
-function gc(id){const e=$(id);return !!(e&&e.checked)}
+function gc(id,fallback){const e=$(id);return e?!!e.checked:!!fallback}
 function nm(id,fallback){const n=parseFloat(gv(id,''));return isNaN(n)?fallback:n}
 function ni(id,fallback){const n=parseInt(gv(id,''),10);return isNaN(n)?fallback:n}
 function splitLines(s){return String(s||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}
@@ -1270,7 +1377,7 @@ function captureSettings(){
  if(!appSettings)appSettings={};
  switch(settingsTab){
   case 'model': appSettings.provider_id=gv('s_provider',appSettings.provider_id||'');appSettings.base_url=gv('s_base',appSettings.base_url||'');appSettings.model=gv('s_model',appSettings.model||'');appSettings.work_dir=gv('s_workdir',appSettings.work_dir||'');appSettings.api_key=gv('s_key','');appSettings.clear_key=gc('s_clear_key');appSettings.no_auth=gc('s_noauth');appSettings.temperature=nm('s_temp',appSettings.temperature||0);appSettings.max_tokens=ni('s_maxtok',appSettings.max_tokens||0);appSettings.context_window=ni('s_ctx',appSettings.context_window||0);appSettings.tool_profile=gv('s_toolprofile',appSettings.tool_profile||'auto');appSettings.prompt_cache=gv('s_promptcache',appSettings.prompt_cache||'auto');appSettings.reasoning_effort=gv('s_effort',appSettings.reasoning_effort||'auto');appSettings.system_prompt=gv('s_sysprompt',appSettings.system_prompt||'');appSettings.max_tool_rounds=ni('s_maxrounds',appSettings.max_tool_rounds||0);break;
-  case 'look': appSettings.theme=gv('s_theme',appSettings.theme||'light');appSettings.font_scale=ni('s_fontscale',appSettings.font_scale||100);appSettings.send_on_enter=gc('s_sendenter');appSettings.show_thinking=gc('s_think');appSettings.show_inspector=gc('s_insp');appSettings.cost_board=gc('s_costboard');appSettings.low_memory=gc('s_lowmem');appSettings.reasoning_on=gc('s_reasoning');appSettings.no_fold_tools=gc('s_nofold');appSettings.vm_mode=gc('s_vmmode');appSettings.disable_gpu=gc('s_disablegpu');appSettings.diff_preview=gv('s_diff',appSettings.diff_preview||'large');break;
+  case 'look': appSettings.theme=gv('s_theme',appSettings.theme||'light');appSettings.font_scale=ni('s_fontscale',appSettings.font_scale||100);appSettings.send_on_enter=gc('s_sendenter');appSettings.show_thinking=gc('s_think');appSettings.show_inspector=gc('s_insp',appSettings.show_inspector);appSettings.cost_board=gc('s_costboard');appSettings.low_memory=gc('s_lowmem');appSettings.reasoning_on=gc('s_reasoning');appSettings.no_fold_tools=gc('s_nofold',appSettings.no_fold_tools);appSettings.vm_mode=gc('s_vmmode');appSettings.disable_gpu=gc('s_disablegpu');appSettings.diff_preview=gv('s_diff',appSettings.diff_preview||'large');break;
   case 'perm': appSettings.perm_mode=gv('s_permmode',appSettings.perm_mode||'ask');appSettings.auto_approve=gc('s_autoapprove');appSettings.sandbox_mode=gv('s_sandbox',appSettings.sandbox_mode||'restricted');appSettings.perm_rules=gv('s_permrules',appSettings.perm_rules||'');appSettings.perm_dirs=gv('s_permdirs',appSettings.perm_dirs||'');appSettings.trusted_unc=gv('s_trustedunc',appSettings.trusted_unc||'');break;
   case 'network': appSettings.proxy_mode=gv('s_proxymode',appSettings.proxy_mode||'system');appSettings.proxy_url=gv('s_proxyurl',appSettings.proxy_url||'');appSettings.tls_extra_ca=gv('s_tlsca',appSettings.tls_extra_ca||'');appSettings.tls_insecure=gc('s_tlsinsecure');appSettings.offline_mode=gc('s_offline');appSettings.web_fetch_allow_intranet=gc('s_webfetch_intra');appSettings.timeout_sec=ni('s_timeout',appSettings.timeout_sec||0);appSettings.update_source=gv('s_updsource',appSettings.update_source||'github');appSettings.update_repo=gv('s_updrepo',appSettings.update_repo||'');appSettings.update_url=gv('s_updurl',appSettings.update_url||'');appSettings.check_update_on_start=gc('s_updcheck');appSettings.auto_download_update=gc('s_updauto');appSettings.remote_enabled=gc('s_remote');appSettings.remote_port=ni('s_remoteport',appSettings.remote_port||8765);appSettings.remote_lan=gv('s_remotelan','0')==='1';appSettings.remote_https=gc('s_remotehttps');appSettings.remote_approval=gc('s_remoteapproval');break;
   case 'budget': appSettings.max_cost=nm('s_maxcost',appSettings.max_cost||0);appSettings.budget_tokens=ni('s_budget',appSettings.budget_tokens||0);appSettings.budget_warn=gc('s_budgetwarn');appSettings.price_in=nm('s_pricein',appSettings.price_in||0);appSettings.price_out=nm('s_priceout',appSettings.price_out||0);appSettings.subagent_timeout_sec=ni('s_subto',appSettings.subagent_timeout_sec||0);appSettings.router_on=gc('s_router');appSettings.fast_model=gv('s_fastmodel',appSettings.fast_model||'');break;
@@ -1710,7 +1817,11 @@ async function renderUsage(){
 function setUsageMsg(s){const e=$('usageMsg');if(e)e.textContent=s||''}
 function renderDiagnosticIntro(){const c=sectionTarget('diagnosticsContent');if(!c)return;c.innerHTML='<div class="settings-card"><h2>离线自检</h2><p class="help">在客户机当前环境中运行 77 项自检，覆盖沙箱、工具、权限、索引、后台任务、远程台和更新校验。自检不会调用模型，可能创建一个临时工作区。</p><div class="settings-actions mt12" ><button id="diagBtn" class="primary" data-onclick="runDiagnostics()">运行自检</button></div></div>'}
 async function runDiagnostics(){const btn=$('diagBtn');const refresh=$('settingsRefresh');if(btn)btn.disabled=true;if(refresh)refresh.disabled=true;const c=sectionTarget('diagnosticsContent');if(c)c.innerHTML='<div class="settings-card">正在运行自检，请稍候…</div>';try{const r=await window.diagnostics()||{};if(c)c.innerHTML=`<div class="settings-card"><h2>自检结果 <small>${r.ok?'通过':'有失败'}</small></h2><div class="sgrid three"><div class="sfield"><label>通过</label><div class="aboutline stat-ok" >${r.pass}</div></div><div class="sfield"><label>失败</label><div class="aboutline stat-bad" >${r.fail}</div></div><div class="sfield"><label>跳过 / 总计</label><div class="aboutline stat" >${r.skip} / ${r.total}</div></div></div></div><div class="settings-card"><h2>明细</h2><pre class="diag-pre">${esc(r.text)}</pre></div>`}catch(e){if(c)c.innerHTML='<div class="settings-card"><h2>自检失败</h2><p class="help">'+esc(e)+'</p></div>'}finally{if(btn)btn.disabled=false;if(refresh)refresh.disabled=false}}
-async function renderWorkspace(){const c=sectionTarget('workspaceContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取工作区…</div>';try{const w=await window.workspace()||{};const rows=(w.entries||[]).map(e=>`<tr><td>${ico(e.dir?'i-folder':'i-file','ico-sm')} ${esc(e.name)}</td><td>${e.dir?'目录':fmtNum(e.size)+' B'}</td><td>${esc(e.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">目录为空或不可读。</td></tr>';const wg=appState.workgroups||{};const wgroups=wg.groups||[];const grow=wgroups.map(g=>`<tr><td>${esc(g.name)}</td><td>${esc(g.workdir)}</td><td>${g.current?'当前':''}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">还没有工作区分组。</td></tr>';const uncWarn=w.is_unc?`<div class="settings-card"><h2>UNC 网络共享提示</h2><p class="help">当前工作区为 UNC 路径，大仓库遍历或执行脚本可能较慢；建议映射为本地盘符（如 <code>net use Z: \\\\server\\share</code>），或在「权限与安全」中添加受信任的 UNC 前缀。</p></div>`:'';const snaps=(w.snapshots||[]).map(s=>`<div class="snap-row"><div class="snap-meta"><div class="snap-path">${esc(s.path||'')}</div><div class="snap-sub">${esc(s.time||'')} · ${esc(s.op||'')}</div></div><button type="button" data-onclick="undoSnapshotUI('${esc(s.id)}')">撤销到此版本</button></div>`).join('')||'<p class="help">暂无文件修改快照。</p>';c.innerHTML=`${uncWarn}<div class="settings-card"><h2>工作区 <small>${esc(w.workdir)}</small></h2><div class="sgrid"><div class="sfield"><label>Git</label><div class="aboutline">${w.git_ok?'已检测':'未检测到 Git 或不是仓库'}</div></div><div class="sfield"><label>配置文件</label><div class="aboutline">${esc(w.config)}</div></div></div>${w.git_ok?`<pre class="diag-pre mt12" >${esc(w.git)}</pre>`:''}</div><div class="settings-card"><h2>顶层文件 <small>最多显示 200 项</small></h2><table class="usage-table"><thead><tr><th>名称</th><th>大小</th><th>修改</th></tr></thead><tbody>${rows}</tbody></table></div><div class="settings-card"><h2>文件修改快照 <small>支持按记录撤回改写</small></h2><div class="snap-list">${snaps}</div></div><div class="settings-card"><h2>工作区分组 <small>${wgroups.length} 个 · 当前 ${esc(wg.current||'未分组')}</small></h2><table class="usage-table"><thead><tr><th>分组</th><th>工作目录</th><th>状态</th></tr></thead><tbody>${grow}</tbody></table><div class="settings-actions mt10"><button class="primary" data-onclick="openWorkspaceManager()">管理工作区分组</button></div><p class="help">每个分组绑定一个目录；切换分组会切换引擎工作区，打开会话时自动回到对应目录。</p></div>`;setMsgTo('workspaceMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>工作区读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
+async function renderWorkspace(){const c=sectionTarget('workspaceContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取工作区…</div>';try{const w=await window.workspace()||{};const rows=(w.entries||[]).map(e=>`<tr><td>${ico(e.dir?'i-folder':'i-file','ico-sm')} ${esc(e.name)}</td><td>${e.dir?'目录':fmtNum(e.size)+' B'}</td><td>${esc(e.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">目录为空或不可读。</td></tr>';const wg=appState.workgroups||{};const wgroups=wg.groups||[];const grow=wgroups.map(g=>`<tr><td>${esc(g.name)}</td><td>${esc(g.workdir)}</td><td>${g.current?'当前':''}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">还没有工作区分组。</td></tr>';const uncWarn=w.is_unc?`<div class="settings-card"><h2>UNC 网络共享提示</h2><p class="help">当前工作区为 UNC 路径，大仓库遍历或执行脚本可能较慢；建议映射为本地盘符（如 <code>net use Z: \\\\server\\share</code>），或在「权限与安全」中添加受信任的 UNC 前缀。</p></div>`:'';const snaps=(w.snapshots||[]).map(s=>`<div class="snap-row"><div class="snap-meta"><div class="snap-path">${esc(s.path||'')}</div><div class="snap-sub">${esc(s.time||'')} · ${esc(s.op||'')}</div></div><button type="button" data-path="${esc(s.path||'')}" data-onclick="openSnapshotDir(this.dataset.path)">打开目录</button><button type="button" data-onclick="undoSnapshotUI('${esc(s.id)}')">撤销到此版本</button></div>`).join('')||'<p class="help">暂无文件修改快照。</p>';c.innerHTML=`${uncWarn}<div class="settings-card"><h2>工作区 <small>${esc(w.workdir)}</small></h2><div class="sgrid"><div class="sfield"><label>Git</label><div class="aboutline">${w.git_ok?'已检测':'未检测到 Git 或不是仓库'}</div></div><div class="sfield"><label>配置文件</label><div class="aboutline">${esc(w.config)}</div></div></div>${w.git_ok?`<pre class="diag-pre mt12" >${esc(w.git)}</pre>`:''}</div><div class="settings-card"><h2>顶层文件 <small>最多显示 200 项</small></h2><table class="usage-table"><thead><tr><th>名称</th><th>大小</th><th>修改</th></tr></thead><tbody>${rows}</tbody></table></div><div class="settings-card"><h2>文件修改快照 <small>支持按记录撤回改写</small></h2><div class="snap-list">${snaps}</div></div><div class="settings-card"><h2>工作区分组 <small>${wgroups.length} 个 · 当前 ${esc(wg.current||'未分组')}</small></h2><table class="usage-table"><thead><tr><th>分组</th><th>工作目录</th><th>状态</th></tr></thead><tbody>${grow}</tbody></table><div class="settings-actions mt10"><button class="primary" data-onclick="openWorkspaceManager()">管理工作区分组</button></div><p class="help">每个分组绑定一个目录；切换分组会切换引擎工作区，打开会话时自动回到对应目录。</p></div>`;setMsgTo('workspaceMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>工作区读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
+async function openSnapshotDir(path){
+  if(!path)return;
+  try{await window.openPath(path)}catch(e){showToast('打开目录失败：'+e,true)}
+}
 async function undoSnapshotUI(id){
   if(!id)return;
   const ok=await openConfirmModal('撤销文件修改','确定将文件恢复到该快照记录时的内容吗？','确认撤销');
@@ -2486,38 +2597,66 @@ async function removeActiveProvider(){
     setMsg('已删除自定义提供方','ok');
   }catch(e){setMsg('删除失败：'+e,'bad')}
 }
+// 探测在后台协程跑，结果经消息循环回调；绑定本身立即返回，UI 不会被 25s HTTP 卡住。
+let probeSeq=0, probeCallbacks={};
+window.probeEndpointResult=function(r){
+  if(!r)return;
+  const cb=probeCallbacks[r.token];if(!cb)return;
+  delete probeCallbacks[r.token];cb(r.result||{},r.error||'');
+};
+function probeAsync(form,cb){
+  const token=++probeSeq;probeCallbacks[token]=cb;
+  window.probeEndpointAsync(form,token).catch(e=>{const f=probeCallbacks[token];delete probeCallbacks[token];if(f)f({},String(e))});
+  return token;
+}
+function endpointForm(modelsOnly){return {
+  provider_id:gv('s_provider',appSettings&&appSettings.provider_id||''),
+  base_url:gv('s_base',''),
+  api_key:gv('s_key',''),
+  clear_key:gc('s_clear_key'),
+  no_auth:gc('s_noauth'),
+  model:gv('s_model',''),
+  models_only:!!modelsOnly
+}}
+function applyProbeModels(r){
+  const list=(r&&r.models)||[];
+  if(list.length){
+    const pid=gv('s_provider',appSettings&&appSettings.provider_id||'');
+    const p=(appSettings.providers||[]).find(x=>x.id===pid);
+    if(p){p.models=list;if(r.model_caps)p.model_caps=r.model_caps}
+    populateRuntime();populateSettingsModels();
+  }
+  return list.length;
+}
 async function runEndpointDoctor(){
   const btn=$('s_doctorBtn'), out=$('s_doctorOut');
   if(btn)btn.disabled=true;
   if(out){out.hidden=false;out.textContent='正在测试连接并探测 /models、基础对话与工具调用…';}
-  try{
-    const r=await window.probeEndpoint({
-      provider_id:gv('s_provider',appSettings&&appSettings.provider_id||''),
-      base_url:gv('s_base',''),
-      api_key:gv('s_key',''),
-      clear_key:gc('s_clear_key'),
-      no_auth:gc('s_noauth'),
-      model:gv('s_model',''),
-      models_only:false
-    })||{};
+  probeAsync(endpointForm(false),(r,err)=>{
+    if(btn)btn.disabled=false;
+    if(out)out.hidden=false;
+    if(err){if(out)out.textContent='测试失败：'+err;setMsg('测试失败：'+err,'bad');return}
     if(out)out.textContent=r.text||'完成';
-    const list=r.models||[];
-    if(list.length){
-      const pid=gv('s_provider',appSettings&&appSettings.provider_id||'');
-      const p=(appSettings.providers||[]).find(x=>x.id===pid);
-      if(p){p.models=list;if(r.model_caps)p.model_caps=r.model_caps;}
-      populateRuntime();populateSettingsModels();
-    }
+    applyProbeModels(r);
     setMsg(r.ok?'端点连接正常':'端点探测未完全通过，请查看下方诊断结果',r.ok?'ok':'bad');
-  }catch(e){
-    if(out){out.hidden=false;out.textContent='测试失败：'+e;}
-    setMsg('测试失败：'+e,'bad');
-  }finally{if(btn)btn.disabled=false;}
+  });
 }
-async function refreshModelsUI(){if(busy)return;try{let r;if(currentView==='settings'&&settingsTab==='model'&&$('s_base')){r=await window.probeEndpoint({provider_id:gv('s_provider',appSettings&&appSettings.provider_id||''),base_url:gv('s_base',''),api_key:gv('s_key',''),clear_key:gc('s_clear_key'),no_auth:gc('s_noauth'),model:gv('s_model',''),models_only:true})||{}}else{r=await window.fetchModels()||{}}const list=r.models||[];const pid=($('s_provider')&&$('s_provider').value)||appSettings.provider_id;const p=(appSettings.providers||[]).find(x=>x.id===pid);if(p){p.models=list;if(r.model_caps)p.model_caps=r.model_caps}populateRuntime();populateSettingsModels();markSettingsDirty();showToast(list.length?('已获取 '+list.length+' 个模型'):'端点未返回模型；请检查 Base URL / Key，或手动填写模型 ID')}catch(e){const cat=$('s_modelCatalog');if(cat)cat.textContent='拉取模型失败：'+e;showToast('拉取模型失败：'+e)}}
+async function refreshModelsUI(){
+  if(busy)return;
+  const finish=(r,err)=>{
+    if(err){const cat=$('s_modelCatalog');if(cat)cat.textContent='拉取模型失败：'+err;showToast('拉取模型失败：'+err);return}
+    const n=applyProbeModels(r);markSettingsDirty();
+    showToast(n?('已获取 '+n+' 个模型'):'端点未返回模型；请检查 Base URL / Key，或手动填写模型 ID');
+  };
+  if(currentView==='settings'&&settingsTab==='model'&&$('s_base')){
+    probeAsync(endpointForm(true),finish);
+  }else{
+    try{finish(await window.fetchModels()||{})}catch(e){finish({},String(e))}
+  }
+}
 function addHook(){captureSettings();markSettingsDirty();const ev=gv('hook_event','post_tool'),m=gv('hook_match','*').trim()||'*',cmd=gv('hook_cmd','').trim();if(!cmd){setMsg('钩子命令不能为空','bad');return}appSettings.hooks=appSettings.hooks||[];appSettings.hooks.push({event:ev,match:m,command:cmd,timeout:30});renderSettings();setMsg('已添加钩子，保存设置后生效','ok')}
 function removeHook(i){captureSettings();if(!appSettings.hooks)return;appSettings.hooks.splice(i,1);markSettingsDirty();renderSettings()}
-async function saveSettingsForm(){captureSettings();const payload=Object.assign({},appSettings,{hooks:appSettings.hooks||[]});try{const st=await window.saveSettings(payload);appSettings=await window.settings()||appSettings;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);clearSettingsDirty();renderSettings();const msg=(st&&st.restarted===false)?'已保存（未重启引擎，立即生效）':'设置已保存。注意：当前会话已重建。';setMsg(msg,'ok');showToast(msg)}catch(e){setMsg('保存失败：'+e,'bad')}}
+async function saveSettingsForm(){captureSettings();const payload=Object.assign({},appSettings,{hooks:appSettings.hooks||[]});try{const st=await window.saveSettings(payload);appSettings=await window.settings()||appSettings;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);clearSettingsDirty();renderSettings();const msg=(st&&st.pending_settings)?'设置已保存，将在下一条消息开始时生效（当前任务不受影响）':((st&&st.restarted===false)?'已保存（未重启引擎，立即生效）':'设置已保存。注意：当前会话已重建。');setMsg(msg,'ok');showToast(msg)}catch(e){setMsg('保存失败：'+e,'bad')}}
 async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(!st.ready)setStatus(st.note||'模型尚未配置');else setStatus('');showView('chat');refreshIdleTelemetry();refreshBell();refreshTaskBoard();syncFullscreenState();const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();openSettingsTab('perm')})}catch(e){setStatus('初始化失败：'+e)}}
 async function newSession(groupName){
   if(busy)return;
@@ -2747,6 +2886,16 @@ async function sendMsg(){
 async function stopGen(){try{await window.stopGeneration();setBusy(false);setStatus('已停止');if(assistantEl)settleReasoning(assistantEl);resetAssistant();refreshIdleTelemetry()}catch(e){setBusy(false);setStatus('停止失败：'+e);refreshIdleTelemetry();if(currentView==='chat')addMsg('WIN7 Harness','停止失败：'+e,'error')}}
 function onEvent(ev){
   if(!ev||!ev.kind)return;
+  // 多会话并行：后台会话的事件只更新侧栏运行态，不写进当前正在看的会话。
+  if(ev.session_id&&appState.session_id&&ev.session_id!==appState.session_id){
+    if(ev.kind==='turn_end'){
+      showToast('后台会话已完成');
+      window.state().then(st=>{if(st){appState.sessions=st.sessions||[];renderSessions()}}).catch(()=>{});
+    }else if(ev.kind==='error'){
+      showToast('后台会话出错：'+(ev.text||''),true);
+    }
+    return;
+  }
   switch(ev.kind){
     case 'content':{const a=ensureAssistant();clearThinking(a);if(a.reason)settleReasoning(a);noteStreamChunk(ev.text);appendMarkdownText(a,ev.text||'');scroll();break}
     case 'reasoning':{const a=ensureAssistant();clearThinking(a);const r=ensureReasoning(a);noteStreamChunk(ev.text);appendText(a.reasonText,ev.text||'');a.reasonChars=(a.reasonChars||0)+String(ev.text||'').length;setReasonLabel(a,'思考中…');setStatus('思考中…');scroll();break}
@@ -2756,7 +2905,14 @@ function onEvent(ev){
       if(card){
         if(ev.err)card.classList.add('bad');
         setToolStatus(card,ev.err?'bad':'ok',ev.err?'失败':(ev.dur_ms?(ev.dur_ms/1000).toFixed(1)+'s':'完成'));
-        if(ev.detail){const d=document.createElement('div');d.className='tdetail';d.textContent=ev.detail;(card.querySelector('.tbody')||card).appendChild(d)}
+        appendToolDetail(card,ev.detail);
+        if(ev.text&&(ev.err||['run_command','run_tests','word_doc','visio_draw','excel_sheet','ppt_deck'].includes(ev.name))){
+          const body=card.querySelector('.tbody')||card;
+          const det=document.createElement('details');det.className='toutput';det.open=!!ev.err;
+          const sum=document.createElement('summary');sum.textContent=ev.err?'错误输出':'查看输出';
+          const p=document.createElement('pre');p.className='tresult';p.textContent=String(ev.text).slice(0,20000);
+          det.appendChild(sum);det.appendChild(p);body.appendChild(det);
+        }
       }
       setStatus((ev.name||'工具')+(ev.err?' 失败':' 完成'));
       if(ev.name==='todo_write'||ev.name==='task'||ev.name==='task_list')refreshTaskBoard();

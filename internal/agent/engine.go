@@ -485,6 +485,7 @@ func (e *Engine) execToolRaw(name, rawArgs string) (out, detail string) {
 	}
 	ctx := &tools.Context{
 		PreApproved: preApproved,
+		SessionID:   e.SessionID(),
 		// Ctx 必须注入当前引擎循环的取消上下文：run_command/run_tests 等
 		// 工具靠它把“用户点停止”变成杀整棵进程树，而不是等 timeout。
 		Ctx:     e.parentCtx(),

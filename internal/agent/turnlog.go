@@ -369,6 +369,16 @@ func fillMissingToolResults(msgs []llm.Message) []llm.Message {
 	return out
 }
 
+// SessionID 返回当前会话 ID（并发安全）。
+func (e *Engine) SessionID() string {
+	if e == nil {
+		return ""
+	}
+	e.turnMu.Lock()
+	defer e.turnMu.Unlock()
+	return e.sessionID
+}
+
 // SetSessionID 设置当前会话 ID；详细日志只对主 Agent 生效。
 func (e *Engine) SetSessionID(id string) {
 	if e == nil {

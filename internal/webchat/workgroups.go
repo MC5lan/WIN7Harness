@@ -24,6 +24,8 @@ type workGroupFile struct {
 	Version int         `json:"version"`
 	Groups  []workGroup `json:"groups"`
 	Current string      `json:"current,omitempty"`
+	// 用户显式删光分组后不要再自动重建默认分组，否则看起来「怎么删都删不掉」。
+	DefaultDismissed bool `json:"default_dismissed,omitempty"`
 }
 
 const workGroupVersion = 1
@@ -42,7 +44,7 @@ func loadWorkGroups() workGroupFile {
 		core.Logf("webchat: 分组文件解析失败，已忽略：%v", err)
 		return workGroupFile{Version: workGroupVersion}
 	}
-	out := workGroupFile{Version: workGroupVersion, Current: strings.TrimSpace(f.Current)}
+	out := workGroupFile{Version: workGroupVersion, Current: strings.TrimSpace(f.Current), DefaultDismissed: f.DefaultDismissed}
 	for _, g := range f.Groups {
 		name := strings.TrimSpace(g.Name)
 		dir := strings.TrimSpace(g.WorkDir)
@@ -87,7 +89,7 @@ func (f workGroupFile) find(name string) *workGroup {
 // 这样老用户升级后也能立刻看到"分组"入口，而不用手动建第一个。
 func (b *Backend) workGroupsView() map[string]interface{} {
 	f := loadWorkGroups()
-	if len(f.Groups) == 0 && strings.TrimSpace(b.workDir) != "" {
+	if len(f.Groups) == 0 && !f.DefaultDismissed && strings.TrimSpace(b.workDir) != "" {
 		name := filepath.Base(filepath.Clean(b.workDir))
 		if name == "." || name == string(filepath.Separator) || name == "" {
 			name = "默认"
@@ -142,18 +144,42 @@ func (b *Backend) workGroupRemove(name string) (map[string]interface{}, error) {
 	}
 	f := loadWorkGroups()
 	kept := make([]workGroup, 0, len(f.Groups))
+	removed := false
 	for _, g := range f.Groups {
-		if !strings.EqualFold(g.Name, name) {
-			kept = append(kept, g)
+		if strings.EqualFold(g.Name, name) {
+			removed = true
+			continue
 		}
+		kept = append(kept, g)
+	}
+	if !removed {
+		return b.state(), nil
 	}
 	f.Groups = kept
+	f.DefaultDismissed = true
 	if strings.EqualFold(f.Current, name) {
 		f.Current = ""
 	}
 	if err := saveWorkGroups(f); err != nil {
 		return nil, err
 	}
+	// 会话的归属也一并清掉，否则 UI 会从 sessions 里把「幽灵分组」重新渲染出来。
+	sessions := b.store.list()
+	for i := range sessions {
+		if strings.EqualFold(sessions[i].Group, name) {
+			sessions[i].Group = ""
+			if err := b.store.save(&sessions[i]); err != nil {
+				return nil, err
+			}
+		}
+	}
+	b.sessionMu.Lock()
+	if b.session != nil && strings.EqualFold(b.session.Group, name) {
+		b.session.Group = ""
+	}
+	b.sessionMu.Unlock()
+	b.dispatch("sessionsChanged", b.sessionsView())
+	core.Logf("webchat: work group removed name=%s", name)
 	return b.state(), nil
 }
 

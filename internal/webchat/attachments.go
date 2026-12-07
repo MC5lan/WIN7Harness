@@ -239,15 +239,17 @@ func (b *Backend) sendWithAttachments(text, refsJSON string) (map[string]interfa
 	if text == "" && len(refs) == 0 {
 		return nil, errors.New("消息不能为空")
 	}
+	// 上一条任务中暂存的设置在这里落地：引擎还没开始本轮，重建不会打断任务。
+	if err := b.applyPendingSettings(); err != nil {
+		return nil, err
+	}
 	if b.eng == nil {
 		return nil, errors.New("模型尚未配置")
 	}
 	// 与调度器共用一道门：避免"用户刚点发送、后台任务同时启动"的竞态。
 	b.runGate.Lock()
 	defer b.runGate.Unlock()
-	if b.schedBusy.Load() {
-		return nil, errors.New("后台任务正在运行，请稍候再发")
-	}
+	// 后台任务使用独立引擎，不再阻塞用户在当前会话发送消息。
 	if b.eng.Running() {
 		return nil, errors.New("正在生成，请先停止或等待完成")
 	}
