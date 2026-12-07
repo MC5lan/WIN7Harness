@@ -22,7 +22,7 @@
 </p>
 
 > [!NOTE]
-> **Status: v3.6.0, actively maintained.** Chinese is the primary documentation language. MIT licensed; commercial use is allowed under the license.
+> **Status: v3.7.0, actively maintained.** Chinese is the primary documentation language. MIT licensed; commercial use is allowed under the license.
 > **Start here: [full user guide (Chinese)](GUIDE.md)** — every feature, parameter, limit and troubleshooting step.
 
 ---
@@ -33,17 +33,17 @@
 
 | Platform | Installer | Portable |
 | :--- | :--- | :--- |
-| **Windows 7 x64** | [`WIN7Harness-v3.6.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.6.0-amd64-Setup.exe) (~151 MB) | [`...-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.6.0-amd64-win7.zip) |
-| **Windows 7 x86** | [`WIN7Harness-v3.6.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.6.0-386-Setup.exe) (~137 MB) | [`...-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.6.0-386-win7.zip) |
+| **Windows 7 x64** | [`WIN7Harness-v3.7.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.7.0-amd64-Setup.exe) (~151 MB) | [`...-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.7.0-amd64-win7.zip) |
+| **Windows 7 x86** | [`WIN7Harness-v3.7.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.7.0-386-Setup.exe) (~137 MB) | [`...-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.7.0-386-win7.zip) |
 
 Each installer contains only the matching EXE and WebView2 runtime. There is no combined dual-architecture package.
 
 ### Gitee (China code mirror)
 
-The Gitee repository mirrors the source and the `v3.6.0` tag. Large release attachments remain on GitHub because Gitee limits each attachment to 100 MB.
+The Gitee repository mirrors the source and the `v3.7.0` tag. Large release attachments remain on GitHub because Gitee limits each attachment to 100 MB.
 
 - [Gitee mirror](https://gitee.com/mc5lan/WIN7Harness)
-- [GitHub Release v3.6.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.6.0)
+- [GitHub Release v3.7.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.7.0)
 
 > Source, version and license match GitHub. Large assets are split and mirrored by the `Sync Gitee Release` workflow; it can also be triggered manually for any tag.
 
