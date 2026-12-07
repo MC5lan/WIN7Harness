@@ -140,6 +140,18 @@ GitHub 和 Gitee 同时发布，能让访问 GitHub 不稳定的用户直接下�
 自动同步可以用 GitHub Actions 的 `GITEE_TOKEN` 调 Gitee API 上传资产；没有配置
 token 时仍可手动上传，不影响 GitHub 发布链路。
 
+> **经验：Gitee 大文件上传可能从 GitHub Actions 超时。** 海外 runner 上传 10MB+
+> 附件时出现过 3 次 ×15 分钟、0 字节响应的情况，但小文件正常。此时不要反复重跑
+> workflow；在能正常访问 Gitee 的本机下载 GitHub Release 资产，然后执行：
+>
+> ```powershell
+> $env:GITEE_TOKEN = '...'
+> powershell -File scripts\sync-gitee-release.ps1 -Tag v3.7.0 -AssetsDir release-assets-gitee
+> ```
+>
+> 脚本会复用已创建的 Gitee Release，跳过已存在资产，只补传缺失的 exe / Setup / ZIP
+> 分片。上传完成后用 `GITEE-SHA256SUMS.txt` 逐文件核对。
+
 ## 6. 验证 `/update`
 
 在 Win7/Win10 机器上启动已注入公钥的版本，执行：
