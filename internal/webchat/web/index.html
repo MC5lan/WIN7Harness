@@ -108,6 +108,7 @@
       <button class="iconbtn fsbtn" id="fsBtn" data-onclick="toggleFullscreen()" title="全屏（F11）" aria-label="全屏"><svg class="ico" aria-hidden="true"><use href="#i-expand"/></svg></button>
       <button class="iconbtn" data-onclick="cycleTheme()" title="切换主题" aria-label="切换主题"><svg class="ico" aria-hidden="true"><use href="#i-theme"/></svg></button>
     </div>
+    <div class="notice-scrim" id="noticeScrim" hidden></div>
     <div class="noticepop" id="noticePop" hidden></div>
   </header>
 
@@ -259,6 +260,7 @@
           <header class="settingshead">
             <div><h1 id="settingsTitle">设置</h1><p id="settingsSub">模型、上下文、界面、安全、网络与工具</p></div>
             <div class="settings-actions">
+              <span class="settings-foot settings-headmsg" id="settingsMsg" role="status" aria-live="polite"></span>
               <span class="dirty-badge" id="dirtyBadge" hidden><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg>有未保存的修改</span>
               <button id="settingsSave" class="primary" data-onclick="saveSettingsForm()">保存设置</button>
               <button id="settingsRefresh" class="ghost" hidden data-onclick="refreshSettingsSection()">刷新</button>
@@ -268,7 +270,6 @@
           </header>
           <div class="settingsbody">
             <div class="settings-content" id="settingsContent"></div>
-            <div class="settings-foot" id="settingsMsg" role="status" aria-live="polite"></div>
           </div>
         </div>
       </div>

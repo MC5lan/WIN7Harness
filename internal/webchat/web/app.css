@@ -1915,13 +1915,24 @@
     text-align: center;
   }
   .bellbadge[hidden] { display: none; }
+  /* 通知改为居中弹窗 + 遮罩：不再以悬浮小块盖住设置表单 */
+  .notice-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 58;
+    background: var(--scrim);
+  }
+  .notice-scrim[hidden] { display: none; }
   .noticepop {
-    position: absolute;
-    right: var(--sp-5);
-    top: calc(var(--top-h) - 4px);
-    z-index: 45;
-    width: min(380px, calc(100vw - 24px));
-    padding: var(--sp-3);
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 59;
+    width: min(480px, calc(100vw - 32px));
+    max-height: min(70vh, 560px);
+    overflow: auto;
+    padding: var(--sp-4);
     border: 1px solid var(--border-strong);
     border-radius: var(--r-panel);
     background: var(--surface-overlay);
@@ -1944,6 +1955,8 @@
     text-align: left;
   }
   .notice-row:hover { background: var(--surface-raised); color: var(--text-primary); }
+  .notice-row { white-space: normal; word-break: break-word; }
+  .notice-row span { min-width: 0; overflow-wrap: anywhere; }
   .notice-row .ico { flex: none; color: var(--accent); }
   .notice-empty { color: var(--text-tertiary); font-size: var(--fs-micro); line-height: 1.6; }
   .notice-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }
@@ -2130,14 +2143,15 @@
   .settings-foot { min-height: 20px; padding: 0 var(--sp-5); color: var(--text-tertiary); font-size: var(--fs-sm); }
   .settings-foot.ok { color: var(--status-ok); }
   .settings-foot.bad { color: var(--status-bad); }
-  /* 保存反馈固定在滚动区底部，长设置页也能立刻看到，不用滚到最后 */
-  .settingsbody > .settings-foot {
-    position: sticky;
-    bottom: 0;
-    z-index: 2;
-    padding: var(--sp-2) var(--sp-5);
-    background: var(--surface-page);
-    border-top: 1px solid var(--border-subtle);
+  /* 保存反馈放在顶部操作区，避免悬浮遮挡表单 */
+  .settings-headmsg {
+    max-width: 360px;
+    padding: 0 var(--sp-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-tertiary);
+    font-size: var(--fs-micro);
   }
 
   .sgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4) var(--sp-5); }

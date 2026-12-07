@@ -1054,6 +1054,9 @@ function showToast(text,bad){
   el.className='toast'+(bad?' bad':'');
   el.textContent=text;
   el.setAttribute('role',bad?'alert':'status');
+  // 贴在输入框上方，而不是覆盖输入框或贴视口最底部。
+  const comp=document.querySelector('.composer');
+  if(comp){const r=comp.getBoundingClientRect();if(r.height>0&&r.top>0)el.style.bottom=(innerHeight-r.top+8)+'px'}
   el.onclick=()=>{el.classList.remove('on');setTimeout(()=>el.remove(),220)};
   document.body.appendChild(el);
   setTimeout(()=>el.classList.add('on'),10);
@@ -1101,10 +1104,11 @@ async function toggleNotices(){
   if(noticePopOpen){closeNotices();return}
   await refreshBell();
   noticePopOpen=true;p.hidden=false;renderNoticePop();
+  const scrim=$('noticeScrim');if(scrim)scrim.hidden=false;
   lsSet('win7h.notice.seen',noticeSignature(noticeData||{}));
   const badge=$('bellBadge');if(badge)badge.hidden=true;
 }
-function closeNotices(){const p=$('noticePop');if(p)p.hidden=true;noticePopOpen=false}
+function closeNotices(){const p=$('noticePop');if(p)p.hidden=true;const scrim=$('noticeScrim');if(scrim)scrim.hidden=true;noticePopOpen=false}
 function openNoticeSettings(){closeNotices();openSettingsTab('notices')}
 function sessionByID(id){return (appState.sessions||[]).find(s=>s.id===id)}
 function deleteSessionByID(id){const s=sessionByID(id);if(s)showDelete(s)}
@@ -1172,7 +1176,7 @@ function renderHistory(hist,keepScroll){
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function selOpts(list,cur){return (list||[]).map(x=>'<option value="'+esc(x[0])+'"'+(x[0]===cur?' selected':'')+'>'+esc(x[1])+'</option>').join('')}
 function presetOpts(list,cur){const vals=(list||[]).map(x=>[String(x[0]),x[1]]);const c=cur==null?'':String(cur);if(c!==''&&!vals.some(x=>x[0]===c))vals.push([c,'当前值 '+c]);return selOpts(vals,c)}
-function setMsg(text,cls){const el=$('settingsMsg');if(!el)return;el.textContent=text||'';el.className='settings-foot'+(cls?' '+cls:'')}
+function setMsg(text,cls){const el=$('settingsMsg');if(!el)return;el.textContent=text||'';el.className='settings-foot settings-headmsg'+(cls?' '+cls:'')}
 function applyTheme(theme){const t=String(theme||'light').toLowerCase();document.body.dataset.theme=t==='dark'?'dark':(t==='hc'||t==='high-contrast')?'hc':'light'}
 function applyUiPrefs(){
   const scale=Math.max(80,Math.min(200,Number(appSettings.font_scale||100)));
@@ -1339,6 +1343,7 @@ async function syncFullscreenState(){
 }
 function autoGrowInput(){if(!input)return;input.style.height='auto';input.style.height=Math.min(200,input.scrollHeight)+'px'}
 function showView(view){
+  closeNotices();
   if(isToolTab(view)){showView('settings');setSettingsTab(view);return}
   if(view==='settings'&&appSettings&&!appSettings.model){const m=runtimeModelValue();if(m)appSettings.model=m}
   currentView=view;
@@ -2659,7 +2664,6 @@ function removeHook(i){captureSettings();if(!appSettings.hooks)return;appSetting
 async function saveSettingsForm(){captureSettings();const payload=Object.assign({},appSettings,{hooks:appSettings.hooks||[]});try{const st=await window.saveSettings(payload);appSettings=await window.settings()||appSettings;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);clearSettingsDirty();renderSettings();const msg=(st&&st.pending_settings)?'设置已保存，将在下一条消息开始时生效（当前任务不受影响）':((st&&st.restarted===false)?'已保存（未重启引擎，立即生效）':'设置已保存。注意：当前会话已重建。');setMsg(msg,'ok');showToast(msg)}catch(e){setMsg('保存失败：'+e,'bad')}}
 async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(!st.ready)setStatus(st.note||'模型尚未配置');else setStatus('');showView('chat');refreshIdleTelemetry();refreshBell();refreshTaskBoard();syncFullscreenState();const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();openSettingsTab('perm')})}catch(e){setStatus('初始化失败：'+e)}}
 async function newSession(groupName){
-  if(busy)return;
   try{
     showView('chat');
     const st=(typeof groupName==='string')
@@ -2670,9 +2674,22 @@ async function newSession(groupName){
     setStatus(st.ready?(st.reused?'当前分组已有空白会话，已切换复用':'就绪 · 新会话'):'模型未配置');
     refreshIdleTelemetry();
     focusComposer();
-  }catch(e){setStatus('新建会话失败：'+e)}
+    return st;
+  }catch(e){setStatus('新建会话失败：'+e);throw e}
 }
-async function selectSession(id){if(busy||id===appState.session_id)return;try{showView('chat');const st=await window.sessionSelect(id);applyState(st);renderHistory(st.history);setStatus(st.ready?'就绪':'模型未配置');refreshIdleTelemetry()}catch(e){setStatus('切换会话失败：'+e)}}
+async function selectSession(id){
+  // 多会话：别的会话在跑时也允许切过去，后端的运行态会随 state 恢复。
+  if(id===appState.session_id)return appState;
+  try{
+    showView('chat');
+    const st=await window.sessionSelect(id);
+    applyState(st);
+    renderHistory(st.history);
+    setStatus(st.ready?'就绪':'模型未配置');
+    refreshIdleTelemetry();
+    return st;
+  }catch(e){setStatus('切换会话失败：'+e);throw e}
+}
 function renderAttachments(){
   const bar=$('attachBar');if(!bar)return;
   if(!attachments.length){bar.hidden=true;bar.innerHTML='';return}
