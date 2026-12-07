@@ -31,16 +31,29 @@
 
 ---
 
+## ✨ v3.7.0 亮点
+
+- **多会话并行**：每个会话独立引擎、历史和运行态；切走再切回不会打断正在跑的任务，侧栏直接显示「运行中」。
+- **任务中保存设置**：设置先暂存，下一条消息开始时生效，当前回合不被打断。
+- **办公文档补齐**：Word / Excel / PowerPoint / Visio 都有纯 Go 生成兜底；新增 `excel_sheet`、`ppt_deck` 工具，没装 Office 也能创建基础文件。
+- **Win7 界面修复**：中文字体优先、测试连接不再卡界面、分组能真正删除、设置保存不再丢字段、权限确认少点几次。
+- **可观测性**：命令非零退出会显示退出码和 stderr 尾部；文件改动显示 diff 卡片（+N/-N、红绿行）；代码块支持语法高亮和行号。
+- **消息操作**：复制、重新生成、编辑并重发改成图标按钮；修复「编辑并重发后左侧会话消失」。
+
+> v3.7.0 已由 GitHub Actions 完成双架构构建与发布；本次未在 Win7 VM 重跑全量自检/UI 探针，最近一次完整 Win7 证据仍是 v3.6.0（见文末）。
+
 ## ⬇️ 下载
 
 ### GitHub（推荐，单文件）
 
 | 系统 | 安装包 | 便携包 |
 | :--- | :--- | :--- |
-| **64 位 Windows 7** | [`WIN7Harness-v3.7.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.7.0-amd64-Setup.exe) · 约 151 MB | [`WIN7Harness-v3.7.0-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.7.0-amd64-win7.zip) |
-| **32 位 Windows 7** | [`WIN7Harness-v3.7.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.7.0-386-Setup.exe) · 约 137 MB | [`WIN7Harness-v3.7.0-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.7.0-386-win7.zip) |
+| **64 位 Windows 7** | [`WIN7Harness-v3.7.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.7.0-amd64-Setup.exe) · 150.8 MB | [`WIN7Harness-v3.7.0-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.7.0-amd64-win7.zip) · 210.7 MB |
+| **32 位 Windows 7** | [`WIN7Harness-v3.7.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.7.0-386-Setup.exe) · 137.7 MB | [`WIN7Harness-v3.7.0-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.7.0-386-win7.zip) · 189.7 MB |
 
 每个 GitHub 安装包只包含**对应架构**的 exe 和 WebView2：amd64 包带 x64 运行时，386 包带 x86 运行时。没有双架构合并包，也不需要再下载另一套架构。
+
+下载后建议核对 [`SHA256SUMS.txt`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/SHA256SUMS.txt)；完整资产列表见 [v3.7.0 Release](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.7.0)。
 
 ### Gitee（国内代码镜像）
 
@@ -53,7 +66,8 @@ Gitee 仓库已同步源码和 `v3.7.0` tag；Release 大附件受 100 MB 限制
 
 ---
 
-## 🆕 v3.6.0：工作台版
+<details>
+<summary><b>v3.6.0 工作台版详情（历史，点击展开）</b></summary>
 
 这一版把 WebView2 界面从“聊天 + 设置”扩展成完整工作台：
 
@@ -73,6 +87,7 @@ Gitee 仓库已同步源码和 `v3.7.0` tag；Release 大附件受 100 MB 限制
 
 > 验证：`go test ./...` 全绿；UI 静态检查 69/0、绑定审计 0 致命；WebView2 Fixed 109 UI 探针 amd64 **215/215**、386（WOW64）**215/215**。**已在本机 Win7 SP1 VM 实测**：两架构自检 **75 PASS / 0 FAIL / 2 SKIP**，UI 探针 **215/215 ×2**；证据见 [2026-12-06 Win7 验证](docs/win7-validation-20261206-v360.md)。
 
+</details>
 
 诊断包内容：
 
@@ -170,7 +185,9 @@ opencode-go / deepseek-v4.1-flash 在本机 Windows（非 Win7 VM）重跑：22/
 | 类别 | 能力 |
 | :--- | :--- |
 | 🤖 **模型** | OpenAI Chat Completions 兼容端点；支持流式、思考强度、提示缓存、模型列表拉取、自动降级。 |
+| 🧵 **多会话** | 每会话独立引擎/历史/运行态；可同时运行多个会话，切换不打断；后台任务有并发上限。 |
 | 🛠️ **编程智能体** | 文件读写/搜索、代码索引、命令执行、测试、Git、补丁逐段审阅、长期记忆、技能包、MCP、子代理、并发任务。 |
+| 📄 **办公文档** | Word / Excel / PowerPoint / Visio 基础生成与读取；无 Office 时走纯 Go 兜底，有 Office 时可套模板/导出 PDF。 |
 | 🎨 **会话 UI** | 拖拽/粘贴/选择附件、图片缩略图、Markdown 安全渲染、emoji 工具状态、可折叠工具卡、最终结论标签、历史窗口化、自动滚动、浅色/深色/高对比主题。 |
 | 🛡️ **安全** | 权限模式（ask/auto/plan）、默认询问、高危命令确认、补丁 diff 审阅、API Key DPAPI/密码加密、更新 SHA256 + Ed25519。 |
 | 💾 **部署** | 标准安装、当前用户安装、便携 U 盘模式、U 盘密码、托盘最近任务、单实例窗口激活。 |
@@ -337,7 +354,9 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-v3.6.0 当前证据：**Win7 SP1 VM 实测** amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**，WebView2 Fixed 109 UI 探针 **amd64 215/215、386（WOW64）215/215**。完整记录见 [2026-12-06 Win7 验证](docs/win7-validation-20261206-v360.md)，原始报告在 `docs/evidence-v3.6.0/`。
+最近一次完整 Win7 证据仍是 **v3.6.0**：Win7 SP1 VM 实测 amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**，WebView2 Fixed 109 UI 探针 **amd64 215/215、386（WOW64）215/215**。完整记录见 [2026-12-06 Win7 验证](docs/win7-validation-20261206-v360.md)，原始报告在 `docs/evidence-v3.6.0/`。
+
+**v3.7.0 说明**：本次发布由 GitHub Actions 在 Windows 上完成双架构构建与安装包/便携包打包，并在宿主 WebView2 做了 UI 回归；未在 Win7 VM 重跑全量自检和 215 项 UI 探针。Win7 实机证据按上一版记录引用，不冒充 v3.7.0 成绩。
 
 ---
 

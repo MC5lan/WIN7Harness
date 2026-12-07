@@ -27,6 +27,17 @@
 
 ---
 
+## What's new in v3.7.0
+
+- **Parallel sessions**: each session has its own engine, history and running state; switching away no longer interrupts a running turn.
+- **Deferred settings**: saving while a task is running stages the change and applies it at the next message.
+- **Office without Office**: pure-Go fallbacks for Word, Excel, PowerPoint and Visio, plus new `excel_sheet` and `ppt_deck` tools.
+- **Win7 UI fixes**: Chinese font priority, non-blocking endpoint test, reliable group deletion, settings persistence and fewer permission clicks.
+- **Observability**: non-zero exit codes now show the exit code and stderr tail; file edits render as diff cards; code blocks get syntax highlighting and line numbers.
+- **Message actions**: copy, regenerate and edit-and-resend are icon buttons; fixed the sidebar session disappearing after edit-and-resend.
+
+> v3.7.0 was built by GitHub Actions for both architectures. This release did not re-run the full Win7 VM selftest/UI probe; the latest complete Win7 evidence remains v3.6.0.
+
 ## Download
 
 ### GitHub (recommended, single file)
@@ -37,6 +48,8 @@
 | **Windows 7 x86** | [`WIN7Harness-v3.7.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.7.0-386-Setup.exe) (~137 MB) | [`...-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/WIN7Harness-v3.7.0-386-win7.zip) |
 
 Each installer contains only the matching EXE and WebView2 runtime. There is no combined dual-architecture package.
+
+Verify downloads against [`SHA256SUMS.txt`](https://github.com/MC5lan/WIN7Harness/releases/latest/download/SHA256SUMS.txt). Full asset list: [v3.7.0 release](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.7.0).
 
 ### Gitee (China code mirror)
 
