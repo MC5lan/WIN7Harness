@@ -43,7 +43,12 @@ func (b *Backend) updateRuntime(model, effort string) (map[string]interface{}, e
 	}
 	core.PublishConfig(cfg)
 	core.Logf("webchat: runtime model=%s reasoning=%s", model, effort)
-	if err := b.startEngine(b.activeSession()); err != nil {
+	rec := b.activeSession()
+	if rec != nil {
+		// 模型/推理强度变了，必须重建当前会话引擎才能生效。
+		b.dropRuntime(rec.ID)
+	}
+	if err := b.startEngine(rec); err != nil {
 		return nil, err
 	}
 	return b.state(), nil

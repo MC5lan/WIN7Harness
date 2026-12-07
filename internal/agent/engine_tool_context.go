@@ -37,6 +37,7 @@ func (e *Engine) authorizeToolCall(name string, args map[string]interface{}) (pr
 func (e *Engine) toolContext(preApproved bool) *tools.Context {
 	ctx := &tools.Context{
 		PreApproved: preApproved,
+		SessionID:   e.SessionID(),
 		// Ctx 必须注入当前引擎循环的取消上下文：Stop 才能杀整棵进程树。
 		Ctx:     e.parentCtx(),
 		Agents:  core.LoadAgentDefsCached(e.WorkDir),

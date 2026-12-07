@@ -175,6 +175,25 @@ func runVisioDraw(ctx *Context, args map[string]interface{}) (Result, error) {
 		}
 		out, err := runOfficeScript(ctx, visioPSScript, job, 120*time.Second)
 		if err != nil {
+			if st, statErr := os.Stat(outPath); statErr == nil && st.Size() > 0 {
+				return Result{Output: "图纸已保存：" + outPath + "\n\n[提示] 导出图片/PDF 失败，但 .vsdx 已成功写入。\n原因：" + err.Error(), Display: true, Title: "已绘制 Visio：" + filepath.Base(outPath)}, nil
+			}
+			if strings.EqualFold(filepath.Ext(outPath), ".vsdx") {
+				nodes := make([]coreutil.VSDXNode, 0, len(job.Nodes))
+				for _, n := range job.Nodes {
+					nodes = append(nodes, coreutil.VSDXNode{ID: n.ID, Label: n.Label, X: n.PinX, Y: n.PinY, W: n.Width, H: n.Height, Color: n.Fill})
+				}
+				edges := make([]coreutil.VSDXEdge, 0, len(job.Edges))
+				for _, e := range job.Edges {
+					edges = append(edges, coreutil.VSDXEdge{From: e.From, To: e.To})
+				}
+				if werr := coreutil.WriteVSDX(outPath, job.PageName, nodes, edges); werr == nil {
+					msg := "本机 Visio/COM 不可用，已用内置 VSDX 引擎生成基础图纸：\n" + outPath
+					msg += "\n\n[提示] 内置引擎只画节点与连接线；复杂泳道/母版样式请安装 Visio 后重试。"
+					msg += "\n原始错误：" + err.Error()
+					return Result{Output: msg, Display: true, Title: "已绘制 Visio（内置引擎）：" + filepath.Base(outPath)}, nil
+				}
+			}
 			return Result{}, err
 		}
 		return Result{Output: out, Display: true, Title: "已绘制 Visio：" + filepath.Base(outPath)}, nil
@@ -479,7 +498,7 @@ func layoutVisioDiagram(spec visioDiagramSpec) visioJobXML {
 					maxX = posX[idx] + widths[idx]/2
 				}
 			}
-			shift := (pageW - (maxX - minX)) / 2 - minX
+			shift := (pageW-(maxX-minX))/2 - minX
 			for _, idx := range idxs {
 				posX[idx] += shift
 			}

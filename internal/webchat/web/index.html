@@ -141,10 +141,10 @@
           <div class="heroactivity" id="heroActivity" hidden>
             <div class="heroactivity-head">
               <div class="hero-metrics" role="group" aria-label="活跃度指标">
-                <button type="button" class="hero-metric-btn active" data-metric="sessions" data-onclick="setHeroMetric('sessions')">会话</button>
-                <button type="button" class="hero-metric-btn" data-metric="tokens" data-onclick="setHeroMetric('tokens')">Tokens</button>
+                <button type="button" class="hero-metric-btn active" data-metric="sessions" title="切换热力图指标：按会话数统计（不是切换当前会话）" data-onclick="setHeroMetric('sessions')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-chat"/></svg>会话数</button>
+                <button type="button" class="hero-metric-btn" data-metric="tokens" title="切换热力图指标：按 Token 数统计（不是切换模型/Token）" data-onclick="setHeroMetric('tokens')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-spark"/></svg>Token 数</button>
               </div>
-              <span class="hero-group-wrap"><select id="heroGroupFilter" class="hero-group-filter" title="按分组筛选" data-onchange="setHeroGroup(this.value)"><option value="">全部分组</option></select><svg class="ico chev" aria-hidden="true"><use href="#i-chevron"/></svg></span>
+              <span class="hero-group-wrap"><select id="heroGroupFilter" class="hero-group-filter" title="只筛选下方热力图的分组，不改变当前会话或模型" data-onchange="setHeroGroup(this.value)"><option value="">全部分组</option></select><svg class="ico chev" aria-hidden="true"><use href="#i-chevron"/></svg></span>
             </div>
             <div class="hero-scroll" data-onclick="openSettingsTab('usage')" title="点击查看用量与成本">
               <div class="hero-grid" id="heroGrid"></div>

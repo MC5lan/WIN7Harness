@@ -16,6 +16,8 @@ import (
 // 原文件的 DACL/所有者不保留——那需要 GetFileSecurity/SetFileSecurity 双向复制，
 // 失败路径比原子写本身还复杂，这里只做保守兜底：写入永远不因 ACL 失败而失败。
 func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
+	unlock := lockPath(path)
+	defer unlock()
 	dir := filepath.Dir(path)
 	readonly := false
 	if st, err := os.Stat(path); err == nil {

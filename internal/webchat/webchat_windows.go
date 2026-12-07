@@ -188,6 +188,15 @@ func Run(cfg *core.Config, opt Options) int {
 	return 0
 }
 
+// sessionRuntime 是一个会话的独立运行时：每个会话都有自己的引擎，
+// 切换会话不会 reset 正在运行的引擎，因此多个会话可以同时跑。
+type sessionRuntime struct {
+	eng   *agent.Engine
+	rec   *sessionRecord
+	model string
+	note  string
+}
+
 // Backend bridges the WebView page and the agent engine.
 type Backend struct {
 	cfg        *core.Config
@@ -203,7 +212,12 @@ type Backend struct {
 	sessionMu sync.Mutex
 	session   *sessionRecord
 
+	// 每个会话一个引擎；b.eng/b.session 只是「当前显示」的运行时。
+	runtimesMu sync.Mutex
+	runtimes   map[string]*sessionRuntime
+
 	confirmMu   sync.Mutex
+	confirmGate sync.Mutex // 多会话并发时串行化确认弹窗，避免第二个请求被自动拒绝
 	confirmCh   chan bool
 	confirmTool string
 	autoAllow   map[string]bool
@@ -227,10 +241,16 @@ type Backend struct {
 	researchDB   *researchStore
 	researchBusy atomic.Bool
 
-	schedMu   sync.Mutex
-	schedStop chan struct{}
-	schedBusy atomic.Bool
-	runGate   sync.Mutex
+	schedMu      sync.Mutex
+	schedStop    chan struct{}
+	schedActive  atomic.Int32
+	schedRunMu   sync.Mutex
+	schedRunning map[string]bool
+	runGate      sync.Mutex
+
+	// 任务运行中保存的设置先暂存，下一次发消息/新建会话时再落地并重建引擎。
+	settingsMu      sync.Mutex
+	pendingSettings *settingsForm
 }
 
 func (b *Backend) bind() {
@@ -272,6 +292,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("addProvider", b.addProvider)
 	_ = b.w.Bind("removeProvider", b.removeProvider)
 	_ = b.w.Bind("probeEndpoint", b.probeEndpoint)
+	_ = b.w.Bind("probeEndpointAsync", b.probeEndpointAsync)
 	_ = b.w.Bind("updateRuntime", b.updateRuntime)
 	_ = b.w.Bind("usage", b.usage)
 	_ = b.w.Bind("usageOverview", b.usageOverview)
@@ -302,6 +323,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("notices", b.notices)
 	_ = b.w.Bind("checkUpdate", b.checkUpdate)
 	_ = b.w.Bind("openKnownPath", b.openKnown)
+	_ = b.w.Bind("openPath", b.openPath)
 	_ = b.w.Bind("browseWorkDir", b.browseWorkDir)
 	_ = b.w.Bind("browseCA", b.browseCA)
 	_ = b.w.Bind("compareSessions", b.compare)
@@ -381,10 +403,56 @@ func (b *Backend) initEngine() {
 	b.startScheduler()
 }
 
-func (b *Backend) startEngine(rec *sessionRecord) error {
-	if b.eng != nil && b.eng.Running() {
-		return errors.New("正在生成，先停止当前任务")
+func (b *Backend) runtimeFor(id string) *sessionRuntime {
+	b.runtimesMu.Lock()
+	defer b.runtimesMu.Unlock()
+	return b.runtimes[id]
+}
+
+func (b *Backend) putRuntime(rt *sessionRuntime) {
+	if rt == nil || rt.rec == nil {
+		return
 	}
+	b.runtimesMu.Lock()
+	defer b.runtimesMu.Unlock()
+	if b.runtimes == nil {
+		b.runtimes = map[string]*sessionRuntime{}
+	}
+	b.runtimes[rt.rec.ID] = rt
+}
+
+func (b *Backend) dropRuntime(id string) {
+	b.runtimesMu.Lock()
+	defer b.runtimesMu.Unlock()
+	delete(b.runtimes, id)
+}
+
+func (b *Backend) sessionRunning(id string) bool {
+	rt := b.runtimeFor(id)
+	return rt != nil && rt.eng != nil && rt.eng.Running()
+}
+
+// startEngine 为指定会话创建（或复用）独立引擎。已有运行时直接复用，
+// 绝不 reset 正在运行的引擎；这是多会话并行的关键。
+func (b *Backend) startEngine(rec *sessionRecord) error {
+	if rec == nil {
+		rec = b.activeSession()
+	}
+	sid := ""
+	if rec != nil {
+		sid = rec.ID
+		if rt := b.runtimeFor(rec.ID); rt != nil {
+			b.eng = rt.eng
+			b.model = rt.model
+			b.note = rt.note
+			b.sessionMu.Lock()
+			b.session = rt.rec
+			b.sessionMu.Unlock()
+			session.SetCurrentConv(rec.ID)
+			return nil
+		}
+	}
+
 	p := b.cfg.Provider()
 	model := strings.TrimSpace(b.cfg.Model)
 	if model == "" {
@@ -398,7 +466,7 @@ func (b *Backend) startEngine(rec *sessionRecord) error {
 		return nil
 	}
 	e, used, warn, err := bootstrap.NewEngineFor(b.cfg, p, model, b.workDir, bootstrap.Options{
-		Emit:        b.emit,
+		Emit:        func(ev agent.Event) { b.emitFor(sid, ev) },
 		Confirm:     b.confirm,
 		ConfirmDiff: b.confirmDiff,
 	})
@@ -410,8 +478,31 @@ func (b *Backend) startEngine(rec *sessionRecord) error {
 	b.eng = e
 	b.model = used
 	b.note = warn
-	b.attachSession(e, rec)
+	if rec != nil {
+		b.attachSession(e, rec)
+		rt := &sessionRuntime{eng: e, rec: rec, model: used, note: b.note}
+		b.putRuntime(rt)
+	}
 	return nil
+}
+
+// activateSession 切换到指定会话；已有运行中的运行时直接恢复指针，
+// 不会打断它。没有运行时就创建新引擎。
+func (b *Backend) activateSession(rec *sessionRecord) error {
+	if rec == nil {
+		return nil
+	}
+	if rt := b.runtimeFor(rec.ID); rt != nil {
+		b.eng = rt.eng
+		b.model = rt.model
+		b.note = rt.note
+		b.sessionMu.Lock()
+		b.session = rt.rec
+		b.sessionMu.Unlock()
+		session.SetCurrentConv(rec.ID)
+		return nil
+	}
+	return b.startEngine(rec)
 }
 
 func (b *Backend) loadInitialSession() {
@@ -444,6 +535,10 @@ func (b *Backend) activeSession() *sessionRecord {
 
 func (b *Backend) attachSession(e *agent.Engine, rec *sessionRecord) {
 	if e == nil || rec == nil {
+		return
+	}
+	// 运行中的引擎不能被重置：多会话并行时切换回来必须保留原状态。
+	if e.Running() {
 		return
 	}
 	e.Reset()
@@ -515,6 +610,25 @@ func (b *Backend) saveCurrent() error {
 	return err
 }
 
+// saveSessionByID 保存指定会话（后台会话 turn_end 时不能再用 saveCurrent，
+// 否则会把当前显示会话的历史覆盖成后台会话的）。
+func (b *Backend) saveSessionByID(id string) error {
+	if strings.TrimSpace(id) == "" {
+		return b.saveCurrent()
+	}
+	rt := b.runtimeFor(id)
+	if rt == nil || rt.rec == nil {
+		return nil
+	}
+	b.sessionMu.Lock()
+	defer b.sessionMu.Unlock()
+	if rt.eng != nil {
+		rt.rec.Messages = rt.eng.History()
+		rt.rec.Stats = snapshotSessionStats(rt.eng, rt.rec.Stats, time.Now())
+	}
+	return b.store.save(rt.rec)
+}
+
 func (b *Backend) newSession() (map[string]interface{}, error) {
 	targetGroup := ""
 	if cur := b.activeSession(); cur != nil {
@@ -534,9 +648,7 @@ func (b *Backend) newSessionInGroup(group string) (map[string]interface{}, error
 }
 
 func (b *Backend) createOrReuseSession(targetGroup string) (map[string]interface{}, error) {
-	if b.eng != nil && b.eng.Running() {
-		return nil, errors.New("正在生成，先停止当前任务")
-	}
+	// 允许在别的会话运行时新建会话；当前会话的历史先落盘。
 	_ = b.saveCurrent()
 	targetGroup = normalizeSessionGroup(targetGroup)
 	if targetGroup == "未分组" {
@@ -597,17 +709,15 @@ func (b *Backend) createOrReuseSession(targetGroup string) (map[string]interface
 	b.session = rec
 	b.sessionMu.Unlock()
 	b.clearAutoAllow()
-	if b.eng != nil {
-		b.attachSession(b.eng, rec)
+	if err := b.activateSession(rec); err != nil {
+		return nil, err
 	}
 	b.dispatch("sessionsChanged", b.sessionsView())
 	return b.state(), nil
 }
 
 func (b *Backend) selectSession(id string) (map[string]interface{}, error) {
-	if b.eng != nil && b.eng.Running() {
-		return nil, errors.New("正在生成，先停止当前任务")
-	}
+	// 允许多会话并行：切走正在运行的会话不会停止它。
 	if strings.TrimSpace(id) == "" {
 		return b.state(), nil
 	}
@@ -631,8 +741,8 @@ func (b *Backend) selectSession(id string) (map[string]interface{}, error) {
 	b.session = rec
 	b.sessionMu.Unlock()
 	b.clearAutoAllow()
-	if b.eng != nil {
-		b.attachSession(b.eng, rec)
+	if err := b.activateSession(rec); err != nil {
+		return nil, err
 	}
 	return b.state(), nil
 }
@@ -671,6 +781,7 @@ func (b *Backend) state() map[string]interface{} {
 		"sessions":         b.sessionsView(),
 		"workgroups":       b.workGroupsView(),
 		"history":          history,
+		"pending_settings": b.hasPendingSettings(),
 	}
 }
 
@@ -684,6 +795,7 @@ func (b *Backend) sessionsView() []map[string]interface{} {
 			"group":    rec.Group,
 			"archived": rec.Archived,
 			"empty":    len(rec.Messages) == 0,
+			"running":  b.sessionRunning(rec.ID),
 			"updated":  rec.Updated.Format(time.RFC3339),
 		})
 	}
@@ -1064,14 +1176,25 @@ func confirmToolName(title string) string {
 }
 
 func (b *Backend) emit(ev agent.Event) {
-	core.Logf("webchat: event kind=%s", ev.Kind)
+	sid := ""
+	if rec := b.activeSession(); rec != nil {
+		sid = rec.ID
+	}
+	b.emitFor(sid, ev)
+}
+
+// emitFor 带会话 ID 的事件路由：后台会话的流式事件也会发到页面，
+// UI 只渲染当前会话，其他会话只更新侧栏运行状态。
+func (b *Backend) emitFor(sid string, ev agent.Event) {
+	core.Logf("webchat: event session=%s kind=%s", sid, ev.Kind)
 	msg := map[string]interface{}{
-		"kind": ev.Kind,
-		"text": ev.Text,
-		"id":   ev.ID,
-		"name": ev.Name,
-		"args": ev.Args,
-		"err":  ev.Err,
+		"kind":       ev.Kind,
+		"session_id": sid,
+		"text":       ev.Text,
+		"id":         ev.ID,
+		"name":       ev.Name,
+		"args":       ev.Args,
+		"err":        ev.Err,
 	}
 	if ev.Dur > 0 {
 		msg["dur_ms"] = ev.Dur.Milliseconds()
@@ -1089,17 +1212,18 @@ func (b *Backend) emit(ev agent.Event) {
 		// The LLM client clears its effort after a reasoning-only fallback.
 		// Persist that capability downgrade so the next launch does not pay
 		// for the same failed effort on every turn.
-		if b.cfg != nil && b.eng != nil && b.eng.Client != nil &&
+		rt := b.runtimeFor(sid)
+		if b.cfg != nil && rt != nil && rt.eng != nil && rt.eng.Client != nil &&
 			strings.TrimSpace(b.cfg.ReasoningEffort) != "" &&
 			strings.TrimSpace(b.cfg.ReasoningEffort) != "auto" &&
-			strings.TrimSpace(b.eng.Client.ReasoningEffort) == "" {
+			strings.TrimSpace(rt.eng.Client.ReasoningEffort) == "" {
 			b.cfg.ReasoningEffort = "auto"
 			_ = b.cfg.Save()
 			core.PublishConfig(b.cfg)
 			msg["effort_fallback"] = true
 			core.Logf("webchat: reasoning effort downgraded to auto after fallback")
 		}
-		if err := b.saveCurrent(); err == nil {
+		if err := b.saveSessionByID(sid); err == nil {
 			b.dispatch("sessionsChanged", b.sessionsView())
 		}
 	}

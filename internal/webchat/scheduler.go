@@ -68,38 +68,114 @@ func (b *Backend) schedulerLoop(stop chan struct{}) {
 	}
 }
 
+// 后台任务并发上限复用设置里的「子任务并行上限」，但至少允许 2 个，
+// 用户明确要求「可以同时多个任务一起进行」。
+func (b *Backend) backgroundLimit() int32 {
+	limit := int32(3)
+	if b.cfg != nil {
+		limit = int32(intClamp(b.cfg.MaxSubTasks, 1, 8, 3))
+	}
+	if limit < 2 {
+		limit = 2
+	}
+	return limit
+}
+
+func (b *Backend) tryBackgroundSlot() bool {
+	for {
+		n := b.schedActive.Load()
+		if n >= b.backgroundLimit() {
+			return false
+		}
+		if b.schedActive.CompareAndSwap(n, n+1) {
+			return true
+		}
+	}
+}
+
+func (b *Backend) releaseBackgroundSlot() {
+	if b.schedActive.Add(-1) < 0 {
+		b.schedActive.Store(0)
+	}
+}
+
+func (b *Backend) backgroundRunning(key string) bool {
+	b.schedRunMu.Lock()
+	defer b.schedRunMu.Unlock()
+	return b.schedRunning[key]
+}
+
+func (b *Backend) markBackgroundRunning(key string) {
+	b.schedRunMu.Lock()
+	defer b.schedRunMu.Unlock()
+	if b.schedRunning == nil {
+		b.schedRunning = map[string]bool{}
+	}
+	b.schedRunning[key] = true
+}
+
+func (b *Backend) clearBackgroundRunning(key string) {
+	b.schedRunMu.Lock()
+	defer b.schedRunMu.Unlock()
+	delete(b.schedRunning, key)
+}
+
 func (b *Backend) tickScheduler() {
 	if b.cfg == nil {
 		return
 	}
-	// 与用户发送共用一道门：先占 busy 再检查引擎，杜绝两边同时开工。
-	b.runGate.Lock()
-	if !b.schedBusy.CompareAndSwap(false, true) {
-		b.runGate.Unlock()
+	if !b.tryBackgroundSlot() {
 		return
 	}
-	if b.eng != nil && b.eng.Running() {
-		b.schedBusy.Store(false)
-		b.runGate.Unlock()
-		return
-	}
-	b.runGate.Unlock()
-	defer b.schedBusy.Store(false)
+	started := false
+	defer func() {
+		if !started {
+			b.releaseBackgroundSlot()
+		}
+	}()
 
 	now := time.Now()
 	schedules := core.LoadSchedules(core.SchedulesPath())
-	if due := schedules.DueCatchup(now); len(due) > 0 {
-		b.runDueSchedule(schedules, due[0])
+	for _, due := range schedules.DueCatchup(now) {
+		if due.Schedule == nil {
+			continue
+		}
+		key := "schedule:" + due.Schedule.ID
+		if b.backgroundRunning(key) {
+			continue
+		}
+		due := due
+		b.markBackgroundRunning(key)
+		started = true
+		core.SafeGo("webchat/scheduler.go:due", func() {
+			defer b.releaseBackgroundSlot()
+			defer b.clearBackgroundRunning(key)
+			b.runDueSchedule(schedules, due)
+		})
 		return
 	}
 
 	watches := core.LoadWatches(core.WatchesPath())
 	for _, rule := range watches.Rules() {
-		fired, diff := watches.Poll(rule, now)
-		if !fired || rule == nil {
+		if rule == nil || !rule.Enabled {
 			continue
 		}
-		b.runWatch(watches, rule, diff)
+		key := "watch:" + rule.ID
+		if b.backgroundRunning(key) {
+			continue
+		}
+		fired, diff := watches.Poll(rule, now)
+		if !fired {
+			continue
+		}
+		rule := rule
+		b.markBackgroundRunning(key)
+		started = true
+		core.SafeGo("webchat/scheduler.go:watch", func() {
+			defer b.releaseBackgroundSlot()
+			defer b.clearBackgroundRunning(key)
+			b.runWatch(watches, rule, diff)
+		})
 		return
 	}
 }
@@ -189,23 +265,21 @@ func (b *Backend) runScheduleNow(id string) (map[string]interface{}, error) {
 	if !ok {
 		return nil, errors.New("未找到定时任务")
 	}
-	b.runGate.Lock()
-	if !b.schedBusy.CompareAndSwap(false, true) {
-		b.runGate.Unlock()
-		return nil, errors.New("已有后台任务在运行")
+	key := "schedule:" + s.ID
+	if b.backgroundRunning(key) {
+		return nil, errors.New("该任务已在运行")
 	}
-	if b.eng != nil && b.eng.Running() {
-		b.schedBusy.Store(false)
-		b.runGate.Unlock()
-		return nil, errors.New("当前正在生成，先停下再运行后台任务")
+	if !b.tryBackgroundSlot() {
+		return nil, errors.New("后台任务已达并发上限，请稍后再试")
 	}
-	b.runGate.Unlock()
+	b.markBackgroundRunning(key)
 	workDir := strings.TrimSpace(s.WorkDir)
 	if workDir == "" {
 		workDir = b.workDir
 	}
 	core.SafeGo("webchat/scheduler.go:runNow", func() {
-		defer b.schedBusy.Store(false)
+		defer b.releaseBackgroundSlot()
+		defer b.clearBackgroundRunning(key)
 		run := b.executeTaskWithOutput("manual", "立即运行 · "+clipRunes(s.Prompt, 40), s.Prompt, workDir, s.OutputDir)
 		b.finishTaskRun(run)
 	})

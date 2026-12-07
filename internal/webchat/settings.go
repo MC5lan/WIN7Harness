@@ -86,10 +86,45 @@ func (b *Backend) settings() map[string]interface{} {
 	return b.settingsView()
 }
 
+// saveSettings 在任务运行中不再拒绝保存：表单先暂存，下一次会话开始时再应用，
+// 这样当前回合不会被引擎重建打断（用户要求「下次会话生效」）。
 func (b *Backend) saveSettings(f settingsForm) (map[string]interface{}, error) {
+	b.settingsMu.Lock()
 	if b.eng != nil && b.eng.Running() {
-		return nil, errors.New("正在生成，先停止当前任务再保存设置")
+		pending := f
+		b.pendingSettings = &pending
+		b.settingsMu.Unlock()
+		core.Logf("webchat: settings staged while task running, apply on next session")
+		st := b.state()
+		st["pending_settings"] = true
+		st["restarted"] = false
+		return st, nil
 	}
+	b.settingsMu.Unlock()
+	return b.applySettingsNow(f)
+}
+
+func (b *Backend) hasPendingSettings() bool {
+	b.settingsMu.Lock()
+	defer b.settingsMu.Unlock()
+	return b.pendingSettings != nil
+}
+
+// applyPendingSettings 在下一条消息发送前调用；此时没有回合在跑，可以安全重建引擎。
+func (b *Backend) applyPendingSettings() error {
+	b.settingsMu.Lock()
+	pending := b.pendingSettings
+	b.pendingSettings = nil
+	b.settingsMu.Unlock()
+	if pending == nil {
+		return nil
+	}
+	core.Logf("webchat: applying settings staged during previous task")
+	_, err := b.applySettingsNow(*pending)
+	return err
+}
+
+func (b *Backend) applySettingsNow(f settingsForm) (map[string]interface{}, error) {
 	_ = b.saveCurrent()
 	cfg := b.cfg
 	if cfg == nil {
@@ -249,6 +284,10 @@ func (b *Backend) saveSettings(f settingsForm) (map[string]interface{}, error) {
 		b.bootMCP(true)
 		core.Logf("webchat: settings saved (rebuilt engine) provider=%s model=%s", cfg.Provider().ID, cfg.Model)
 		rec := b.activeSession()
+		if rec != nil {
+			// 设置已变化：丢掉旧运行时，按新配置重建当前会话引擎。
+			b.dropRuntime(rec.ID)
+		}
 		if err := b.startEngine(rec); err != nil {
 			return nil, err
 		}

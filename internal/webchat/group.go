@@ -11,12 +11,12 @@ import (
 // 若该分组绑定了别的工作目录，会一并切换后端工作区并重建引擎：
 // 这与 WorkBuddy "一个分组就是一个项目" 的行为一致。
 func (b *Backend) sessionGroup(id, group string) (map[string]interface{}, error) {
-	if b.eng != nil && b.eng.Running() {
-		return nil, errors.New("正在生成，先停止当前任务再改分组")
-	}
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return nil, errors.New("缺少会话 ID")
+	}
+	if b.sessionRunning(id) {
+		return nil, errors.New("该会话正在生成，先停止它再改分组")
 	}
 	group = normalizeSessionGroup(group)
 

@@ -241,21 +241,33 @@ func copyFileHash(dst io.Writer, src io.Reader) (string, int64, error) {
 
 // SnapshotFile 在修改文件前保存快照。文件不存在时只记录"新建"，撤销即删除。
 func SnapshotFile(path string) error {
+	snapMu.Lock()
+	conv := currentSnapConv
+	snapMu.Unlock()
+	return SnapshotFileFor(conv, path)
+}
+
+// SnapshotFileFor 用显式会话 ID 保存快照。多会话并行时不能依赖全局
+// currentSnapConv，否则 A 会话的文件会被记到 B 会话的撤销栈里。
+func SnapshotFileFor(conv, path string) error {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return err
 	}
 	snapMu.Lock()
 	defer snapMu.Unlock()
+	if strings.TrimSpace(conv) == "" {
+		conv = currentSnapConv
+	}
 
 	root := SnapshotsDir()
 	now := time.Now()
-	dir := snapWriteDir(root, currentSnapConv, now)
+	dir := snapWriteDir(root, conv, now)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	id := snapshotID()
-	meta := snapshotMeta{Path: abs, At: now.Format(time.RFC3339), ConvID: currentSnapConv}
+	meta := snapshotMeta{Path: abs, At: now.Format(time.RFC3339), ConvID: conv}
 	if st, err := os.Stat(abs); err == nil && !st.IsDir() {
 		meta.Size = st.Size()
 		if st.Size() > snapshotMaxFileB {

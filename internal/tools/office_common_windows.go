@@ -74,6 +74,21 @@ func runOfficeScript(ctx *Context, scriptBody string, payload interface{}, timeo
 	outText := strings.TrimSpace(strings.TrimPrefix(string(outData), "\xEF\xBB\xBF"))
 
 	if runCtx.Err() == context.DeadlineExceeded {
+		// 超时也要带上已捕获的诊断：Word 首次启动/激活向导出错时，
+		// 真正原因往往就在 out.txt/stderr 里，丢掉它只会得到一句「超时」。
+		if cmd.Process != nil {
+			killProcessTree(cmd.Process.Pid)
+		}
+		detail := outText
+		if detail == "" {
+			detail = strings.TrimSpace(decodeConsoleText(stderrBuf.String()))
+		}
+		if detail == "" {
+			detail = strings.TrimSpace(decodeConsoleText(stdoutBuf.String()))
+		}
+		if detail != "" {
+			return "", fmt.Errorf("Office COM 执行超时（>%s）：%s", timeout, tailString(detail, 1500))
+		}
 		return "", fmt.Errorf("Office COM 执行超时（>%s）", timeout)
 	}
 	if runErr != nil {

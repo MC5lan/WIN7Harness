@@ -382,8 +382,11 @@ func caseP0CommandExitCode(e *Env) error {
 	if err != nil {
 		return err
 	}
-	if !strings.Contains(out, "退出码: 7") {
+	if !strings.Contains(out, "退出码: 7") && !strings.Contains(out, "命令退出码 7") {
 		return fmt.Errorf("退出码未正确回传：%.300s", out)
+	}
+	if !strings.HasPrefix(out, "错误：") {
+		return fmt.Errorf("非零退出码未被标记为失败：%.300s", out)
 	}
 	return nil
 }

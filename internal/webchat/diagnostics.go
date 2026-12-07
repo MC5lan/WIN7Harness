@@ -47,6 +47,21 @@ func (b *Backend) diagnostics() (map[string]interface{}, error) {
 	}, nil
 }
 
+// probeEndpointAsync 立即返回，把 HTTP 探测放到后台协程，结束后通过
+// WebView 消息循环回调页面。同步版本会阻塞 Win32 消息循环 25 秒，
+// 用户看到的就是「测试连接时整个界面短时间未响应」。
+func (b *Backend) probeEndpointAsync(f doctorForm, token int64) error {
+	core.SafeGo("webchat/probeEndpoint", func() {
+		res, err := b.probeEndpoint(f)
+		msg := map[string]interface{}{"token": token, "result": res}
+		if err != nil {
+			msg["error"] = err.Error()
+		}
+		b.dispatch("probeEndpointResult", msg)
+	})
+	return nil
+}
+
 // probeEndpoint uses the current settings form values (even before Save) to
 // test /models or run the full 3-step llm.Doctor endpoint probe.
 func (b *Backend) probeEndpoint(f doctorForm) (map[string]interface{}, error) {
@@ -102,16 +117,8 @@ func (b *Backend) probeEndpoint(f doctorForm) (map[string]interface{}, error) {
 				}
 			}
 		}
-		// 若正在操作当前已保存提供方，顺便缓存模型列表
-		for i := range b.cfg.Providers {
-			if b.cfg.Providers[i].ID == p.ID {
-				b.cfg.Providers[i].Models = append([]string(nil), models...)
-				if len(caps) > 0 {
-					b.cfg.Providers[i].ModelCaps = caps
-				}
-				break
-			}
-		}
+		// 不在探测线程里写回 b.cfg：配置对象由 UI 线程持有，页面会根据返回的
+		// models/model_caps 自己更新内存态，保存时再统一落盘。
 	} else if f.ModelsOnly && merr != nil {
 		return nil, merr
 	}

@@ -4,10 +4,12 @@ package webchat
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"win7harness/internal/agent"
@@ -171,8 +173,12 @@ func safeSessionID(id string) string {
 	return b.String()
 }
 
+var sessionSeq uint64
+
+// newSessionID 用纳秒 + 原子计数保证同一毫秒内并发新建也不会撞 ID。
+// 旧格式只有毫秒精度，UI 新会话与托盘新会话竞态时会互相覆盖会话文件。
 func newSessionID() string {
-	return "web-" + time.Now().Format("20060102-150405.000")
+	return fmt.Sprintf("web-%d-%d", time.Now().UnixNano(), atomic.AddUint64(&sessionSeq, 1))
 }
 
 func sessionTitle(text string) string {

@@ -388,7 +388,7 @@ func commitPatchWrites(ctx *Context, dry bool, catalog hunkCatalogT, previews []
 			return Result{}, writeErr(fmt.Errorf("创建目录失败（%s）：%v", w.path, err))
 		}
 		// 快照失败就不写：快照是唯一的后悔药，吞掉它再去写等于裸奔。
-		if err := session.SnapshotFile(w.path); err != nil {
+		if err := snapshotFile(ctx, w.path); err != nil {
 			return Result{}, writeErr(fmt.Errorf("写前快照失败（%s）：%v，已中止", w.path, err))
 		}
 		if err := core.WriteFileAtomic(w.path, encoded[i], 0o644); err != nil {
