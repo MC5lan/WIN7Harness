@@ -1009,13 +1009,16 @@
   .msg.is-last .msg-actions,
   .msg.final .msg-actions { opacity: 1; }
   .msg-actions button {
+    width: 26px;
     min-height: 26px;
-    padding: 0 var(--sp-2);
+    padding: 0;
+    justify-content: center;
     border-color: transparent;
     background: transparent;
     color: var(--text-tertiary);
     font-size: var(--fs-micro);
   }
+  .msg-actions button .ico { width: 14px; height: 14px; }
   .msg-actions button:hover { border-color: var(--border-subtle); background: var(--surface-sunken); color: var(--text-primary); }
 
   /* 等待首个 token 时的占位：三个点，比空气泡更像「在听你说」 */
