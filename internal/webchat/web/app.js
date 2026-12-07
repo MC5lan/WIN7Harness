@@ -1269,7 +1269,7 @@ function addMsgActions(a,isLast){
   let bar=b.querySelector('.msg-actions');
   if(!bar){
     bar=document.createElement('div');bar.className='msg-actions';
-    const btn=document.createElement('button');btn.type='button';btn.className='msg-act-btn';btn.textContent='复制';
+    const btn=document.createElement('button');btn.type='button';btn.className='msg-act-btn';btn.title='复制';btn.setAttribute('aria-label','复制');btn.innerHTML=ico('i-copy','ico-sm');
     btn.addEventListener('click',()=>{
       copyText(bubbleText(a)).then(ok=>showToast(ok?'已复制到剪贴板':'复制失败，请手动选中',!ok)).catch(()=>showToast('复制失败，请手动选中',true));
     });
@@ -1277,7 +1277,7 @@ function addMsgActions(a,isLast){
     b.appendChild(bar);
   }
   if(isLast&&!bar.querySelector('.msg-regen-btn')){
-    const rbtn=document.createElement('button');rbtn.type='button';rbtn.className='msg-act-btn msg-regen-btn';rbtn.textContent='重新生成';
+    const rbtn=document.createElement('button');rbtn.type='button';rbtn.className='msg-act-btn msg-regen-btn';rbtn.title='重新生成';rbtn.setAttribute('aria-label','重新生成');rbtn.innerHTML=ico('i-refresh','ico-sm');
     rbtn.addEventListener('click',()=>regenerateUI());
     bar.appendChild(rbtn);
   }
@@ -1286,11 +1286,11 @@ function addUserMsgActions(a,text,userIdx){
   if(!a||!a.root)return;
   const b=a.root.querySelector('.bubble');if(!b||b.querySelector('.msg-actions'))return;
   const bar=document.createElement('div');bar.className='msg-actions';
-  const cbtn=document.createElement('button');cbtn.type='button';cbtn.className='msg-act-btn';cbtn.textContent='复制';
+  const cbtn=document.createElement('button');cbtn.type='button';cbtn.className='msg-act-btn';cbtn.title='复制';cbtn.setAttribute('aria-label','复制');cbtn.innerHTML=ico('i-copy','ico-sm');
   cbtn.addEventListener('click',()=>{
     copyText(text||'').then(ok=>showToast(ok?'已复制提问':'复制失败',!ok)).catch(()=>showToast('复制失败',true));
   });
-  const ebtn=document.createElement('button');ebtn.type='button';ebtn.className='msg-act-btn';ebtn.textContent='编辑并重发';
+  const ebtn=document.createElement('button');ebtn.type='button';ebtn.className='msg-act-btn';ebtn.title='编辑并重发';ebtn.setAttribute('aria-label','编辑并重发');ebtn.innerHTML=ico('i-edit','ico-sm');
   ebtn.addEventListener('click',()=>startEditResend(userIdx,text||''));
   bar.appendChild(cbtn);bar.appendChild(ebtn);b.appendChild(bar);
 }
