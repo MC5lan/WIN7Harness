@@ -57,8 +57,9 @@
 
 ### Gitee（国内代码镜像）
 
-Gitee 仓库已同步源码和 `v3.7.0` tag；Release 大附件受 100 MB 限制，安装包/便携包以 GitHub 为准。
+Gitee 仓库已同步源码和 `v3.7.0` tag。Gitee Release 提供按 80 MB 分片的安装包/便携包，以及 `WIN7Harness-Gitee-Downloader.exe`：自动识别 x64/x86、下载分片、校验 SHA-256 并启动安装。完整单文件仍以 GitHub 为准。
 
+- [Gitee Release v3.7.0](https://gitee.com/mc5lan/WIN7Harness/releases/tag/v3.7.0)
 - [Gitee 镜像仓库](https://gitee.com/mc5lan/WIN7Harness)
 - [GitHub Release v3.7.0](https://github.com/MC5lan/WIN7Harness/releases/tag/v3.7.0)
 
