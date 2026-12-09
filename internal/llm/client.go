@@ -99,7 +99,9 @@ type Client struct {
 	// ReasoningEffort 是 OpenAI 兼容的思考强度扩展：auto/空表示不发送，
 	// low / medium / high 会写入请求体；不支持该字段的端点由 degrade 自动去掉。
 	ReasoningEffort string
-	Timeout         time.Duration
+	Timeout          time.Duration
+	IdleTimeout      time.Duration
+	WatchdogInterval time.Duration
 
 	// RetryBase 是重试退避的基础间隔（0 用默认 1s），MaxRetries 是重试次数
 	// （0 用默认 3，负数表示关闭重试）。测试里调小以加快速度。
@@ -124,6 +126,31 @@ func (c *Client) retryBase() time.Duration {
 		return c.RetryBase
 	}
 	return defaultRetryBase
+}
+
+func (c *Client) streamIdleTimeout() time.Duration {
+	if c != nil && c.IdleTimeout > 0 {
+		return c.IdleTimeout
+	}
+	if c != nil && c.Timeout > 0 {
+		return c.Timeout
+	}
+	return 300 * time.Second
+}
+
+func (c *Client) streamTotalTimeout() time.Duration {
+	var base time.Duration
+	if c != nil {
+		base = c.Timeout
+	}
+	if base <= 0 {
+		base = 300 * time.Second
+	}
+	total := base * 4
+	if base >= 30*time.Second && total < 30*time.Minute {
+		total = 30 * time.Minute
+	}
+	return total
 }
 
 func (c *Client) maxRetries() int {
@@ -151,7 +178,7 @@ func New(baseURL, apiKey, model string, timeout time.Duration) *Client {
 		if c.Timeout <= 0 {
 			c.Timeout = 300 * time.Second
 		}
-		c.tr = newTransport(nil)
+		c.tr = newTransport(nil, c.Timeout)
 		c.http = &http.Client{Transport: c.tr}
 	}
 	return c
@@ -174,7 +201,7 @@ func NewWithTLS(baseURL, apiKey, model string, timeout time.Duration, tlsOpt TLS
 		Model:     model,
 		SessionID: newSessionID(),
 		Timeout:   timeout,
-		tr:        newTransport(tlsCfg),
+		tr:        newTransport(tlsCfg, timeout),
 	}
 	c.init()
 	return c, nil
@@ -193,7 +220,7 @@ func (c *Client) init() {
 				pool = sys
 			}
 		}
-		c.tr = newTransport(&tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12})
+		c.tr = newTransport(&tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}, c.Timeout)
 	}
 	c.http = &http.Client{Transport: c.tr}
 }
@@ -201,7 +228,10 @@ func (c *Client) init() {
 // newTransport 统一的 HTTP 传输层：系统代理 + TLS 配置。
 // 注意：不在此开启 TLS 会话缓存（ClientSessionCache）——经拦截型网关实测
 // 会话票据会让网关在聊天渠道直接 401；且 LLM 串行调用几乎用不上握手复用。
-func newTransport(tlsCfg *tls.Config) *http.Transport {
+func newTransport(tlsCfg *tls.Config, headerTimeout time.Duration) *http.Transport {
+	if headerTimeout <= 0 {
+		headerTimeout = 300 * time.Second
+	}
 	return &http.Transport{
 		Proxy: systemProxy(),
 		DialContext: (&net.Dialer{
@@ -216,8 +246,7 @@ func newTransport(tlsCfg *tls.Config) *http.Transport {
 		// 不强开 HTTP/2：实测（2026-11，v1.30.0 自检）部分 OpenAI 兼容网关
 		// 收到 h2 请求会在入口网关直接 401（"governor"），而 h1 一切正常。
 		// 退回默认行为 = h1；Safe for Win7 且与 v1.29.x 行为一致。
-		// 响应头 30s 没回来就是上游/网络已经死了，别干等 300s 预算。
-		ResponseHeaderTimeout: 30 * time.Second,
+		ResponseHeaderTimeout: headerTimeout,
 		DisableCompression:    false,
 		TLSClientConfig:       tlsCfg,
 	}
@@ -618,7 +647,46 @@ const (
 	maxToolArgsBytes = 1 << 20 // 单个工具调用参数上限 1MB
 )
 
-func (c *Client) readSSETraced(resp *http.Response, h Handlers) (Usage, string, bool, error) {
+// StreamIdleError 表示流式响应在规定空闲时间内未收到任何新字节。
+type StreamIdleError struct {
+	Duration  time.Duration
+	WaitFirst bool // true = 等待首包（prefill/排队）；false = 流式输出中途静默
+}
+
+func (e *StreamIdleError) Error() string {
+	var durStr string
+	if e.Duration >= time.Second {
+		durStr = fmt.Sprintf("%ds", int(e.Duration.Round(time.Second)/time.Second))
+	} else {
+		durStr = e.Duration.Round(time.Millisecond).String()
+	}
+	if e.WaitFirst {
+		return fmt.Sprintf("等待模型首包响应超时（连续 %s 未收到数据，可能是大上下文预填充、服务端排队或模型推理过慢）", durStr)
+	}
+	return fmt.Sprintf("流式输出中途超时（连续 %s 未收到新数据，连接已安全中止）", durStr)
+}
+
+// streamActivity 堆分配以保证 64 位原子字段在 32 位 386 架构下 8 字节对齐。
+type streamActivity struct {
+	lastNano int64
+	gotBytes int32
+}
+
+type activityReader struct {
+	r   io.Reader
+	act *streamActivity
+}
+
+func (a *activityReader) Read(p []byte) (int, error) {
+	n, err := a.r.Read(p)
+	if n > 0 {
+		atomicStore64(&a.act.lastNano, time.Now().UnixNano())
+		atomic.StoreInt32(&a.act.gotBytes, 1)
+	}
+	return n, err
+}
+
+func (c *Client) readSSETraced(ctx context.Context, cancelStream context.CancelFunc, resp *http.Response, h Handlers) (Usage, string, bool, error) {
 	var usage Usage
 	var contentBuf strings.Builder
 	var reasoningBuf strings.Builder
@@ -632,7 +700,10 @@ func (c *Client) readSSETraced(resp *http.Response, h Handlers) (Usage, string, 
 	calls := map[int]*acc{}
 	var order []int
 
-	scanner := bufio.NewScanner(resp.Body)
+	act := &streamActivity{lastNano: time.Now().UnixNano()}
+	var idleTimedOut int32
+
+	scanner := bufio.NewScanner(&activityReader{r: resp.Body, act: act})
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 
 	// 判断"这条流是正常说完的，还是半路被掐断的"：
@@ -643,21 +714,34 @@ func (c *Client) readSSETraced(resp *http.Response, h Handlers) (Usage, string, 
 	finishSent := false
 	malformed := 0
 
-	// 空闲看门狗：90 秒没有一个字节进来就认为流死了（NAT 掉线/假死代理），
-	// 直接关掉响应体，Scan() 会以错误返回，避免无限挂在 Read 上。
-	var lastActivity int64
-	atomicStore64(&lastActivity, time.Now().UnixNano())
+	// 空闲看门狗：按 streamIdleTimeout() 检测流静默，触发时通过 cancelStream() 线程安全地中止请求。
+	idleLimit := c.streamIdleTimeout()
+	tickInterval := c.WatchdogInterval
+	if tickInterval <= 0 {
+		tickInterval = 5 * time.Second
+	}
+	if half := idleLimit / 2; half > 0 && tickInterval > half {
+		tickInterval = half
+	}
+	if tickInterval < 5*time.Millisecond {
+		tickInterval = 5 * time.Millisecond
+	}
 	idleDone := make(chan struct{})
 	core.SafeGo("llm/client.go:idle-watchdog", func() {
-		t := time.NewTicker(5 * time.Second)
+		t := time.NewTicker(tickInterval)
 		defer t.Stop()
 		for {
 			select {
 			case <-idleDone:
 				return
 			case <-t.C:
-				if time.Now().UnixNano()-atomicLoad64(&lastActivity) > int64(90*time.Second) {
-					_ = resp.Body.Close()
+				if time.Now().UnixNano()-atomicLoad64(&act.lastNano) >= int64(idleLimit) {
+					atomic.StoreInt32(&idleTimedOut, 1)
+					if cancelStream != nil {
+						cancelStream()
+					} else {
+						_ = resp.Body.Close()
+					}
 					return
 				}
 			}
@@ -747,7 +831,6 @@ func (c *Client) readSSETraced(resp *http.Response, h Handlers) (Usage, string, 
 	}
 
 	for scanner.Scan() {
-		atomicStore64(&lastActivity, time.Now().UnixNano())
 		line := strings.TrimRight(scanner.Text(), "\r")
 		switch {
 		case line == "":
@@ -781,7 +864,16 @@ func (c *Client) readSSETraced(resp *http.Response, h Handlers) (Usage, string, 
 	}
 
 out:
+	if atomic.LoadInt32(&idleTimedOut) != 0 {
+		return usage, contentBuf.String(), len(order) > 0, &StreamIdleError{
+			Duration:  idleLimit,
+			WaitFirst: atomic.LoadInt32(&act.gotBytes) == 0,
+		}
+	}
 	if err := scanner.Err(); err != nil {
+		if ctx != nil && ctx.Err() != nil {
+			return usage, contentBuf.String(), len(order) > 0, ctx.Err()
+		}
 		// 把已收到的正文一并带回：上层据此决定能不能续写
 		return usage, contentBuf.String(), len(order) > 0, err
 	}

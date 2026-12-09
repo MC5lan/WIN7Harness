@@ -146,6 +146,10 @@ func canResume(ctx context.Context, err error, received string) bool {
 	if errors.Is(err, errPartialToolCall) {
 		return false
 	}
+	var idleErr *StreamIdleError
+	if errors.As(err, &idleErr) {
+		return false // 空闲超时说明上游卡住或排队过久，不再立即续写重压
+	}
 	// 服务端明确报的协议/鉴权错误不算网络中断，重试无意义。
 	// （SSE 里 error 事件被包装成 APIError{Status:200} 的场景也在此挡掉：
 	//  那是服务端主动拒绝，续写只会再扣一次费且大概率再撞同一堵墙。）
@@ -189,11 +193,14 @@ func (c *Client) chatOnce(ctx context.Context, msgs []Message, tools []ToolDef,
 		return Usage{}, "", false, err
 	}
 
-	// 每次尝试单独计时：续写不该被前半段的耗时吃光预算。
-	reqCtx, cancel := context.WithTimeout(ctx, c.Timeout)
+	// 单次尝试：总墙钟上限用 streamTotalTimeout()（允许慢速但持续吐字的流跑完），
+	// 流静默超时由 readSSETraced 的看门狗通过 streamCtx 取消控制。
+	reqCtx, cancel := context.WithTimeout(ctx, c.streamTotalTimeout())
 	defer cancel()
+	streamCtx, cancelStream := context.WithCancel(reqCtx)
+	defer cancelStream()
 
-	resp, err := c.do(reqCtx, body)
+	resp, err := c.do(streamCtx, body)
 	if err != nil {
 		return Usage{}, "", false, err
 	}
@@ -205,8 +212,10 @@ func (c *Client) chatOnce(ctx context.Context, msgs []Message, tools []ToolDef,
 		// 不再把整个 JSON 响应当成 0 字节的 SSE 流报成 unexpected EOF。
 		peek := make([]byte, 1)
 		if n, err := io.ReadAtLeast(resp.Body, peek, 1); err == nil && n == 1 {
-			body := io.NopCloser(io.MultiReader(bytes.NewReader(peek), resp.Body))
-			resp.Body = body
+			resp.Body = &combinedReadCloser{
+				Reader: io.MultiReader(bytes.NewReader(peek), resp.Body),
+				Closer: resp.Body,
+			}
 			if peek[0] == '{' {
 				ctype = "application/json"
 			} else {
@@ -218,14 +227,22 @@ func (c *Client) chatOnce(ctx context.Context, msgs []Message, tools []ToolDef,
 		// 非流式整包：正文与工具调用都回填，调用方能识别"不是空响应"，
 		// 不会把已吐出的正文再请求一次（重复扣费+重复印出）。
 		u, content, hasTool, err := c.readWhole(resp, h)
+		if err != nil && reqCtx.Err() != nil {
+			err = reqCtx.Err()
+		}
 		return u, content, hasTool, err
 	}
-	u, content, hasTool, serr := c.readSSETraced(resp, h)
+	u, content, hasTool, serr := c.readSSETraced(streamCtx, cancelStream, resp, h)
 	if serr != nil && hasTool {
 		// 工具参数被截断时拼出来的调用是错的，不允许续写
 		serr = errPartialToolCall
 	}
 	return u, content, hasTool, serr
+}
+
+type combinedReadCloser struct {
+	io.Reader
+	io.Closer
 }
 
 // errPartialToolCall 流在工具调用参数中途断开。
