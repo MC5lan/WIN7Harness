@@ -2,7 +2,11 @@ package agent
 
 import (
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -51,4 +55,45 @@ func TestFriendlyErrTimeoutsAnd5xx(t *testing.T) {
 			t.Fatalf("unexpected message: %s", got)
 		}
 	})
+}
+
+func TestIsLengthFinishReason(t *testing.T) {
+	for _, r := range []string{"length", "max_tokens", " MAX_TOKENS "} {
+		if !isLengthFinishReason(r) {
+			t.Fatalf("%q should be treated as length finish", r)
+		}
+	}
+	for _, r := range []string{"stop", "tool_calls", ""} {
+		if isLengthFinishReason(r) {
+			t.Fatalf("%q should not be treated as length finish", r)
+		}
+	}
+}
+
+func TestEngineOnRunDoneAfterRunningFalse(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	e := New(llm.New(srv.URL+"/v1", "k", "m", 5*time.Second), "m", t.TempDir())
+	doneCh := make(chan bool, 1)
+	var runningInside atomic.Int32
+	e.OnRunDone = func() {
+		if e.Running() {
+			runningInside.Store(1)
+		}
+		doneCh <- true
+	}
+	e.Send("hi")
+	select {
+	case <-doneCh:
+	case <-time.After(3 * time.Second):
+		t.Fatal("OnRunDone did not fire in time")
+	}
+	if runningInside.Load() != 0 {
+		t.Fatal("e.Running() was still true inside OnRunDone")
+	}
 }

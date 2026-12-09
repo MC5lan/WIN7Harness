@@ -105,12 +105,15 @@ func (c *Client) ChatWithResume(ctx context.Context, msgs []Message, tools []Too
 		Message{Role: "user", Content: resumeNotice},
 	)
 
-	u2, _, _, _, err2 := c.chatOnceWithReasoning(ctx, resumeMsgs, tools, temp, maxTokens, h)
+	u2, c2, _, ht2, err2 := c.chatOnceWithReasoning(ctx, resumeMsgs, tools, temp, maxTokens, h)
 	usage.PromptTokens += u2.PromptTokens
 	usage.CompletionTokens += u2.CompletionTokens
 	usage.TotalTokens += u2.TotalTokens
 	if err2 != nil {
 		return usage, fmt.Errorf("网络中断后已自动续写仍失败：%v", err2)
+	}
+	if strings.TrimSpace(c2) == "" && !ht2 {
+		return usage, errors.New("网络中断后已尝试自动续写，但模型未返回后续内容，回答可能不完整；请发「继续」补全")
 	}
 	return usage, nil
 }

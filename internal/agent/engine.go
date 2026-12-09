@@ -118,6 +118,8 @@ type Engine struct {
 	PlanApprove func(title, plan string, steps int) (decision, modified string)
 	// Emit 事件回调，必须快速返回（内部已做异步缓冲）。
 	Emit func(Event)
+	// OnRunDone 在后台 runAsync 循环彻底退出、且 e.running 置为 false 之后触发。
+	OnRunDone func()
 
 	// fail 记录连续失败，用于拦住"同一调用反复重试"。
 	fail failureTracker
@@ -353,7 +355,7 @@ func (e *Engine) loop(ctx context.Context) {
 			// finish_reason=length 表示输出被 max_tokens 截断：工具参数可能只有半截，
 			// 继续执行 write_file/edit_file 会写入残缺内容。这里丢弃本轮工具调用，
 			// 只保留已生成正文，并明确提示用户。
-			if turn.finishReason == "length" {
+			if isLengthFinishReason(turn.finishReason) {
 				e.handleLengthFinish(turn)
 				e.logPhase(phaseDone, round)
 				return
@@ -685,6 +687,15 @@ func toolNames() string {
 		names = append(names, t.Name)
 	}
 	return strings.Join(names, ", ")
+}
+
+func isLengthFinishReason(reason string) bool {
+	switch strings.ToLower(strings.TrimSpace(reason)) {
+	case "length", "max_tokens":
+		return true
+	default:
+		return false
+	}
 }
 
 func httpErrDetail(msg string, code int) string {

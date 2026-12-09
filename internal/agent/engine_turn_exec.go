@@ -48,15 +48,19 @@ func (e *Engine) handleModelError(ctx context.Context, turn modelTurn) {
 	}
 }
 
-// handleLengthFinish 处理 finish_reason=length：丢弃可能残缺的工具调用。
+// handleLengthFinish 处理 finish_reason=length/max_tokens：丢弃可能残缺的工具调用。
 func (e *Engine) handleLengthFinish(turn modelTurn) {
 	e.addUsage(turn.usage)
 	if turn.content != "" {
 		e.appendAssistant(turn.content, turn.reasoning, nil)
 	}
-	msg := "模型输出被截断（finish_reason=length），本轮工具调用已丢弃，未写入任何文件。请调大“最大输出 token”、缩小改动范围，或让模型分多次修改后重试。"
+	reason := strings.TrimSpace(turn.finishReason)
+	if reason == "" {
+		reason = "length"
+	}
+	msg := fmt.Sprintf("模型输出被截断（finish_reason=%s），本轮工具调用已丢弃，未写入任何文件。请调大“最大输出 token”、缩小改动范围，或让模型分多次修改后重试。", reason)
 	if len(turn.calls) > 0 {
-		msg = fmt.Sprintf("模型输出被截断（finish_reason=length），已丢弃 %d 个可能不完整的工具调用，未写入任何文件。请调大“最大输出 token”或缩小改动范围后重试。", len(turn.calls))
+		msg = fmt.Sprintf("模型输出被截断（finish_reason=%s），已丢弃 %d 个可能不完整的工具调用，未写入任何文件。请调大“最大输出 token”或缩小改动范围后重试。", reason, len(turn.calls))
 	}
 	e.emit(Event{Kind: "error", Text: msg, Err: true})
 }
