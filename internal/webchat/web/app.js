@@ -1181,6 +1181,34 @@ function renderHistory(hist,keepScroll){
   syncScrollBottomBtn();
   return list.length>0
 }
+function restoreSessionLive(st){
+  if(!st)return;
+  if(st.running){
+    if(st.live_reasoning||st.live_content){
+      const a=ensureAssistant();
+      clearThinking(a);
+      if(st.live_reasoning){
+        ensureReasoning(a);
+        a.reasonText.textContent=st.live_reasoning;
+        a.reasonChars=String(st.live_reasoning).length;
+        setReasonLabel(a,st.live_content?('思考过程 · '+fmtNum(a.reasonChars)+' 字'):'思考中…');
+      }
+      if(st.live_content){
+        a.mdRaw=st.live_content;
+        renderMarkdownStreamingAndFollow(a);
+      }
+    }
+    setStatus(st.live_status||'思考中…');
+    scroll();
+    return;
+  }
+  if(st.last_error){
+    addMsg('WIN7 Harness',st.last_error,'error');
+    setStatus('出错');
+    return;
+  }
+  setStatus(st.ready?'就绪':'模型未配置');
+}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function selOpts(list,cur){return (list||[]).map(x=>'<option value="'+esc(x[0])+'"'+(x[0]===cur?' selected':'')+'>'+esc(x[1])+'</option>').join('')}
 function presetOpts(list,cur){const vals=(list||[]).map(x=>[String(x[0]),x[1]]);const c=cur==null?'':String(cur);if(c!==''&&!vals.some(x=>x[0]===c))vals.push([c,'当前值 '+c]);return selOpts(vals,c)}
@@ -2805,7 +2833,7 @@ async function refreshModelsUI(){
 function addHook(){captureSettings();const ev=gv('hook_event','post_tool'),m=gv('hook_match','*').trim()||'*',cmd=gv('hook_cmd','').trim();if(!cmd){setMsg('钩子命令不能为空','bad');return}appSettings.hooks=appSettings.hooks||[];appSettings.hooks.push({event:ev,match:m,command:cmd,timeout:30});renderSettings();markSettingsDirty();setMsg('已添加钩子，保存设置后生效','ok')}
 function removeHook(i){captureSettings();if(!appSettings.hooks)return;appSettings.hooks.splice(i,1);markSettingsDirty();renderSettings()}
 async function saveSettingsForm(){captureSettings();const payload=Object.assign({},appSettings,{hooks:appSettings.hooks||[]});try{const st=await window.saveSettings(payload);appSettings=await window.settings()||appSettings;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);clearSettingsDirty();renderSettings();const msg=(st&&st.pending_settings)?'设置已保存，将在下一条消息开始时生效（当前任务不受影响）':((st&&st.restarted===false)?'已保存（未重启引擎，立即生效）':'设置已保存。注意：当前会话已重建。');setMsg(msg,'ok');showToast(msg);return true}catch(e){setMsg('保存失败：'+e,'bad');return false}}
-async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};resetSettingsBaseline();const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(!st.ready)setStatus(st.note||'模型尚未配置');else setStatus('');showView('chat');refreshIdleTelemetry();refreshBell();refreshTaskBoard();syncFullscreenState();const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();openSettingsTab('perm')})}catch(e){setStatus('初始化失败：'+e)}}
+async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};resetSettingsBaseline();const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(st.running||st.last_error)restoreSessionLive(st);else if(!st.ready)setStatus(st.note||'模型尚未配置');else setStatus('');showView('chat');refreshIdleTelemetry();refreshBell();refreshTaskBoard();syncFullscreenState();const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();openSettingsTab('perm')})}catch(e){setStatus('初始化失败：'+e)}}
 async function newSession(groupName){
   if(!(await guardDirty(()=>{})))return appState;
   try{
@@ -2830,7 +2858,7 @@ async function selectSession(id){
     const st=await window.sessionSelect(id);
     applyState(st);
     renderHistory(st.history);
-    setStatus(st.ready?'就绪':'模型未配置');
+    restoreSessionLive(st);
     refreshIdleTelemetry();
     return st;
   }catch(e){setStatus('切换会话失败：'+e);throw e}
@@ -3121,7 +3149,7 @@ function onEvent(ev){
     case 'notice':{const t=ev.text||'';if(t){setStatus(t);showToast(t)}refreshBell();break}
     case 'budget':{addMsg('WIN7 Harness',ev.text||'预算已超限，已停止继续调用模型','error');setBusy(false);setStatus('预算超限');resetAssistant();refreshIdleTelemetry();break}
     case 'error':addMsg('WIN7 Harness',ev.text||'发生错误','error');setBusy(false);setStatus('出错');resetAssistant();refreshIdleTelemetry();break;
-    case 'status':{const t=ev.text||'';setStatus(t);if(t.indexOf('已停止')>=0||t.indexOf('停止')>=0){if(assistantEl)settleReasoning(assistantEl);setBusy(false);resetAssistant()}break}
+    case 'status':{const t=ev.text||'';setStatus(t);if(t==='已停止'||t.indexOf('已停止（')===0){if(assistantEl)settleReasoning(assistantEl);setBusy(false);resetAssistant()}break}
     case 'plan':{const a=ensureAssistant();appendMarkdownText(a,ev.text||'');scroll();break}
   }
 }
@@ -3131,7 +3159,7 @@ window.automationChanged=data=>{if(currentView==='automation')renderAutomationDa
 window.researchChanged=data=>{if(currentView==='settings'&&settingsTab==='research')renderResearchData(data||{})};
 window.researchProgress=p=>{if(currentView==='settings'&&settingsTab==='research')setMsgTo('researchMsg',(p&&p.text)||'')};
 window.confirmRequest=req=>showModal(req&&req.title,req&&req.detail,req&&req.tool);
-window.sessionState=st=>{applyState(st||{});renderHistory(appState.history||[],false);showView('chat')};
+window.sessionState=st=>{applyState(st||{});renderHistory(appState.history||[],false);restoreSessionLive(st||{});showView('chat')};
 window.diffRequest=req=>showDiff(req);
 input.addEventListener('keydown',e=>{
   if(assistOpen()){

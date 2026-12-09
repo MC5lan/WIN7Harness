@@ -799,16 +799,24 @@ func (c *Client) readSSETraced(ctx context.Context, cancelStream context.CancelF
 					h.OnReasoning(d.Reasoning)
 				}
 			}
-			if d.Content != "" {
-				if contentBuf.Len()+len(d.Content) > maxContentBytes {
+			content := d.Content
+			if content == "" {
+				content = choice.Message.Content
+			}
+			if content != "" {
+				if contentBuf.Len()+len(content) > maxContentBytes {
 					return false, &APIError{Status: 0, Message: "模型输出超过 8MB 上限，已中止（stream too large）"}
 				}
-				contentBuf.WriteString(d.Content)
+				contentBuf.WriteString(content)
 				if h.OnContent != nil {
-					h.OnContent(d.Content)
+					h.OnContent(content)
 				}
 			}
-			for _, tc := range d.ToolCalls {
+			tcs := d.ToolCalls
+			if len(tcs) == 0 {
+				tcs = choice.Message.ToolCalls
+			}
+			for _, tc := range tcs {
 				a, ok := calls[tc.Index]
 				if !ok {
 					a = &acc{}
@@ -879,6 +887,9 @@ out:
 	}
 	if malformed > 0 {
 		core.Logf("llm: SSE 中有 %d 行解析失败（已跳过），正文完整性不保证", malformed)
+		if contentBuf.Len() == 0 && reasoningBuf.Len() == 0 && len(order) == 0 {
+			return usage, "", false, fmt.Errorf("流式响应解析异常：跳过 %d 条损坏数据块且未收到有效内容", malformed)
+		}
 	}
 	if !sawDone && !sawFinish {
 		return usage, contentBuf.String(), len(order) > 0, io.ErrUnexpectedEOF

@@ -195,6 +195,74 @@ type sessionRuntime struct {
 	rec   *sessionRecord
 	model string
 	note  string
+
+	liveMu        sync.Mutex
+	liveContent   strings.Builder
+	liveReasoning strings.Builder
+	liveStatus    string
+	lastError     string
+}
+
+func (rt *sessionRuntime) resetLive(clearErr bool) {
+	if rt == nil {
+		return
+	}
+	rt.liveMu.Lock()
+	rt.liveContent.Reset()
+	rt.liveReasoning.Reset()
+	rt.liveStatus = ""
+	if clearErr {
+		rt.lastError = ""
+	}
+	rt.liveMu.Unlock()
+}
+
+func (rt *sessionRuntime) recordEvent(ev agent.Event) {
+	if rt == nil {
+		return
+	}
+	rt.liveMu.Lock()
+	switch ev.Kind {
+	case "content":
+		rt.liveContent.WriteString(ev.Text)
+	case "reasoning":
+		rt.liveReasoning.WriteString(ev.Text)
+	case "status":
+		rt.liveStatus = ev.Text
+	case "tool_start":
+		// 前导正文与思考已由引擎 appendAssistant 写入 History()，清空本轮在途缓冲。
+		rt.liveContent.Reset()
+		rt.liveReasoning.Reset()
+	case "turn_end":
+		rt.liveContent.Reset()
+		rt.liveReasoning.Reset()
+		rt.liveStatus = ""
+		rt.lastError = ""
+	case "error", "budget":
+		rt.liveContent.Reset()
+		rt.liveReasoning.Reset()
+		rt.liveStatus = ""
+		if strings.TrimSpace(ev.Text) != "" {
+			rt.lastError = ev.Text
+		}
+	}
+	rt.liveMu.Unlock()
+}
+
+func (rt *sessionRuntime) liveSnapshot(running bool) (content, reasoning, status, lastErr string) {
+	if rt == nil {
+		return "", "", "", ""
+	}
+	rt.liveMu.Lock()
+	if running {
+		content = rt.liveContent.String()
+		reasoning = rt.liveReasoning.String()
+		status = rt.liveStatus
+	} else {
+		lastErr = rt.lastError
+	}
+	rt.liveMu.Unlock()
+	return content, reasoning, status, lastErr
 }
 
 // Backend bridges the WebView page and the agent engine.
@@ -477,6 +545,7 @@ func (b *Backend) startEngine(rec *sessionRecord) error {
 		return err
 	}
 	e.TurnLogDir = core.SessionsDir()
+	e.OnRunDone = func() { b.onSessionRunDone(sid) }
 	b.eng = e
 	b.model = used
 	b.note = warn
@@ -766,8 +835,15 @@ func (b *Backend) state() map[string]interface{} {
 	sessionID := ""
 	if rec != nil {
 		sessionID = rec.ID
-		history = historyView(rec.Messages)
+		msgs := rec.Messages
+		if b.eng != nil {
+			if live := b.eng.History(); len(live) > 0 || running {
+				msgs = live
+			}
+		}
+		history = historyView(msgs)
 	}
+	liveContent, liveReasoning, liveStatus, lastErr := b.runtimeFor(sessionID).liveSnapshot(running)
 	return map[string]interface{}{
 		"ready":            b.eng != nil,
 		"running":          running,
@@ -784,6 +860,10 @@ func (b *Backend) state() map[string]interface{} {
 		"workgroups":       b.workGroupsView(),
 		"history":          history,
 		"pending_settings": b.hasPendingSettings(),
+		"live_content":     liveContent,
+		"live_reasoning":   liveReasoning,
+		"live_status":      liveStatus,
+		"last_error":       lastErr,
 	}
 }
 
@@ -847,6 +927,7 @@ func (b *Backend) regenerate() (map[string]interface{}, error) {
 	_ = b.store.save(rec)
 	b.sessionMu.Unlock()
 	b.attachSession(b.eng, rec)
+	b.runtimeFor(rec.ID).resetLive(true)
 	if _, err := b.send(lastText); err != nil {
 		return nil, err
 	}
@@ -891,6 +972,7 @@ func (b *Backend) editResend(userIdx int, newText string) (map[string]interface{
 	_ = b.store.save(rec)
 	b.sessionMu.Unlock()
 	b.attachSession(b.eng, rec)
+	b.runtimeFor(rec.ID).resetLive(true)
 	if _, err := b.send(newText); err != nil {
 		return nil, err
 	}
@@ -1195,10 +1277,17 @@ func (b *Backend) emit(ev agent.Event) {
 	b.emitFor(sid, ev)
 }
 
+func (b *Backend) onSessionRunDone(sid string) {
+	_ = b.saveSessionByID(sid)
+	b.dispatch("sessionsChanged", b.sessionsView())
+}
+
 // emitFor 带会话 ID 的事件路由：后台会话的流式事件也会发到页面，
 // UI 只渲染当前会话，其他会话只更新侧栏运行状态。
 func (b *Backend) emitFor(sid string, ev agent.Event) {
 	core.Logf("webchat: event session=%s kind=%s", sid, ev.Kind)
+	rt := b.runtimeFor(sid)
+	rt.recordEvent(ev)
 	msg := map[string]interface{}{
 		"kind":       ev.Kind,
 		"session_id": sid,
@@ -1214,7 +1303,8 @@ func (b *Backend) emitFor(sid string, ev agent.Event) {
 	if ev.Detail != "" {
 		msg["detail"] = ev.Detail
 	}
-	if ev.Kind == "turn_end" {
+	switch ev.Kind {
+	case "turn_end":
 		msg["usage"] = map[string]interface{}{
 			"prompt_tokens":     ev.Usage.PromptTokens,
 			"completion_tokens": ev.Usage.CompletionTokens,
@@ -1224,7 +1314,6 @@ func (b *Backend) emitFor(sid string, ev agent.Event) {
 		// The LLM client clears its effort after a reasoning-only fallback.
 		// Persist that capability downgrade so the next launch does not pay
 		// for the same failed effort on every turn.
-		rt := b.runtimeFor(sid)
 		if b.cfg != nil && rt != nil && rt.eng != nil && rt.eng.Client != nil &&
 			strings.TrimSpace(b.cfg.ReasoningEffort) != "" &&
 			strings.TrimSpace(b.cfg.ReasoningEffort) != "auto" &&
@@ -1235,6 +1324,10 @@ func (b *Backend) emitFor(sid string, ev agent.Event) {
 			msg["effort_fallback"] = true
 			core.Logf("webchat: reasoning effort downgraded to auto after fallback")
 		}
+		if err := b.saveSessionByID(sid); err == nil {
+			b.dispatch("sessionsChanged", b.sessionsView())
+		}
+	case "error", "budget":
 		if err := b.saveSessionByID(sid); err == nil {
 			b.dispatch("sessionsChanged", b.sessionsView())
 		}
