@@ -3371,11 +3371,16 @@
     color: var(--text-primary);
     min-width: 0;
     flex: 1 1 auto;
+    /* 全局 button 带 white-space:nowrap，卡片是 button，标题会继承成不换行并撑破卡片；
+       这里显式恢复换行，并用 max-height 兜底两行截断。 */
+    white-space: normal;
     overflow-wrap: anywhere;
     overflow: hidden;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
+    line-height: 1.5;
+    max-height: 3em;
   }
   .uc-sess-time {
     flex: none;
