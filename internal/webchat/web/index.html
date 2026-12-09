@@ -190,6 +190,7 @@
           <div class="composerbar">
             <div class="composerleft">
               <button class="iconbtn attachbtn" type="button" title="添加图片或文件（也可以直接拖入输入框）" aria-label="添加附件" data-onclick="pickAttachFiles()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-paperclip"/></svg></button>
+              <button class="iconbtn attachbtn" type="button" title="从本机选图片：直接读取原路径图片信息，修改只写工作区副本" aria-label="从本机选图片" data-onclick="pickImageFilesNative()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg></button>
               <button class="groupchip" id="groupChip" type="button" title="选择分组（对应工作目录）" data-onclick="toggleGroupMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg><span id="groupChipLabel">选择分组</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
               <button class="permchip" id="permChip" title="点击切换权限；右键打开权限设置" data-onclick="cyclePermMode()">每次确认</button>
             </div>
@@ -231,7 +232,11 @@
             <div class="snav-title">行为</div>
             <button class="snavitem" data-tab="perm" data-onclick="setSettingsTab('perm')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-alert"/></svg>权限与安全</button>
             <button class="snavitem" data-tab="auto" data-onclick="setSettingsTab('auto')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-clock"/></svg>自动化执行</button>
-            <button class="snavitem" data-tab="budget" data-onclick="setSettingsTab('budget')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-list"/></svg>预算与成本</button>
+          </div>
+          <div class="snav-group">
+            <div class="snav-title">用量与成本</div>
+            <button class="snavitem" data-tab="usage" data-onclick="setSettingsTab('usage')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-spark"/></svg>用量概览</button>
+            <button class="snavitem" data-tab="budget" data-onclick="setSettingsTab('budget')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-list"/></svg>预算与单价</button>
           </div>
           <div class="snav-group">
             <div class="snav-title">外观</div>
@@ -243,7 +248,6 @@
             <button class="snavitem" data-tab="knowledge" data-onclick="setSettingsTab('knowledge')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-archive"/></svg>资料库</button>
             <button class="snavitem" data-tab="research" data-onclick="setSettingsTab('research')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>深度研究</button>
             <button class="snavitem" data-tab="extensions" data-onclick="setSettingsTab('extensions')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-tool"/></svg>扩展</button>
-            <button class="snavitem" data-tab="usage" data-onclick="setSettingsTab('usage')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-spark"/></svg>用量与成本</button>
             <button class="snavitem" data-tab="sessions" data-onclick="setSettingsTab('sessions')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-chat"/></svg>会话归档</button>
             <button class="snavitem" data-tab="remote" data-onclick="setSettingsTab('remote')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-terminal"/></svg>远程指挥台</button>
             <button class="snavitem" data-tab="browser" data-onclick="setSettingsTab('browser')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-globe"/></svg>浏览器自动化</button>
@@ -479,6 +483,17 @@
     <div class="actions">
       <div class="actions-left"></div>
       <div class="actions-right"><button type="button" data-onclick="closeConfirmModal(false)">取消</button><button type="button" id="confirmOkBtn" class="danger" data-onclick="closeConfirmModal(true)">确认</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="dirtyModal">
+  <div class="dialog rename-dialog" role="dialog" aria-modal="true" aria-labelledby="dirtyTitle">
+    <h3 id="dirtyTitle">有未保存的设置</h3>
+    <div class="modalbody"><p class="delete-text" id="dirtyChanged"></p><p class="help">离开前请选择：保存修改，或丢弃后离开。</p></div>
+    <div class="actions">
+      <div class="actions-left"><button type="button" id="dirtyCancel" data-onclick="closeDirtyModal('cancel')">取消</button></div>
+      <div class="actions-right"><button type="button" data-onclick="closeDirtyModal('discard')">丢弃修改并离开</button><button type="button" class="primary" data-onclick="closeDirtyModal('save')">保存并离开</button></div>
     </div>
   </div>
 </div>

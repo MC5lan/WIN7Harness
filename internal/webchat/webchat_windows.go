@@ -258,6 +258,8 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("send", b.send)
 	_ = b.w.Bind("sendWithAttachments", b.sendWithAttachments)
 	_ = b.w.Bind("attachFiles", b.attachFiles)
+	_ = b.w.Bind("pickImageFiles", b.pickImageFiles)
+	_ = b.w.Bind("attachLocalPaths", b.attachLocalPaths)
 	_ = b.w.Bind("slash", b.slash)
 	_ = b.w.Bind("stopGeneration", b.stop)
 	_ = b.w.Bind("sessionNew", b.newSession)
@@ -1074,7 +1076,9 @@ func diffHunksView(hunks []core.DiffHunk) []map[string]interface{} {
 func (b *Backend) confirm(title, detail string) bool {
 	tool := confirmToolName(title)
 	b.confirmMu.Lock()
-	if tool != "" && b.autoAllow[tool] {
+	// 高危命令哪怕点过「本会话允许」也仍然逐次确认：记住的只是中低风险的重复打扰。
+	// 高危字样在 permBanner 拼出的标题里（"需要授权：run_command（高危命令需逐次确认）"）。
+	if tool != "" && b.autoAllow[tool] && !strings.Contains(title, "高危") && !strings.Contains(detail, "高危") {
 		b.confirmMu.Unlock()
 		core.Logf("webchat: confirm auto-allowed tool=%s", tool)
 		return true

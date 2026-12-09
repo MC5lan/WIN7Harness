@@ -75,6 +75,7 @@ type modelTurnTiming struct {
 	reasoningBlocks int
 	textBlocks      int
 	toolArgBlocks   int
+	outTokens       int // 按实际流出的思考+正文估算的 token，不依赖服务端 usage 字段
 	spans           []TimingSpan
 }
 
@@ -101,6 +102,8 @@ func (e *Engine) recordModelTurn(d time.Duration, u int, detail modelTurnTiming)
 	defer e.toolMu.Unlock()
 	e.modelTotalMs += ms
 	e.modelTokens += u
+	e.modelOutMs += detail.reasoningMs + detail.textMs
+	e.modelOutTokens += detail.outTokens
 	e.modelCalls++
 	if ms > e.slowestModelMs {
 		e.slowestModelMs = ms
@@ -256,6 +259,8 @@ func (e *Engine) TimingSnapshot() TimingSnapshot {
 		ToolArgBlocks:   e.toolArgBlocks,
 		ToolCalls:       e.toolCalls,
 		ModelTokens:     e.modelTokens,
+		ModelOutTokens:  e.modelOutTokens,
+		ModelOutMs:      e.modelOutMs,
 		SlowestModelMs:  e.slowestModelMs,
 		Spans:           spans,
 	}
@@ -332,6 +337,8 @@ func (e *Engine) RestoreUsageStats(r UsageRestore) {
 	e.toolArgBlocks = r.Timing.ToolArgBlocks
 	e.toolCalls = r.Timing.ToolCalls
 	e.modelTokens = r.Timing.ModelTokens
+	e.modelOutTokens = r.Timing.ModelOutTokens
+	e.modelOutMs = r.Timing.ModelOutMs
 	e.slowestModelMs = r.Timing.SlowestModelMs
 	if len(r.Timing.Spans) > 0 {
 		start := 0
