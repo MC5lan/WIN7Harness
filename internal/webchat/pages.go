@@ -16,6 +16,7 @@ import (
 	"win7harness/internal/browser"
 	"win7harness/internal/core"
 	"win7harness/internal/mcp"
+	"win7harness/internal/plugin"
 	"win7harness/internal/session"
 	"win7harness/internal/skills"
 	"win7harness/internal/tools"
@@ -193,7 +194,9 @@ func (b *Backend) extensions() map[string]interface{} {
 	return map[string]interface{}{
 		"skills": skillItems, "agents": agentItems, "agent_warn": agentWarn,
 		"mcp_status": mcpStatus, "mcp_config": configured, "devices": deviceItems,
-		"memory": len(core.LoadMemory(b.workDir)),
+		"memory":         len(core.LoadMemory(b.workDir)),
+		"plugins":        b.pluginView()["installed"],
+		"plugin_warning": plugin.SandboxWarning,
 	}
 }
 

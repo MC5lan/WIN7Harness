@@ -6,7 +6,32 @@ import (
 
 	"win7harness/internal/core"
 	"win7harness/internal/mcp"
+	"win7harness/internal/plugin"
 )
+
+// mcpSpecs 合并普通 MCP 与已启用插件，并检测服务名冲突。
+// 冲突的插件不启动，也不替换已有连接。
+func (b *Backend) mcpSpecs() ([]core.MCPServer, []string) {
+	if b.cfg == nil {
+		return nil, nil
+	}
+	specs := append([]core.MCPServer(nil), b.cfg.MCPServers...)
+	seen := make(map[string]bool, len(specs))
+	for _, s := range specs {
+		seen[strings.ToLower(strings.TrimSpace(s.Name))] = true
+	}
+	pluginSpecs, warnings := plugin.EnabledSpecs(b.cfg)
+	for _, s := range pluginSpecs {
+		key := strings.ToLower(strings.TrimSpace(s.Name))
+		if seen[key] {
+			warnings = append(warnings, fmt.Sprintf("插件服务名冲突，已跳过：%s", s.Name))
+			continue
+		}
+		seen[key] = true
+		specs = append(specs, s)
+	}
+	return specs, warnings
+}
 
 // bootMCP 连接配置里的 MCP 服务，并把动态工具并入工具集。
 // WebView2-only 迁移时这个入口一度丢失，导致 config.json 里配了 MCP
@@ -15,8 +40,9 @@ func (b *Backend) bootMCP(reload bool) {
 	if b.cfg == nil {
 		return
 	}
+	specs, warnings := b.mcpSpecs()
 	enabled := 0
-	for _, s := range b.cfg.MCPServers {
+	for _, s := range specs {
 		if s.Enabled {
 			enabled++
 		}
@@ -24,15 +50,20 @@ func (b *Backend) bootMCP(reload bool) {
 	if enabled == 0 {
 		if reload {
 			mcp.Shutdown()
-			b.dispatch("notice", map[string]interface{}{"text": "没有启用的 MCP 服务"})
+			text := "没有启用的 MCP 服务"
+			if len(warnings) > 0 {
+				text += "：" + strings.Join(warnings, "；")
+			}
+			b.dispatch("notice", map[string]interface{}{"text": text})
 		}
 		return
 	}
 	if reload {
 		mcp.Shutdown()
 	}
-	statuses := mcp.Boot(b.cfg.MCPServers, b.cfg.SandboxMode)
+	statuses := mcp.Boot(specs, b.cfg.SandboxMode)
 	var okParts, failParts []string
+	failParts = append(failParts, warnings...)
 	for _, st := range statuses {
 		if st.Err != "" {
 			failParts = append(failParts, fmt.Sprintf("%s：%s", st.Name, st.Err))

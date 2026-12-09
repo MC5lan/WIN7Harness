@@ -36,5 +36,15 @@ func (e *Engine) RecordModelUsageForTest(model string, prompt, cached, completio
 // ClipSubResultForTest 暴露子代理结论裁剪逻辑，供自检用真实超长文本验证预算生效。
 func ClipSubResultForTest(s string, max int) string { return clipSubResult(s, max) }
 
+// SetRunningForTest 只用于单测模拟"会话正在运行"，避免真的发起模型请求。
+func (e *Engine) SetRunningForTest(running bool) {
+	if e == nil {
+		return
+	}
+	e.mu.Lock()
+	e.running = running
+	e.mu.Unlock()
+}
+
 // FastUsageForTest 暴露快速模型分桶用量，供自检验证两个账本没有互相污染。
 func (e *Engine) FastUsageForTest() (int, int, int) { return e.usageLedger.fastUsage() }
