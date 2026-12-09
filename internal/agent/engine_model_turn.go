@@ -158,6 +158,9 @@ func (e *Engine) callModelTurn(ctx context.Context, msgs []llm.Message) modelTur
 		}
 	}
 	// 这一段是"模型在想"，与工具耗时分开记。
+	// 服务端 usage 在多轮/思考模型下经常不含 reasoning token，直接用它会把 tok/s 算成个位数；
+	// 这里按实际流出的思考+正文估算 token，并只除以思考+输出时间（不含工具参数等待）。
+	outTokens := estimateTokens(reasoning.String()) + estimateTokens(content.String())
 	e.recordModelTurn(totalDur, usage.CompletionTokens, modelTurnTiming{
 		ttftMs:          ttftMs,
 		reasoningMs:     reasoningMs,
@@ -166,6 +169,7 @@ func (e *Engine) callModelTurn(ctx context.Context, msgs []llm.Message) modelTur
 		reasoningBlocks: reasoningBlocks,
 		textBlocks:      textBlocks,
 		toolArgBlocks:   toolArgBlocks,
+		outTokens:       outTokens,
 		spans:           turnSpans,
 	})
 	// 用真实 prompt_tokens 校准本地估算。

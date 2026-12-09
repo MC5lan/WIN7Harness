@@ -136,7 +136,9 @@ func (b *Backend) usage() map[string]interface{} {
 	}
 
 	tps := 0.0
-	if timing.ModelMs > 0 && timing.ModelTokens > 0 {
+	if timing.ModelOutMs > 0 && timing.ModelOutTokens > 0 {
+		tps = float64(timing.ModelOutTokens) * 1000.0 / float64(timing.ModelOutMs)
+	} else if timing.ModelMs > 0 && timing.ModelTokens > 0 {
 		tps = float64(timing.ModelTokens) * 1000.0 / float64(timing.ModelMs)
 	}
 
@@ -451,6 +453,8 @@ func (b *Backend) usageOverview(rangeKey, coverage string) map[string]interface{
 		sumTextBlk     int
 		sumToolArgBlk  int
 		sumModelTok    int
+		sumOutTok      int
+		sumOutMs       int64
 	)
 
 	sessionCards := make([]map[string]interface{}, 0, len(records))
@@ -583,6 +587,8 @@ func (b *Backend) usageOverview(rangeKey, coverage string) map[string]interface{
 		sumTextBlk += sessTiming.TextBlocks
 		sumToolArgBlk += sessTiming.ToolArgBlocks
 		sumModelTok += sessTiming.ModelTokens
+		sumOutTok += sessTiming.ModelOutTokens
+		sumOutMs += sessTiming.ModelOutMs
 
 		for _, p := range sessParts {
 			partTotals[p.Key] += p.Value
@@ -651,7 +657,11 @@ func (b *Backend) usageOverview(rangeKey, coverage string) map[string]interface{
 		}
 	}
 	tps := 0.0
-	if sumModelMs > 0 && sumModelTok > 0 {
+	// 优先用"实际流出的思考+正文 token / 思考+输出耗时"；服务端 usage 常漏掉 reasoning，
+	// 旧口径（completion_tokens/整轮耗时）会把本地模型显示成个位数 tok/s。
+	if sumOutMs > 0 && sumOutTok > 0 {
+		tps = float64(sumOutTok) * 1000.0 / float64(sumOutMs)
+	} else if sumModelMs > 0 && sumModelTok > 0 {
 		tps = float64(sumModelTok) * 1000.0 / float64(sumModelMs)
 	}
 

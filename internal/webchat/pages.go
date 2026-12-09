@@ -433,6 +433,16 @@ func (b *Backend) browseCA() (string, error) {
 	return win32.OpenCertDialog(0, "选择补充根证书"), nil
 }
 
+// pickImageFiles 走系统原生选图对话框，拿到图片的真实绝对路径。
+// 浏览器拖放拿不到原路径，只能用工作区副本；这里让用户显式选图时可读原图信息。
+func (b *Backend) pickImageFiles() ([]string, error) {
+	var hwnd win32.HWND
+	if b.w != nil {
+		hwnd = win32.HWND(uintptr(b.w.Window()))
+	}
+	return win32.OpenImageDialog(hwnd, "选择本地图片（读取原路径）"), nil
+}
+
 func (b *Backend) compare(leftID, rightID string) map[string]interface{} {
 	records := b.store.list()
 	list := make([]map[string]interface{}, 0, len(records))
