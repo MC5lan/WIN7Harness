@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestListModelsParsesOpenAIShape(t *testing.T) {
@@ -20,7 +21,7 @@ func TestListModelsParsesOpenAIShape(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := New(srv.URL+"/v1", "sk-test", "", 10)
+	c := New(srv.URL+"/v1", "sk-test", "", 10*time.Second)
 	got, err := c.ListModels(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +37,7 @@ func TestListModelsReportsHTTPError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := New(srv.URL+"/v1", "", "", 10)
+	c := New(srv.URL+"/v1", "", "", 10*time.Second)
 	if _, err := c.ListModels(context.Background()); err == nil {
 		t.Fatal("404 应返回错误")
 	}
@@ -56,7 +57,7 @@ func TestListModelsWithMetaParsesContextAndOutput(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := New(srv.URL+"/v1", "sk-test", "", 10)
+	c := New(srv.URL+"/v1", "sk-test", "", 10*time.Second)
 	got, err := c.ListModelsWithMeta(context.Background())
 	if err != nil {
 		t.Fatal(err)
