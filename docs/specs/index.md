@@ -1,0 +1,134 @@
+# 插件市场 Spec 索引 / Spec Index
+
+状态：**草案（待激活确认）**
+需求来源：[../requirements.md](../requirements.md)
+架构：[../architecture.md](../architecture.md) · 规范：[../plugin-spec.md](../plugin-spec.md) · 决策：[../decisions.md](../decisions.md)
+
+## 1. 票据列表
+
+| ID | 标题 | 状态 | 优先级 | 依赖 | 覆盖需求 | 文件 |
+| :-- | :--- | :--- | :-- | :--- | :--- | :--- |
+| SPEC-001 | 定义插件清单与配置数据模型 | done | P1 | — | FR-1/2/17；NFR-2/10 | [SPEC-001](SPEC-001-plugin-manifest-config.md) |
+| SPEC-002 | 安全安装与卸载本地插件包 | done | P1 | 001 | FR-3/12；NFR-4/9 | [SPEC-002](SPEC-002-safe-install-uninstall.md) |
+| SPEC-003 | 将启用插件接入 MCP 并注册工具 | done | P1 | 001 | FR-11/14；NFR-6/10 | [SPEC-003](SPEC-003-plugin-mcp-registration.md) |
+| SPEC-004 | 在任务运行中拒绝插件生命周期操作 | done | P1 | 003 | FR-11/12；ADR-005 | [SPEC-004](SPEC-004-lifecycle-runtime-guard.md) |
+| SPEC-005 | 展示插件权限并在安装启用前确认 | done | P1 | 001, 002 | FR-10；NFR-7；ADR-006 | [SPEC-005](SPEC-005-permissions-consent.md) |
+| SPEC-006 | 校验作者签名与插件包哈希 | done | P1 | 001, 002 | FR-7；NFR-7 | [SPEC-006](SPEC-006-signature-hash.md) |
+| SPEC-007 | 读取并缓存市场索引（含离线与私有源） | ready | P2 | 006 | FR-4/15；NFR-3/5 | [SPEC-007](SPEC-007-market-index.md) |
+| SPEC-008 | 提供市场浏览搜索与一键安装更新 | blocked | P2 | 002, 007 | FR-5/6/16；NFR-5 | [SPEC-008](SPEC-008-market-ui.md) |
+| SPEC-009 | 解析插件间依赖并保护被依赖项 | blocked | P2 | 007 | FR-8；ADR-007 | [SPEC-009](SPEC-009-plugin-dependencies.md) |
+| SPEC-010 | 检测插件所需外部运行时 | ready | P2 | 001 | FR-9；ADR-007 | [SPEC-010](SPEC-010-runtime-detection.md) |
+| SPEC-011 | 支持同 ID 升级与一版回滚 | blocked | P2 | 003, 006, 009 | FR-13；NFR-9；ADR-010 | [SPEC-011](SPEC-011-upgrade-rollback.md) |
+| SPEC-012 | 统一插件错误模型与可观测性 | ready | P2 | 002 | FR-16；NFR-7/8 | [SPEC-012](SPEC-012-error-observability.md) |
+| SPEC-013 | 产出索引规范校验工具与示例插件 | draft | P2 | 007 | M4；FR-4/7/8 | [SPEC-013](SPEC-013-registry-tooling-examples.md) |
+| SPEC-014 | 完成插件功能 Win7 双架构验证 | draft | P3 | 全部 | NFR-1/2；M5 | [SPEC-014](SPEC-014-win7-validation.md) |
+
+## 2. 需求覆盖表
+
+### 2.1 功能需求
+
+| 需求 | 票据 | 状态 |
+| :--- | :--- | :--- |
+| FR-1 插件包格式 | SPEC-001, SPEC-002 | 覆盖 |
+| FR-2 清单解析 | SPEC-001 | 覆盖 |
+| FR-3 本地 ZIP 安装 | SPEC-002 | 覆盖 |
+| FR-4 官方索引 | SPEC-007, SPEC-013 | 覆盖（Q1 已确认：强制签名） |
+| FR-5 市场浏览与搜索 | SPEC-008 | 覆盖 |
+| FR-6 一键安装与更新 | SPEC-008 | 覆盖 |
+| FR-7 签名与哈希 | SPEC-006, SPEC-013 | 覆盖 |
+| FR-8 插件间依赖 | SPEC-009, SPEC-013 | 覆盖 |
+| FR-9 外部运行时检测 | SPEC-010 | 覆盖 |
+| FR-10 权限声明与展示 | SPEC-005 | 覆盖（Q2 未决） |
+| FR-11 启用与禁用 | SPEC-003, SPEC-004 | 覆盖 |
+| FR-12 卸载 | SPEC-002, SPEC-004 | 覆盖 |
+| FR-13 升级与回滚 | SPEC-011 | 覆盖 |
+| FR-14 MCP 注册与工具可见性 | SPEC-003 | 覆盖 |
+| FR-15 离线与私有源 | SPEC-007 | 覆盖 |
+| FR-16 错误与可观测性 | SPEC-012, SPEC-008 | 覆盖 |
+| FR-17 兼容旧配置 | SPEC-001 | 覆盖 |
+
+### 2.2 非功能需求
+
+| 需求 | 票据 | 状态 |
+| :--- | :--- | :--- |
+| NFR-1 平台 | SPEC-014 | 覆盖 |
+| NFR-2 构建 | SPEC-001, SPEC-014 | 覆盖 |
+| NFR-3 离线 | SPEC-007 | 覆盖 |
+| NFR-4 压缩包安全 | SPEC-002 | 覆盖 |
+| NFR-5 启动性能 | SPEC-007, SPEC-008 | 覆盖 |
+| NFR-6 工具预算 | SPEC-003 | 覆盖 |
+| NFR-7 日志 | SPEC-005, SPEC-006, SPEC-012 | 覆盖 |
+| NFR-8 隐私 | SPEC-012 | 覆盖 |
+| NFR-9 可回滚 | SPEC-002, SPEC-011 | 覆盖 |
+| NFR-10 命名 | SPEC-001, SPEC-003 | 覆盖 |
+
+## 3. 明确延期 / 不做
+
+| 项 | 原因 | 来源 |
+| :--- | :--- | :--- |
+| 官方 registry 仓库与运营后台 | 本次只交付客户端与规范，registry 后续另建 | ADR-009 |
+| UI 面板/主题/技能/命令/Hook 混合包 | 范围外，仅工具插件 | requirements §3.2 |
+| 自动下载/安装运行时 | 明确不做，只检测 | ADR-007 |
+| 后台静默更新 | 与离线/无遥测原则冲突 | ADR-008 |
+| CLI 子命令（`plugin list/install`） | Q6 未确认，暂不拆票 | requirements Q6 |
+| 原生 32 位 Win7 VM | 与项目基线一致，暂不要求 | SPEC-014 |
+| 插件市场评分/下载量/付费 | 不在首版范围 | requirements §3.2 |
+
+## 4. 依赖顺序（建议实施顺序）
+
+```text
+批次 1（基础 M1）
+  SPEC-001 → SPEC-002 → SPEC-003 → SPEC-004
+  并行：SPEC-005、SPEC-006、SPEC-010、SPEC-012（均在 001/002 之后）
+
+批次 2（市场 M2/M3，Q1 已确认）
+  SPEC-007 → SPEC-008
+  SPEC-007 → SPEC-009 → SPEC-011
+  SPEC-007 → SPEC-013
+
+批次 3（验证 M5）
+  SPEC-014（全部完成后）
+```
+
+依赖无环；`007` 已解除 Q1 阻断为 `ready`，`008/009/011` 因依赖未完成保持 `blocked`，`013/014` 保持 `draft`。
+
+## 5. 就绪条件检查
+
+| 票据 | 范围清楚 | 验收可测 | 依赖已识别 | 无阻断未决 | 结论 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 001 | 是 | 是 | — | Q2/Q3 有默认 | done |
+| 002 | 是 | 是 | 001 | Q5/Q8 有默认 | done |
+| 003 | 是 | 是 | 001 | 无 | done |
+| 004 | 是 | 是 | 003 | 无 | done |
+| 005 | 是 | 是 | 001/002 | Q2 有默认 | done |
+| 006 | 是 | 是 | 001/002 | Q1 已确认 | done |
+| 007 | 是 | 是 | 006 | Q1/Q4 已确认 | ready |
+| 008 | 是 | 是 | 002/007 | 依赖 007 未完成 | blocked |
+| 009 | 是 | 是 | 007 | 依赖 007 未完成 | blocked |
+| 010 | 是 | 是 | 001 | 无 | ready |
+| 011 | 是 | 是 | 003/006/009 | 依赖 009 | blocked |
+| 012 | 是 | 是 | 002 | 无 | ready |
+| 013 | 是 | 是 | 007 | 依赖 007 | draft |
+| 014 | 是 | 是 | 全部 | 依赖全部 | draft |
+
+## 6. 未决问题汇总
+
+| # | 问题 | 影响票据 | 建议默认 |
+| :-- | :--- | :--- | :--- |
+| Q1 | 索引是否强制签名 | 007, 008, 009, 011, 013 | **已确认：强制（ADR-013）** |
+| Q2 | 权限枚举最终清单 | 001, 005 | 首版 5 项 |
+| Q3 | `api_version` 兼容窗口 | 001, 011 | N 与 N-1 |
+| Q4 | 私有源自定义公钥 | 007 | **已确认：允许显式导入（key_id）** |
+| Q5 | 卸载保留数据 | 002, 011 | 默认删除 |
+| Q6 | 是否提供 CLI | 008 | 首版不做 |
+| Q7 | 审核 SLA / 审核者 | 013 | 单人 7 天 |
+| Q8 | 包最大体积 | 002 | 64 MB |
+
+## 7. 状态变更记录
+
+| 日期 | 变更 |
+| :--- | :--- |
+| 2026-12-09 | 创建 14 张票据；8 张 ready，4 张 blocked（Q1），2 张 draft |
+| 2026-12-09 | SPEC-001/002/003/004 实现并验收为 done；`go test ./internal/plugin ./internal/core ./internal/mcp ./internal/agent ./internal/webchat` 通过 |
+| 2026-12-09 | Q1 确认：索引强制签名（ADR-013）；SPEC-007 解除 blocked，008/009/011 仍等待依赖完成 |
+| 2026-12-09 | SPEC-005/006 实现并验收为 done；扩展页插件 UI、权限确认、签名与哈希校验完成 |
