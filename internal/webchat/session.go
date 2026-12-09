@@ -67,11 +67,14 @@ type sessionUsageStats struct {
 // dedicated directory avoids corrupting existing desktop sessions while the
 // WebView2 controller is being built.
 type sessionRecord struct {
-	Version  int                `json:"version"`
-	ID       string             `json:"id"`
-	Title    string             `json:"title"`
-	Group    string             `json:"group,omitempty"`
-	Archived bool               `json:"archived,omitempty"`
+	Version  int    `json:"version"`
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Group    string `json:"group,omitempty"`
+	Archived bool   `json:"archived,omitempty"`
+	// Order 是运行时从 session-order.json 注入的组内顺序；0 表示未手动排序。
+	// 不写进会话文件，避免拖拽排序时重写整份历史。
+	Order    int                `json:"-"`
 	Created  time.Time          `json:"created,omitempty"`
 	Updated  time.Time          `json:"updated"`
 	Messages []llm.Message      `json:"messages"`
@@ -114,7 +117,24 @@ func (s *sessionStore) list() []sessionRecord {
 		}
 		out = append(out, rec)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Updated.After(out[j].Updated) })
+	orders := loadSessionOrders()
+	for i := range out {
+		out[i].Order = orders[out[i].ID]
+	}
+	// 手动排序优先；Order=0 视为未排序，保持“最新在前”，新会话也落在这里。
+	sort.SliceStable(out, func(i, j int) bool {
+		oi, oj := out[i].Order, out[j].Order
+		if oi != oj {
+			if oi == 0 {
+				return true
+			}
+			if oj == 0 {
+				return false
+			}
+			return oi < oj
+		}
+		return out[i].Updated.After(out[j].Updated)
+	})
 	return out
 }
 
