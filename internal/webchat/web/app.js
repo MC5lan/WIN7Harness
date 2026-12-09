@@ -1227,8 +1227,20 @@ const SETTING_LABELS={
   max_cost:'花费上限',budget_tokens:'Token 上限',budget_warn:'预算提醒',price_in:'输入单价',price_out:'输出单价',subagent_timeout_sec:'子代理超时',router_on:'轻任务路由',fast_model:'快速模型',
   verify_mode:'自动验证',max_sub_tasks:'并行上限',hooks:'工具钩子'
 };
+// 后端用空串表示"走默认"，但表单 select 会显示第一项（auto/ask/light 等）。
+// 比对时把空串归一到同一默认值，否则切一次 tab 就会误报"思考强度/审批模式被改"。
+const SETTING_DEFAULTS={
+  theme:'light',reasoning_effort:'auto',tool_profile:'auto',prompt_cache:'auto',
+  perm_mode:'ask',sandbox_mode:'restricted',diff_preview:'large',
+  proxy_mode:'system',update_source:'github',verify_mode:'auto'
+};
 function cloneSettings(o){try{return JSON.parse(JSON.stringify(o||{}))}catch(e){return Object.assign({},o||{})}}
-function normSetting(ref,v){
+function normSetting(key,ref,v){
+  const def=SETTING_DEFAULTS[key];
+  if(def!==undefined){
+    if(ref==null||ref==='')ref=def;
+    if(v==null||v==='')v=def;
+  }
   if(ref==null){
     if(v==null||v===''||v===false)return '';
     return typeof v==='object'?JSON.stringify(v):String(v);
@@ -1255,7 +1267,7 @@ function diffSettings(baseline,candidate){
   const keys=new Set([...Object.keys(SETTING_CTRL),'hooks']);
   const out=[];
   keys.forEach(k=>{
-    const a=normSetting(baseline[k],baseline[k]),b=normSetting(baseline[k],candidate[k]);
+    const a=normSetting(k,baseline[k],baseline[k]),b=normSetting(k,baseline[k],candidate[k]);
     if(a!==b)out.push(k);
   });
   return out;
