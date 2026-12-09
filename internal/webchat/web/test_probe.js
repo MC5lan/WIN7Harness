@@ -89,6 +89,21 @@
   } catch (e) {
     check('composer-attachment-drop', false, String(e));
   }
+  try {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['probe picked file'], 'probe-picked.txt', { type: 'text/plain' }));
+    const fi = $('attachInput');
+    fi.files = dt.files;
+    fi.dispatchEvent(new Event('change', { bubbles: true }));
+    await sleep(900);
+    const chips = Array.from(document.querySelectorAll('#attachBar .attachitem'));
+    const picked = chips.find(x => x.textContent.includes('probe-picked.txt'));
+    check('composer-attachment-input', !!picked, picked ? picked.textContent.trim() : 'missing chip');
+    if (picked) { const rm = picked.querySelector('.attachremove'); if (rm) rm.click(); }
+    await sleep(100);
+  } catch (e) {
+    check('composer-attachment-input', false, String(e));
+  }
   input.value = 'probe send';
   $('send').click();
   await sleep(250);

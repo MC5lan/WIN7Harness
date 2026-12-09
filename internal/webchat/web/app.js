@@ -25,6 +25,7 @@ function parseInlineArg(t, el, event){
   if(t==='true') return true;
   if(t==='false') return false;
   if(/^-?\d+(\.\d+)?$/.test(t)) return Number(t);
+  if(t==='this') return el;
   if(t==='this.value') return el.value;
   if(t.startsWith('this.dataset.')) return (el&&el.dataset)?(el.dataset[t.slice(13)]||''):'';
   if(t==='event') return event;
