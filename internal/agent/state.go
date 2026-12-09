@@ -313,6 +313,8 @@ type TimingSnapshot struct {
 	ToolArgBlocks   int          `json:"tool_arg_blocks"`
 	ToolCalls       int          `json:"tool_calls"`
 	ModelTokens     int          `json:"model_tokens"`
+	ModelOutTokens  int          `json:"model_out_tokens"`
+	ModelOutMs      int64        `json:"model_out_ms"`
 	SlowestModelMs  int64        `json:"slowest_model_ms"`
 	Spans           []TimingSpan `json:"spans,omitempty"`
 }
@@ -325,6 +327,8 @@ type toolStatsState struct {
 	toolTotalMs     int64
 	modelTotalMs    int64
 	modelTokens     int
+	modelOutTokens  int
+	modelOutMs      int64
 	slowestModelMs  int64
 	ttftMs          int64
 	genMs           int64
@@ -345,6 +349,8 @@ func (s *toolStatsState) reset() {
 	s.toolTotalMs = 0
 	s.modelTotalMs = 0
 	s.modelTokens = 0
+	s.modelOutTokens = 0
+	s.modelOutMs = 0
 	s.slowestModelMs = 0
 	s.ttftMs = 0
 	s.genMs = 0
