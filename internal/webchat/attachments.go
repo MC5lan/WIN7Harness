@@ -29,11 +29,13 @@ type attachmentUpload struct {
 }
 
 type attachmentInfo struct {
-	Index int    `json:"index"`
-	Name  string `json:"name"`
-	Path  string `json:"path"`
-	Kind  string `json:"kind"` // image / text / binary
-	Size  int64  `json:"size"`
+	Index        int    `json:"index"`
+	Name         string `json:"name"`
+	Path         string `json:"path"`
+	Kind         string `json:"kind"` // image / text / binary
+	Size         int64  `json:"size"`
+	Thumb        string `json:"thumb,omitempty"`        // 图片缩略图 data URL，避免前端 blob URL 在 WebView2 里失效
+	OriginalPath string `json:"originalPath,omitempty"` // 系统选图时的真实磁盘路径；只读分析用原图，修改仍用工作区副本
 }
 
 type attachmentBatch struct {
@@ -42,9 +44,10 @@ type attachmentBatch struct {
 }
 
 type attachmentRef struct {
-	Path string `json:"path"`
-	Name string `json:"name"`
-	Kind string `json:"kind"`
+	Path         string `json:"path"`
+	Name         string `json:"name"`
+	Kind         string `json:"kind"`
+	OriginalPath string `json:"originalPath,omitempty"`
 }
 
 // attachFiles 接收浏览器 FileReader 读出的 base64 数据，保存到当前会话附件目录。
@@ -96,7 +99,7 @@ func (b *Backend) attachFiles(payload string) (attachmentBatch, error) {
 		}
 
 		kind := "binary"
-		var path string
+		var path, thumb string
 		if _, imgErr := core.DecodeImageAuto(raw); imgErr == nil {
 			kind = "image"
 			imageCount++
@@ -105,6 +108,11 @@ func (b *Backend) attachFiles(payload string) (attachmentBatch, error) {
 				continue
 			}
 			path, err = core.SaveAttachment(id, raw)
+			if err == nil {
+				if t, terr := core.ImageDataURL(path, core.ThumbSide); terr == nil {
+					thumb = t
+				}
+			}
 		} else {
 			if isInlineText(raw) {
 				kind = "text"
@@ -116,7 +124,76 @@ func (b *Backend) attachFiles(payload string) (attachmentBatch, error) {
 			continue
 		}
 		out.Items = append(out.Items, attachmentInfo{
-			Index: up.Index, Name: name, Path: path, Kind: kind, Size: int64(len(raw)),
+			Index: up.Index, Name: name, Path: path, Kind: kind, Size: int64(len(raw)), Thumb: thumb,
+		})
+	}
+	return out, nil
+}
+
+// attachLocalPaths 接收系统选图对话框返回的真实磁盘路径：直接从原路径读取图片信息，
+// 内容另存到会话附件目录作为工作区副本。只读分析看原图，任何修改都只动副本，
+// 避免误写把桌面原图改坏且无法还原。
+func (b *Backend) attachLocalPaths(payload string) (attachmentBatch, error) {
+	var paths []string
+	if err := json.Unmarshal([]byte(payload), &paths); err != nil {
+		return attachmentBatch{}, fmt.Errorf("路径格式无效: %w", err)
+	}
+	out := attachmentBatch{Items: make([]attachmentInfo, 0, len(paths))}
+	if len(paths) == 0 {
+		return out, nil
+	}
+	if len(paths) > maxAttachmentFiles {
+		paths = paths[:maxAttachmentFiles]
+	}
+	id := b.currentSessionID()
+	if id == "" {
+		return out, errors.New("当前没有活动会话")
+	}
+	var total int64
+	imageCount := 0
+	for i, rawPath := range paths {
+		abs, err := filepath.Abs(strings.TrimSpace(rawPath))
+		if err != nil {
+			out.Errors = append(out.Errors, rawPath+"：路径无效")
+			continue
+		}
+		st, err := os.Stat(abs)
+		if err != nil || st.IsDir() {
+			out.Errors = append(out.Errors, abs+"：文件不存在")
+			continue
+		}
+		if st.Size() > maxAttachmentBytes {
+			out.Errors = append(out.Errors, abs+"：超过单文件上限 "+core.HumanSize(maxAttachmentBytes))
+			continue
+		}
+		total += st.Size()
+		if total > maxAttachmentTotal {
+			out.Errors = append(out.Errors, "附件总大小超过 "+core.HumanSize(maxAttachmentTotal))
+			break
+		}
+		raw, err := os.ReadFile(abs)
+		if err != nil {
+			out.Errors = append(out.Errors, abs+"：读取失败："+err.Error())
+			continue
+		}
+		if _, imgErr := core.DecodeImageAuto(raw); imgErr != nil {
+			out.Errors = append(out.Errors, abs+"：不是可识别的图片")
+			continue
+		}
+		imageCount++
+		if imageCount > core.MaxImagesPerMessage {
+			out.Errors = append(out.Errors, fmt.Sprintf("最多一次添加 %d 张图片", core.MaxImagesPerMessage))
+			continue
+		}
+		path, err := core.SaveAttachment(id, raw)
+		if err != nil {
+			out.Errors = append(out.Errors, abs+"：保存副本失败："+err.Error())
+			continue
+		}
+		thumb, _ := core.ImageDataURL(path, core.ThumbSide)
+		out.Items = append(out.Items, attachmentInfo{
+			Index: i, Name: filepath.Base(abs), Path: path, Kind: "image",
+			Size: st.Size(), Thumb: thumb, OriginalPath: abs,
 		})
 	}
 	return out, nil
@@ -220,7 +297,7 @@ func (b *Backend) buildMessageWithAttachments(text string, refs []attachmentRef)
 		sendText = "请查看我拖入的附件。"
 	}
 	if len(images) > 0 {
-		sendText += "\n\n用户拖入了图片附件。"
+		sendText += "\n\n用户拖入了图片附件，图片已直接附在本条消息里（多模态内容）；请直接看图回答，不要再调用 read_image 读取这些图片。"
 	}
 	if blocks.Len() > 0 {
 		sendText += "\n\n以下是用户拖入的附件：" + blocks.String()
