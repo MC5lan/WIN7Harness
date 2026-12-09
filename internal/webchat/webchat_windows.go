@@ -333,6 +333,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("sessionNew", b.newSession)
 	_ = b.w.Bind("sessionNewInGroup", b.newSessionInGroup)
 	_ = b.w.Bind("sessionSelect", b.selectSession)
+	_ = b.w.Bind("sessionReorder", b.sessionReorder)
 	_ = b.w.Bind("sessionArchive", b.archiveSession)
 	_ = b.w.Bind("sessionRename", b.renameSession)
 	_ = b.w.Bind("sessionDelete", b.deleteSession)

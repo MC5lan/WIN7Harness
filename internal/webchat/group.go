@@ -47,6 +47,8 @@ func (b *Backend) sessionGroup(id, group string) (map[string]interface{}, error)
 	if err := b.store.save(rec); err != nil {
 		return nil, err
 	}
+	// 换组后旧组的手动顺序没有意义，回到“最新在前”。
+	removeSessionOrder(id)
 	b.sessionMu.Lock()
 	if b.session != nil && b.session.ID == id {
 		b.session.Group = group

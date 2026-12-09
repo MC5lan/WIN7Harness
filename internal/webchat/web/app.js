@@ -83,6 +83,7 @@ window.onerror=(m,s,l,c,e)=>{try{window.uiError(String(m)+' @'+l+':'+c)}catch(_)
 const chat=$('chat'), input=$('input'), sendBtn=$('send'), stopBtn=$('stop');
 let appState={}, appSettings={}, busy=false, assistantEl=null, currentTool={}, historyLimit=120, toolOpenState={}, currentView='chat', settingsTab='model', mcpCatalog=[], sessionManagerQuery='', autoScroll=true, updateInfo=null, settingsDirty=false, settingsBaseline=null, settingsChanged=[], sideOpen=false, elapsedTimer=null, elapsedStart=0, attachments=[], attachSessionID='';
 let genStartAt=0, firstTokenAt=0, genChars=0, genTok=0, runtimeMenuOpen=false;
+let dragSessionId='', dragSessionGroup='', sessionDragMovedAt=0;
 let heroMetric=lsGet('win7h.hero.metric')==='tokens'?'tokens':'sessions', heroGroup='', heroCache=null, heroCacheAt=0, heroLoading=false;
 let sideCollapsed=lsGet('win7h.side.collapsed')==='1';
 if(sideCollapsed)document.body.classList.add('side-collapsed');
@@ -712,8 +713,56 @@ async function answerConfirm(ok){
     try{await window.diffResult(sel)}catch(e){}
   }else{try{await window.confirmResult(!!ok)}catch(e){}}
 }
+function clearSessionDropMarks(){
+  document.querySelectorAll('#sessions .session.drop-before,#sessions .session.drop-after').forEach(el=>el.classList.remove('drop-before','drop-after'));
+}
+async function reorderSessionDrop(draggedId,targetId,after){
+  const list=appState.sessions||[];
+  const dragged=list.find(s=>s.id===draggedId), target=list.find(s=>s.id===targetId);
+  if(!dragged||!target||(dragged.group||'')!==(target.group||''))return;
+  const ids=list.filter(s=>!s.archived&&(s.group||'')===(dragged.group||'')).map(s=>s.id).filter(id=>id!==draggedId);
+  let idx=ids.indexOf(targetId);
+  if(idx<0)return;
+  if(after)idx++;
+  ids.splice(idx,0,draggedId);
+  sessionDragMovedAt=Date.now();
+  try{
+    const st=await window.sessionReorder(JSON.stringify(ids));
+    applyState(st||{});
+  }catch(e){showToast('调整会话顺序失败：'+e,true)}
+}
 function sessionRow(s,archived){
   const d=document.createElement('div');d.className='session'+(archived?' archived':'')+(s.id===appState.session_id?' active':'')+(s.running?' running':'');d.title=(s.title||'新会话')+'\n单击打开 · 双击改名 · 右键'+(archived?'可恢复':'可归档')+(s.running?'\n该会话正在后台运行':'');
+  d.dataset.sessionId=s.id;
+  const canDrag=!archived&&!((sessionSearch&&sessionSearch.value||'').trim());
+  d.draggable=canDrag;
+  if(canDrag){
+    d.title+='\n拖动可调整组内顺序';
+    d.addEventListener('mousedown',e=>{d.draggable=!(e.target&&e.target.closest&&e.target.closest('button'))});
+    d.addEventListener('dragstart',e=>{
+      if(e.target&&e.target.closest&&e.target.closest('button')){e.preventDefault();return}
+      dragSessionId=s.id;dragSessionGroup=s.group||'';d.classList.add('dragging');clearSessionDropMarks();
+      if(e.dataTransfer){e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',s.id)}catch(err){}}
+    });
+    d.addEventListener('dragend',()=>{
+      if(dragSessionId)sessionDragMovedAt=Date.now();
+      dragSessionId='';dragSessionGroup='';d.classList.remove('dragging');clearSessionDropMarks();
+    });
+    d.addEventListener('dragover',e=>{
+      if(!dragSessionId||dragSessionId===s.id||(s.group||'')!==dragSessionGroup)return;
+      e.preventDefault();e.stopPropagation();
+      if(e.dataTransfer)e.dataTransfer.dropEffect='move';
+      const r=d.getBoundingClientRect(),after=e.clientY>r.top+r.height/2;
+      clearSessionDropMarks();d.classList.add(after?'drop-after':'drop-before');
+    });
+    d.addEventListener('dragleave',e=>{if(!d.contains(e.relatedTarget))d.classList.remove('drop-before','drop-after')});
+    d.addEventListener('drop',e=>{
+      if(!dragSessionId||dragSessionId===s.id||(s.group||'')!==dragSessionGroup)return;
+      e.preventDefault();e.stopPropagation();
+      const r=d.getBoundingClientRect(),after=e.clientY>r.top+r.height/2;
+      const id=dragSessionId;clearSessionDropMarks();reorderSessionDrop(id,s.id,after);
+    });
+  }
   if(s.running){const dot=document.createElement('span');dot.className='session-running-dot';dot.title='运行中';d.appendChild(dot)}
   const label=document.createElement('span');label.className='session-title';label.textContent=s.title||'新会话';d.appendChild(label);
   if(!archived&&s.running){const t=document.createElement('span');t.className='session-time';t.textContent='运行中';d.appendChild(t)}
@@ -726,7 +775,10 @@ function sessionRow(s,archived){
     more.addEventListener('click',e=>{e.stopPropagation();const r=more.getBoundingClientRect();showSessionMenu(s,r.left,r.bottom+4)});
     d.appendChild(more);
   }
-  d.onclick=()=>selectSession(s.id);d.ondblclick=e=>{e.preventDefault();e.stopPropagation();showRename(s)};d.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();showSessionMenu(s,e.clientX,e.clientY)};return d
+  d.onclick=()=>{if(Date.now()-sessionDragMovedAt<300)return;selectSession(s.id)};
+  d.ondblclick=e=>{e.preventDefault();e.stopPropagation();showRename(s)};
+  d.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();showSessionMenu(s,e.clientX,e.clientY)};
+  return d
 }
 function groupCollapsedMap(){try{return JSON.parse(lsGet('win7h.side.collapsedgroups')||'{}')||{}}catch(e){return {}}}
 function toggleGroupCollapse(name){

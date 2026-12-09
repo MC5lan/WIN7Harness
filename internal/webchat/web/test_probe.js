@@ -734,6 +734,9 @@
   }
   const sessMore = document.querySelector('#sessions .session .session-more');
   check('session-more-button', !!sessMore && !!sessMore.querySelector('svg use[href="#i-more"]'), sessMore ? 'ok' : 'missing');
+  const sessDrag = document.querySelector('#sessions .session[draggable="true"]');
+  check('session-drag-enabled', !!sessDrag && !!sessDrag.dataset.sessionId && typeof window.sessionReorder === 'function',
+    sessDrag ? sessDrag.dataset.sessionId : 'missing draggable row');
   if (innerWidth > 760) {
     window.setSideCollapsed(true);
     await sleep(150);
