@@ -2161,6 +2161,8 @@
   .sgrid.one { grid-template-columns: minmax(0, 1fr); }
   .sgrid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .sfield { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+  .sfield.is-dirty > label { color: var(--accent); font-weight: 600; }
+  .sfield.is-dirty > label::after { content: ' · 已修改'; font-size: var(--fs-micro); }
   .sfield > label { color: var(--text-secondary); font-size: var(--fs-sm); font-weight: 500; }
   .sfield > label.lbl { display: inline-flex; align-items: center; gap: 6px; }
   .sfield > label.lbl .ico { flex: none; width: 14px; height: 14px; color: var(--text-tertiary); }
@@ -3157,13 +3159,17 @@
   .uc-heat-cell {
     width: 14px;
     height: 14px;
+    /* 全局 button 规则带 min-height:var(--control-h)（34px），会把格子拉成竖长条；
+       这里显式归零，并禁止在列 flex 里被拉伸。 */
+    min-height: 0;
+    flex: none;
     border: 0;
     padding: 0;
     border-radius: 3px;
     background: var(--uc-heat-0);
     display: block;
   }
-  button.uc-heat-cell { cursor: pointer; }
+  button.uc-heat-cell { cursor: pointer; min-height: 0; }
   button.uc-heat-cell:hover { box-shadow: 0 0 0 1.5px var(--uc-heat-ring); }
   .uc-heat-future { background: transparent; pointer-events: none; }
   .uc-heat-0 { background: var(--uc-heat-0); }
@@ -3363,6 +3369,9 @@
     font-weight: 600;
     font-size: var(--fs-sm);
     color: var(--text-primary);
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow-wrap: anywhere;
     overflow: hidden;
     display: -webkit-box;
     -webkit-line-clamp: 2;
