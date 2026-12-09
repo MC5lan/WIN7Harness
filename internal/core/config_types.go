@@ -42,6 +42,22 @@ type MCPServer struct {
 	URL     string   `json:"url,omitempty"`     // 远程 MCP 地址，如 https://mcp.example.com/mcp
 	Headers []string `json:"headers,omitempty"` // 远程请求头，形如 Authorization: Bearer xxx
 	Enabled bool     `json:"enabled"`
+	// Dir 是本地 stdio 进程的工作目录；插件用它把相对命令与参数锚定在版本目录。
+	Dir string `json:"dir,omitempty"`
+}
+
+// PluginConfig 是一个已安装工具插件的配置记录。
+// 只保存 ID/版本/状态，安装路径由 LocalDataDir()/plugins 推导，兼容便携模式。
+type PluginConfig struct {
+	ID       string `json:"id"`
+	Version  string `json:"version"`
+	Enabled  bool   `json:"enabled"`
+	Previous string `json:"previous,omitempty"` // 回滚目标版本
+	Source   string `json:"source,omitempty"`   // registry | local
+	// Verified 表示安装时作者签名已通过校验；false 即“未验证来源”。
+	Verified bool `json:"verified,omitempty"`
+	// PubkeyFingerprint 是作者公钥指纹，用于展示与升级时的发布者变更检测。
+	PubkeyFingerprint string `json:"pubkey_fp,omitempty"`
 }
 
 // IsRemote 判断是否为远程 MCP。
@@ -246,6 +262,8 @@ type Config struct {
 	SubAgentTimeoutSec int `json:"subagent_timeout_sec,omitempty"`
 	// MCP 服务列表，启动时按需连接，工具自动并入工具集。
 	MCPServers []MCPServer `json:"mcp_servers,omitempty"`
+	// Plugins 是已安装的工具插件记录；插件通过独立 MCP 进程提供工具。
+	Plugins []PluginConfig `json:"plugins,omitempty"`
 
 	// PermMode 权限模式：ask（默认，写操作询问）/ auto（自动）/ plan（只读）。
 	PermMode string `json:"perm_mode,omitempty"`

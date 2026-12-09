@@ -1,0 +1,123 @@
+package plugin
+
+import (
+	"archive/zip"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"win7harness/internal/core"
+)
+
+// InstallPreview 是安装/启用前的确认数据。本地 ZIP 与市场安装共用同一结构。
+type InstallPreview struct {
+	ID                string           `json:"id"`
+	Name              string           `json:"name"`
+	Version           string           `json:"version"`
+	Author            string           `json:"author"`
+	PubkeyFingerprint string           `json:"pubkey_fp,omitempty"`
+	Verified          bool             `json:"verified"`
+	Permissions       []PermissionInfo `json:"permissions"`
+	PermissionSummary string           `json:"permission_summary"`
+	Command           string           `json:"command"`
+	Args              []string         `json:"args,omitempty"`
+	Dependencies      []string         `json:"dependencies,omitempty"`
+	Warning           string           `json:"warning"`
+}
+
+func previewFromManifest(m *Manifest, fp string, verified bool) *InstallPreview {
+	deps := make([]string, 0, len(m.Dependencies))
+	for _, d := range m.Dependencies {
+		deps = append(deps, d.ID+" "+d.Version)
+	}
+	warning := SandboxWarning
+	if !verified {
+		warning = "未验证来源：该插件没有可验证的作者签名。" + warning
+	}
+	args := make([]string, len(m.MCP.Args))
+	copy(args, m.MCP.Args)
+	return &InstallPreview{
+		ID:                m.ID,
+		Name:              m.Name,
+		Version:           m.Version,
+		Author:            m.Author,
+		PubkeyFingerprint: fp,
+		Verified:          verified,
+		Permissions:       PermissionInfos(m.Permissions),
+		PermissionSummary: PermissionSummary(m.Permissions),
+		Command:           m.MCP.Command,
+		Args:              args,
+		Dependencies:      deps,
+		Warning:           warning,
+	}
+}
+
+// PreviewArchive 只读解析本地 ZIP，返回安装确认数据，不写任何文件。
+// 有签名时先验签；验签失败直接返回错误，避免把被篡改的包展示给用户。
+func PreviewArchive(zipPath string) (*InstallPreview, error) {
+	zr, err := zip.OpenReader(strings.TrimSpace(zipPath))
+	if err != nil {
+		return nil, fmt.Errorf("读取插件包失败：%w", err)
+	}
+	defer zr.Close()
+
+	data, err := readRootManifest(zr)
+	if err != nil {
+		return nil, err
+	}
+	m, err := ParseManifest(data)
+	if err != nil {
+		return nil, err
+	}
+	fp := ""
+	verified := false
+	sigData, err := readRootFile(zr, SignatureFile, MaxManifestBytes)
+	if err != nil {
+		return nil, err
+	}
+	if len(sigData) > 0 {
+		sig, perr := ParseSignature(sigData)
+		if perr != nil {
+			return nil, fmt.Errorf("签名文件无效：%w", perr)
+		}
+		pub, f, verr := VerifyManifestSignature(data, sig, "")
+		if verr != nil {
+			return nil, verr
+		}
+		_ = pub
+		fp = f
+		verified = true
+	}
+	return previewFromManifest(m, fp, verified), nil
+}
+
+// PreviewInstalled 返回已安装插件的启用确认数据。
+func PreviewInstalled(cfg *core.Config, id string) (*InstallPreview, error) {
+	rec, ok := Find(cfg, id)
+	if !ok {
+		return nil, fmt.Errorf("插件 %s 未安装", id)
+	}
+	m, err := ManifestFor(rec)
+	if err != nil {
+		return nil, err
+	}
+	fp := rec.PubkeyFingerprint
+	verified := rec.Verified
+	// 配置可能来自旧版本；若磁盘上仍有签名文件，重新验一次以拿到指纹。
+	if sigData, readErr := os.ReadFile(versionFilePath(rec, SignatureFile)); readErr == nil && len(sigData) > 0 {
+		if sig, perr := ParseSignature(sigData); perr == nil {
+			if manifestData, mErr := os.ReadFile(versionFilePath(rec, ManifestFile)); mErr == nil {
+				if _, f, verr := VerifyManifestSignature(manifestData, sig, ""); verr == nil {
+					fp = f
+					verified = true
+				}
+			}
+		}
+	}
+	return previewFromManifest(m, fp, verified), nil
+}
+
+func versionFilePath(rec core.PluginConfig, name string) string {
+	return filepath.Join(VersionDir(rec.ID, rec.Version), name)
+}
