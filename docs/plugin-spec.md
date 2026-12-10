@@ -459,7 +459,7 @@ func main() {
 | 同 ID 升级/回滚 | ✅ 已实现（保留一版；市场可更新/回滚） | SPEC-011 |
 | 统一错误模型/可观测性 | ✅ 已实现（阶段/脱敏/最近错误/panic） | SPEC-012 |
 | 索引校验工具/示例插件 | ✅ 已实现（plugincheck/pluginsign/示例/作者文档） | SPEC-013 |
-| Win7 amd64/386 实机验证 | ready（待 VM 实测） | SPEC-014 |
+| Win7 amd64/386 实机验证 | ready（预检完成，待 Win7 VM 实测） | SPEC-014 |
 | CLI `plugin add/list/install` | 未排期（Q6） | — |
 | WASM 沙箱 runtime | 未排期（未来） | — |
 

@@ -62,3 +62,10 @@ owner: unassigned
 ## 未决问题
 
 - [ ] 是否需要原生 32 位 Win7 VM？当前与项目基线一致，暂不要求。
+
+## 预检记录（2026-12-10）
+
+- 本机为 Windows 11，未安装 Win7 VM；只做了预检，`win7_verified=false`，不把预检当 Win7 通过。
+- amd64 / 386 自检均 76 PASS / 0 FAIL / 1 SKIP；amd64 UI 探针 269/269（含插件市场入口/离线空态）。
+- 示例插件安装→启用→MCP 调用 `echo:hi` 通过；`go test ./... -p 2` 全绿。
+- VM 实测步骤、证据要求与 AC 对照见 [`docs/win7-plugin-validation-20261210.md`](../win7-plugin-validation-20261210.md)。
