@@ -4,6 +4,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"runtime"
 	"strings"
@@ -117,6 +118,8 @@ type Engine struct {
 	PlanApprove func(title, plan string, steps int) (decision, modified string)
 	// Emit 事件回调，必须快速返回（内部已做异步缓冲）。
 	Emit func(Event)
+	// OnRunDone 在后台 runAsync 循环彻底退出、且 e.running 置为 false 之后触发。
+	OnRunDone func()
 
 	// fail 记录连续失败，用于拦住"同一调用反复重试"。
 	fail failureTracker
@@ -352,7 +355,7 @@ func (e *Engine) loop(ctx context.Context) {
 			// finish_reason=length 表示输出被 max_tokens 截断：工具参数可能只有半截，
 			// 继续执行 write_file/edit_file 会写入残缺内容。这里丢弃本轮工具调用，
 			// 只保留已生成正文，并明确提示用户。
-			if turn.finishReason == "length" {
+			if isLengthFinishReason(turn.finishReason) {
 				e.handleLengthFinish(turn)
 				e.logPhase(phaseDone, round)
 				return
@@ -686,6 +689,15 @@ func toolNames() string {
 	return strings.Join(names, ", ")
 }
 
+func isLengthFinishReason(reason string) bool {
+	switch strings.ToLower(strings.TrimSpace(reason)) {
+	case "length", "max_tokens":
+		return true
+	default:
+		return false
+	}
+}
+
 func httpErrDetail(msg string, code int) string {
 	prefix := fmt.Sprintf("HTTP %d:", code)
 	if !strings.HasPrefix(msg, prefix) {
@@ -699,6 +711,24 @@ func httpErrDetail(msg string, code int) string {
 }
 
 func friendlyErr(err error) string {
+	if err == nil {
+		return "请求失败：未知错误"
+	}
+	var idleErr *llm.StreamIdleError
+	if errors.As(err, &idleErr) {
+		return idleErr.Error() + "；可在设置里增大超时时间、缩减上下文，或检查服务端是否有其他会话正在排队。"
+	}
+	var apiErr *llm.APIError
+	if errors.As(err, &apiErr) && apiErr.Status >= 500 && apiErr.Status < 600 {
+		detail := strings.TrimSpace(apiErr.Message)
+		if r := []rune(detail); len(r) > 240 {
+			detail = string(r[:240]) + "…"
+		}
+		if detail != "" {
+			return fmt.Sprintf("上游服务故障（HTTP %d）：%s（服务端暂时不可用或网关超时，请稍后重试；若持续，请检查服务端负载/日志或换端点。）", apiErr.Status, detail)
+		}
+		return fmt.Sprintf("上游服务故障（HTTP %d）：服务端暂时不可用或网关超时，请稍后重试；若持续，请检查服务端日志/并发负载或换端点。", apiErr.Status)
+	}
 	msg := err.Error()
 	low := strings.ToLower(msg)
 	switch {
@@ -726,6 +756,10 @@ func friendlyErr(err error) string {
 			return "请求过于频繁或余额不足（429）：" + d
 		}
 		return "请求过于频繁或余额不足（429）：请稍后重试或检查账户额度。"
+	case strings.Contains(low, "timeout awaiting response headers"):
+		return "等待服务端响应头超时：请求已发出，但服务端排队或预填充耗时过长；请在设置里增大超时时间、缩减上下文，或避开服务端并发高峰。"
+	case strings.Contains(low, "use of closed network connection"):
+		return "连接被本地中止：通常是等待响应超时或读取期间连接被取消（并非网络断开），请重试或在设置里增大超时时间。"
 	case strings.Contains(low, "timeout"), strings.Contains(low, "deadline"):
 		return "请求超时：可尝试调小上下文、检查代理设置，或在设置里增大超时时间。"
 	case strings.Contains(low, "certificate"), strings.Contains(low, "tls"):
@@ -744,8 +778,8 @@ func friendlyErr(err error) string {
 		return "配额或余额不足：请检查账号额度（控制台），或与服务商确认套餐。"
 	case strings.Contains(low, "model not found"), strings.Contains(low, "does not exist"), strings.Contains(low, "model_not_found"):
 		return "模型不存在：请检查模型名是否拼写正确（不同服务商对模型名大小写敏感）。"
-	case strings.Contains(low, "500"), strings.Contains(low, "502"), strings.Contains(low, "503"):
-		return "上游服务故障（5xx）：服务端暂时不可用，请稍后重试；若持续，请检查服务商公告或换端点。"
+	case strings.Contains(low, "500"), strings.Contains(low, "502"), strings.Contains(low, "503"), strings.Contains(low, "504"):
+		return "上游服务故障（5xx）：服务端暂时不可用或网关超时，请稍后重试；若持续，请检查服务商公告或换端点。"
 	}
 	return "请求失败：" + msg
 }

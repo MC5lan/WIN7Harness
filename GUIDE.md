@@ -112,7 +112,7 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
 - **新会话**：新建一个独立会话。
 - **搜索会话**：按标题过滤。
 - **分组**：按工作目录组织会话；分组标题可点击切换工作区。
-- **会话列表**：单击切换；右键可重命名、移动到分组、导出 Markdown、归档、删除。
+- **会话列表**：单击切换；拖动可调整组内顺序（搜索时暂不可拖）；右键可重命名、移动到分组、导出 Markdown、归档、删除。
 - **已归档**：折叠区，可搜索、逐条恢复或全部恢复。
 - **底部导航**：对话 / 助理 / 自动化 / 设置。
 - **底部状态**：当前模型与 token 用量摘要。
@@ -145,6 +145,7 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
 
 - 点“新会话”、分组头悬停 `+` 或输入 `/new`：每个分组内最多保留 1 条未提问且未改名的空白“新会话”；新建会话仅检查当前所在分组（或所点分组 `+`）是否已有空白会话，有则直接复用/切换，无则在该分组新建，不影响其他分组。
 - 单击会话切换；生成中不能切换，先停止。
+- 拖动会话可调整组内顺序；搜索会话时先清空搜索再拖。顺序保存在本机 `session-order.json`，重命名、发消息不会改变位置；新会话仍按“最新在前”置顶。
 - 双击会话标题可直接改名；右键 → 重命名也有同样效果。
 
 ### 4.2 归档、导出、删除
@@ -717,6 +718,7 @@ WIN7Harness-amd64.exe -script .\tasks.txt --workdir D:\proj --keep-going
 | 配置（含加密 Key） | `%APPDATA%\WIN7Harness` |
 | WebUI 会话 | `%LOCALAPPDATA%\Win7Harness\webui-sessions` |
 | 工作区分组 | `%LOCALAPPDATA%\Win7Harness\workgroups.json` |
+| 会话手动排序 | `%LOCALAPPDATA%\Win7Harness\session-order.json` |
 | 附件 | `%LOCALAPPDATA%\Win7Harness\attachments\<会话ID>` |
 | 资料库 | `%LOCALAPPDATA%\Win7Harness\knowledge` |
 | 深度研究报告 | `%LOCALAPPDATA%\Win7Harness\research\reports` |
