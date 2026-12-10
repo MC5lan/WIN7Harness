@@ -273,7 +273,7 @@ func (b *Backend) pluginMarketPreview(id, version string) (map[string]interface{
 	if versionErr != nil {
 		return nil, versionErr
 	}
-	warning := "市场安装会校验整包 SHA256 与作者签名；插件仍以当前用户权限运行，不是沙箱。"
+	warning := "市场安装会校验整包 SHA256 与作者签名；插件仍以当前用户权限运行，不是沙箱；外部运行时将在下载后检测。"
 	if update {
 		warning = fmt.Sprintf("将从 %s 升级到 %s，并保留上一版用于回滚；%s", rec.Version, v.Version, warning)
 	}

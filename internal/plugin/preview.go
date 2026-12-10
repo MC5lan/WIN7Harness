@@ -24,6 +24,8 @@ type InstallPreview struct {
 	Args              []string         `json:"args,omitempty"`
 	Dependencies      []string         `json:"dependencies,omitempty"`
 	DependencyIssues  []string         `json:"dependency_issues,omitempty"`
+	Runtimes          []RuntimeStatus  `json:"runtimes,omitempty"`
+	RuntimeIssues     []string         `json:"runtime_issues,omitempty"`
 	Warning           string           `json:"warning"`
 }
 
@@ -111,7 +113,10 @@ func previewArchive(zipPath string) (*InstallPreview, *Manifest, error) {
 		fp = f
 		verified = true
 	}
-	return previewFromManifest(m, fp, verified), m, nil
+	pv := previewFromManifest(m, fp, verified)
+	pv.Runtimes = NewRuntimeChecker().Check(m.Runtime, "")
+	pv.RuntimeIssues = RuntimeIssues(pv.Runtimes)
+	return pv, m, nil
 }
 
 // PreviewInstalled 返回已安装插件的启用确认数据。
@@ -139,6 +144,8 @@ func PreviewInstalled(cfg *core.Config, id string) (*InstallPreview, error) {
 	}
 	pv := previewFromManifest(m, fp, verified)
 	pv.DependencyIssues = CheckDependencies(cfg, id)
+	pv.Runtimes = NewRuntimeChecker().Check(m.Runtime, VersionDir(id, rec.Version))
+	pv.RuntimeIssues = RuntimeIssues(pv.Runtimes)
 	return pv, nil
 }
 

@@ -73,11 +73,16 @@ func SetEnabled(cfg *core.Config, id string, enabled bool, save func(*core.Confi
 		return fmt.Errorf("插件 %s 未安装", id)
 	}
 	if enabled {
-		if _, err := ManifestFor(cfg.Plugins[idx]); err != nil {
+		rec := cfg.Plugins[idx]
+		m, err := ManifestFor(rec)
+		if err != nil {
 			return err
 		}
 		if issues := CheckDependencies(cfg, id); len(issues) > 0 {
 			return fmt.Errorf("依赖不满足：%s", strings.Join(issues, "；"))
+		}
+		if issues := RuntimeIssues(NewRuntimeChecker().Check(m.Runtime, VersionDir(rec.ID, rec.Version))); len(issues) > 0 {
+			return fmt.Errorf("运行时检测失败：%s", strings.Join(issues, "；"))
 		}
 	}
 	old := cfg.Plugins[idx].Enabled

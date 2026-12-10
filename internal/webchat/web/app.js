@@ -2428,9 +2428,15 @@ async function pluginPreviewForm(){
   const perms=(pv.permissions||[]).map(x=>`${esc(x.label)}（${esc(x.code)}）`).join('<br>')||'未声明额外权限';
   const depIssues=pv.dependency_issues||[];
   const depBlock=depIssues.length?'<p class="help txt-bad">依赖不满足：<br>'+depIssues.map(esc).join('<br>')+'</p>':'';
-  const installBtn=depIssues.length?'<button disabled>依赖不满足</button>':'<button class="primary" data-onclick="pluginInstallConfirm()">确认安装</button>';
+  const runtimeIssues=pv.runtime_issues||[];
+  const runtimeBlock=runtimeIssues.length?'<p class="help txt-bad">运行时检测失败：<br>'+runtimeIssues.map(esc).join('<br>')+'</p>':'';
+  const runtimeInfo=(pv.runtimes||[]).filter(r=>r&&r.command).map(r=>r.command+(r.version?' '+r.version:(r.bundled?'（随包）':''))).join('、');
+  const runtimeLine=runtimeInfo?'<p class="help">运行时：'+esc(runtimeInfo)+'</p>':'';
+  const blocked=depIssues.length||runtimeIssues.length;
+  const blockLabel=depIssues.length?'依赖不满足':'运行时不满足';
+  const installBtn=blocked?'<button disabled>'+blockLabel+'</button>':'<button class="primary" data-onclick="pluginInstallConfirm()">确认安装</button>';
   const box=$('pluginPreviewBox');
-  box.innerHTML=`<div class="settings-card"><h2>确认安装 ${esc(pv.name)} <small>v${esc(pv.version)}</small></h2><p class="help">作者：${esc(pv.author)} · ${pv.verified?'清单已签名（整包未校验）':'未验证来源'} ${esc(pv.pubkey_fp||'')}</p><p class="help">权限：<br>${perms}</p><p class="help">命令：${esc(pv.command)} ${esc((pv.args||[]).join(' '))}</p>${depBlock}<p class="help">${esc(pv.warning)}</p><div class="settings-actions">${installBtn}<button data-onclick="pluginCancelPreview()">取消</button></div></div>`;
+  box.innerHTML=`<div class="settings-card"><h2>确认安装 ${esc(pv.name)} <small>v${esc(pv.version)}</small></h2><p class="help">作者：${esc(pv.author)} · ${pv.verified?'清单已签名（整包未校验）':'未验证来源'} ${esc(pv.pubkey_fp||'')}</p><p class="help">权限：<br>${perms}</p><p class="help">命令：${esc(pv.command)} ${esc((pv.args||[]).join(' '))}</p>${runtimeLine}${depBlock}${runtimeBlock}<p class="help">${esc(pv.warning)}</p><div class="settings-actions">${installBtn}<button data-onclick="pluginCancelPreview()">取消</button></div></div>`;
  }catch(e){setMsgTo('pluginMsg','预览失败：'+e,'bad')}
 }
 function pluginCancelPreview(){pluginPendingZip='';const box=$('pluginPreviewBox');if(box)box.innerHTML='';setMsgTo('pluginMsg','已取消','')}
@@ -2441,7 +2447,7 @@ async function pluginInstallConfirm(){
 }
 async function pluginToggleForm(id,enable){
  try{
-  if(enable){const pv=await window.pluginEnablePreview(id);const deps=pv.dependency_issues||[];if(deps.length){setMsgTo('pluginMsg','无法启用：'+deps.join('；'),'bad');return}const ok=window.confirm(`启用 ${pv.name} v${pv.version}？\n\n权限：${pv.permission_summary}\n\n${pv.warning}`);if(!ok)return}
+  if(enable){const pv=await window.pluginEnablePreview(id);const blocked=[].concat(pv.dependency_issues||[],pv.runtime_issues||[]);if(blocked.length){setMsgTo('pluginMsg','无法启用：'+blocked.join('；'),'bad');return}const ok=window.confirm(`启用 ${pv.name} v${pv.version}？\n\n权限：${pv.permission_summary}\n\n${pv.warning}`);if(!ok)return}
   await window.pluginToggle(id,enable);await renderExtensions();
  }catch(e){setMsgTo('pluginMsg','操作失败：'+e,'bad')}
 }
