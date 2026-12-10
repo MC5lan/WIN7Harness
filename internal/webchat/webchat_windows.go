@@ -691,6 +691,16 @@ func (b *Backend) attachSession(e *agent.Engine, rec *sessionRecord) {
 }
 
 func (b *Backend) saveCurrent() error {
+	return b.saveCurrentWithUpdated(true)
+}
+
+// saveCurrentKeepUpdated 切换会话前落盘当前状态，但不刷新 Updated：
+// 单纯来回切换不应改变侧栏的“最新在前”排序。
+func (b *Backend) saveCurrentKeepUpdated() error {
+	return b.saveCurrentWithUpdated(false)
+}
+
+func (b *Backend) saveCurrentWithUpdated(touchUpdated bool) error {
 	b.sessionMu.Lock()
 	rec := b.session
 	if rec == nil {
@@ -701,7 +711,12 @@ func (b *Backend) saveCurrent() error {
 		rec.Messages = b.eng.History()
 		rec.Stats = snapshotSessionStats(b.eng, rec.Stats, time.Now())
 	}
-	err := b.store.save(rec)
+	var err error
+	if touchUpdated {
+		err = b.store.save(rec)
+	} else {
+		err = b.store.saveKeepUpdated(rec)
+	}
 	b.sessionMu.Unlock()
 	return err
 }
@@ -817,7 +832,7 @@ func (b *Backend) selectSession(id string) (map[string]interface{}, error) {
 	if strings.TrimSpace(id) == "" {
 		return b.state(), nil
 	}
-	_ = b.saveCurrent()
+	_ = b.saveCurrentKeepUpdated()
 	rec, err := b.store.load(id)
 	if err != nil {
 		return nil, fmt.Errorf("读取会话失败：%v", err)
