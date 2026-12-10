@@ -891,7 +891,7 @@ function renderGroupMenu(){
 function toggleGroupMenu(){
   const m=$('groupMenu');if(!m)return;
   if(!m.hidden){closeGroupMenu();return}
-  closeAssist();closeNotices();
+  closeAssist();closeNotices();closeAttachMenu();
   renderGroupMenu();m.hidden=false;
   if($('groupChip'))$('groupChip').classList.add('open');
   const s=$('groupSearch');if(s){s.value='';s.focus()}
@@ -2830,7 +2830,7 @@ function populateRuntime(){
 function toggleRuntimeMenu(){
   const m=$('runtimeMenu');if(!m)return;
   if(!m.hidden){closeRuntimeMenu();return}
-  closeGroupMenu();closeAssist();closeNotices();
+  closeGroupMenu();closeAssist();closeNotices();closeAttachMenu();
   runtimeMenuOpen=true;m.hidden=false;
   const f=$('runtimeModelFilter');if(f)f.value='';
   renderRuntimeMenu();
@@ -3094,7 +3094,8 @@ function renderAttachments(){
   bar.hidden=false;
   bar.innerHTML=attachments.map((a,i)=>{
     const thumb=a.preview?`<img src="${esc(a.preview)}" alt="">`:ico(a.kind==='image'?'i-image':'i-file','ico-sm');
-    return `<span class="attachitem" title="${esc(a.path)}"><span class="attachthumb">${thumb}</span><span class="attachname">${esc(a.name)}</span><span class="attachsize">${fmtNum(a.size)} B</span><button type="button" class="attachremove" title="移除附件" aria-label="移除附件" data-onclick="removeAttachment(${i})">${ico('i-x','ico-sm')}</button></span>`;
+    const tip=a.originalPath?('原图：'+a.originalPath+'\n工作副本：'+a.path+'（修改只写此文件）'):a.path;
+    return `<span class="attachitem" title="${esc(tip)}"><span class="attachthumb">${thumb}</span><span class="attachname">${esc(a.name)}</span><span class="attachsize">${fmtNum(a.size)} B</span><button type="button" class="attachremove" title="移除附件" aria-label="移除附件" data-onclick="removeAttachment(${i})">${ico('i-x','ico-sm')}</button></span>`;
   }).join('');
 }
 function removeAttachment(i){
@@ -3106,6 +3107,19 @@ function clearAttachments(){
   attachments.forEach(a=>{if(a.preview)try{URL.revokeObjectURL(a.preview)}catch(e){}});
   attachments=[];renderAttachments();
 }
+function toggleAttachMenu(){
+  const m=$('attachMenu');if(!m)return;
+  if(!m.hidden){closeAttachMenu();return}
+  closeGroupMenu();closeRuntimeMenu();closeAssist();closeNotices();
+  m.hidden=false;
+  const b=$('attachBtn');if(b){b.classList.add('open');b.setAttribute('aria-expanded','true')}
+}
+function closeAttachMenu(){
+  const m=$('attachMenu');if(m)m.hidden=true;
+  const b=$('attachBtn');if(b){b.classList.remove('open');b.setAttribute('aria-expanded','false')}
+}
+function pickAttachFilesFromMenu(){closeAttachMenu();pickAttachFiles()}
+function pickImageFilesFromMenu(){closeAttachMenu();pickImageFilesNative()}
 function pickAttachFiles(){const el=$('attachInput');if(el)el.click()}
 function attachInputChanged(el){
   const files=el&&el.files?Array.from(el.files):[];
@@ -3601,6 +3615,7 @@ document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){e.preventDefault();closeProviderModal()}
     else if(e.key==='Enter'){e.preventDefault();submitProviderModal()}
   }
+  else if($('attachMenu')&&!$('attachMenu').hidden&&e.key==='Escape'){e.preventDefault();closeAttachMenu()}
   else if($('groupMenu')&&!$('groupMenu').hidden&&e.key==='Escape'){e.preventDefault();closeGroupMenu()}
   else if($('runtimeMenu')&&!$('runtimeMenu').hidden&&e.key==='Escape'){e.preventDefault();closeRuntimeMenu()}
   else if($('workspaceModal').classList.contains('on')){
@@ -3618,6 +3633,7 @@ document.addEventListener('keydown',e=>{
 $('paletteInput').addEventListener('input',e=>renderPalette(e.target.value));
 document.addEventListener('click',e=>{if(paletteOpen&&!e.target.closest('.palette-box'))closePalette()});
 document.addEventListener('click',e=>{if(noticePopOpen&&!e.target.closest('#noticePop')&&!e.target.closest('#bellBtn'))closeNotices()});
+document.addEventListener('click',e=>{const m=$('attachMenu');if(m&&!m.hidden&&!e.target.closest('#attachMenu')&&!e.target.closest('#attachBtn'))closeAttachMenu()});
 document.addEventListener('click',e=>{const m=$('groupMenu');if(m&&!m.hidden&&!e.target.closest('#groupMenu')&&!e.target.closest('#groupChip'))closeGroupMenu()});
 document.addEventListener('click',e=>{if(taskPanelOpen&&!e.target.closest('#taskPanel')&&!e.target.closest('#taskBtn'))toggleTaskPanel(false)});
 const _sendMsg=sendMsg;

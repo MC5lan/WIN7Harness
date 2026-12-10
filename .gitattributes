@@ -8,5 +8,8 @@
 *.go    text eol=lf
 *.md    text eol=lf
 
+# JSON 索引/签名按原始字节校验，Windows 检出也必须保持 LF
+*.json  text eol=lf
+
 # Win7 记事本友好：说明文档保持 CRLF
 *.txt   text eol=crlf

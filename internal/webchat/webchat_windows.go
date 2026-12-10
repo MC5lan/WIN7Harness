@@ -280,6 +280,10 @@ type Backend struct {
 	sessionMu sync.Mutex
 	session   *sessionRecord
 
+	// 原生选图时记录“会话副本 → 原图路径”，发送时提示模型只读原图、修改副本。
+	attachOriginMu sync.Mutex
+	attachOrigins  map[string]string
+
 	// 每个会话一个引擎；b.eng/b.session 只是「当前显示」的运行时。
 	runtimesMu sync.Mutex
 	runtimes   map[string]*sessionRuntime

@@ -45,7 +45,7 @@
   input.value = 'probe input';
   input.dispatchEvent(new Event('input', { bubbles: true }));
   check('composer-editable', !input.disabled && input.value === 'probe input', input.value);
-  check('composer-attachments', !!$('attachBar') && !!$('attachInput') && typeof addAttachments === 'function' && typeof window.attachFiles === 'function' && typeof window.sendWithAttachments === 'function');
+  check('composer-attachments', !!$('attachBar') && !!$('attachInput') && !!$('attachMenu') && typeof toggleAttachMenu === 'function' && typeof addAttachments === 'function' && typeof window.attachFiles === 'function' && typeof window.sendWithAttachments === 'function');
   check('mcp-reload-binding', typeof window.reloadMCP === 'function' && typeof reloadMCPUI === 'function');
   check('group-bindings', typeof window.sessionGroup === 'function' && typeof window.workGroupAdd === 'function' && typeof window.workGroupRemove === 'function');
   check('context-bindings', typeof window.contextList === 'function' && typeof window.contextResolve === 'function' && typeof window.slashList === 'function');
