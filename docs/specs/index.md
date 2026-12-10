@@ -2,7 +2,7 @@
 
 状态：**M1 已落地；索引/缓存（SPEC-007）、市场浏览/安装（SPEC-008）、依赖检查（SPEC-009）、运行时检测（SPEC-010）、升级/回滚（SPEC-011）、错误模型（SPEC-012）、工具链/示例（SPEC-013）已完成；Win7 双架构实机验证（SPEC-014）已通过**
 需求来源：[../requirements.md](../requirements.md)
-架构：[../architecture.md](../architecture.md) · 规范：[../plugin-spec.md](../plugin-spec.md) · 决策：[../decisions.md](../decisions.md)
+架构：[../ARCHITECTURE.md](../ARCHITECTURE.md) · 规范：[../plugin-spec.md](../plugin-spec.md) · 决策：[../decisions.md](../decisions.md)
 实现状态：[../plugin-spec.md#14-实现状态](../plugin-spec.md#14-实现状态)
 
 ## 1. 票据列表

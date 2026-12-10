@@ -1,6 +1,6 @@
-# 依赖审计（Go 模块，v3.0.2）
+# 依赖审计（Go 模块，2026-12-10）
 
-审计时间：2026-12-01
+审计时间：2026-12-10
 工具：`go run ./cmd/depguard -json`、`go list -m all`、`go mod graph`
 结论：**6 个直接依赖全部为纯 Go/Windows 系统调用，无 CGO，Go 1.20 可构建；无需裁剪。**
 
@@ -65,7 +65,7 @@ go mod why -m github.com/jchv/go-webview2
 2. 没有 CGO 依赖；Go 程序本体仍是静态链接的 Windows exe，但**完整发行包不是单文件、也不是零依赖**。
 3. 自 v3.0.0 起，完整的 Win7 安装包/整合包随包分发 WebView2 Fixed 109 Chromium 运行时（x64/x86），它是第三方二进制，不计入 Go module 审计。GDI 回退已移除，因此运行时缺失时 GUI 不能启动。
 4. `tdewolff/canvas` 随 GDI 界面一并移除；当前只保留 `golang.org/x/image` 供图片工具使用。
-5. LGPL 间接依赖与 FreeType 双许可证在发布前做一次法务复核即可，不阻塞构建。
+5. 插件系统复用现有 MCP/Go 依赖，未新增 Go module；插件本身是外部程序，不计入本审计。
 
 ## WebView2 运行时例外
 

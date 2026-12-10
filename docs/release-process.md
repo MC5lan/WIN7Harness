@@ -77,6 +77,19 @@ go run ./cmd/bench `
 没有模型凭据时，验证文档必须明确写“bench 未在 v<新版本> 重跑”，不能拿旧基线冒充
 新版本成绩。
 
+### 插件相关改动
+
+插件功能改动至少额外跑：
+
+```powershell
+go test ./internal/plugin ./internal/webchat ./cmd/plugincheck -count=1
+go run ./cmd/plugincheck -index docs\examples\index.json `
+  -packages docs\examples -keys docs\examples\keys\index.keys -offline
+```
+
+Win7 发布前还应在完整包上跑双架构自检、UI 探针和插件生命周期/离线用例，并归档到
+`docs/win7-plugin-validation-<date>.md`；模板和 AC 对照见 `docs/specs/SPEC-014-win7-validation.md`。
+
 ## 3. 打 tag
 
 ```bash

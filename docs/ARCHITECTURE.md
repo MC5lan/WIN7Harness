@@ -15,11 +15,15 @@ WebView2 Fixed 109 UI
   └─ internal/webchat      页面、会话、设置、绑定、托盘、远程台
       └─ internal/agent    Agent 状态机、工具轮次、压缩、验证、子代理
           ├─ internal/llm  OpenAI 兼容客户端、TLS/代理、流式、重试
-          ├─ internal/tools 文件/命令/Git/测试/索引/MCP/技能
+          ├─ internal/tools 文件/命令/Git/测试/索引/MCP/技能/浏览器工具
+          ├─ internal/browser WebView2 CDP 自动化宿主、白名单、登录态与受控下载
+          ├─ internal/plugin 插件包/清单/索引/验签/依赖/生命周期
           ├─ internal/update 更新清单、签名、GitHub/Gitee 源、下载/替换
           ├─ internal/session 会话索引、轮次日志、快照/撤销、checkpoint
           └─ internal/core 配置、路径、存储基座与通用基础
 ```
+
+插件是标准 MCP stdio 子进程，不是进程内 DLL/SO；宿主负责安装、验签、权限展示、启停和生命周期守卫，但不提供运行时沙箱。浏览器自动化使用独立的 `--browser-host` 子进程和 `browser-profile`，与主界面隔离。
 
 ### Agent 状态机
 
@@ -51,6 +55,9 @@ WebView2 Fixed 109 UI
 | :--- | :--- |
 | `%APPDATA%\Win7Harness` | config、skills、commands |
 | `%LOCALAPPDATA%\Win7Harness` | 会话、日志、快照、索引、更新、诊断 |
+| `%LOCALAPPDATA%\Win7Harness\plugins` | 插件版本目录、`.tmp` 与 `.index` 签名索引缓存 |
+| `%LOCALAPPDATA%\Win7Harness\browser-profile` | 浏览器自动化登录态（独立于主界面） |
+| `%LOCALAPPDATA%\Win7Harness\browser-downloads` | 受控下载目录 |
 | 便携模式 `exe\data` | 上述数据随 U 盘走 |
 | `%TEMP%\harness-eval-*` | 评测临时沙箱 |
 
