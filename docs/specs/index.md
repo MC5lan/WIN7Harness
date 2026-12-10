@@ -1,8 +1,9 @@
 # 插件市场 Spec 索引 / Spec Index
 
-状态：**草案（待激活确认）**
+状态：**M1 已落地（SPEC-001 ~ 006）；M2/M3 按票据状态推进**
 需求来源：[../requirements.md](../requirements.md)
 架构：[../architecture.md](../architecture.md) · 规范：[../plugin-spec.md](../plugin-spec.md) · 决策：[../decisions.md](../decisions.md)
+实现状态：[../plugin-spec.md#14-实现状态](../plugin-spec.md#14-实现状态)
 
 ## 1. 票据列表
 
