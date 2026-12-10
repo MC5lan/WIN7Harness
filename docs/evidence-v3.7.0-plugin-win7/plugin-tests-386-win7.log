@@ -1,0 +1,82 @@
+=== RUN   TestCheckDependenciesMissingVersionDisabled
+--- PASS: TestCheckDependenciesMissingVersionDisabled (0.01s)
+=== RUN   TestCheckDependenciesCycle
+--- PASS: TestCheckDependenciesCycle (0.01s)
+=== RUN   TestSetEnabledRejectsUnsatisfiedDependency
+--- PASS: TestSetEnabledRejectsUnsatisfiedDependency (0.00s)
+=== RUN   TestUninstallRejectsDependent
+--- PASS: TestUninstallRejectsDependent (0.01s)
+=== RUN   TestInstallRejectsMissingDependency
+--- PASS: TestInstallRejectsMissingDependency (0.01s)
+=== RUN   TestPreviewInstalledDependencyIssues
+--- PASS: TestPreviewInstalledDependencyIssues (0.00s)
+=== RUN   TestPreviewArchiveWithConfigDependencyIssues
+--- PASS: TestPreviewArchiveWithConfigDependencyIssues (0.00s)
+=== RUN   TestEnabledSpecsSkipsUnsatisfiedDependency
+--- PASS: TestEnabledSpecsSkipsUnsatisfiedDependency (0.00s)
+=== RUN   TestManifestRejectsSelfDependency
+--- PASS: TestManifestRejectsSelfDependency (0.00s)
+=== RUN   TestErrorStageAndIs
+--- PASS: TestErrorStageAndIs (0.00s)
+=== RUN   TestInstallErrorStages
+=== RUN   TestInstallErrorStages/signature
+=== RUN   TestInstallErrorStages/dependency
+=== RUN   TestInstallErrorStages/runtime
+=== RUN   TestInstallErrorStages/extract
+=== RUN   TestInstallErrorStages/config
+--- PASS: TestInstallErrorStages (0.04s)
+    --- PASS: TestInstallErrorStages/signature (0.00s)
+    --- PASS: TestInstallErrorStages/dependency (0.00s)
+    --- PASS: TestInstallErrorStages/runtime (0.01s)
+    --- PASS: TestInstallErrorStages/extract (0.01s)
+    --- PASS: TestInstallErrorStages/config (0.01s)
+=== RUN   TestParseIndexAndSelectVersion
+--- PASS: TestParseIndexAndSelectVersion (0.01s)
+=== RUN   TestParseIndexSkipsInvalidEntries
+--- PASS: TestParseIndexSkipsInvalidEntries (0.00s)
+=== RUN   TestParseIndexRejectsSchemaAndBadJSON
+--- PASS: TestParseIndexRejectsSchemaAndBadJSON (0.00s)
+=== RUN   TestVerifyIndexSignature
+--- PASS: TestVerifyIndexSignature (0.00s)
+=== RUN   TestIndexSignatureURL
+--- PASS: TestIndexSignatureURL (0.00s)
+=== RUN   TestFetchIndexAndCache
+--- PASS: TestFetchIndexAndCache (0.04s)
+=== RUN   TestFetchIndexFallsBackToCache
+--- PASS: TestFetchIndexFallsBackToCache (0.02s)
+=== RUN   TestFetchIndexTimeoutFallsBackToCache
+--- PASS: TestFetchIndexTimeoutFallsBackToCache (0.34s)
+=== RUN   TestFetchIndexOfflineModeUsesCache
+--- PASS: TestFetchIndexOfflineModeUsesCache (0.12s)
+=== RUN   TestFetchIndexNoCacheFailure
+--- PASS: TestFetchIndexNoCacheFailure (0.00s)
+=== RUN   TestFetchIndexSignatureRules
+--- PASS: TestFetchIndexSignatureRules (0.02s)
+=== RUN   TestParseRuntimeVersionFormats
+--- PASS: TestParseRuntimeVersionFormats (0.00s)
+=== RUN   TestRuntimeCheckerMissingAndLowVersion
+--- PASS: TestRuntimeCheckerMissingAndLowVersion (0.00s)
+=== RUN   TestRuntimeCheckerTimeoutAndCache
+--- PASS: TestRuntimeCheckerTimeoutAndCache (0.02s)
+=== RUN   TestRuntimeRelativeBundledAndEscape
+--- PASS: TestRuntimeRelativeBundledAndEscape (0.00s)
+=== RUN   TestRuntimeNoVersionNoMinimumIsFound
+--- PASS: TestRuntimeNoVersionNoMinimumIsFound (0.00s)
+=== RUN   TestInstallAndEnableRejectMissingRuntime
+--- PASS: TestInstallAndEnableRejectMissingRuntime (0.02s)
+=== RUN   TestUpgradeRejectsMissingRuntime
+--- PASS: TestUpgradeRejectsMissingRuntime (0.03s)
+=== RUN   TestUpgradeAndRollback
+--- PASS: TestUpgradeAndRollback (0.04s)
+=== RUN   TestUpgradeRejectsNotHigher
+--- PASS: TestUpgradeRejectsNotHigher (0.04s)
+=== RUN   TestUpgradeRejectsPublisherChangeAndUnsigned
+--- PASS: TestUpgradeRejectsPublisherChangeAndUnsigned (0.02s)
+=== RUN   TestUpgradeRejectsMissingDependencyAndDependentRange
+--- PASS: TestUpgradeRejectsMissingDependencyAndDependentRange (0.04s)
+=== RUN   TestUpgradeKeepsOnlyCurrentAndPrevious
+--- PASS: TestUpgradeKeepsOnlyCurrentAndPrevious (0.03s)
+=== RUN   TestRollbackRejectsMissingPrevious
+--- PASS: TestRollbackRejectsMissingPrevious (0.05s)
+PASS
+EXIT=0 
