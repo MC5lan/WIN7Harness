@@ -1,0 +1,123 @@
+package plugin
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"win7harness/internal/core"
+)
+
+// ManifestFor 读取某个安装版本的清单并做完整校验。
+func ManifestFor(rec core.PluginConfig) (*Manifest, error) {
+	id := strings.TrimSpace(rec.ID)
+	version := strings.TrimSpace(rec.Version)
+	if id == "" || version == "" {
+		return nil, fmt.Errorf("插件记录不完整")
+	}
+	dir := VersionDir(id, version)
+	data, err := os.ReadFile(ManifestPath(dir))
+	if err != nil {
+		return nil, fmt.Errorf("读取插件 %s 清单失败：%w", id, err)
+	}
+	m, err := ParseManifest(data)
+	if err != nil {
+		return nil, fmt.Errorf("插件 %s 清单无效：%w", id, err)
+	}
+	if m.ID != id || m.Version != version {
+		return nil, fmt.Errorf("插件 %s 清单与配置记录不一致", id)
+	}
+	if err := m.Validate(dir); err != nil {
+		return nil, fmt.Errorf("插件 %s 路径校验失败：%w", id, err)
+	}
+	return m, nil
+}
+
+// MCPSpec 把已安装且启用的插件转换为 MCP 启动配置。
+// 相对命令会解析为插件目录内的绝对路径，并把 Dir 设为版本目录。
+func MCPSpec(rec core.PluginConfig) (core.MCPServer, error) {
+	m, err := ManifestFor(rec)
+	if err != nil {
+		return core.MCPServer{}, err
+	}
+	root := VersionDir(m.ID, m.Version)
+	cwd := strings.TrimSpace(m.MCP.Cwd)
+	base := root
+	if cwd != "" && cwd != "." {
+		base = filepath.Join(root, filepath.FromSlash(cwd))
+	}
+	spec := m.ToMCPServer()
+	spec.Dir = base
+	cmd := strings.TrimSpace(spec.Command)
+	if cmd != "" && !filepath.IsAbs(cmd) && (isRelativeCommand(cmd) || strings.ContainsAny(cmd, `/\`)) {
+		spec.Command = filepath.Join(base, filepath.FromSlash(cmd))
+	}
+	return spec, nil
+}
+
+// SetEnabled 修改插件启用状态并保存；启用前校验清单可用。
+func SetEnabled(cfg *core.Config, id string, enabled bool, save func(*core.Config) error) error {
+	if cfg == nil || save == nil {
+		return fmt.Errorf("插件状态失败：配置未加载")
+	}
+	id = strings.TrimSpace(id)
+	idx := -1
+	for i, p := range cfg.Plugins {
+		if p.ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return fmt.Errorf("插件 %s 未安装", id)
+	}
+	if enabled {
+		if _, err := ManifestFor(cfg.Plugins[idx]); err != nil {
+			return err
+		}
+	}
+	old := cfg.Plugins[idx].Enabled
+	if old == enabled {
+		return nil
+	}
+	cfg.Plugins[idx].Enabled = enabled
+	if err := save(cfg); err != nil {
+		cfg.Plugins[idx].Enabled = old
+		return fmt.Errorf("保存插件状态失败：%w", err)
+	}
+	return nil
+}
+
+// Find 返回指定 ID 的插件记录。
+func Find(cfg *core.Config, id string) (core.PluginConfig, bool) {
+	if cfg == nil {
+		return core.PluginConfig{}, false
+	}
+	id = strings.TrimSpace(id)
+	for _, p := range cfg.Plugins {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return core.PluginConfig{}, false
+}
+
+// EnabledSpecs 返回所有启用插件对应的 MCP 配置；单个插件失败不影响其他项。
+func EnabledSpecs(cfg *core.Config) (specs []core.MCPServer, warnings []string) {
+	if cfg == nil {
+		return nil, nil
+	}
+	for _, p := range cfg.Plugins {
+		if !p.Enabled {
+			continue
+		}
+		spec, err := MCPSpec(p)
+		if err != nil {
+			warnings = append(warnings, err.Error())
+			continue
+		}
+		specs = append(specs, spec)
+	}
+	return specs, warnings
+}
