@@ -23,6 +23,7 @@ type InstallPreview struct {
 	Command           string           `json:"command"`
 	Args              []string         `json:"args,omitempty"`
 	Dependencies      []string         `json:"dependencies,omitempty"`
+	DependencyIssues  []string         `json:"dependency_issues,omitempty"`
 	Warning           string           `json:"warning"`
 }
 
@@ -60,40 +61,57 @@ func previewFromManifest(m *Manifest, fp string, verified bool) *InstallPreview 
 // PreviewArchive 只读解析本地 ZIP，返回安装确认数据，不写任何文件。
 // 有签名时先验签；验签失败直接返回错误，避免把被篡改的包展示给用户。
 func PreviewArchive(zipPath string) (*InstallPreview, error) {
+	p, _, err := previewArchive(zipPath)
+	return p, err
+}
+
+// PreviewArchiveWithConfig 与 PreviewArchive 相同，并检查当前已安装插件是否满足依赖。
+func PreviewArchiveWithConfig(zipPath string, cfg *core.Config) (*InstallPreview, error) {
+	p, m, err := previewArchive(zipPath)
+	if err != nil {
+		return nil, err
+	}
+	if cfg != nil {
+		p.DependencyIssues = CheckManifestDependencies(cfg, m)
+	}
+	return p, nil
+}
+
+func previewArchive(zipPath string) (*InstallPreview, *Manifest, error) {
 	zr, err := zip.OpenReader(strings.TrimSpace(zipPath))
 	if err != nil {
-		return nil, fmt.Errorf("读取插件包失败：%w", err)
+		return nil, nil, fmt.Errorf("读取插件包失败：%w", err)
 	}
 	defer zr.Close()
 
 	data, err := readRootManifest(zr)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	m, err := ParseManifest(data)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	fp := ""
 	verified := false
 	sigData, err := readRootFile(zr, SignatureFile, MaxManifestBytes)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(sigData) > 0 {
 		sig, perr := ParseSignature(sigData)
 		if perr != nil {
-			return nil, fmt.Errorf("签名文件无效：%w", perr)
+			return nil, nil, fmt.Errorf("签名文件无效：%w", perr)
 		}
 		pub, f, verr := VerifyManifestSignature(data, sig, "")
 		if verr != nil {
-			return nil, verr
+			return nil, nil, verr
 		}
 		_ = pub
 		fp = f
 		verified = true
 	}
-	return previewFromManifest(m, fp, verified), nil
+	return previewFromManifest(m, fp, verified), m, nil
 }
 
 // PreviewInstalled 返回已安装插件的启用确认数据。
@@ -119,7 +137,9 @@ func PreviewInstalled(cfg *core.Config, id string) (*InstallPreview, error) {
 			}
 		}
 	}
-	return previewFromManifest(m, fp, verified), nil
+	pv := previewFromManifest(m, fp, verified)
+	pv.DependencyIssues = CheckDependencies(cfg, id)
+	return pv, nil
 }
 
 func versionFilePath(rec core.PluginConfig, name string) string {

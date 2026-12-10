@@ -71,8 +71,10 @@ func (b *Backend) pluginMarketView(idx *plugin.Index, st plugin.IndexStatus, war
 				"update": false, "compatible": false,
 			}
 			compatible := false
+			var selected plugin.IndexVersion
 			if latest, ok := plugin.SelectCompatibleVersion(idx, p.ID, "*"); ok {
 				compatible = true
+				selected = latest
 				item["latest"] = latest.Version
 				item["min_app"] = latest.MinAppVersion
 				item["size"] = latest.Size
@@ -81,6 +83,7 @@ func (b *Backend) pluginMarketView(idx *plugin.Index, st plugin.IndexStatus, war
 				item["permission_details"] = plugin.PermissionInfos(latest.Permissions)
 				item["dependency_summary"] = dependencySummary(latest.Dependencies)
 			} else if any, ok := plugin.SelectVersion(idx, p.ID, "*"); ok {
+				selected = any
 				item["latest"] = any.Version
 				item["min_app"] = any.MinAppVersion
 				item["permissions"] = any.Permissions
@@ -89,6 +92,10 @@ func (b *Backend) pluginMarketView(idx *plugin.Index, st plugin.IndexStatus, war
 				item["dependency_summary"] = dependencySummary(any.Dependencies)
 			}
 			item["compatible"] = compatible
+			if selected.Version != "" {
+				root := &plugin.Manifest{ID: p.ID, Version: selected.Version, Dependencies: selected.Dependencies}
+				item["dependency_issues"] = plugin.CheckManifestDependencies(&core.Config{Plugins: installed}, root)
+			}
 			if rec, ok := findInstalledPlugin(installed, p.ID); ok {
 				item["installed"] = true
 				item["installed_version"] = rec.Version
@@ -238,8 +245,10 @@ func (b *Backend) pluginMarketPreview(id, version string) (map[string]interface{
 	if !v.Compatible() {
 		return nil, fmt.Errorf("需要 WIN7 Harness >= %s，当前 %s", v.MinAppVersion, core.Version)
 	}
+	root := &plugin.Manifest{ID: p.ID, Version: v.Version, Dependencies: v.Dependencies}
 	b.pluginMu.RLock()
 	rec, installed := findInstalledPlugin(b.cfg.Plugins, id)
+	depIssues := plugin.CheckManifestDependencies(b.cfg, root)
 	b.pluginMu.RUnlock()
 	if installed {
 		if rec.Version == v.Version {
@@ -253,6 +262,7 @@ func (b *Backend) pluginMarketPreview(id, version string) (map[string]interface{
 		"permissions":        plugin.PermissionInfos(v.Permissions),
 		"permission_summary": plugin.PermissionSummary(v.Permissions),
 		"dependency_summary": dependencySummary(v.Dependencies),
+		"dependency_issues":  depIssues,
 		"warning":            "市场安装会校验整包 SHA256 与作者签名；插件仍以当前用户权限运行，不是沙箱。",
 	}, nil
 }
@@ -287,14 +297,19 @@ func (b *Backend) pluginMarketInstall(id, version string) (map[string]interface{
 	if !v.Compatible() {
 		return nil, fmt.Errorf("需要 WIN7 Harness >= %s，当前 %s", v.MinAppVersion, core.Version)
 	}
+	root := &plugin.Manifest{ID: p.ID, Version: v.Version, Dependencies: v.Dependencies}
 	b.pluginMu.RLock()
 	rec, installed := findInstalledPlugin(b.cfg.Plugins, id)
+	depIssues := plugin.CheckManifestDependencies(b.cfg, root)
 	b.pluginMu.RUnlock()
 	if installed {
 		if rec.Version == v.Version {
 			return nil, errors.New("该版本已安装")
 		}
 		return nil, errors.New("升级流程尚未实现（SPEC-011）；请先卸载旧版本再安装")
+	}
+	if len(depIssues) > 0 {
+		return nil, fmt.Errorf("依赖不满足：%s", strings.Join(depIssues, "；"))
 	}
 	if !b.pluginInstallBusy.CompareAndSwap(false, true) {
 		return nil, errors.New("已有插件正在安装")

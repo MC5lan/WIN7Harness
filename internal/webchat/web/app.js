@@ -2425,8 +2425,11 @@ async function pluginPreviewForm(){
  try{
   const pv=await window.pluginPreview(p);pluginPendingZip=p;
   const perms=(pv.permissions||[]).map(x=>`${esc(x.label)}（${esc(x.code)}）`).join('<br>')||'未声明额外权限';
+  const depIssues=pv.dependency_issues||[];
+  const depBlock=depIssues.length?'<p class="help txt-bad">依赖不满足：<br>'+depIssues.map(esc).join('<br>')+'</p>':'';
+  const installBtn=depIssues.length?'<button disabled>依赖不满足</button>':'<button class="primary" data-onclick="pluginInstallConfirm()">确认安装</button>';
   const box=$('pluginPreviewBox');
-  box.innerHTML=`<div class="settings-card"><h2>确认安装 ${esc(pv.name)} <small>v${esc(pv.version)}</small></h2><p class="help">作者：${esc(pv.author)} · ${pv.verified?'清单已签名（整包未校验）':'未验证来源'} ${esc(pv.pubkey_fp||'')}</p><p class="help">权限：<br>${perms}</p><p class="help">命令：${esc(pv.command)} ${esc((pv.args||[]).join(' '))}</p><p class="help">${esc(pv.warning)}</p><div class="settings-actions"><button class="primary" data-onclick="pluginInstallConfirm()">确认安装</button><button data-onclick="pluginCancelPreview()">取消</button></div></div>`;
+  box.innerHTML=`<div class="settings-card"><h2>确认安装 ${esc(pv.name)} <small>v${esc(pv.version)}</small></h2><p class="help">作者：${esc(pv.author)} · ${pv.verified?'清单已签名（整包未校验）':'未验证来源'} ${esc(pv.pubkey_fp||'')}</p><p class="help">权限：<br>${perms}</p><p class="help">命令：${esc(pv.command)} ${esc((pv.args||[]).join(' '))}</p>${depBlock}<p class="help">${esc(pv.warning)}</p><div class="settings-actions">${installBtn}<button data-onclick="pluginCancelPreview()">取消</button></div></div>`;
  }catch(e){setMsgTo('pluginMsg','预览失败：'+e,'bad')}
 }
 function pluginCancelPreview(){pluginPendingZip='';const box=$('pluginPreviewBox');if(box)box.innerHTML='';setMsgTo('pluginMsg','已取消','')}
@@ -2437,7 +2440,7 @@ async function pluginInstallConfirm(){
 }
 async function pluginToggleForm(id,enable){
  try{
-  if(enable){const pv=await window.pluginEnablePreview(id);const ok=window.confirm(`启用 ${pv.name} v${pv.version}？\n\n权限：${pv.permission_summary}\n\n${pv.warning}`);if(!ok)return}
+  if(enable){const pv=await window.pluginEnablePreview(id);const deps=pv.dependency_issues||[];if(deps.length){setMsgTo('pluginMsg','无法启用：'+deps.join('；'),'bad');return}const ok=window.confirm(`启用 ${pv.name} v${pv.version}？\n\n权限：${pv.permission_summary}\n\n${pv.warning}`);if(!ok)return}
   await window.pluginToggle(id,enable);await renderExtensions();
  }catch(e){setMsgTo('pluginMsg','操作失败：'+e,'bad')}
 }
@@ -2474,12 +2477,15 @@ function renderPluginMarketList(){
  const rows=list.map(p=>{
   const latest=p.latest||'';const perms=p.permission_summary||'未声明额外权限';
   const deps=p.dependency_summary?(' · 依赖 '+p.dependency_summary):'';
+  const depIssues=p.dependency_issues||[];
+  const depBlock=depIssues.length?'<div class="help txt-bad">'+esc(depIssues.join('；'))+'</div>':'';
   let state='',action='';
   if(p.installed){state='已安装 '+(p.installed_version||'');action=p.update?'<button disabled title="升级流程待 SPEC-011">更新</button>':'<button disabled>已安装</button>'}
   else if(!p.compatible){state='需要 Harness ≥ '+(p.min_app||'?');action='<button disabled>不兼容</button>'}
+  else if(depIssues.length){state='依赖不满足';action='<button disabled title="'+esc(depIssues.join('；'))+'">依赖不满足</button>'}
   else if(pluginMarketInstalling){state=pluginMarketInstalling===p.id?'正在安装…':'等待其他安装';action='<button disabled>'+(pluginMarketInstalling===p.id?'安装中…':'等待')+'</button>'}
   else{state='可安装';action=`<button class="primary" data-onclick="pluginMarketPreviewForm('${esc(p.id)}','${esc(latest)}')">安装</button>`}
-  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)}${latest?' · v'+esc(latest):''}${esc(deps)}</div></td><td>${esc(p.summary||'')}</td><td>${esc(perms)}</td><td>${esc(p.author||'')}</td><td>${esc(state)}</td><td>${action}</td></tr>`;
+  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)}${latest?' · v'+esc(latest):''}${esc(deps)}</div>${depBlock}</td><td>${esc(p.summary||'')}</td><td>${esc(perms)}</td><td>${esc(p.author||'')}</td><td>${esc(state)}</td><td>${action}</td></tr>`;
  }).join('');
  box.innerHTML=`<table class="usage-table"><thead><tr><th>插件</th><th>说明</th><th>权限</th><th>作者</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
@@ -2502,8 +2508,11 @@ async function pluginMarketPreviewForm(id,version){
   const perms=(pv.permissions||[]).map(x=>`${esc(x.label)}（${esc(x.code)}）`).join('<br>')||'未声明额外权限';
   const size=pv.size>0?pluginFmtBytes(pv.size):'未知';
   const deps=pv.dependency_summary?`<p class="help">依赖：${esc(pv.dependency_summary)}</p>`:'';
+  const depIssues=pv.dependency_issues||[];
+  const depBlock=depIssues.length?'<p class="help txt-bad">依赖不满足：<br>'+depIssues.map(esc).join('<br>')+'</p>':'';
+  const installBtn=depIssues.length?'<button disabled>依赖不满足</button>':`<button class="primary" data-onclick="pluginMarketInstallConfirm('${esc(pv.id)}','${esc(pv.version)}')">确认下载并安装</button>`;
   const box=$('pluginMarketPreviewBox');
-  box.innerHTML=`<div class="settings-card"><h2>确认安装 ${esc(pv.name)} <small>v${esc(pv.version)}</small></h2><p class="help">作者：${esc(pv.author||'')} · 大小：${esc(size)} · 整包 SHA256：${esc((pv.sha256||'').slice(0,16))}…</p><p class="help">权限：<br>${perms}</p>${deps}<p class="help">${esc(pv.warning)}</p><div class="settings-actions"><button class="primary" data-onclick="pluginMarketInstallConfirm('${esc(pv.id)}','${esc(pv.version)}')">确认下载并安装</button><button data-onclick="pluginMarketCancelPreview()">取消</button></div></div>`;
+  box.innerHTML=`<div class="settings-card"><h2>确认安装 ${esc(pv.name)} <small>v${esc(pv.version)}</small></h2><p class="help">作者：${esc(pv.author||'')} · 大小：${esc(size)} · 整包 SHA256：${esc((pv.sha256||'').slice(0,16))}…</p><p class="help">权限：<br>${perms}</p>${deps}${depBlock}<p class="help">${esc(pv.warning)}</p><div class="settings-actions">${installBtn}<button data-onclick="pluginMarketCancelPreview()">取消</button></div></div>`;
  }catch(e){setMsgTo('pluginMarketMsg','预览失败：'+e,'bad')}
 }
 function pluginMarketCancelPreview(){const box=$('pluginMarketPreviewBox');if(box)box.innerHTML='';setMsgTo('pluginMarketMsg','已取消','')}
