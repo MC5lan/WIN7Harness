@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: multipart</title>
+</head>
+<body>
+<h1 id="upload-title">fixture 上传</h1>
+
+<form id="upload-form" method="post" action="/upload" enctype="multipart/form-data" target="upload-target">
+  <div><label for="one">单文件</label> <input id="one" name="one" type="file"></div>
+  <div><label for="many">多文件</label> <input id="many" name="many" type="file" multiple></div>
+  <div><input id="hidden-file" name="hidden" type="file" style="display:none"></div>
+  <button id="pick-hidden" type="button">选择隐藏文件</button>
+  <button id="submit-upload" type="submit">上传</button>
+</form>
+
+<iframe id="upload-target" name="upload-target" style="width:320px;height:80px"></iframe>
+
+<h2>JS 上传回显</h2>
+<button id="fetch-upload" type="button">用 fetch 上传当前多选</button>
+<pre id="upload-result">等待上传</pre>
+
+<script>
+(function () {
+  document.getElementById('pick-hidden').addEventListener('click', function () {
+    document.getElementById('hidden-file').click();
+  });
+  document.getElementById('fetch-upload').addEventListener('click', function () {
+    var input = document.getElementById('many');
+    var fd = new FormData();
+    var n = 0;
+    for (var i = 0; i < input.files.length; i++) {
+      fd.append('many', input.files[i], input.files[i].name);
+      n++;
+    }
+    if (n === 0) {
+      document.getElementById('upload-result').textContent = '没有选择文件';
+      return;
+    }
+    fetch('/upload', { method: 'POST', body: fd })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        window.__uploadResult = j;
+        document.getElementById('upload-result').textContent = JSON.stringify(j);
+      })
+      .catch(function (e) {
+        document.getElementById('upload-result').textContent = '上传失败: ' + e;
+      });
+  });
+})();
+</script>
+</body>
+</html>

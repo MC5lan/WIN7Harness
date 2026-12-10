@@ -1,0 +1,47 @@
+# browsersite fixture 页面
+
+浏览器核心迭代（SPEC-017）用的离线测试站。由 `cmd/browsersite` 提供，只监听
+loopback，不访问外网。
+
+```powershell
+go run ./cmd/browsersite -addr 127.0.0.1:18080 -alt 127.0.0.1:18081
+```
+
+## 页面
+
+| 页面 | 用途 | 关键钩子 |
+| :--- | :--- | :--- |
+| `form.html` | 表单、点击、输入、选择器 | `#name` `#email` `#pwd` `#controlled` `#city` `#agree` `#color-*` `#notes` `#login-btn`(aria-label=登录, data-testid=login-btn) `#dblclick` `#rightclick` `#hover-target`/`#hover-menu` `#far-btn`（视口外）；`window.__events` `window.__lastEvent` `window.__moveXY` `window.__formState()` |
+| `multipart.html` | 上传 | `#one`（单）`#many`（multiple）`#hidden-file`（display:none）`#upload-result`；`window.__uploadResult` |
+| `download.html` | 下载 | `#dl-link`（20MB）`#dl-small`（1KB）`#dl-js`；`window.__triggerDownload(size,name)` |
+| `pdf.html` | printToPDF / 全页截图 | 12 个 300px 区块，`#pdf-block-1..12` |
+| `shadow.html` | Shadow DOM | `#open-widget`（open root，`#shadow-open-btn`）、`#closed-widget`（closed root，`#shadow-closed-btn`，页面侧保留 `window.__closedRootRef()`） |
+| `oopif.html` | 跨域 iframe / OOPIF | `#cross-frame` 指向 `{{ALT_ORIGIN}}/oopif-child.html`；`#same-frame` 同源对照 |
+| `oopif-child.html` | 子页面（子资源） | `#child-text` `#child-input` `#child-btn`；`window.__childSubmitted` |
+| `slow.html` | 慢加载 | `#late-btn` 在 1500ms 后插入；`window.__lateButtonReady` |
+| `animated.html` | 动画稳定性 | `#mover` 800ms 位移；`#static-btn`；`window.__animationDone` |
+| `blocked.html` | 遮挡 | `#overlay` 覆盖 `#target`；`window.__removeOverlay()` |
+| `auth.html` | Basic Auth | `/auth/basic`、`/auth/check`；`#auth-check` `#auth-check-creds` |
+| `sw.html` | Service Worker | `#sw-register` `#sw-unregister`；`window.__swState` |
+| `canvas.html` | 画布像素 | `#board`；`window.__canvasPixel(x,y)` |
+| `popup.html` | 新标签 | `#open-popup` → `window.open('/form.html?from=popup')` |
+| `dialog.html` | alert/confirm/prompt | `#btn-alert` `#btn-confirm` `#btn-prompt`；`window.__confirmResult` `window.__promptResult` |
+| `table.html` | 表格导出回归 | `#bugs`（4 列 5 行）+ `#pagination`（含"下一页"） |
+
+## 服务端端点
+
+| 端点 | 行为 |
+| :--- | :--- |
+| `GET /auth/basic` | 无凭据 401 + `WWW-Authenticate: Basic realm="browsersite"`；`user`/`pass` 通过后返回受保护页 |
+| `GET /auth/check` | 同上，成功返回 `{"ok":true}` |
+| `GET /download/big.bin?size=N` | 流式返回 N 字节（默认 20971520，上限 64MB），`Content-Disposition: attachment` |
+| `POST /upload` | multipart 回显 `{"ok":true,"files":[{"name","size"}]}`；请求体超过 32MB 返回 413 |
+| `GET /sw.js` | 最小 Service Worker 脚本 |
+| `GET /favicon.ico` | 204，避免控制台 404 噪音 |
+
+## 约束
+
+- 两个监听地址必须是 loopback（`127.0.0.1` / `localhost` / `::1`），否则启动即报错。
+- 端口被占用直接失败，不静默换端口（跨域 origin 变化会让断言失效）。
+- `-root` 可指向别处的页面目录；默认自动向上查找 `testdata/browsersite`。
+- 页面不得引用外网资源（`cmd/browsersite` 的单测会检查）。

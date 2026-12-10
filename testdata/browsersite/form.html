@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: form</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 16px; }
+  .row { margin: 10px 0; }
+  #hover-menu { display: none; }
+  #hover-target:hover + #hover-menu { display: block; }
+  #far-spacer { height: 2500px; }
+</style>
+</head>
+<body>
+<h1 id="form-title">fixture 表单</h1>
+
+<div class="row"><label for="name">姓名</label> <input id="name" name="name" type="text" placeholder="请输入姓名"></div>
+<div class="row"><label for="email">邮箱</label> <input id="email" name="email" type="email" placeholder="user@example.com"></div>
+<div class="row"><label for="pwd">密码</label> <input id="pwd" name="pwd" type="password" value="initial-secret"></div>
+
+<div class="row">
+  <label for="controlled">受控输入（框架风格）</label>
+  <input id="controlled" type="text" placeholder="自动转大写">
+  <span id="controlled-state" data-state=""></span>
+</div>
+
+<div class="row">
+  <label for="city">城市</label>
+  <select id="city" name="city">
+    <option value="">请选择</option>
+    <option value="bj">北京</option>
+    <option value="sh">上海</option>
+    <option value="gz">广州</option>
+  </select>
+</div>
+
+<div class="row">
+  <label><input id="agree" name="agree" type="checkbox"> 同意条款</label>
+  <label><input id="subscribe" name="subscribe" type="checkbox"> 订阅通知</label>
+</div>
+
+<div class="row">
+  <span id="color-group">
+    <label><input id="color-red" name="color" type="radio" value="red"> 红</label>
+    <label><input id="color-green" name="color" type="radio" value="green"> 绿</label>
+    <label><input id="color-blue" name="color" type="radio" value="blue"> 蓝</label>
+  </span>
+</div>
+
+<div class="row"><div id="notes" contenteditable="true" role="textbox" aria-label="备注" style="border:1px solid #ccc;min-height:40px">备注区</div></div>
+
+<div class="row">
+  <button id="login-btn" data-testid="login-btn" aria-label="登录" type="button">登录</button>
+  <button id="submit-btn" type="submit">提交</button>
+  <button id="disabled-btn" type="button" disabled>禁用按钮</button>
+</div>
+
+<div class="row"><button id="dblclick" type="button">双击我</button></div>
+<div class="row"><div id="rightclick" style="width:240px;height:80px;background:#eee" role="button" aria-label="右键区域">右键区域</div></div>
+
+<div class="row">
+  <button id="hover-target" type="button">悬停显示菜单</button>
+  <div id="hover-menu" role="menu"><button id="hover-item" type="button">菜单项</button></div>
+</div>
+
+<div id="far-spacer"></div>
+<div class="row"><button id="far-btn" type="button">视口外按钮</button></div>
+
+<h2 id="event-log-title">事件记录</h2>
+<pre id="event-log"></pre>
+
+<script>
+(function () {
+  window.__events = [];
+  window.__lastEvent = null;
+  window.__moveXY = null;
+
+  function log(ev) {
+    var rec = {
+      type: ev.type,
+      target: ev.target && ev.target.id ? ev.target.id : (ev.target && ev.target.tagName) || '',
+      button: typeof ev.button === 'number' ? ev.button : null,
+      detail: typeof ev.detail === 'number' ? ev.detail : null,
+      at: Date.now()
+    };
+    window.__events.push(rec);
+    window.__lastEvent = rec;
+    document.getElementById('event-log').textContent = JSON.stringify(window.__events.slice(-12), null, 0);
+  }
+
+  ['click', 'dblclick', 'contextmenu', 'auxclick', 'change', 'input', 'keydown', 'mousemove', 'focus', 'blur'].forEach(function (type) {
+    document.addEventListener(type, function (ev) {
+      if (type === 'mousemove') {
+        var el = ev.target;
+        if (el && el.getBoundingClientRect && el.id === 'rightclick') {
+          var r = el.getBoundingClientRect();
+          window.__moveXY = { x: Math.round(ev.clientX - r.left), y: Math.round(ev.clientY - r.top) };
+        }
+        return;
+      }
+      log(ev);
+    }, true);
+  });
+
+  // 模拟受控输入：值由框架状态决定，任何 input 事件都按状态回写。
+  var state = { value: '' };
+  var controlled = document.getElementById('controlled');
+  controlled.addEventListener('input', function () {
+    state.value = controlled.value.toUpperCase();
+    controlled.value = state.value;           // 覆盖用户输入，表现为受控组件
+    document.getElementById('controlled-state').setAttribute('data-state', state.value);
+    window.__controlledState = state.value;
+  });
+  window.__controlledState = '';
+
+  // 供测试移除遮挡/查询状态用
+  window.__formState = function () {
+    return {
+      name: document.getElementById('name').value,
+      agree: document.getElementById('agree').checked,
+      city: document.getElementById('city').value,
+      color: (document.querySelector('input[name=color]:checked') || {}).value || '',
+      controlled: state.value
+    };
+  };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: pdf</title>
+<style>
+  body { font-family: serif; margin: 24px; }
+  .page-break { page-break-after: always; }
+  .block { height: 300px; border-bottom: 1px dashed #ccc; }
+</style>
+</head>
+<body>
+<h1 id="pdf-title">fixture 打印</h1>
+<p id="pdf-hint">本页加载后会追加 12 个 300px 区块，保证打印为多页。</p>
+<div id="pdf-body"></div>
+<script>
+(function () {
+  var body = document.getElementById('pdf-body');
+  for (var i = 1; i <= 12; i++) {
+    var d = document.createElement('div');
+    d.className = 'block';
+    d.id = 'pdf-block-' + i;
+    d.textContent = '第 ' + i + ' 块：用于验证 printToPDF 分页与全页截图高度。';
+    body.appendChild(d);
+  }
+  window.__pdfBlocks = 12;
+})();
+</script>
+</body>
+</html>

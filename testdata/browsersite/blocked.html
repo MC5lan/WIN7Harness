@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: blocked</title>
+<style>
+  #stage { position: relative; width: 360px; height: 160px; border: 1px solid #ccc; }
+  #target { position: absolute; left: 20px; top: 20px; width: 160px; height: 48px; }
+  #overlay {
+    position: absolute; inset: 0; background: rgba(0, 0, 0, 0.35);
+    display: flex; align-items: center; justify-content: center; color: #fff;
+  }
+</style>
+</head>
+<body>
+<h1 id="blocked-title">fixture 遮挡</h1>
+<div id="stage">
+  <button id="target" type="button">被遮挡的按钮</button>
+  <div id="overlay">遮罩层（点这里移除）</div>
+</div>
+<pre id="blocked-status">未点击</pre>
+<script>
+(function () {
+  var overlay = document.getElementById('overlay');
+  function removeOverlay() {
+    overlay.remove();
+    document.getElementById('blocked-status').textContent = '遮罩已移除';
+    window.__overlayRemoved = true;
+  }
+  overlay.addEventListener('click', removeOverlay);
+  window.__removeOverlay = removeOverlay;
+  document.getElementById('target').addEventListener('click', function () {
+    document.getElementById('blocked-status').textContent = 'target clicked';
+    window.__targetClicked = true;
+  });
+  window.__overlayRemoved = false;
+  window.__targetClicked = false;
+})();
+</script>
+</body>
+</html>
