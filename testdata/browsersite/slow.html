@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: slow</title>
+</head>
+<body>
+<h1 id="slow-title">fixture 慢加载</h1>
+<p id="slow-hint">按钮在 1500ms 后才插入 DOM。</p>
+<div id="slow-slot"></div>
+<pre id="slow-status">等待中</pre>
+<script>
+(function () {
+  window.__lateButtonReady = false;
+  setTimeout(function () {
+    var b = document.createElement('button');
+    b.id = 'late-btn';
+    b.type = 'button';
+    b.textContent = '迟到的按钮';
+    b.addEventListener('click', function () {
+      document.getElementById('slow-status').textContent = 'clicked';
+      window.__lateClicked = true;
+    });
+    document.getElementById('slow-slot').appendChild(b);
+    document.getElementById('slow-status').textContent = '按钮已插入';
+    window.__lateButtonReady = true;
+  }, 1500);
+})();
+</script>
+</body>
+</html>

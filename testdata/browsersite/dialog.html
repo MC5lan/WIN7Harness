@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: dialog</title>
+</head>
+<body>
+<h1 id="dialog-title">fixture 弹窗对话框</h1>
+<button id="btn-alert" type="button">alert</button>
+<button id="btn-confirm" type="button">confirm</button>
+<button id="btn-prompt" type="button">prompt</button>
+<pre id="dialog-result">尚无结果</pre>
+
+<script>
+(function () {
+  var out = document.getElementById('dialog-result');
+  function record(kind, value) {
+    window.__dialogResult = { kind: kind, value: value };
+    out.textContent = kind + '=' + JSON.stringify(value);
+  }
+  document.getElementById('btn-alert').addEventListener('click', function () {
+    alert('fixture alert');
+    record('alert', null);
+  });
+  document.getElementById('btn-confirm').addEventListener('click', function () {
+    var ok = confirm('fixture confirm');
+    window.__confirmResult = ok;
+    record('confirm', ok);
+  });
+  document.getElementById('btn-prompt').addEventListener('click', function () {
+    var v = prompt('fixture prompt', 'default-value');
+    window.__promptResult = v;
+    record('prompt', v);
+  });
+  window.__dialogResult = null;
+  window.__confirmResult = null;
+  window.__promptResult = null;
+})();
+</script>
+</body>
+</html>
