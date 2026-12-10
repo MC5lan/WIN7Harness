@@ -2410,7 +2410,8 @@ function renderPluginSection(host,x){
   const verified=p.verified?'<span class="txt-accent2">清单已签名</span>':'<span class="txt-bad">未验证来源</span>';
   const state=on?(p.connected?('已连接 '+p.tools+' 工具'):'已启用 / 未连接'):'已禁用';
   const err=p.error?'<div class="help txt-bad">'+esc(p.error)+'</div>':'';
-  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)} · ${esc(p.version)}</div></td><td>${verified}<div class="help">${esc(p.pubkey_fp||'')}${p.verified?' · 签名仅覆盖清单':''}</div></td><td>${esc(perms)}</td><td>${esc(state)}${err}</td><td><div class="settings-actions"><button data-onclick="pluginToggleForm('${esc(p.id)}',${on?'false':'true'})">${on?'禁用':'启用'}</button><button data-onclick="pluginUninstallForm('${esc(p.id)}')">卸载</button></div></td></tr>`;
+  const rollback=p.previous?`<button data-onclick="pluginRollbackForm('${esc(p.id)}')">回滚 v${esc(p.previous)}</button>`:'';
+  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)} · ${esc(p.version)}</div></td><td>${verified}<div class="help">${esc(p.pubkey_fp||'')}${p.verified?' · 签名仅覆盖清单':''}</div></td><td>${esc(perms)}</td><td>${esc(state)}${err}</td><td><div class="settings-actions"><button data-onclick="pluginToggleForm('${esc(p.id)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>${rollback}<button data-onclick="pluginUninstallForm('${esc(p.id)}')">卸载</button></div></td></tr>`;
  }).join('')||'<tr><td colspan="5" class="txt-muted">还没有安装插件。</td></tr>';
  const card=document.createElement('div');
  card.className='settings-card';
@@ -2448,6 +2449,15 @@ async function pluginUninstallForm(id){
  try{if(!window.confirm('卸载插件 '+id+'？插件目录与配置记录都会被删除。'))return;await window.pluginUninstall(id);await renderExtensions()}
  catch(e){setMsgTo('pluginMsg','卸载失败：'+e,'bad')}
 }
+async function pluginRollbackForm(id){
+ try{
+  if(!window.confirm('回滚插件 '+id+' 到上一版？当前版本会保留为回滚目标。'))return;
+  setMsgTo('pluginMsg','正在回滚…','');
+  await window.pluginRollback(id);
+  setMsgTo('pluginMsg','已回滚','ok');
+  await renderExtensions();
+ }catch(e){setMsgTo('pluginMsg','回滚失败：'+e,'bad')}
+}
 function pluginFmtBytes(n){n=Number(n)||0;if(n>=1048576)return (n/1048576).toFixed(1)+' MB';if(n>=1024)return Math.round(n/1024)+' KB';return n+' B'}
 function pluginMarketStatusText(m){
  const st=(m&&m.status)||{};const bits=[];
@@ -2480,7 +2490,11 @@ function renderPluginMarketList(){
   const depIssues=p.dependency_issues||[];
   const depBlock=depIssues.length?'<div class="help txt-bad">'+esc(depIssues.join('；'))+'</div>':'';
   let state='',action='';
-  if(p.installed){state='已安装 '+(p.installed_version||'');action=p.update?'<button disabled title="升级流程待 SPEC-011">更新</button>':'<button disabled>已安装</button>'}
+  if(p.installed){
+   state='已安装 '+(p.installed_version||'');
+   if(p.update){action=depIssues.length?'<button disabled title="'+esc(depIssues.join('；'))+'">更新</button>':`<button class="primary" data-onclick="pluginMarketPreviewForm('${esc(p.id)}','${esc(latest)}')">更新</button>`}
+   else{action='<button disabled>已安装</button>'}
+  }
   else if(!p.compatible){state='需要 Harness ≥ '+(p.min_app||'?');action='<button disabled>不兼容</button>'}
   else if(depIssues.length){state='依赖不满足';action='<button disabled title="'+esc(depIssues.join('；'))+'">依赖不满足</button>'}
   else if(pluginMarketInstalling){state=pluginMarketInstalling===p.id?'正在安装…':'等待其他安装';action='<button disabled>'+(pluginMarketInstalling===p.id?'安装中…':'等待')+'</button>'}
@@ -2510,9 +2524,12 @@ async function pluginMarketPreviewForm(id,version){
   const deps=pv.dependency_summary?`<p class="help">依赖：${esc(pv.dependency_summary)}</p>`:'';
   const depIssues=pv.dependency_issues||[];
   const depBlock=depIssues.length?'<p class="help txt-bad">依赖不满足：<br>'+depIssues.map(esc).join('<br>')+'</p>':'';
-  const installBtn=depIssues.length?'<button disabled>依赖不满足</button>':`<button class="primary" data-onclick="pluginMarketInstallConfirm('${esc(pv.id)}','${esc(pv.version)}')">确认下载并安装</button>`;
+  const actionText=pv.update?'确认下载并升级':'确认下载并安装';
+  const title=pv.update?'确认升级':'确认安装';
+  const current=pv.update&&pv.current_version?`<p class="help">当前版本 ${esc(pv.current_version)} → v${esc(pv.version)}</p>`:'';
+  const installBtn=depIssues.length?'<button disabled>依赖不满足</button>':`<button class="primary" data-onclick="pluginMarketInstallConfirm('${esc(pv.id)}','${esc(pv.version)}')">${actionText}</button>`;
   const box=$('pluginMarketPreviewBox');
-  box.innerHTML=`<div class="settings-card"><h2>确认安装 ${esc(pv.name)} <small>v${esc(pv.version)}</small></h2><p class="help">作者：${esc(pv.author||'')} · 大小：${esc(size)} · 整包 SHA256：${esc((pv.sha256||'').slice(0,16))}…</p><p class="help">权限：<br>${perms}</p>${deps}${depBlock}<p class="help">${esc(pv.warning)}</p><div class="settings-actions">${installBtn}<button data-onclick="pluginMarketCancelPreview()">取消</button></div></div>`;
+  box.innerHTML=`<div class="settings-card"><h2>${title} ${esc(pv.name)} <small>v${esc(pv.version)}</small></h2>${current}<p class="help">作者：${esc(pv.author||'')} · 大小：${esc(size)} · 整包 SHA256：${esc((pv.sha256||'').slice(0,16))}…</p><p class="help">权限：<br>${perms}</p>${deps}${depBlock}<p class="help">${esc(pv.warning)}</p><div class="settings-actions">${installBtn}<button data-onclick="pluginMarketCancelPreview()">取消</button></div></div>`;
  }catch(e){setMsgTo('pluginMarketMsg','预览失败：'+e,'bad')}
 }
 function pluginMarketCancelPreview(){const box=$('pluginMarketPreviewBox');if(box)box.innerHTML='';setMsgTo('pluginMarketMsg','已取消','')}
@@ -2535,11 +2552,18 @@ window.pluginInstallProgress=p=>{
  const pct=total>0?Math.min(100,Math.round(got*100/total)):0;
  setMsgTo('pluginMarketMsg','下载中 '+(total>0?pct+'% ':'')+'('+pluginFmtBytes(got)+(total>0?' / '+pluginFmtBytes(total):'')+')','');
 };
-window.pluginInstallDone=r=>{
+window.pluginInstallDone=async r=>{
  if(!r)return;
  pluginMarketInstalling='';
- if(r.ok){setMsgTo('pluginMarketMsg','安装完成：'+r.id+' '+r.version,'ok');showToast('插件已安装（默认禁用）');renderExtensions()}
- else{setMsgTo('pluginMarketMsg','安装失败：'+(r.error||'未知错误'),'bad');renderPluginMarketList()}
+ if(r.ok){
+  if(r.upgrade){try{await window.pluginReloadAfterUpgrade()}catch(e){showToast('升级完成，但重载失败：'+e,true)}}
+  setMsgTo('pluginMarketMsg',(r.upgrade?'升级完成：':'安装完成：')+r.id+' '+r.version,'ok');
+  showToast(r.upgrade?'插件已升级':'插件已安装（默认禁用）');
+  renderExtensions();
+ }else{
+  setMsgTo('pluginMarketMsg',(r.upgrade?'升级失败：':'安装失败：')+(r.error||'未知错误'),'bad');
+  renderPluginMarketList();
+ }
 };
 function renderMCPParams(){const box=$('mcpParams');if(!box)return;const t=mcpCatalog.find(x=>x.id===($('mcpTpl')?$('mcpTpl').value:''));if(!t){box.innerHTML='';return}box.innerHTML=`<div class="sgrid">${(t.params||[]).map(p=>`<div class="sfield"><label>${esc(p.prompt)}${p.required?' *':''}</label><input id="mcp_p_${esc(p.key)}" type="${p.sensitive?'password':'text'}"></div>`).join('')||'<p class="help">该模板无需参数。</p>'}</div><p class="help">${esc(t.needs||'')}${t.net?' · 安装/首次运行可能需要联网':''}</p>`}
 async function reloadMCPUI(){try{const st=await window.reloadMCP()||[];setMsgTo('extensionsMsg','MCP 已重连：'+st.map(s=>s.name+(s.alive?'(ok)':'(fail)')).join('、'),'ok');await renderExtensions()}catch(e){setMsgTo('extensionsMsg','重连失败：'+e,'bad')}}

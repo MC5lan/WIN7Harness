@@ -193,6 +193,40 @@ func (b *Backend) uninstallPlugin(id string) (map[string]interface{}, error) {
 	return b.pluginView(), nil
 }
 
+// rollbackPlugin 把插件切回上一版；运行中拒绝，成功后重载 MCP。
+func (b *Backend) rollbackPlugin(id string) (map[string]interface{}, error) {
+	if err := b.pluginBusyError("rollback"); err != nil {
+		return nil, err
+	}
+	if b.cfg == nil {
+		return nil, errors.New("配置未加载")
+	}
+	b.pluginMu.Lock()
+	inst, err := plugin.Rollback(b.cfg, id, func(c *core.Config) error { return c.Save() })
+	if err == nil {
+		core.PublishConfig(b.cfg)
+	}
+	b.pluginMu.Unlock()
+	if err != nil {
+		core.Logf("webchat: 插件回滚失败：%v", err)
+		return nil, err
+	}
+	core.Logf("webchat: 插件已回滚 %s -> %s", id, inst.Manifest.Version)
+	b.bootMCP(true)
+	b.restartActiveEngine()
+	return b.pluginView(), nil
+}
+
+// reloadAfterPluginUpgrade 在异步升级完成后回到界面线程重载 MCP/引擎。
+func (b *Backend) reloadAfterPluginUpgrade() (map[string]interface{}, error) {
+	if err := b.pluginBusyError("reload-upgrade"); err != nil {
+		return nil, err
+	}
+	b.bootMCP(true)
+	b.restartActiveEngine()
+	return b.pluginView(), nil
+}
+
 func (b *Backend) restartActiveEngine() {
 	if b.eng == nil {
 		return
@@ -214,7 +248,9 @@ func (b *Backend) pluginView() map[string]interface{} {
 			item := map[string]interface{}{
 				"id": rec.ID, "version": rec.Version, "enabled": rec.Enabled,
 				"source": rec.Source, "previous": rec.Previous,
-				"installed": true, "connected": false, "tools": 0, "error": "",
+				"previous_verified":  rec.PreviousVerified,
+				"previous_pubkey_fp": rec.PreviousPubkeyFingerprint,
+				"installed":          true, "connected": false, "tools": 0, "error": "",
 			}
 			item["verified"] = rec.Verified
 			item["pubkey_fp"] = rec.PubkeyFingerprint

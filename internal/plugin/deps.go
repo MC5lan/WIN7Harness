@@ -108,6 +108,34 @@ func CheckManifestDependencies(cfg *core.Config, m *Manifest) []string {
 	return issues
 }
 
+// CheckDependentsForVersion 检查把 id 换成 version 后，所有已安装依赖者的范围是否仍满足。
+func CheckDependentsForVersion(cfg *core.Config, id, version string) []string {
+	if cfg == nil {
+		return nil
+	}
+	version = strings.TrimSpace(version)
+	issues := make([]string, 0)
+	for _, p := range cfg.Plugins {
+		if p.ID == id {
+			continue
+		}
+		m, err := ManifestFor(p)
+		if err != nil {
+			continue
+		}
+		for _, d := range m.Dependencies {
+			if d.ID != id {
+				continue
+			}
+			if !matchesRange(version, d.Version) {
+				issues = append(issues, fmt.Sprintf("%s 要求 %s %s，候选版本 %s 不满足", p.ID, id, d.Version, version))
+			}
+		}
+	}
+	sort.Strings(issues)
+	return issues
+}
+
 // Dependents 返回已安装插件中声明依赖 id 的插件，按 ID 排序。
 // 不检查版本范围是否仍然满足；用于卸载保护，宁可多拦一次。
 func Dependents(cfg *core.Config, id string) []string {

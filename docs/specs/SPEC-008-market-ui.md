@@ -33,7 +33,7 @@ owner: unassigned
 - [x] AC-2：搜索按 ID/名称/描述过滤，空结果有提示。
 - [x] AC-3：点击安装先展示 SPEC-005 确认数据，确认后才下载。
 - [x] AC-4：下载中断、哈希/签名失败时不改变已安装版本，错误可见。
-- [ ] AC-5：已安装插件有新版本时显示“更新”；更新动作依赖 SPEC-011，当前显示标记但按钮禁用。
+- [x] AC-5：已安装插件有新版本时显示“更新”，点击进入 SPEC-011 的升级流程。
 - [x] AC-6：索引不可达时显示错误与“重试”，不阻塞对话与设置其他页。
 - [x] AC-7：市场页首次加载不阻塞主窗口；索引请求异步，超时 ≤10s。
 - [x] AC-8：不做后台静默更新；只有用户点击时联网。
@@ -75,4 +75,4 @@ powershell -ExecutionPolicy Bypass -File scripts\webui_probe.ps1 ...
 - 绑定：`pluginMarketRefresh` / `pluginIndexSave` / `pluginIndexReset` / `pluginMarketPreview` / `pluginMarketInstall`；事件：`pluginMarketChanged` / `pluginInstallProgress` / `pluginInstallDone`。
 - 安全：安装前固定索引 SHA256、作者公钥并要求签名；下载后再次校验整包哈希、清单签名与索引 ID/版本；失败不改变已安装版本。
 - 测试：`go test ./internal/webchat -run "PluginMarket|PluginIndex"`；UI 审计 0 致命；WebUI 探针新增市场入口/离线空态检查。
-- 说明：更新按钮已显示但禁用，等 SPEC-011 的升级/回滚落地；CLI 仍按 Q6 不做。
+- 说明：更新按钮已接通 SPEC-011 的升级流程；升级完成由 `pluginReloadAfterUpgrade` 重载 MCP/引擎。CLI 仍按 Q6 不做。
