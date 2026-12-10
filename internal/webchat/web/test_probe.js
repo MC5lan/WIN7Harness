@@ -434,6 +434,13 @@
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => $('assistPanel') && !$('assistPanel').hidden && $('assistPanel').children.length > 0, 2500);
     check('assist-slash-panel', $('assistPanel') && !$('assistPanel').hidden && $('assistPanel').children.length > 0, $('assistPanel') ? $('assistPanel').children.length : 0);
+    if ($('assistPanel') && !$('assistPanel').hidden) {
+      const firstItem = $('assistPanel').querySelector('.aitem');
+      const firstLabel = firstItem ? String((firstItem.querySelector('span') || {}).textContent || '').trim() : '';
+      check('assist-slash-single-slash', firstLabel.charAt(0) === '/' && firstLabel.slice(0, 2) !== '//', firstLabel);
+      window.insertAssist(0);
+      check('assist-slash-insert', /^\/[^\s/]+\s?$/.test(input.value) && input.value.slice(0, 2) !== '//', input.value);
+    }
     window.closeAssist();
     input.value = '';
   }
