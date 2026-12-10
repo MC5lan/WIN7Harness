@@ -54,6 +54,10 @@ type PluginConfig struct {
 	Enabled  bool   `json:"enabled"`
 	Previous string `json:"previous,omitempty"` // 回滚目标版本
 	Source   string `json:"source,omitempty"`   // registry | local
+	// PreviousVerified / PreviousPubkeyFingerprint 保存上一版的信任信息，
+	// 回滚时恢复，避免只凭磁盘签名文件重新推断。
+	PreviousVerified          bool   `json:"previous_verified,omitempty"`
+	PreviousPubkeyFingerprint string `json:"previous_pubkey_fp,omitempty"`
 	// Verified 表示安装时作者签名已通过校验；false 即“未验证来源”。
 	Verified bool `json:"verified,omitempty"`
 	// PubkeyFingerprint 是作者公钥指纹，用于展示与升级时的发布者变更检测。

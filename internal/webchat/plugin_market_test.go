@@ -14,6 +14,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -76,6 +78,11 @@ func testMarketPackage(t *testing.T) ([]byte, string) {
 
 func testMarketIndex(t *testing.T, download string, zipBytes []byte, authorPub string) (raw, sigRaw []byte, keys map[string]string) {
 	t.Helper()
+	return testMarketIndexVersion(t, "1.0.0", download, zipBytes, authorPub)
+}
+
+func testMarketIndexVersion(t *testing.T, version, download string, zipBytes []byte, authorPub string) (raw, sigRaw []byte, keys map[string]string) {
+	t.Helper()
 	sum := sha256.Sum256(zipBytes)
 	doc := map[string]interface{}{
 		"schema_version": 1,
@@ -84,7 +91,7 @@ func testMarketIndex(t *testing.T, download string, zipBytes []byte, authorPub s
 			"id": "example-weather", "name": "Weather", "summary": "Weather tools",
 			"author": "example", "homepage": "https://example.com", "tags": []string{"weather"},
 			"versions": []map[string]interface{}{{
-				"version": "1.0.0", "min_app_version": "3.7.0",
+				"version": version, "min_app_version": "3.7.0",
 				"download": download, "sha256": hex.EncodeToString(sum[:]),
 				"size": len(zipBytes), "permissions": []string{"process.exec"},
 				"author_pubkey": authorPub, "published_at": "2026-12-10T00:00:00Z",
@@ -107,6 +114,129 @@ func testMarketIndex(t *testing.T, download string, zipBytes []byte, authorPub s
 	}
 	sigRaw, _ = json.Marshal(sigObj)
 	return raw, sigRaw, map[string]string{"market": base64.StdEncoding.EncodeToString(ipub)}
+}
+
+func marketPackageVersion(t *testing.T, version string, pub ed25519.PublicKey, priv ed25519.PrivateKey) []byte {
+	t.Helper()
+	manifest := map[string]interface{}{
+		"schema_version": 1, "id": "example-weather", "name": "Weather",
+		"version": version, "description": "Weather tools", "author": "example",
+		"api_version": 1, "min_app_version": "3.7.0",
+		"permissions": []string{"process.exec"},
+		"mcp":         map[string]interface{}{"command": ".\\server.exe", "args": []string{}, "env": []string{}, "cwd": "."},
+		"tags":        []string{"weather"},
+	}
+	rawManifest, _ := json.Marshal(manifest)
+	sum := sha256.Sum256(rawManifest)
+	sigObj := map[string]interface{}{
+		"schema_version": 1, "algo": "ed25519",
+		"manifest_sha256": hex.EncodeToString(sum[:]),
+		"pubkey":          base64.StdEncoding.EncodeToString(pub),
+		"signature":       base64.StdEncoding.EncodeToString(ed25519.Sign(priv, rawManifest)),
+	}
+	rawSig, _ := json.Marshal(sigObj)
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, e := range []struct {
+		name string
+		body []byte
+	}{{plugin.ManifestFile, rawManifest}, {plugin.SignatureFile, rawSig}, {"server.exe", []byte("fake")}} {
+		w, _ := zw.Create(e.name)
+		_, _ = w.Write(e.body)
+	}
+	_ = zw.Close()
+	return buf.Bytes()
+}
+
+func TestPluginMarketUpgradeAndRollback(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	t.Setenv("NO_PROXY", "127.0.0.1,localhost")
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v1zip := marketPackageVersion(t, "1.0.0", pub, priv)
+	v2zip := marketPackageVersion(t, "2.0.0", pub, priv)
+	v1Path := filepath.Join(t.TempDir(), "v1.zip")
+	if err := os.WriteFile(v1Path, v1zip, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	authorPub := base64.StdEncoding.EncodeToString(pub)
+	cfg := &core.Config{WorkDir: t.TempDir()}
+	if _, err := plugin.InstallLocalWithOptions(v1Path, plugin.InstallOptions{
+		Source: "local", RequireSignature: true,
+	}, cfg, func(c *core.Config) error { return c.Save() }); err != nil {
+		t.Fatalf("install v1: %v", err)
+	}
+
+	var indexRaw, indexSig []byte
+	var keys map[string]string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/plugin.zip", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(v2zip)
+	})
+	mux.HandleFunc("/index.json", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(indexRaw)
+	})
+	mux.HandleFunc("/index.sig.json", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(indexSig)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	indexRaw, indexSig, keys = testMarketIndexVersion(t, "2.0.0", srv.URL+"/plugin.zip", v2zip, authorPub)
+	cfg.PluginIndexURL = srv.URL + "/index.json"
+	cfg.PluginIndexKeys = []core.PluginIndexKey{{KeyID: "market", Pubkey: keys["market"]}}
+	opts := plugin.DefaultIndexOptions()
+	opts.HTTPClient = srv.Client()
+	opts.Keys = keys
+	if _, _, err := plugin.FetchIndex(context.Background(), cfg, opts); err != nil {
+		t.Fatalf("seed index: %v", err)
+	}
+
+	b := &Backend{cfg: cfg, workDir: t.TempDir(), runtimes: map[string]*sessionRuntime{}}
+	pv, err := b.pluginMarketPreview("example-weather", "2.0.0")
+	if err != nil {
+		t.Fatalf("preview update: %v", err)
+	}
+	if pv["update"] != true || pv["current_version"] != "1.0.0" {
+		t.Fatalf("preview=%+v", pv)
+	}
+	if _, err := b.pluginMarketInstall("example-weather", "2.0.0"); err != nil {
+		t.Fatalf("start upgrade: %v", err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		b.pluginMu.RLock()
+		version := ""
+		if len(b.cfg.Plugins) > 0 {
+			version = b.cfg.Plugins[0].Version
+		}
+		b.pluginMu.RUnlock()
+		if version == "2.0.0" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("upgrade timeout, version=%q", version)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	b.pluginMu.RLock()
+	rec := b.cfg.Plugins[0]
+	b.pluginMu.RUnlock()
+	if rec.Previous != "1.0.0" || rec.PreviousVerified != true {
+		t.Fatalf("upgraded record=%+v", rec)
+	}
+	if view, err := b.rollbackPlugin("example-weather"); err != nil {
+		t.Fatalf("rollback: %v", err)
+	} else if got := view["installed"].([]map[string]interface{}); len(got) != 1 || got[0]["version"] != "1.0.0" {
+		t.Fatalf("view=%+v", view)
+	}
+	b.pluginMu.RLock()
+	rec = b.cfg.Plugins[0]
+	b.pluginMu.RUnlock()
+	if rec.Version != "1.0.0" || rec.Previous != "2.0.0" {
+		t.Fatalf("rolled record=%+v", rec)
+	}
 }
 
 func TestPluginMarketCachedPreviewAndInstall(t *testing.T) {

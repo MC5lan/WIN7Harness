@@ -94,7 +94,12 @@ func (b *Backend) pluginMarketView(idx *plugin.Index, st plugin.IndexStatus, war
 			item["compatible"] = compatible
 			if selected.Version != "" {
 				root := &plugin.Manifest{ID: p.ID, Version: selected.Version, Dependencies: selected.Dependencies}
-				item["dependency_issues"] = plugin.CheckManifestDependencies(&core.Config{Plugins: installed}, root)
+				cfgSnapshot := &core.Config{Plugins: installed}
+				depIssues := plugin.CheckManifestDependencies(cfgSnapshot, root)
+				if _, isInstalled := findInstalledPlugin(installed, p.ID); isInstalled {
+					depIssues = append(depIssues, plugin.CheckDependentsForVersion(cfgSnapshot, p.ID, selected.Version)...)
+				}
+				item["dependency_issues"] = depIssues
 			}
 			if rec, ok := findInstalledPlugin(installed, p.ID); ok {
 				item["installed"] = true
@@ -249,12 +254,28 @@ func (b *Backend) pluginMarketPreview(id, version string) (map[string]interface{
 	b.pluginMu.RLock()
 	rec, installed := findInstalledPlugin(b.cfg.Plugins, id)
 	depIssues := plugin.CheckManifestDependencies(b.cfg, root)
-	b.pluginMu.RUnlock()
+	update := false
+	currentVersion := ""
+	var versionErr error
 	if installed {
-		if rec.Version == v.Version {
-			return nil, errors.New("该版本已安装")
+		currentVersion = rec.Version
+		switch cmp := plugin.CompareVersions(v.Version, rec.Version); {
+		case cmp == 0:
+			versionErr = errors.New("该版本已安装")
+		case cmp < 0:
+			versionErr = fmt.Errorf("版本未提升（当前 %s，新版本 %s）", rec.Version, v.Version)
+		default:
+			update = true
+			depIssues = append(depIssues, plugin.CheckDependentsForVersion(b.cfg, id, v.Version)...)
 		}
-		return nil, errors.New("升级流程尚未实现（SPEC-011）；请先卸载旧版本再安装")
+	}
+	b.pluginMu.RUnlock()
+	if versionErr != nil {
+		return nil, versionErr
+	}
+	warning := "市场安装会校验整包 SHA256 与作者签名；插件仍以当前用户权限运行，不是沙箱。"
+	if update {
+		warning = fmt.Sprintf("将从 %s 升级到 %s，并保留上一版用于回滚；%s", rec.Version, v.Version, warning)
 	}
 	return map[string]interface{}{
 		"id": p.ID, "name": p.Name, "version": v.Version, "author": p.Author,
@@ -263,7 +284,9 @@ func (b *Backend) pluginMarketPreview(id, version string) (map[string]interface{
 		"permission_summary": plugin.PermissionSummary(v.Permissions),
 		"dependency_summary": dependencySummary(v.Dependencies),
 		"dependency_issues":  depIssues,
-		"warning":            "市场安装会校验整包 SHA256 与作者签名；插件仍以当前用户权限运行，不是沙箱。",
+		"update":             update,
+		"current_version":    currentVersion,
+		"warning":            warning,
 	}, nil
 }
 
@@ -298,18 +321,33 @@ func (b *Backend) pluginMarketInstall(id, version string) (map[string]interface{
 		return nil, fmt.Errorf("需要 WIN7 Harness >= %s，当前 %s", v.MinAppVersion, core.Version)
 	}
 	root := &plugin.Manifest{ID: p.ID, Version: v.Version, Dependencies: v.Dependencies}
+	upgrade := false
 	b.pluginMu.RLock()
 	rec, installed := findInstalledPlugin(b.cfg.Plugins, id)
 	depIssues := plugin.CheckManifestDependencies(b.cfg, root)
-	b.pluginMu.RUnlock()
+	var versionErr error
 	if installed {
-		if rec.Version == v.Version {
-			return nil, errors.New("该版本已安装")
+		switch cmp := plugin.CompareVersions(v.Version, rec.Version); {
+		case cmp == 0:
+			versionErr = errors.New("该版本已安装")
+		case cmp < 0:
+			versionErr = fmt.Errorf("版本未提升（当前 %s，新版本 %s）", rec.Version, v.Version)
+		default:
+			upgrade = true
+			depIssues = append(depIssues, plugin.CheckDependentsForVersion(b.cfg, id, v.Version)...)
 		}
-		return nil, errors.New("升级流程尚未实现（SPEC-011）；请先卸载旧版本再安装")
+	}
+	b.pluginMu.RUnlock()
+	if versionErr != nil {
+		return nil, versionErr
 	}
 	if len(depIssues) > 0 {
 		return nil, fmt.Errorf("依赖不满足：%s", strings.Join(depIssues, "；"))
+	}
+	if upgrade {
+		if ok, reason := b.pluginLifecycleAllowed(); !ok {
+			return nil, errors.New(reason)
+		}
 	}
 	if !b.pluginInstallBusy.CompareAndSwap(false, true) {
 		return nil, errors.New("已有插件正在安装")
@@ -324,15 +362,15 @@ func (b *Backend) pluginMarketInstall(id, version string) (map[string]interface{
 		b.dispatch("pluginInstallProgress", map[string]interface{}{
 			"phase": "download", "id": p.ID, "version": v.Version, "received": 0, "total": v.Size,
 		})
-		inst, err := b.installMarketPackage(cfg, p, v)
+		inst, err := b.installMarketPackage(cfg, p, v, upgrade)
 		if err != nil {
 			b.dispatch("pluginInstallDone", map[string]interface{}{
-				"ok": false, "id": p.ID, "version": v.Version, "error": err.Error(),
+				"ok": false, "id": p.ID, "version": v.Version, "upgrade": upgrade, "error": err.Error(),
 			})
 			return
 		}
 		b.dispatch("pluginInstallDone", map[string]interface{}{
-			"ok": true, "id": p.ID, "version": inst.Manifest.Version,
+			"ok": true, "id": p.ID, "version": inst.Manifest.Version, "upgrade": upgrade,
 		})
 	})
 	return map[string]interface{}{"started": true}, nil
@@ -388,7 +426,7 @@ func findInstalledPlugin(list []core.PluginConfig, id string) (core.PluginConfig
 	return core.PluginConfig{}, false
 }
 
-func (b *Backend) installMarketPackage(cfg *core.Config, p plugin.IndexPlugin, v plugin.IndexVersion) (*plugin.Installed, error) {
+func (b *Backend) installMarketPackage(cfg *core.Config, p plugin.IndexPlugin, v plugin.IndexVersion, upgrade bool) (*plugin.Installed, error) {
 	if cfg != nil && cfg.OfflineMode {
 		return nil, errors.New("离线模式：不下载插件")
 	}
@@ -458,14 +496,26 @@ func (b *Backend) installMarketPackage(cfg *core.Config, p plugin.IndexPlugin, v
 		return nil, fmt.Errorf("索引与插件包不一致：%s %s", pv.ID, pv.Version)
 	}
 
-	b.pluginMu.Lock()
-	defer b.pluginMu.Unlock()
-	inst, err := plugin.InstallLocalWithOptions(tmpPath, plugin.InstallOptions{
+	if upgrade {
+		if ok, reason := b.pluginLifecycleAllowed(); !ok {
+			return nil, errors.New(reason)
+		}
+	}
+	opts := plugin.InstallOptions{
 		Source: "registry", ExpectedSHA256: v.SHA256,
 		ExpectedPubkey: v.AuthorPubkey, RequireSignature: true,
-	}, b.cfg, func(c *core.Config) error { return c.Save() })
-	if err != nil {
-		return nil, err
+	}
+	b.pluginMu.Lock()
+	defer b.pluginMu.Unlock()
+	var inst *plugin.Installed
+	var installErr error
+	if upgrade {
+		inst, installErr = plugin.UpgradeLocalWithOptions(tmpPath, opts, b.cfg, func(c *core.Config) error { return c.Save() })
+	} else {
+		inst, installErr = plugin.InstallLocalWithOptions(tmpPath, opts, b.cfg, func(c *core.Config) error { return c.Save() })
+	}
+	if installErr != nil {
+		return nil, installErr
 	}
 	core.PublishConfig(b.cfg)
 	return inst, nil

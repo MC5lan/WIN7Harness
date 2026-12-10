@@ -382,6 +382,8 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("pluginInstallLocal", b.installPluginLocal)
 	_ = b.w.Bind("pluginToggle", b.togglePlugin)
 	_ = b.w.Bind("pluginUninstall", b.uninstallPlugin)
+	_ = b.w.Bind("pluginRollback", b.rollbackPlugin)
+	_ = b.w.Bind("pluginReloadAfterUpgrade", b.reloadAfterPluginUpgrade)
 	_ = b.w.Bind("pluginMarketRefresh", b.pluginMarketRefresh)
 	_ = b.w.Bind("pluginIndexSave", b.pluginIndexSave)
 	_ = b.w.Bind("pluginIndexReset", b.pluginIndexReset)
