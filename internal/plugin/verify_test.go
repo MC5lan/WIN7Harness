@@ -82,6 +82,9 @@ func TestPreviewArchiveVerified(t *testing.T) {
 	if !p.Verified || p.PubkeyFingerprint != PublicKeyFingerprint(pub) {
 		t.Fatalf("preview=%+v want fp=%s", p, PublicKeyFingerprint(pub))
 	}
+	if !strings.Contains(p.Warning, "整包") || !strings.Contains(p.Warning, "不是沙箱") {
+		t.Fatalf("已签名预览必须说明整包未校验：%q", p.Warning)
+	}
 }
 
 func TestPreviewArchiveRejectsTamperedManifest(t *testing.T) {
