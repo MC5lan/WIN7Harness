@@ -16,10 +16,11 @@ import (
 )
 
 const (
-	maxAttachmentFiles = 8
-	maxAttachmentBytes = 8 << 20
-	maxAttachmentTotal = 16 << 20
-	maxInlineTextBytes = 256 << 10
+	maxAttachmentFiles   = 8
+	maxAttachmentBytes   = 8 << 20
+	maxAttachmentTotal   = 16 << 20
+	maxInlineTextBytes   = 256 << 10
+	maxAttachmentOrigins = 512
 )
 
 type attachmentUpload struct {
@@ -44,10 +45,9 @@ type attachmentBatch struct {
 }
 
 type attachmentRef struct {
-	Path         string `json:"path"`
-	Name         string `json:"name"`
-	Kind         string `json:"kind"`
-	OriginalPath string `json:"originalPath,omitempty"`
+	Path string `json:"path"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
 }
 
 // attachFiles 接收浏览器 FileReader 读出的 base64 数据，保存到当前会话附件目录。
@@ -190,6 +190,7 @@ func (b *Backend) attachLocalPaths(payload string) (attachmentBatch, error) {
 			out.Errors = append(out.Errors, abs+"：保存副本失败："+err.Error())
 			continue
 		}
+		b.rememberAttachmentOrigin(path, abs)
 		thumb, _ := core.ImageDataURL(path, core.ThumbSide)
 		out.Items = append(out.Items, attachmentInfo{
 			Index: i, Name: filepath.Base(abs), Path: path, Kind: "image",
@@ -197,6 +198,50 @@ func (b *Backend) attachLocalPaths(payload string) (attachmentBatch, error) {
 		})
 	}
 	return out, nil
+}
+
+// attachmentOriginKey 统一用绝对路径的小写形式做键：前端可能回传不同大小写或分隔符。
+func attachmentOriginKey(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return ""
+	}
+	if abs, err := filepath.Abs(p); err == nil {
+		p = abs
+	}
+	return strings.ToLower(filepath.Clean(p))
+}
+
+// rememberAttachmentOrigin 记住原生选图的原图路径，供发送时生成只读提示。
+// 只信任后端选图入口写入的映射，不采用前端回传的 originalPath，避免伪造任意路径。
+func (b *Backend) rememberAttachmentOrigin(copyPath, originalPath string) {
+	key := attachmentOriginKey(copyPath)
+	originalPath = strings.TrimSpace(originalPath)
+	if key == "" || originalPath == "" {
+		return
+	}
+	b.attachOriginMu.Lock()
+	defer b.attachOriginMu.Unlock()
+	if b.attachOrigins == nil {
+		b.attachOrigins = make(map[string]string)
+	}
+	if len(b.attachOrigins) >= maxAttachmentOrigins {
+		for k := range b.attachOrigins {
+			delete(b.attachOrigins, k)
+			break
+		}
+	}
+	b.attachOrigins[key] = originalPath
+}
+
+func (b *Backend) attachmentOrigin(copyPath string) string {
+	key := attachmentOriginKey(copyPath)
+	if key == "" {
+		return ""
+	}
+	b.attachOriginMu.Lock()
+	defer b.attachOriginMu.Unlock()
+	return b.attachOrigins[key]
 }
 
 func (b *Backend) currentSessionID() string {
@@ -278,6 +323,11 @@ func (b *Backend) buildMessageWithAttachments(text string, refs []attachmentRef)
 			if len(images) > core.MaxImagesPerMessage {
 				return "", nil, fmt.Errorf("最多一次发送 %d 张图片", core.MaxImagesPerMessage)
 			}
+			if orig := b.attachmentOrigin(ref.Path); orig != "" {
+				if st, statErr := os.Stat(orig); statErr == nil && !st.IsDir() {
+					fmt.Fprintf(&blocks, "\n- 图片「%s」：原图「%s」（只读核对用）；工作副本「%s」（修改只写此文件）。", name, orig, ref.Path)
+				}
+			}
 			continue
 		}
 		data, err := os.ReadFile(ref.Path)
@@ -294,13 +344,13 @@ func (b *Backend) buildMessageWithAttachments(text string, refs []attachmentRef)
 	}
 	sendText := text
 	if sendText == "" {
-		sendText = "请查看我拖入的附件。"
+		sendText = "请查看我添加的附件。"
 	}
 	if len(images) > 0 {
-		sendText += "\n\n用户拖入了图片附件，图片已直接附在本条消息里（多模态内容）；请直接看图回答，不要再调用 read_image 读取这些图片。"
+		sendText += "\n\n用户添加了图片附件，图片已直接附在本条消息里（多模态内容）；通常直接看图回答即可。若压缩后细节不足，可只读查看原图路径，不要修改原图。"
 	}
 	if blocks.Len() > 0 {
-		sendText += "\n\n以下是用户拖入的附件：" + blocks.String()
+		sendText += "\n\n以下是用户添加的附件：" + blocks.String()
 	}
 	return sendText, images, nil
 }

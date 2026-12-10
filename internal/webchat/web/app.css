@@ -1366,6 +1366,7 @@
   }
   .attachremove:hover { background: var(--surface-sunken); color: var(--text-primary); }
   .attachbtn { flex: none; }
+  .attachbtn.open { background: var(--surface-sunken); color: var(--text-primary); }
   .composerbox textarea {
     display: block;
     width: 100%;
@@ -1595,6 +1596,28 @@
     font-size: var(--fs-sm);
   }
   .groupmenu-foot button:hover { background: var(--surface-sunken); color: var(--accent); }
+
+  /* 附件入口菜单：合并“图片/文件”和“本机原图路径”两个入口 */
+  .attachmenu { width: 326px; }
+  .attachmenu-list { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-1) 0; }
+  .attachmenu-item {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-2);
+    width: 100%;
+    padding: 7px var(--sp-2);
+    border: 0;
+    border-radius: var(--r-control);
+    background: transparent;
+    color: var(--text-secondary);
+    text-align: left;
+  }
+  .attachmenu-item:hover { background: var(--surface-sunken); color: var(--text-primary); }
+  .attachmenu-item .ico { flex: none; margin-top: 2px; color: var(--text-tertiary); }
+  .attachmenu-item:hover .ico { color: var(--accent); }
+  .attachmenu-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .attachmenu-text strong { font-size: var(--fs-sm); font-weight: 500; }
+  .attachmenu-text small { color: var(--text-tertiary); font-size: var(--fs-micro); line-height: 1.45; }
 
   /* 分组树：分组头 + 缩进引导线下的会话列表 */
   .groupblock { margin-bottom: 2px; }

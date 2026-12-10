@@ -1,9 +1,13 @@
 package webchat
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/png"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -57,6 +61,44 @@ func TestBuildMessageWithAttachments(t *testing.T) {
 	}
 	if _, _, err := b.buildMessageWithAttachments("x", []attachmentRef{{Path: `C:\Windows\win.ini`, Kind: "text"}}); err == nil {
 		t.Fatal("outside attachment path should be rejected")
+	}
+}
+
+func TestAttachmentOriginReachesMessage(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	b := &Backend{session: &sessionRecord{ID: "attach-origin"}}
+
+	img := image.NewRGBA(image.Rect(0, 0, 8, 8))
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	orig := filepath.Join(t.TempDir(), "origin.png")
+	if err := os.WriteFile(orig, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := json.Marshal([]string{orig})
+	res, err := b.attachLocalPaths(string(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Errors) != 0 || len(res.Items) != 1 {
+		t.Fatalf("unexpected result: %+v", res)
+	}
+	item := res.Items[0]
+	if item.Kind != "image" || item.OriginalPath != orig {
+		t.Fatalf("unexpected item: %+v", item)
+	}
+
+	text, images, err := b.buildMessageWithAttachments("look", []attachmentRef{{Path: item.Path, Name: item.Name, Kind: item.Kind}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(images) != 1 || images[0] != item.Path {
+		t.Fatalf("unexpected images: %v", images)
+	}
+	if !strings.Contains(text, orig) || !strings.Contains(text, "只读核对用") || !strings.Contains(text, item.Path) {
+		t.Fatalf("original path missing from message: %q", text)
 	}
 }
 
