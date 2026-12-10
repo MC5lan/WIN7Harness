@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: service worker</title>
+</head>
+<body>
+<h1 id="sw-title">fixture Service Worker</h1>
+<p>注册脚本：<code>/sw.js</code></p>
+<button id="sw-register" type="button">注册 Service Worker</button>
+<button id="sw-unregister" type="button">注销</button>
+<pre id="sw-status">未注册</pre>
+
+<script>
+(function () {
+  var out = document.getElementById('sw-status');
+  function show(msg, ok) {
+    out.textContent = msg;
+    window.__swState = ok === true ? 'ok' : (ok === false ? 'fail' : msg);
+  }
+  if (!('serviceWorker' in navigator)) {
+    show('当前环境不支持 serviceWorker', false);
+    return;
+  }
+  document.getElementById('sw-register').addEventListener('click', function () {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' })
+      .then(function (reg) {
+        window.__swRegistration = reg;
+        show('registered scope=' + reg.scope, true);
+      })
+      .catch(function (e) { show('register failed: ' + e, false); });
+  });
+  document.getElementById('sw-unregister').addEventListener('click', function () {
+    navigator.serviceWorker.getRegistrations().then(function (regs) {
+      return Promise.all(regs.map(function (r) { return r.unregister(); }));
+    }).then(function () { show('unregistered', true); });
+  });
+  window.__swState = 'idle';
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: auth</title>
+</head>
+<body>
+<h1 id="auth-title">fixture Basic Auth</h1>
+<p><code>/auth/basic</code> 返回 401 + <code>WWW-Authenticate</code>，正确凭据 user/pass 后进入受保护页。</p>
+
+<p><a id="auth-link" href="/auth/basic">打开受保护页（浏览器弹框）</a></p>
+
+<h2>fetch 探测</h2>
+<button id="auth-check" type="button">探测 /auth/check</button>
+<button id="auth-check-creds" type="button">带凭据探测</button>
+<pre id="auth-result">未探测</pre>
+
+<script>
+(function () {
+  var out = document.getElementById('auth-result');
+  function probe(withCreds) {
+    var headers = {};
+    if (withCreds) {
+      headers['Authorization'] = 'Basic ' + btoa('user:pass');
+    }
+    fetch('/auth/check', { headers: headers, credentials: 'omit' })
+      .then(function (r) { return r.status; })
+      .then(function (code) {
+        window.__authStatus = code;
+        out.textContent = 'status=' + code;
+      })
+      .catch(function (e) { out.textContent = 'error: ' + e; });
+  }
+  document.getElementById('auth-check').addEventListener('click', function () { probe(false); });
+  document.getElementById('auth-check-creds').addEventListener('click', function () { probe(true); });
+  window.__probeAuth = probe;
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: shadow</title>
+</head>
+<body>
+<h1 id="shadow-title">fixture Shadow DOM</h1>
+
+<my-open-widget id="open-widget"></my-open-widget>
+<my-closed-widget id="closed-widget"></my-closed-widget>
+
+<p>开放根按钮 id：<code>shadow-open-btn</code></p>
+<p>闭合根按钮：只能经 CDP <code>DOM.getDocument(pierce:true)</code> 访问，页面脚本通过闭包变量读取。</p>
+<pre id="shadow-status">未初始化</pre>
+
+<script>
+(function () {
+  var openHost = document.getElementById('open-widget');
+  var openRoot = openHost.attachShadow({ mode: 'open' });
+  openRoot.innerHTML = '<div><button id="shadow-open-btn" type="button">开放根按钮</button><span id="shadow-open-text">open-root</span></div>';
+  openRoot.getElementById('shadow-open-btn').addEventListener('click', function () {
+    document.getElementById('shadow-status').textContent = 'open root clicked';
+    window.__shadowClicks = (window.__shadowClicks || 0) + 1;
+  });
+
+  var closedHost = document.getElementById('closed-widget');
+  var closedRoot = closedHost.attachShadow({ mode: 'closed' });
+  closedRoot.innerHTML = '<div><button id="shadow-closed-btn" type="button">闭合根按钮</button><span id="shadow-closed-text">closed-root</span></div>';
+  closedRoot.getElementById('shadow-closed-btn').addEventListener('click', function () {
+    document.getElementById('shadow-status').textContent = 'closed root clicked';
+    window.__shadowClosedClicks = (window.__shadowClosedClicks || 0) + 1;
+  });
+  // 页面侧保留引用，便于同源脚本断言；自动化侧必须用 DOM pierce。
+  window.__closedRootRef = function () { return closedRoot; };
+  window.__shadowClicks = 0;
+  window.__shadowClosedClicks = 0;
+})();
+</script>
+</body>
+</html>

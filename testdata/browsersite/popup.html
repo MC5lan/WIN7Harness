@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: popup</title>
+</head>
+<body>
+<h1 id="popup-title">fixture 弹窗页面</h1>
+<p>点击按钮通过 <code>window.open</code> 打开新页面（form.html?from=popup）。</p>
+<button id="open-popup" type="button">打开新标签</button>
+<pre id="popup-status">未打开</pre>
+
+<script>
+(function () {
+  document.getElementById('open-popup').addEventListener('click', function () {
+    var w = window.open('/form.html?from=popup', 'fixture-popup');
+    window.__popupOpened = !!w;
+    document.getElementById('popup-status').textContent = w ? 'opened' : 'blocked';
+  });
+  window.__popupOpened = false;
+})();
+</script>
+</body>
+</html>

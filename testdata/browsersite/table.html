@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: table</title>
+<style>
+  table { border-collapse: collapse; }
+  th, td { border: 1px solid #999; padding: 4px 8px; text-align: left; }
+  caption { font-weight: bold; padding: 4px; }
+</style>
+</head>
+<body>
+<h1 id="table-title">fixture 分页表格</h1>
+
+<table id="bugs">
+  <caption>缺陷列表（第 1 页，共 5 行）</caption>
+  <thead>
+    <tr><th>编号</th><th>标题</th><th>状态</th><th>负责人</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>BUG-001</td><td>登录页错位</td><td>已修复</td><td>张三</td></tr>
+    <tr><td>BUG-002</td><td>导出乱码</td><td>处理中</td><td>李四</td></tr>
+    <tr><td>BUG-003</td><td>列表分页失效</td><td>新建</td><td>王五</td></tr>
+    <tr><td>BUG-004</td><td>附件下载慢</td><td>处理中</td><td>赵六</td></tr>
+    <tr><td>BUG-005</td><td>权限提示误导</td><td>新建</td><td>钱七</td></tr>
+  </tbody>
+</table>
+
+<nav id="pagination">
+  <a href="table.html?page=1" class="current">1</a>
+  <a href="table.html?page=2">2</a>
+  <a href="table.html?page=3">3</a>
+  <a href="table.html?page=2" id="next-page">下一页</a>
+</nav>
+
+<p>供 <code>browser_export_table</code> 回归：表头 4 列、数据 5 行；翻页链接用于分页提示识别。</p>
+</body>
+</html>

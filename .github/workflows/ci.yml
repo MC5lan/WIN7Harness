@@ -81,6 +81,16 @@ jobs:
         env:
           GOOS: windows
         run: go vet -unsafeptr=false ./...
+      - name: 浏览器核心依赖方向（ADR-003）
+        # core 包必须只依赖标准库，否则 fake 驱动单测与 Sidecar 替换都会失效。
+        # AC-2 原本只有手工命令，这里变成门禁。
+        env:
+          GOOS: windows
+        run: |
+          if go list -deps ./internal/browser/core | grep -E 'net/http|browser/cdp|browser/chromium|internal/tools'; then
+            echo "::error file=internal/browser/core::core 包引入了被禁止的依赖（ADR-003）"
+            exit 1
+          fi
 
   meta:
     name: meta
