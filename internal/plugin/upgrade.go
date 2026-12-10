@@ -120,6 +120,9 @@ func UpgradeLocalWithOptions(zipPath string, opts InstallOptions, cfg *core.Conf
 	if err := m2.Validate(tmp); err != nil {
 		return nil, fmt.Errorf("升级失败：%w", err)
 	}
+	if issues := RuntimeIssues(NewRuntimeChecker().Check(m2.Runtime, tmp)); len(issues) > 0 {
+		return nil, fmt.Errorf("升级失败：运行时检测失败：%s", strings.Join(issues, "；"))
+	}
 	if err := os.MkdirAll(PluginDir(m.ID), 0o755); err != nil {
 		return nil, fmt.Errorf("升级失败：创建插件目录：%w", err)
 	}
