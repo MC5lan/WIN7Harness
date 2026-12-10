@@ -1,0 +1,11 @@
+PASS install
+PASS enable
+PASS v1 tool echo:hi
+PASS upgrade
+PASS v2 tool echo:hi
+PASS rollback
+PASS rolled-back tool echo:hi
+PASS disable
+PASS uninstall
+PASS plugin lifecycle
+EXIT=0 

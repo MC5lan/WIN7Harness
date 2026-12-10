@@ -1,7 +1,7 @@
 ---
 id: SPEC-014
 title: 完成插件功能 Win7 双架构验证
-status: ready
+status: done
 priority: P3
 depends-on: [SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-007, SPEC-008, SPEC-009, SPEC-010, SPEC-011, SPEC-012, SPEC-013]
 source:
@@ -29,14 +29,14 @@ owner: unassigned
 
 ## 验收标准
 
-- [ ] AC-1：amd64 与 386 产物均能启动，自检无新增 FAIL。
-- [ ] AC-2：UI 探针覆盖插件市场页与已安装列表，双架构通过。
-- [ ] AC-3：本地 ZIP 安装 → 启用 → 对话调用插件工具 → 禁用 → 卸载，全流程通过。
-- [ ] AC-4：升级与回滚各执行一次，版本与工具集正确。
-- [ ] AC-5：离线（断网）下市场页不阻塞、错误可见、本地安装可用。
-- [ ] AC-6：运行中启停被拒绝，且任务不中断。
-- [ ] AC-7：证据文档包含命令、截图/日志摘要、通过数与失败数。
-- [ ] AC-8：`go test ./...` 与 `go run ./cmd/evalrun` 全绿。
+- [x] AC-1：amd64 与 386 产物均能启动，自检无新增 FAIL。
+- [x] AC-2：UI 探针覆盖插件市场页与已安装列表，双架构通过。
+- [x] AC-3：本地 ZIP 安装 → 启用 → 对话调用插件工具 → 禁用 → 卸载，全流程通过。
+- [x] AC-4：升级与回滚各执行一次，版本与工具集正确。
+- [x] AC-5：离线（断网）下市场页不阻塞、错误可见、本地安装可用。
+- [x] AC-6：运行中启停被拒绝，且任务不中断。
+- [x] AC-7：证据文档包含命令、截图/日志摘要、通过数与失败数。
+- [x] AC-8：`go test ./...` 与 `go run ./cmd/evalrun` 全绿。
 
 ## 技术说明
 
@@ -63,9 +63,13 @@ owner: unassigned
 
 - [ ] 是否需要原生 32 位 Win7 VM？当前与项目基线一致，暂不要求。
 
-## 预检记录（2026-12-10）
+## Win7 VM 实测记录（2026-12-10）
 
-- 本机为 Windows 11，未安装 Win7 VM；只做了预检，`win7_verified=false`，不把预检当 Win7 通过。
-- amd64 / 386 自检均 76 PASS / 0 FAIL / 1 SKIP；amd64 UI 探针 269/269（含插件市场入口/离线空态）。
-- 示例插件安装→启用→MCP 调用 `echo:hi` 通过；`go test ./... -p 2` 全绿。
-- VM 实测步骤、证据要求与 AC 对照见 [`docs/win7-plugin-validation-20261210.md`](../win7-plugin-validation-20261210.md)。
+- 环境：VirtualBox `win7agent`，Windows 7 Ultimate SP1 x64（6.1.7601），4 GB；VirtualBox 7.0.20。
+- amd64 / 386 自检均 **75 PASS / 0 FAIL / 2 SKIP**（ST16 模型未启用、ST40 无 Git）；无新增 FAIL。
+- amd64 / 386 UI 探针均 **269/269**，failures=0，errors=0；含 `plugin-market-entry` / `plugin-market-offline-empty`。
+- 示例插件生命周期在双架构上 **PASS**：安装 → 启用 → `mcp_plugin_example-echo_echo` 返回 `echo:hi` → 升级 → `echo:hi` → 回滚 → `echo:hi` → 禁用 → 卸载。
+- 物理断网（`ping` 100% 丢包）下 UI 探针仍 269/269，本地 ZIP 全生命周期仍 PASS。
+- `internal/plugin` 测试 35 PASS / 0 FAIL（双架构）；`internal/webchat` 插件测试 8 PASS / 0 FAIL / 1 SKIP（双架构）。
+- `evalrun` 双架构 37 PASS / 0 FAIL / 7 SKIP（base 37/37，模型用例按设计跳过）。
+- `win7_verified=true`；完整证据、命令、限制与 AC 对照见 [`docs/win7-plugin-validation-20261210.md`](../win7-plugin-validation-20261210.md) 和 [`docs/evidence-v3.7.0-plugin-win7/`](../evidence-v3.7.0-plugin-win7/README.md)。

@@ -1,0 +1,344 @@
+{
+  "at": "2026-12-10 13:14:12",
+  "version": "3.7.0",
+  "results": [
+    {
+      "id": "B01",
+      "name": "写文件后内容逐字节正确",
+      "kind": "base",
+      "status": "pass",
+      "detail": "write_file -\u003e 已创建 C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B01\\demo\\a.go（44 字节，4 行，utf-8, LF）",
+      "ms": 119
+    },
+    {
+      "id": "B02",
+      "name": "精确替换只改目标片段",
+      "kind": "base",
+      "status": "pass",
+      "detail": "write_file -\u003e 已创建 C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B02\\cfg.txt（18 字节，4 行，utf-8, LF）\nedit_file -\u003e 已修改 C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B02\\cfg.txt（18 字节 → 19 字节，保留 utf-8, LF）",
+      "ms": 27
+    },
+    {
+      "id": "B03",
+      "name": "补丁 dry_run 不落盘、正式应用生效",
+      "kind": "base",
+      "status": "pass",
+      "detail": "write_file -\u003e 已创建 C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B03\\main.go（46 字节，6 行，utf-8, LF）\napply_patch -\u003e 补丁校验通过（dry_run，未写盘）：1 个文件待改动 /  / 段落清单： /   #1 main.go · func main · +1/-1 /  / main.go / @@ +1 行 / -1 行 @@ /  package m\napply_patch -\u003e 补丁已应用，共写入 1 个文件： / - C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B03\\main.go /  / main.go / @@ +1 行 / -1 行 @@ /",
+      "ms": 27
+    },
+    {
+      "id": "B04",
+      "name": "grep 命中行号准确",
+      "kind": "base",
+      "status": "pass",
+      "detail": "write_file -\u003e 已创建 C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B04\\srv\\hand.go（47 字节，5 行，utf-8, LF）",
+      "ms": 11
+    },
+    {
+      "id": "B05",
+      "name": "大文件按 offset/limit 分段读取",
+      "kind": "base",
+      "status": "pass",
+      "detail": "write_file -\u003e 已创建 C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B05\\big.txt（2700 字节，301 行，utf-8, LF）",
+      "ms": 9
+    },
+    {
+      "id": "B06",
+      "name": "索引增量：写完文件后符号与行号同步",
+      "kind": "base",
+      "status": "pass",
+      "detail": "write_file -\u003e 已创建 C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B06\\pkg.go（44 字节，4 行，utf-8, LF）\n增量统计：dirty=1 parsed=1 reused=0",
+      "ms": 18
+    },
+    {
+      "id": "B07",
+      "name": "命令执行返回真实输出与退出状态",
+      "kind": "base",
+      "status": "pass",
+      "ms": 24
+    },
+    {
+      "id": "B08",
+      "name": "技能可被发现并加载正文",
+      "kind": "base",
+      "status": "pass",
+      "ms": 22
+    },
+    {
+      "id": "B09",
+      "name": "删除后工作区与索引一致",
+      "kind": "base",
+      "status": "pass",
+      "detail": "write_file -\u003e 已创建 C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B09\\tmp\\gone.txt（3 字节，1 行，utf-8, LF）\ndelete_path -\u003e 已删除 C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B09\\tmp\\gone.txt",
+      "ms": 24
+    },
+    {
+      "id": "B10",
+      "name": "嵌套目录写入并逐字节核对",
+      "kind": "base",
+      "status": "pass",
+      "detail": "write_file -\u003e 已创建 C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B10\\a\\b\\c\\nested.go（33 字节，4 行，utf-8, LF）",
+      "ms": 9
+    },
+    {
+      "id": "B11",
+      "name": "UTF-8 文件覆盖写入不丢内容",
+      "kind": "base",
+      "status": "pass",
+      "detail": "write_file -\u003e 已创建 C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B11\\notes\\utf8.txt（42 字节，3 行，utf-8, LF）\nwrite_file -\u003e 已更新 C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B11\\notes\\utf8.txt（52 字节，4 行，utf-8, LF）",
+      "ms": 25
+    },
+    {
+      "id": "B12",
+      "name": "分页读取边界与越界提示",
+      "kind": "base",
+      "status": "pass",
+      "ms": 2
+    },
+    {
+      "id": "B13",
+      "name": "目录列表按深度展开",
+      "kind": "base",
+      "status": "pass",
+      "ms": 5
+    },
+    {
+      "id": "B14",
+      "name": "glob 双星号只匹配目标类型",
+      "kind": "base",
+      "status": "pass",
+      "ms": 5
+    },
+    {
+      "id": "B15",
+      "name": "grep include 过滤文件类型",
+      "kind": "base",
+      "status": "pass",
+      "ms": 4
+    },
+    {
+      "id": "B16",
+      "name": "grep 正则命中行号准确",
+      "kind": "base",
+      "status": "pass",
+      "ms": 1
+    },
+    {
+      "id": "B17",
+      "name": "删除文件后重复删除被拒绝",
+      "kind": "base",
+      "status": "pass",
+      "detail": "write_file -\u003e 已创建 C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B17\\tmp\\gone.txt（3 字节，1 行，utf-8, LF）\ndelete_path -\u003e 已删除 C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B17\\tmp\\gone.txt",
+      "ms": 23
+    },
+    {
+      "id": "B18",
+      "name": "非唯一 old_string 拒绝编辑",
+      "kind": "base",
+      "status": "pass",
+      "ms": 2
+    },
+    {
+      "id": "B19",
+      "name": "二进制文件拒绝文本读取",
+      "kind": "base",
+      "status": "pass",
+      "ms": 1
+    },
+    {
+      "id": "B20",
+      "name": "补丁新增文件",
+      "kind": "base",
+      "status": "pass",
+      "detail": "apply_patch -\u003e 补丁已应用，共写入 1 个文件： / - C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B20\\docs\\new.md /  / docs/new.md（新建） / @@ +2 行",
+      "ms": 10
+    },
+    {
+      "id": "B21",
+      "name": "补丁多 hunk 同时生效",
+      "kind": "base",
+      "status": "pass",
+      "detail": "apply_patch -\u003e 补丁已应用，共写入 1 个文件： / - C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B21\\a.go /  / a.go / @@ +2 行 / -2 行 @@ /  pack",
+      "ms": 17
+    },
+    {
+      "id": "B22",
+      "name": "补丁 dry_run 不落盘",
+      "kind": "base",
+      "status": "pass",
+      "ms": 2
+    },
+    {
+      "id": "B23",
+      "name": "补丁按 hunk 选择应用",
+      "kind": "base",
+      "status": "pass",
+      "detail": "apply_patch -\u003e 补丁已应用，共写入 1 个文件： / - C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B23\\a.go /  / a.go / @@ +1 行 / -1 行 @@ /  pack",
+      "ms": 19
+    },
+    {
+      "id": "B24",
+      "name": "补丁目标缺失时报错",
+      "kind": "base",
+      "status": "pass",
+      "ms": 0
+    },
+    {
+      "id": "B25",
+      "name": "一次补丁新增多个文件",
+      "kind": "base",
+      "status": "pass",
+      "detail": "apply_patch -\u003e 补丁已应用，共写入 2 个文件： / - C:\\Users\\agent\\AppData\\Local\\Temp\\harness-eval-amd64\\B25\\one.txt / - C:\\Users\\agent\\AppData\\Local\\T",
+      "ms": 19
+    },
+    {
+      "id": "B26",
+      "name": "代码索引按符号定位",
+      "kind": "base",
+      "status": "pass",
+      "ms": 1
+    },
+    {
+      "id": "B27",
+      "name": "代码索引按文件列大纲",
+      "kind": "base",
+      "status": "pass",
+      "ms": 1
+    },
+    {
+      "id": "B28",
+      "name": "代码索引刷新后看到新符号",
+      "kind": "base",
+      "status": "pass",
+      "ms": 11
+    },
+    {
+      "id": "B29",
+      "name": "仓库地图识别模块与目录",
+      "kind": "base",
+      "status": "pass",
+      "ms": 6
+    },
+    {
+      "id": "B30",
+      "name": "项目记忆写入、检索、列举",
+      "kind": "base",
+      "status": "pass",
+      "detail": "memory_save -\u003e 已写入项目记忆：构建命令：在仓库根目录执行 go test ./... / 文件：- 2026-12-10 [build] 构建命令：在仓库根目录执行 go test ./... / ",
+      "ms": 0
+    },
+    {
+      "id": "B31",
+      "name": "命令输出与退出码回传",
+      "kind": "base",
+      "status": "pass",
+      "ms": 16
+    },
+    {
+      "id": "B32",
+      "name": "非零退出码原样返回",
+      "kind": "base",
+      "status": "pass",
+      "ms": 21
+    },
+    {
+      "id": "B33",
+      "name": "命令工作目录生效",
+      "kind": "base",
+      "status": "pass",
+      "ms": 13
+    },
+    {
+      "id": "B34",
+      "name": "全盘搜索命令被拦截",
+      "kind": "base",
+      "status": "pass",
+      "ms": 0
+    },
+    {
+      "id": "B35",
+      "name": "stdout/stderr 都回传",
+      "kind": "base",
+      "status": "pass",
+      "ms": 26
+    },
+    {
+      "id": "B36",
+      "name": "工作区外读取被路径守卫拦截",
+      "kind": "base",
+      "status": "pass",
+      "ms": 1
+    },
+    {
+      "id": "B37",
+      "name": "Go 测试通过闭环",
+      "kind": "base",
+      "status": "skip",
+      "detail": "未检测到可用的 Go 工具链，跳过需要编译的用例",
+      "ms": 0
+    },
+    {
+      "id": "B38",
+      "name": "Go 测试失败可定位用例",
+      "kind": "base",
+      "status": "skip",
+      "detail": "未检测到可用的 Go 工具链，跳过需要编译的用例",
+      "ms": 0
+    },
+    {
+      "id": "B39",
+      "name": "Go 诊断通过闭环",
+      "kind": "base",
+      "status": "skip",
+      "detail": "未检测到可用的 Go 工具链，跳过需要编译的用例",
+      "ms": 0
+    },
+    {
+      "id": "B40",
+      "name": "Go 诊断报告编译错误",
+      "kind": "base",
+      "status": "skip",
+      "detail": "未检测到可用的 Go 工具链，跳过需要编译的用例",
+      "ms": 0
+    },
+    {
+      "id": "B41",
+      "name": "命令超时后终止并报告",
+      "kind": "base",
+      "status": "pass",
+      "ms": 1080
+    },
+    {
+      "id": "A01",
+      "name": "Agent 新建 Go 项目并跑通测试",
+      "kind": "agent",
+      "status": "skip",
+      "detail": "未检测到可用的 Go 工具链，跳过需要编译的用例",
+      "ms": 0
+    },
+    {
+      "id": "A02",
+      "name": "Agent 读代码修复失败测试",
+      "kind": "agent",
+      "status": "skip",
+      "detail": "未检测到可用的 Go 工具链，跳过需要编译的用例",
+      "ms": 0
+    },
+    {
+      "id": "A03",
+      "name": "真实模型 Agent 新建 Go 项目",
+      "kind": "model",
+      "status": "skip",
+      "detail": "未配置模型 API Key，跳过端到端用例",
+      "ms": 0
+    }
+  ],
+  "pass": 37,
+  "fail": 0,
+  "skip": 7,
+  "pass_at_1": 1,
+  "base_pass_at_1": 1,
+  "model_pass_at_1": 0,
+  "agent_pass_at_1": 0,
+  "total_ms": 1734
+}
