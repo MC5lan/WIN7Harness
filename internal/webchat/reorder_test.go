@@ -62,6 +62,44 @@ func TestSessionReorderPersistsWithoutBumpingUpdated(t *testing.T) {
 	}
 }
 
+func TestSessionSwitchDoesNotReorderSidebar(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	store := &sessionStore{dir: t.TempDir()}
+	now := time.Now().Add(-time.Hour)
+	recA := &sessionRecord{ID: "a", Title: "A", Updated: now}
+	recB := &sessionRecord{ID: "b", Title: "B", Updated: now.Add(time.Minute)}
+	for _, rec := range []*sessionRecord{recA, recB} {
+		if err := writeSessionAt(store, rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	loaded, err := store.load("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &Backend{cfg: core.DefaultConfig(), store: store}
+	b.session = loaded
+
+	// 来回切换只应切换当前会话，不应刷新 Updated 或改变侧栏顺序。
+	for i, target := range []string{"b", "a", "b", "a"} {
+		st, err := b.selectSession(target)
+		if err != nil {
+			t.Fatalf("switch %d to %s: %v", i, target, err)
+		}
+		got := store.list()
+		if len(got) != 2 || got[0].ID != "b" || got[1].ID != "a" {
+			t.Fatalf("switch %d to %s reordered sessions: %+v", i, target, got)
+		}
+		if !got[0].Updated.Equal(recB.Updated) || !got[1].Updated.Equal(recA.Updated) {
+			t.Fatalf("switch %d to %s changed updated time: %+v", i, target, got)
+		}
+		sessions, ok := st["sessions"].([]map[string]interface{})
+		if !ok || len(sessions) != 2 || sessions[0]["id"] != "b" || sessions[1]["id"] != "a" {
+			t.Fatalf("switch %d to %s state order: %+v", i, target, st["sessions"])
+		}
+	}
+}
+
 func TestSessionReorderRejectsInvalidPayload(t *testing.T) {
 	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
 	b := &Backend{cfg: core.DefaultConfig(), store: &sessionStore{dir: t.TempDir()}}
