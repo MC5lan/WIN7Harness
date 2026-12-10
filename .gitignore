@@ -8,6 +8,8 @@
 *.syso
 *.zip
 release/*.zip
+# 官方插件包由索引固定整包哈希，必须入库
+!registry/plugins/*.zip
 
 # WebView2 Fixed Version 运行时（由 scripts/fetch_webview2.ps1 下载）
 /third_party/webview2/runtime/

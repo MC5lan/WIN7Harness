@@ -13,6 +13,7 @@
 #   PY=/path/to/python3 ./build.sh # 指定 Python 3（默认 python3）
 #   UPDATE_PUBKEY=... ./build.sh # 注入更新清单 Ed25519 公钥（正式发布必填）
 #   REQUIRE_SIGNED=1 ./build.sh  # 未注入公钥则拒绝构建（发布流水线用）
+#   PLUGIN_INDEX_URL=... PLUGIN_INDEX_PUBKEY=... ./build.sh # 覆盖官方插件索引（可选）
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -79,6 +80,14 @@ else
     exit 1
   fi
   echo "      !! 未设置 UPDATE_PUBKEY：本次构建跳过更新清单验签（仅开发）"
+fi
+if [ -n "${PLUGIN_INDEX_URL:-}" ]; then
+  LDFLAGS="$LDFLAGS -X win7harness/internal/plugin.DefaultIndexURL=$PLUGIN_INDEX_URL"
+  echo "      插件索引：已覆盖默认 URL"
+fi
+if [ -n "${PLUGIN_INDEX_PUBKEY:-}" ]; then
+  LDFLAGS="$LDFLAGS -X win7harness/internal/plugin.OfficialIndexPubkey=$PLUGIN_INDEX_PUBKEY"
+  echo "      插件索引：已覆盖官方公钥"
 fi
 for pair in "amd64:WIN7Harness-amd64.exe" "386:WIN7Harness-386.exe"; do
   arch=${pair%%:*}

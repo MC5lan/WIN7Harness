@@ -42,13 +42,14 @@ const (
 	OfficialIndexKeyID = "official"
 )
 
-// DefaultIndexURL 由构建时通过 -ldflags -X 注入；为空表示官方索引尚未上线。
-// 用户可显式配置私有源地址，空值绝不触发联网。
-var DefaultIndexURL = ""
+// DefaultIndexURL 是官方插件索引；构建可用 -ldflags -X 覆盖。
+// 用户可显式配置私有源地址；空值不会触发联网。
+var DefaultIndexURL = "https://raw.githubusercontent.com/MC5lan/WIN7Harness/main/registry/index.json"
 
-// OfficialIndexPubkey 是官方索引公钥（base64 原始 32 字节），由构建注入。
-// 为空时官方索引无法通过验签，避免开发构建误用未知索引。
-var OfficialIndexPubkey = ""
+// OfficialIndexPubkey 是官方索引公钥（base64 原始 32 字节）。
+// 对应私钥只保存在本机 keys/ 或发布密钥库中，不提交到仓库。
+// 校验失败或为空时，官方索引不会被信任；私有源公钥仍可显式导入。
+var OfficialIndexPubkey = "n30MknF8uH8aYiy3p7lqrhXuthDnOpM2oQBsUpMLqlQ="
 
 // Index 是市场索引的顶层结构。
 type Index struct {
