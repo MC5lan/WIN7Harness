@@ -289,6 +289,8 @@ type Backend struct {
 	pluginMu          sync.RWMutex
 	pluginInstallBusy atomic.Bool
 	marketBusy        atomic.Bool
+	pluginErrMu       sync.Mutex
+	pluginErrors      map[string]pluginErrorInfo
 
 	confirmMu   sync.Mutex
 	confirmGate sync.Mutex // 多会话并发时串行化确认弹窗，避免第二个请求被自动拒绝

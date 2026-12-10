@@ -70,6 +70,11 @@ func (b *Backend) pluginMarketView(idx *plugin.Index, st plugin.IndexStatus, war
 				"installed": false, "installed_version": "", "enabled": false,
 				"update": false, "compatible": false,
 			}
+			if e, ok := b.pluginErrorFor(p.ID); ok {
+				item["last_error"] = e.Message
+				item["last_error_stage"] = e.Stage
+				item["last_error_at"] = e.At
+			}
 			compatible := false
 			var selected plugin.IndexVersion
 			if latest, ok := plugin.SelectCompatibleVersion(idx, p.ID, "*"); ok {
@@ -173,6 +178,7 @@ func (b *Backend) pluginMarketRefresh() (map[string]interface{}, error) {
 		opts.Keys = keys
 		idx, st, err := plugin.FetchIndex(context.Background(), cfg, opts)
 		if err != nil {
+			err = plugin.NewError(plugin.StageDownload, "", "", "index", err)
 			b.dispatch("pluginMarketChanged", map[string]interface{}{
 				"ok": false, "error": err.Error(), "market": b.pluginMarketCached(),
 			})
@@ -291,10 +297,15 @@ func (b *Backend) pluginMarketPreview(id, version string) (map[string]interface{
 }
 
 // pluginMarketInstall 异步下载、校验并安装市场插件。
-func (b *Backend) pluginMarketInstall(id, version string) (map[string]interface{}, error) {
+func (b *Backend) pluginMarketInstall(id, version string) (out map[string]interface{}, err error) {
 	if b == nil || b.cfg == nil {
 		return nil, errors.New("配置未加载")
 	}
+	defer func() {
+		if err != nil {
+			b.recordPluginError(id, err)
+		}
+	}()
 	c, err := b.loadMarketIndex()
 	if err != nil {
 		return nil, err
@@ -359,11 +370,21 @@ func (b *Backend) pluginMarketInstall(id, version string) (map[string]interface{
 	}
 	core.SafeGo("webchat:plugin-market-install", func() {
 		defer b.pluginInstallBusy.Store(false)
+		defer func() {
+			if r := recover(); r != nil {
+				e := plugin.NewError(plugin.StageInstall, p.ID, v.Version, "install", fmt.Errorf("panic: %v", r))
+				b.recordPluginError(p.ID, e)
+				b.dispatch("pluginInstallDone", map[string]interface{}{
+					"ok": false, "id": p.ID, "version": v.Version, "upgrade": upgrade, "error": e.Error(),
+				})
+			}
+		}()
 		b.dispatch("pluginInstallProgress", map[string]interface{}{
 			"phase": "download", "id": p.ID, "version": v.Version, "received": 0, "total": v.Size,
 		})
 		inst, err := b.installMarketPackage(cfg, p, v, upgrade)
 		if err != nil {
+			b.recordPluginError(p.ID, err)
 			b.dispatch("pluginInstallDone", map[string]interface{}{
 				"ok": false, "id": p.ID, "version": v.Version, "upgrade": upgrade, "error": err.Error(),
 			})
@@ -428,14 +449,14 @@ func findInstalledPlugin(list []core.PluginConfig, id string) (core.PluginConfig
 
 func (b *Backend) installMarketPackage(cfg *core.Config, p plugin.IndexPlugin, v plugin.IndexVersion, upgrade bool) (*plugin.Installed, error) {
 	if cfg != nil && cfg.OfflineMode {
-		return nil, errors.New("离线模式：不下载插件")
+		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download", errors.New("离线模式：不下载插件"))
 	}
 	if err := plugin.EnsureDirs(); err != nil {
-		return nil, err
+		return nil, plugin.NewError(plugin.StageExtract, p.ID, v.Version, "extract", err)
 	}
 	tmp, err := os.CreateTemp(plugin.TmpDir(), "market-"+p.ID+"-")
 	if err != nil {
-		return nil, err
+		return nil, plugin.NewError(plugin.StageExtract, p.ID, v.Version, "extract", err)
 	}
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
@@ -446,22 +467,24 @@ func (b *Backend) installMarketPackage(cfg *core.Config, p plugin.IndexPlugin, v
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.Download, nil)
 	if err != nil {
 		tmp.Close()
-		return nil, err
+		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download", err)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
 		tmp.Close()
-		return nil, fmt.Errorf("下载失败：%w", err)
+		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download", fmt.Errorf("下载失败：%w", err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		tmp.Close()
-		return nil, fmt.Errorf("下载失败：HTTP %d", resp.StatusCode)
+		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download",
+			fmt.Errorf("下载失败：HTTP %d", resp.StatusCode))
 	}
 	total := resp.ContentLength
 	if total > pluginMarketDownloadMax {
 		tmp.Close()
-		return nil, fmt.Errorf("插件包超过 %d MB 上限", pluginMarketDownloadMax>>20)
+		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download",
+			fmt.Errorf("插件包超过 %d MB 上限", pluginMarketDownloadMax>>20))
 	}
 	h := sha256.New()
 	pw := &marketProgressWriter{
@@ -476,29 +499,32 @@ func (b *Backend) installMarketPackage(cfg *core.Config, p plugin.IndexPlugin, v
 	n, err := io.Copy(pw, io.LimitReader(resp.Body, pluginMarketDownloadMax+1))
 	closeErr := tmp.Close()
 	if err != nil {
-		return nil, fmt.Errorf("下载失败：%w", err)
+		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download", fmt.Errorf("下载失败：%w", err))
 	}
 	if closeErr != nil {
-		return nil, closeErr
+		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download", closeErr)
 	}
 	if n > pluginMarketDownloadMax {
-		return nil, fmt.Errorf("插件包超过 %d MB 上限", pluginMarketDownloadMax>>20)
+		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download",
+			fmt.Errorf("插件包超过 %d MB 上限", pluginMarketDownloadMax>>20))
 	}
 	got := hex.EncodeToString(h.Sum(nil))
 	if !strings.EqualFold(got, v.SHA256) {
-		return nil, fmt.Errorf("整包哈希不匹配：期望 %s，实际 %s", v.SHA256, got)
+		return nil, plugin.NewError(plugin.StageVerify, p.ID, v.Version, "package-hash",
+			fmt.Errorf("整包哈希不匹配：期望 %s，实际 %s", v.SHA256, got))
 	}
 	pv, err := plugin.PreviewArchive(tmpPath)
 	if err != nil {
-		return nil, fmt.Errorf("插件包校验失败：%w", err)
+		return nil, plugin.NewError(plugin.StageVerify, p.ID, v.Version, "preview", err)
 	}
 	if pv.ID != p.ID || pv.Version != v.Version {
-		return nil, fmt.Errorf("索引与插件包不一致：%s %s", pv.ID, pv.Version)
+		return nil, plugin.NewError(plugin.StageVerify, p.ID, v.Version, "preview",
+			fmt.Errorf("索引与插件包不一致：%s %s", pv.ID, pv.Version))
 	}
 
 	if upgrade {
 		if ok, reason := b.pluginLifecycleAllowed(); !ok {
-			return nil, errors.New(reason)
+			return nil, plugin.NewError(plugin.StageInstall, p.ID, v.Version, "upgrade", errors.New(reason))
 		}
 	}
 	opts := plugin.InstallOptions{
