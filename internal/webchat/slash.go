@@ -55,6 +55,10 @@ func (b *Backend) slash(text string) slashResult {
 		return slashResult{}
 	}
 	cmd := strings.ToLower(fields[0])
+	// 容忍手输/粘贴的重复前导斜杠（"//help" 按 "/help" 处理）。
+	for strings.HasPrefix(cmd, "//") {
+		cmd = cmd[1:]
+	}
 	rest := strings.TrimSpace(trimmed[len(fields[0]):])
 
 	switch cmd {

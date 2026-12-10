@@ -45,3 +45,21 @@ func TestSlashResumeWiresTurnLog(t *testing.T) {
 		t.Fatalf("resume 提示内容异常：%s", res.Send)
 	}
 }
+
+func TestSlashToleratesDuplicateLeadingSlash(t *testing.T) {
+	b := &Backend{workDir: t.TempDir()}
+	res := b.slash("//help")
+	if !res.Handled || !strings.Contains(res.Text, "可用命令") {
+		t.Fatalf("//help 应按 /help 处理：%+v", res)
+	}
+}
+
+func TestSlashListNameHasSingleSlash(t *testing.T) {
+	b := &Backend{workDir: t.TempDir()}
+	for _, it := range b.slashList() {
+		name, _ := it["name"].(string)
+		if !strings.HasPrefix(name, "/") || strings.HasPrefix(name, "//") {
+			t.Fatalf("命令名前导斜杠不规范：%q", name)
+		}
+	}
+}
