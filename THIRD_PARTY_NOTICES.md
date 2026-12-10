@@ -28,6 +28,19 @@ Go module cache（`$(go env GOMODCACHE)`）中查看。
 - `github.com/jchv/go-winloader`（ISC）随 go-webview2 静态链接。
 - 109 已停止安全更新；它只用于本地 UI 渲染，不用于打开外部网页。
 
+### Chromium 109 独立运行时
+
+- 由 `scripts/fetch_chromium109.ps1` 下载并随安装包分发，不提交到源码仓库
+  （`/third_party/chromium109/runtime/` 已 gitignore）。
+- 来源：Chromium 官方快照桶 `chromium-browser-snapshots`（`Win_x64`），
+  revision `1070054`，实测版本 `109.0.5414.0`；zip SHA256
+  `21796533e57b51ed8c6d20918a8735b2c0c794522255a1e34183e2d48ed9e19d`。
+- 许可：BSD-3-Clause。随包必须保留 `third_party/chromium109/LICENSE` 与本通知。
+- **官方快照桶没有 32 位 Windows 构建**（`Win_x86` 前缀为空），因此 32 位 Win7
+  不提供 Chromium，走 WebView2 x86（ADR-008）。
+- 109 是最后支持 Win7 SP1 的里程碑，已停止安全更新；只能作为本地自动化引擎，
+  不用于浏览不可信站点。
+
 ## 内置 tokenizer
 
 ### DeepSeek V4.1 BPE tokenizer
