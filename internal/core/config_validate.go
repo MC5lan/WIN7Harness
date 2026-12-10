@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
+
+var pluginIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,47}$`)
 
 // EnsureDirs 创建必要目录（数据目录、会话目录、工作目录）。
 func EnsureDirs(c *Config) error {
@@ -236,7 +239,37 @@ func (c *Config) Normalize() {
 		c.WorkDir = filepath.Join(home, "WIN7Harness-Workspace")
 		SetStartupWarning("原工作区不可用（" + err.Error() + "），已改回 " + c.WorkDir)
 	}
+	c.normalizePlugins()
 	c.Browser.Normalize()
+}
+
+// normalizePlugins 清理插件记录：去掉空项、非法 ID 与重复 ID。
+// 不自动启用任何插件，也不根据目录是否存在推断状态。
+func (c *Config) normalizePlugins() {
+	if len(c.Plugins) == 0 {
+		c.Plugins = nil
+		return
+	}
+	seen := make(map[string]bool, len(c.Plugins))
+	out := make([]PluginConfig, 0, len(c.Plugins))
+	for _, p := range c.Plugins {
+		id := strings.TrimSpace(p.ID)
+		version := strings.TrimSpace(p.Version)
+		if id == "" || version == "" || !pluginIDPattern.MatchString(id) {
+			continue
+		}
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		p.ID = id
+		p.Version = version
+		p.Previous = strings.TrimSpace(p.Previous)
+		p.Source = strings.TrimSpace(p.Source)
+		p.PubkeyFingerprint = strings.TrimSpace(p.PubkeyFingerprint)
+		out = append(out, p)
+	}
+	c.Plugins = out
 }
 
 // Normalize 规范化浏览器自动化配置，保证零值与非法输入安全回落。

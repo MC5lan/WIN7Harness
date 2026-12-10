@@ -157,6 +157,10 @@ func Start(spec core.MCPServer, mode ...string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 插件等本地服务可能需要把相对参数锚定在自己的目录；远程服务不用 Dir。
+	if dir := strings.TrimSpace(spec.Dir); dir != "" {
+		cmd.Dir = dir
+	}
 	cmd.Env = append(mcpBaseEnv(), spec.Env...)
 	cmd.Env = append(cmd.Env, "PYTHONIOENCODING=utf-8")
 	hideMCPWindow(cmd)
