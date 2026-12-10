@@ -1,5 +1,5 @@
 ---
-id: SPEC-015
+id: SPEC-029
 title: 官方签名索引与默认市场源
 status: done
 priority: P1
@@ -10,7 +10,7 @@ source:
 owner: unassigned
 ---
 
-# SPEC-015: 官方签名索引与默认市场源
+# SPEC-029: 官方签名索引与默认市场源
 
 ## 背景
 
