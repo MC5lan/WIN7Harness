@@ -1,0 +1,77 @@
+package core
+
+import (
+	"context"
+	"time"
+)
+
+// Timeouts 是三类独立超时。默认值按 SPEC-020 固定：选择器 5s、动作 8s、导航 30s。
+type Timeouts struct {
+	Locator    time.Duration
+	Action     time.Duration
+	Navigation time.Duration
+}
+
+// DefaultTimeouts 返回票据约定的默认值。
+func DefaultTimeouts() Timeouts {
+	return Timeouts{
+		Locator:    5 * time.Second,
+		Action:     8 * time.Second,
+		Navigation: 30 * time.Second,
+	}
+}
+
+// Normalize 把零值补成默认值，避免调用方漏填导致立即超时或无限等待。
+func (t Timeouts) Normalize() Timeouts {
+	d := DefaultTimeouts()
+	if t.Locator <= 0 {
+		t.Locator = d.Locator
+	}
+	if t.Action <= 0 {
+		t.Action = d.Action
+	}
+	if t.Navigation <= 0 {
+		t.Navigation = d.Navigation
+	}
+	return t
+}
+
+// EngineOptions 是打开一个引擎实例的参数。
+//
+// 字段来源：票据要求的超时覆盖、观测点，以及 BrowserConfig 里已有的执行路径、
+// headless 与白名单信息（供实现层复用，不在此处解释）。
+type EngineOptions struct {
+	Timeouts       Timeouts
+	Observer       Observer
+	Headless       bool
+	ExecutablePath string
+	UserDataDir    string
+	AllowedHosts   []string
+	ReadOnly       bool
+}
+
+// Normalize 补齐默认值。
+func (o EngineOptions) Normalize() EngineOptions {
+	o.Timeouts = o.Timeouts.Normalize()
+	if o.Observer == nil {
+		o.Observer = NopObserver{}
+	}
+	return o
+}
+
+// Engine 是一个浏览器进程（或等价后端）的句柄。
+//
+// 实现方可以是 chromium109、WebView2 适配器或未来的 Sidecar Playwright；
+// 调用方只依赖本接口。
+type Engine interface {
+	// Name 返回引擎标识，例如 "chromium109"、"webview2"、"fake"。
+	Name() string
+	// Timeouts 返回生效中的超时配置（含 normalize 后的默认值）。
+	Timeouts() Timeouts
+	// NewContext 创建隔离上下文；opt 为零值时使用引擎默认。
+	NewContext(ctx context.Context, opt ContextOptions) (Context, error)
+	// Contexts 返回当前存活的上下文。
+	Contexts() []Context
+	// Close 关闭引擎及其所有上下文。
+	Close(ctx context.Context) error
+}
