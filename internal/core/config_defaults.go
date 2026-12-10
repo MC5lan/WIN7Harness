@@ -38,6 +38,7 @@ func (c *Config) Clone() *Config {
 	}
 	cp.Hooks = append([]Hook(nil), c.Hooks...)
 	cp.Plugins = append([]PluginConfig(nil), c.Plugins...)
+	cp.PluginIndexKeys = append([]PluginIndexKey(nil), c.PluginIndexKeys...)
 	cp.Browser.AllowedHosts = append([]string(nil), c.Browser.AllowedHosts...)
 	cp.MCPServers = make([]MCPServer, len(c.MCPServers))
 	for i, m := range c.MCPServers {

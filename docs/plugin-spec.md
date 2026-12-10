@@ -1,7 +1,7 @@
 # WIN7 Harness 插件包规范
 
 > 状态：**v1（M1）已实现**：包、清单、安装/卸载、验签、权限、MCP 注册、生命周期守卫。
-> **§9 索引/市场为规划中**（SPEC-007/008）；依赖、升级回滚、运行时检测见对应 SPEC。
+> **§9 索引读取/缓存/验签（SPEC-007）已实现**；市场 UI（SPEC-008）、依赖、升级回滚、运行时检测见对应 SPEC。
 > 本文是插件作者与市场维护者的契约；需求见 [`requirements.md`](requirements.md)，取舍见 [`decisions.md`](decisions.md)。
 
 ## 1. 目标与术语
@@ -60,7 +60,7 @@ my-plugin.zip
 ```json
 {
   "schema_version": 1,
-  "id": "com.example.weather",
+  "id": "example-weather",
   "name": "天气工具",
   "version": "1.0.0",
   "description": "查询城市天气",
@@ -155,7 +155,7 @@ my-plugin.zip
   plugins\
     .tmp\                    # 安装/卸载临时目录（与目标同卷）
     .index\                  # 索引缓存（SPEC-007，规划中）
-    com.example.weather\
+    example-weather\
       1.0.0\
         harness-plugin.json
         plugin.sig.json
@@ -170,7 +170,7 @@ my-plugin.zip
 
 ```json
 {
-  "id": "com.example.weather",
+  "id": "example-weather",
   "version": "1.0.0",
   "enabled": false,
   "source": "local",
@@ -283,7 +283,7 @@ my-plugin.zip
 
 ## 9. 索引 index.json
 
-> 规划中（SPEC-007/008）。本节定义客户端将读取的格式，尚未实现。
+> 索引读取/缓存/验签已实现（SPEC-007）；市场浏览与一键安装 UI 规划中（SPEC-008）。
 
 ### 9.1 结构
 
@@ -293,7 +293,7 @@ my-plugin.zip
   "generated_at": "2026-12-09T00:00:00Z",
   "plugins": [
     {
-      "id": "com.example.weather",
+      "id": "example-weather",
       "name": "天气工具",
       "summary": "查询城市天气",
       "author": "example",
@@ -330,12 +330,13 @@ my-plugin.zip
 }
 ```
 
-- 官方公钥内置；私有源公钥必须显式导入并命名 `key_id`。
-- 签名缺失、未知 `key_id`、验签失败 → 拒绝使用该索引。
-- 开发模式放行时，UI 必须标记“未验证来源”。
-- 索引缓存：`plugins/.index/index.json` + `meta.json`（URL、ETag、时间）；二次请求带 `If-None-Match`/`If-Modified-Since`，304 复用缓存。
+- 官方公钥由构建注入（`OfficialIndexPubkey`）；私有源公钥必须显式导入并命名 `key_id`。
+- 签名缺失、未知 `key_id`、验签失败 → 拒绝使用该索引；`AllowUnsigned` 仅供开发模式，状态标记“未验证来源”。
+- 索引缓存：`plugins/.index/index.json`、`index.sig.json`、`meta.json`（URL、ETag、时间、验签状态）；二次请求带 `If-None-Match`/`If-Modified-Since`，304 复用缓存。
+- 网络/服务失败或离线模式：回退到上次**已验签**缓存并标记“离线/过期”；无缓存时返回明确错误。
 - 启动时不自动拉取；只有市场页/用户点击检查时触发。
 - 同 ID 多版本按 SemVer 选最高满足约束的稳定版；`yanked` 排除。
+- 配置：`plugin_index_url` 与 `plugin_index_keys:[{key_id,pubkey}]`；`official` 为保留 key_id。默认 URL/官方公钥为空时不联网。
 
 ## 10. 版本与兼容
 
@@ -382,7 +383,7 @@ hello-plugin/
 ```json
 {
   "schema_version": 1,
-  "id": "com.example.hello",
+  "id": "example-hello",
   "name": "Hello",
   "version": "1.0.0",
   "description": "最小 MCP 示例",
@@ -443,7 +444,7 @@ func main() {
 | 能力 | 状态 | 对应 SPEC |
 | :--- | :--- | :--- |
 | 包/清单/安装/卸载/验签/权限/启停/MCP 注册 | ✅ 已实现（M1） | SPEC-001 ~ 006 |
-| 索引拉取/缓存/验签 | 规划中 | SPEC-007 |
+| 索引拉取/缓存/验签 | ✅ 已实现（SPEC-007） | SPEC-007 |
 | 市场浏览/搜索/一键安装更新 | 规划中 | SPEC-008 |
 | 插件间依赖 | 规划中 | SPEC-009 |
 | 外部运行时检测 | 规划中 | SPEC-010 |

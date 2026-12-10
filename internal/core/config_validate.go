@@ -240,7 +240,35 @@ func (c *Config) Normalize() {
 		SetStartupWarning("原工作区不可用（" + err.Error() + "），已改回 " + c.WorkDir)
 	}
 	c.normalizePlugins()
+	c.normalizePluginIndex()
 	c.Browser.Normalize()
+}
+
+// normalizePluginIndex 清理索引地址与私有源公钥；official 为保留 key_id。
+func (c *Config) normalizePluginIndex() {
+	c.PluginIndexURL = strings.TrimSpace(c.PluginIndexURL)
+	if len(c.PluginIndexKeys) == 0 {
+		c.PluginIndexKeys = nil
+		return
+	}
+	seen := make(map[string]bool, len(c.PluginIndexKeys))
+	out := make([]PluginIndexKey, 0, len(c.PluginIndexKeys))
+	for _, k := range c.PluginIndexKeys {
+		id := strings.TrimSpace(k.KeyID)
+		pub := strings.TrimSpace(k.Pubkey)
+		if id == "" || pub == "" || strings.EqualFold(id, "official") {
+			continue
+		}
+		low := strings.ToLower(id)
+		if seen[low] {
+			continue
+		}
+		seen[low] = true
+		k.KeyID = id
+		k.Pubkey = pub
+		out = append(out, k)
+	}
+	c.PluginIndexKeys = out
 }
 
 // normalizePlugins 清理插件记录：去掉空项、非法 ID 与重复 ID。

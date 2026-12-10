@@ -39,6 +39,35 @@ func TestNormalizePlugins(t *testing.T) {
 	}
 }
 
+func TestPluginIndexKeysCloneAndNormalize(t *testing.T) {
+	c := &Config{
+		WorkDir:        t.TempDir(),
+		PluginIndexURL: "  https://example.com/index.json  ",
+		PluginIndexKeys: []PluginIndexKey{
+			{KeyID: "official", Pubkey: "reserved"},
+			{KeyID: " private ", Pubkey: " abc "},
+			{KeyID: "PRIVATE", Pubkey: "dup"},
+			{KeyID: "", Pubkey: "x"},
+			{KeyID: "empty", Pubkey: " "},
+		},
+	}
+	cp := c.Clone()
+	cp.PluginIndexKeys[0].KeyID = "changed"
+	if c.PluginIndexKeys[0].KeyID != "official" {
+		t.Fatal("Clone 应深拷贝 PluginIndexKeys")
+	}
+	c.Normalize()
+	if c.PluginIndexURL != "https://example.com/index.json" {
+		t.Fatalf("url=%q", c.PluginIndexURL)
+	}
+	if len(c.PluginIndexKeys) != 1 {
+		t.Fatalf("keys=%+v", c.PluginIndexKeys)
+	}
+	if c.PluginIndexKeys[0].KeyID != "private" || c.PluginIndexKeys[0].Pubkey != "abc" {
+		t.Fatalf("key=%+v", c.PluginIndexKeys[0])
+	}
+}
+
 func TestOldConfigWithoutPluginsLoads(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("WIN7HARNESS_HOME", home)

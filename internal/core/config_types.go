@@ -60,6 +60,13 @@ type PluginConfig struct {
 	PubkeyFingerprint string `json:"pubkey_fp,omitempty"`
 }
 
+// PluginIndexKey 是私有插件索引的受信任公钥。
+// key_id 为 official 的项会被忽略，官方公钥只能由构建注入。
+type PluginIndexKey struct {
+	KeyID  string `json:"key_id"`
+	Pubkey string `json:"pubkey"` // base64 原始 32 字节 Ed25519 公钥
+}
+
 // IsRemote 判断是否为远程 MCP。
 func (m MCPServer) IsRemote() bool { return m.URL != "" }
 
@@ -264,6 +271,10 @@ type Config struct {
 	MCPServers []MCPServer `json:"mcp_servers,omitempty"`
 	// Plugins 是已安装的工具插件记录；插件通过独立 MCP 进程提供工具。
 	Plugins []PluginConfig `json:"plugins,omitempty"`
+	// PluginIndexURL 是插件市场索引地址；空表示未配置，不自动联网。
+	PluginIndexURL string `json:"plugin_index_url,omitempty"`
+	// PluginIndexKeys 是私有索引的受信任公钥；key_id=official 的项会被忽略。
+	PluginIndexKeys []PluginIndexKey `json:"plugin_index_keys,omitempty"`
 
 	// PermMode 权限模式：ask（默认，写操作询问）/ auto（自动）/ plan（只读）。
 	PermMode string `json:"perm_mode,omitempty"`
