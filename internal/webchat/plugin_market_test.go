@@ -349,6 +349,18 @@ func TestPluginRecentErrorViews(t *testing.T) {
 	}
 }
 
+func TestPluginMarketDefaultsToOfficialIndex(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	b := &Backend{cfg: &core.Config{}}
+	view := b.pluginMarketCached()
+	if view["url"] != plugin.DefaultIndexURL || view["default_url"] != plugin.DefaultIndexURL {
+		t.Fatalf("market view=%+v", view)
+	}
+	if view["configured"] != true {
+		t.Fatalf("官方默认索引应视为已配置：%+v", view)
+	}
+}
+
 func TestPluginIndexSaveAndReset(t *testing.T) {
 	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
 	_, authorPub := testMarketPackage(t)

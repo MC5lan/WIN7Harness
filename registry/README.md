@@ -1,0 +1,112 @@
+# 官方插件索引
+
+这个目录是 WIN7 Harness 官方插件市场的静态索引和信任根。客户端只接受签名索引；索引签名使用 `key_id=official` 的 Ed25519 公钥，公钥内置在客户端源码的 `internal/plugin.OfficialIndexPubkey`。
+
+## 目录
+
+```text
+registry/
+├─ index.json                 # 官方索引（提交）
+├─ index.sig.json             # 索引签名，key_id=official（提交）
+├─ trust/
+│  ├─ index.pub               # 官方索引公钥（提交）
+│  ├─ index.keys              # official=BASE64，供 plugincheck 使用（提交）
+│  └─ example-author.pub      # 示例插件作者公钥（提交）
+└─ plugins/
+   └─ example-echo-1.0.0.zip  # 示例插件包（提交；含 amd64+386 双架构和 run.cmd）
+```
+
+私钥只放在仓库外或被 `.gitignore` 忽略的 `keys/` 目录：
+
+```text
+keys/
+├─ registry-index.key          # 官方索引签名私钥，绝不提交
+└─ registry-example-author.key # 示例作者私钥，绝不提交
+```
+
+> 本目录里的 `example-echo` 只是市场链路冒烟用例，不是生产插件。它用 `cmd.exe` 选择 amd64/386 两个内置 MCP 服务，所以同一个 ZIP 可在两种架构上安装。
+>
+> 当前公钥指纹：官方索引 `296bd9c246bfdbc9`，示例作者 `53a98e414547a526`。
+
+## 默认地址
+
+客户端默认索引地址：
+
+```text
+https://raw.githubusercontent.com/MC5lan/WIN7Harness/main/registry/index.json
+```
+
+国内镜像可手动改成：
+
+```text
+https://gitee.com/mc5lan/WIN7Harness/raw/main/registry/index.json
+```
+
+索引里的插件下载地址也必须使用可公开访问的 HTTPS 地址；当前示例指向：
+
+```text
+https://raw.githubusercontent.com/MC5lan/WIN7Harness/main/registry/plugins/example-echo-1.0.0.zip
+```
+
+## 重建 / 重新签名
+
+需要 Go 1.20.14：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-registry.ps1 `
+  -Go C:\go1.20.14\bin\go.exe
+```
+
+脚本会：
+
+1. 读取 `keys/registry-index.key` 与 `keys/registry-example-author.key`（缺失时默认失败；只有显式 `-GenKeys` 才生成新密钥，**会导致旧客户端无法验证新索引**）；
+2. 构建 amd64/386 示例 MCP 服务；
+3. 生成 `harness-plugin.json`、作者签名、双架构 ZIP；
+4. 写 `registry/index.json`，用 `key_id=official` 签名；
+5. 用 `cmd/plugincheck -offline` 自检索引、整包 SHA256、作者公钥和依赖。
+
+发布前必须确认：
+
+```powershell
+go run ./cmd/plugincheck -index registry\index.json `
+  -packages registry\plugins -keys registry\trust\index.keys -offline
+```
+
+## 本地验证
+
+`plugincheck` 只校验索引/签名/哈希；还要确认插件真的能启动并调用工具：
+
+```powershell
+go run ./cmd/plugine2e `
+  -zip registry\plugins\example-echo-1.0.0.zip `
+  -id example-echo -tool echo -text hi `
+  -home C:\win7h-go\w7h-e2e-official
+```
+
+Win7 上分别用 amd64/386 的 `plugine2e.exe` 跑一遍；示例包内的 `run.cmd` 会按架构选择对应 MCP 服务。
+
+## 当前验证状态
+
+- 2026-12-10：`plugincheck` 对 `index.json` + `index.sig.json` + ZIP 通过（`key_id=official`）。
+- 2026-12-10：`plugine2e` 在 Windows 11 宿主机上分别用 amd64 和 386（WOW64）跑通 `install → enable → echo:hi → disable → uninstall`；386 路径由 `run.cmd` 选择 `example-echo-386.exe`。
+- 尚未完成：默认 raw URL 在真实网络/Win7 VM 上的首次拉取、安装和断网缓存回归。推送 `registry/` 到 `main` 后应按 `docs/win7-plugin-validation-20261210.md` 的方式补一次。
+
+## 新增插件
+
+1. 按 [插件开发指南](../docs/plugin-development.md) 打包并签名；作者私钥不能入库。
+2. 把 ZIP 放到 `registry/plugins/`（或你自己的 HTTPS 托管），记下 SHA256 和 size。
+3. 在 `registry/index.json` 增加版本条目，填 `author_pubkey`、`download`、`sha256`、`size`、`permissions`、`dependencies`、`min_app_version`。
+4. 用 `scripts/build-registry.ps1` 或 `cmd/pluginsign` 重新签 `index.sig.json`。
+5. 跑 `plugincheck`，提 PR 并附 [审核清单](../docs/plugin-review-checklist.md) 要求的证据。
+6. 合并后确认 GitHub raw / Gitee raw 地址可访问；客户端只缓存**已验签**索引。
+
+## 密钥管理
+
+- 官方索引私钥是插件市场的信任根：泄露后可签发恶意索引。必须离线备份，最好放 CI secret 或硬件密钥库。
+- `registry/trust/index.pub` 与 `internal/plugin/index.go` 的 `OfficialIndexPubkey` 必须完全一致；`go test ./internal/plugin -run TestOfficial` 会检查。
+- 轮换索引密钥需要发布新版客户端内置新公钥；旧客户端无法验证新索引，这是 Ed25519 信任根的预期行为。
+- 作者私钥泄漏只影响该插件发布者，轮换后同 ID 升级会要求用户显式确认发布者变更。
+
+## 安全边界
+
+索引签名只证明“索引内容由官方私钥签发”，不证明插件代码安全。插件仍以当前用户权限运行，`permissions` 只是告知；市场审核、整包 SHA256 和作者签名共同构成供应链信任链，但不是沙箱。

@@ -213,6 +213,8 @@
       const builtinCopy = builtinRows.some(tr => tr.querySelector('[data-onclick^="copySkillForm"]'));
       check('skill-builtin-no-copy', builtinRows.length > 0 && !builtinCopy, builtinRows.length);
       check('plugin-market-entry', !!content.querySelector('#pluginIndexUrl') && !!content.querySelector('#pluginMarketList') && typeof window.pluginMarketRefresh === 'function');
+      const defaultMarketUrl = (($('pluginIndexUrl') || {}).value || '');
+      check('plugin-market-default-url', /^https:\/\//.test(defaultMarketUrl), defaultMarketUrl.slice(0, 120));
       check('plugin-market-offline-empty', !!$('pluginMarketList') && String($('pluginMarketList').textContent || '').trim().length > 0);
     }
     if (name === 'knowledge') {

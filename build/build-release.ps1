@@ -100,6 +100,14 @@ if ($env:UPDATE_PUBKEY) {
 } else {
     Write-Host "      !! 未设置 UPDATE_PUBKEY：本次构建跳过更新清单验签（仅开发）"
 }
+if ($env:PLUGIN_INDEX_URL) {
+    $ldflags += " -X win7harness/internal/plugin.DefaultIndexURL=$($env:PLUGIN_INDEX_URL)"
+    Write-Host "      插件索引：已覆盖默认 URL"
+}
+if ($env:PLUGIN_INDEX_PUBKEY) {
+    $ldflags += " -X win7harness/internal/plugin.OfficialIndexPubkey=$($env:PLUGIN_INDEX_PUBKEY)"
+    Write-Host "      插件索引：已覆盖官方公钥"
+}
 
 Push-Location $root
 try {

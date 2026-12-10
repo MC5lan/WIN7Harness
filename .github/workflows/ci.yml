@@ -31,6 +31,8 @@ jobs:
         run: go run ./cmd/depguard
       - name: 插件示例索引校验
         run: go run ./cmd/plugincheck -index docs/examples/index.json -packages docs/examples -keys docs/examples/keys/index.keys -offline
+      - name: 官方插件索引校验
+        run: go run ./cmd/plugincheck -index registry/index.json -packages registry/plugins -keys registry/trust/index.keys -offline
       - name: UI 静态审计
         run: |
           node scripts/audit_ui.js
