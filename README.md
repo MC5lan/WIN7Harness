@@ -378,7 +378,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
 | [使用说明](docs/使用说明.txt) | v3.6.0 历史手册；当前功能以 GUIDE 为准 |
 | [插件规范](docs/plugin-spec.md) | 插件包、清单、签名、索引与生命周期 |
 | [官方插件索引](registry/README.md) | 签名索引、信任根、构建/签名/上架流程 |
-| [插件需求与 SPEC](docs/specs/index.md) | 14 张插件票据、覆盖表与实现状态 |
+| [插件需求与 SPEC](docs/specs/index.md) | 15 张插件票据、覆盖表与实现状态 |
 | [插件开发](docs/plugin-development.md) | 作者打包、签名、上架与审核 |
 | [WebView2 UI](docs/webview2-ui.md) | 页面、Win7 验证与打包说明 |
 | [发布流程](docs/release-process.md) | 版本、tag、签名、Gitee 镜像与分片 |
