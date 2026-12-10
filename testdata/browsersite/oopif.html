@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: oopif</title>
+</head>
+<body>
+<h1 id="oopif-title">fixture 跨域 iframe</h1>
+<p>下面的 iframe 指向另一个端口（<span id="alt-origin">{{ALT_ORIGIN}}</span>），用于 OOPIF / 跨域定位场景。</p>
+
+<iframe id="cross-frame" src="{{ALT_ORIGIN}}/oopif-child.html" width="480" height="220" title="跨域子页面"></iframe>
+
+<h2>同源 iframe 对照</h2>
+<iframe id="same-frame" src="/oopif-child.html" width="480" height="160" title="同源子页面"></iframe>
+
+<pre id="oopif-status">等待子页面</pre>
+
+<script>
+(function () {
+  var frame = document.getElementById('cross-frame');
+  frame.addEventListener('load', function () {
+    document.getElementById('oopif-status').textContent = 'cross frame loaded';
+    window.__crossFrameLoaded = true;
+  });
+  window.__crossFrameLoaded = false;
+})();
+</script>
+</body>
+</html>

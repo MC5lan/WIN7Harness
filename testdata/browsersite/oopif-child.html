@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: oopif child</title>
+</head>
+<body>
+<h1 id="child-text">来自跨域 iframe</h1>
+<form id="child-form">
+  <label for="child-input">子页面输入</label>
+  <input id="child-input" name="child-input" type="text" placeholder="子页面">
+  <button id="child-btn" type="submit">子页面提交</button>
+</form>
+<pre id="child-result">未提交</pre>
+<script>
+(function () {
+  document.getElementById('child-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var v = document.getElementById('child-input').value;
+    document.getElementById('child-result').textContent = 'submitted:' + v;
+    window.__childSubmitted = v;
+  });
+})();
+</script>
+</body>
+</html>
