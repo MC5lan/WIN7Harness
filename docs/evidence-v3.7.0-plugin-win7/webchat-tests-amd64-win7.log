@@ -1,0 +1,21 @@
+=== RUN   TestPluginMCPEndToEnd
+    plugin_e2e_test.go:41: 未安装 python.exe，跳过端到端
+--- SKIP: TestPluginMCPEndToEnd (0.01s)
+=== RUN   TestPluginLifecycleAllowedWhenIdle
+--- PASS: TestPluginLifecycleAllowedWhenIdle (0.00s)
+=== RUN   TestPluginLifecycleBlockedByScheduler
+--- PASS: TestPluginLifecycleBlockedByScheduler (0.00s)
+=== RUN   TestPluginLifecycleBlockedByOneSession
+--- PASS: TestPluginLifecycleBlockedByOneSession (0.00s)
+=== RUN   TestPluginLifecycleBlockedByManySessions
+--- PASS: TestPluginLifecycleBlockedByManySessions (0.00s)
+=== RUN   TestPluginMarketUpgradeAndRollback
+--- PASS: TestPluginMarketUpgradeAndRollback (0.08s)
+=== RUN   TestPluginMarketCachedPreviewAndInstall
+--- PASS: TestPluginMarketCachedPreviewAndInstall (0.04s)
+=== RUN   TestPluginRecentErrorViews
+--- PASS: TestPluginRecentErrorViews (0.00s)
+=== RUN   TestPluginIndexSaveAndReset
+--- PASS: TestPluginIndexSaveAndReset (0.01s)
+PASS
+EXIT=0 
