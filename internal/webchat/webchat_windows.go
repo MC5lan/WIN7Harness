@@ -284,6 +284,12 @@ type Backend struct {
 	runtimesMu sync.Mutex
 	runtimes   map[string]*sessionRuntime
 
+	// pluginMu 串行化插件配置/目录变更（本地安装、市场安装、启停、卸载），
+	// 避免后台下载安装与界面操作同时改 b.cfg.Plugins。
+	pluginMu          sync.RWMutex
+	pluginInstallBusy atomic.Bool
+	marketBusy        atomic.Bool
+
 	confirmMu   sync.Mutex
 	confirmGate sync.Mutex // 多会话并发时串行化确认弹窗，避免第二个请求被自动拒绝
 	confirmCh   chan bool
@@ -376,6 +382,11 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("pluginInstallLocal", b.installPluginLocal)
 	_ = b.w.Bind("pluginToggle", b.togglePlugin)
 	_ = b.w.Bind("pluginUninstall", b.uninstallPlugin)
+	_ = b.w.Bind("pluginMarketRefresh", b.pluginMarketRefresh)
+	_ = b.w.Bind("pluginIndexSave", b.pluginIndexSave)
+	_ = b.w.Bind("pluginIndexReset", b.pluginIndexReset)
+	_ = b.w.Bind("pluginMarketPreview", b.pluginMarketPreview)
+	_ = b.w.Bind("pluginMarketInstall", b.pluginMarketInstall)
 	_ = b.w.Bind("automation", b.automation)
 	_ = b.w.Bind("addSchedule", b.addSchedule)
 	_ = b.w.Bind("addWatch", b.addWatch)

@@ -89,6 +89,8 @@ func (b *Backend) pluginEnablePreview(id string) (*plugin.InstallPreview, error)
 	if b.cfg == nil {
 		return nil, errors.New("配置未加载")
 	}
+	b.pluginMu.RLock()
+	defer b.pluginMu.RUnlock()
 	return plugin.PreviewInstalled(b.cfg, id)
 }
 
@@ -111,14 +113,18 @@ func (b *Backend) installPluginWithOptions(zipPath string, opts plugin.InstallOp
 	if b.cfg == nil {
 		return nil, errors.New("配置未加载")
 	}
+	b.pluginMu.Lock()
 	inst, err := plugin.InstallLocalWithOptions(zipPath, opts, b.cfg, func(c *core.Config) error {
 		return c.Save()
 	})
+	if err == nil {
+		core.PublishConfig(b.cfg)
+	}
+	b.pluginMu.Unlock()
 	if err != nil {
 		core.Logf("webchat: 插件安装失败：%v", err)
 		return nil, err
 	}
-	core.PublishConfig(b.cfg)
 	core.Logf("webchat: 插件已安装 %s %s（默认禁用）", inst.Manifest.ID, inst.Manifest.Version)
 	return b.pluginView(), nil
 }
@@ -131,12 +137,17 @@ func (b *Backend) togglePlugin(id string, enabled bool) (map[string]interface{},
 	if b.cfg == nil {
 		return nil, errors.New("配置未加载")
 	}
-	if err := plugin.SetEnabled(b.cfg, id, enabled, func(c *core.Config) error {
+	b.pluginMu.Lock()
+	err := plugin.SetEnabled(b.cfg, id, enabled, func(c *core.Config) error {
 		return c.Save()
-	}); err != nil {
+	})
+	if err == nil {
+		core.PublishConfig(b.cfg)
+	}
+	b.pluginMu.Unlock()
+	if err != nil {
 		return nil, err
 	}
-	core.PublishConfig(b.cfg)
 	if enabled {
 		if rec, ok := plugin.Find(b.cfg, id); ok {
 			if m, merr := plugin.ManifestFor(rec); merr == nil {
@@ -161,14 +172,19 @@ func (b *Backend) uninstallPlugin(id string) (map[string]interface{}, error) {
 		return nil, errors.New("配置未加载")
 	}
 	mcp.Shutdown()
-	if err := plugin.Uninstall(b.cfg, id, func(c *core.Config) error {
+	b.pluginMu.Lock()
+	err := plugin.Uninstall(b.cfg, id, func(c *core.Config) error {
 		return c.Save()
-	}); err != nil {
+	})
+	if err == nil {
+		core.PublishConfig(b.cfg)
+	}
+	b.pluginMu.Unlock()
+	if err != nil {
 		// 卸载失败时把其余插件重新拉起来，别让一次失败清空工具集。
 		b.bootMCP(false)
 		return nil, err
 	}
-	core.PublishConfig(b.cfg)
 	core.Logf("webchat: 插件已卸载 %s", id)
 	b.bootMCP(false)
 	b.restartActiveEngine()
@@ -184,6 +200,8 @@ func (b *Backend) restartActiveEngine() {
 
 // pluginView 返回已安装插件及其连接状态，供扩展页展示。
 func (b *Backend) pluginView() map[string]interface{} {
+	b.pluginMu.RLock()
+	defer b.pluginMu.RUnlock()
 	status := map[string]mcp.Status{}
 	for _, s := range mcp.Statuses() {
 		status[s.Name] = s

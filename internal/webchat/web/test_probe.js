@@ -212,6 +212,8 @@
       const builtinRows = Array.from(content.querySelectorAll('tbody tr')).filter(tr => tr.children[1] && tr.children[1].textContent.trim() === 'builtin');
       const builtinCopy = builtinRows.some(tr => tr.querySelector('[data-onclick^="copySkillForm"]'));
       check('skill-builtin-no-copy', builtinRows.length > 0 && !builtinCopy, builtinRows.length);
+      check('plugin-market-entry', !!content.querySelector('#pluginIndexUrl') && !!content.querySelector('#pluginMarketList') && typeof window.pluginMarketRefresh === 'function');
+      check('plugin-market-offline-empty', !!$('pluginMarketList') && String($('pluginMarketList').textContent || '').trim().length > 0);
     }
     if (name === 'knowledge') {
       check('settings-knowledge-import', !!content.querySelector('[data-onclick="importKnowledgeFiles()"]') && !!$('kbFileInput'));

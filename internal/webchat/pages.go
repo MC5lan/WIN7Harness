@@ -197,6 +197,7 @@ func (b *Backend) extensions() map[string]interface{} {
 		"memory":         len(core.LoadMemory(b.workDir)),
 		"plugins":        b.pluginView()["installed"],
 		"plugin_warning": plugin.SandboxWarning,
+		"plugin_market":  b.pluginMarketCached(),
 	}
 }
 

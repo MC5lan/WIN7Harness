@@ -15,6 +15,8 @@ func (b *Backend) mcpSpecs() ([]core.MCPServer, []string) {
 	if b.cfg == nil {
 		return nil, nil
 	}
+	b.pluginMu.RLock()
+	defer b.pluginMu.RUnlock()
 	specs := append([]core.MCPServer(nil), b.cfg.MCPServers...)
 	seen := make(map[string]bool, len(specs))
 	for _, s := range specs {
