@@ -1,0 +1,310 @@
+// Package core 定义浏览器内核的稳定契约：Engine / Context / Page / Frame /
+// Locator 五层接口、错误模型、超时配置与结构化观测点。
+//
+// 设计约束（见 docs/browser-core-decisions.md#ADR-003）：
+//   - 本包只依赖标准库，不得 import cdp/chromium/net/http/internal/tools，
+//     以便用 fake 实现驱动上层单测，也便于将来换成 Sidecar Playwright。
+//   - 接口签名一经冻结，后续里程碑只扩展结构体字段，不改方法签名。
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// Code 是稳定错误码，会出现在工具层 JSON 与日志里，取值不得随意变更。
+type Code string
+
+const (
+	// CodeTimeout：选择器/动作/导航等待超时。
+	CodeTimeout Code = "timeout"
+	// CodeStrictMode：选择器命中多个元素且未用 nth/first/last 收窄。
+	CodeStrictMode Code = "strict_mode_violation"
+	// CodeNotVisible：元素存在但不可见/不可编辑/未稳定。
+	CodeNotVisible Code = "not_visible"
+	// CodeDetached：元素或页面在执行过程中失效。
+	CodeDetached Code = "detached"
+	// CodeBlocked：元素被其它元素遮挡，无法接收事件。
+	CodeBlocked Code = "element_blocked"
+	// CodeInvalidSelector：选择器语法无法解析。
+	CodeInvalidSelector Code = "invalid_selector"
+	// CodeUnsupported：当前引擎不具备该能力（例如 WebView2 缺少隔离上下文）。
+	CodeUnsupported Code = "unsupported_capability"
+	// CodeUnknown：兜底，正常路径不应出现。
+	CodeUnknown Code = "unknown"
+	// CodeCanceled：调用方 context 被取消或自身超时，不是浏览器侧等待超时。
+	// 加入原因：SPEC-026 需要把"用户取消"和"等待超时"映射成不同 hint，
+	// 若统一报 timeout 会让工具层给出错误建议。
+	CodeCanceled Code = "canceled"
+	// CodeNavigation：导航失败（DNS、连接重置、协议错误），对应 SPEC-025 AC-5。
+	CodeNavigation Code = "navigation_failed"
+)
+
+// PwError 是浏览器内核的统一错误载体。
+//
+// 字段保持可读，同时通过 Code() 暴露稳定错误码；用 Kind 而不是 Code 做字段名，
+// 是为了让 Code() 方法可以占住这个名字。
+type PwError struct {
+	Kind     Code
+	Op       string
+	Selector string
+	Cause    error
+	Hint     string
+	Timeout  time.Duration
+	Elapsed  time.Duration
+}
+
+func (e PwError) Error() string {
+	var b strings.Builder
+	b.WriteString("browser")
+	if e.Op != "" {
+		b.WriteString(" " + e.Op)
+	}
+	kind := e.Kind
+	if kind == "" {
+		kind = CodeUnknown
+	}
+	b.WriteString(": " + string(kind))
+	if e.Selector != "" {
+		b.WriteString(" selector=" + quoteSelector(e.Selector))
+	}
+	if e.Elapsed > 0 || e.Timeout > 0 {
+		fmt.Fprintf(&b, " (elapsed=%s timeout=%s)", e.Elapsed.Round(time.Millisecond), e.Timeout.Round(time.Millisecond))
+	}
+	if e.Cause != nil {
+		msg := e.Cause.Error()
+		// Cause 本身也是 PwError 时，它的文案已带"；建议：…"，
+		// 直接拼接会出现两条建议（例如 timeout 包着 not_visible）。
+		if causePe, ok := AsPwError(e.Cause); ok && causePe.Hint != "" {
+			msg = strings.TrimSuffix(msg, "；建议："+causePe.Hint)
+		}
+		b.WriteString(": " + msg)
+	}
+	if e.Hint != "" {
+		b.WriteString("；建议：" + e.Hint)
+	}
+	return b.String()
+}
+
+// Code 返回稳定错误码。
+func (e PwError) Code() Code {
+	if e.Kind == "" {
+		return CodeUnknown
+	}
+	return e.Kind
+}
+
+func (e PwError) Unwrap() error { return e.Cause }
+
+// 五类具体错误。分开定义是为了让调用方能用 errors.As 精确判别，
+// 而不是每次都比较字符串。
+type (
+	// TimeoutError：等待超时。
+	TimeoutError struct{ PwError }
+	// StrictModeError：选择器多匹配。
+	StrictModeError struct{ PwError }
+	// NotVisibleError：元素不可见/不可编辑/不稳定。
+	NotVisibleError struct{ PwError }
+	// DetachedError：元素或页面已失效。
+	DetachedError struct{ PwError }
+	// BlockedError：元素被遮挡。
+	BlockedError struct{ PwError }
+)
+
+// NewTimeout 构造超时错误；elapsed 与 timeout 用于日志与提示。
+func NewTimeout(op, selector string, elapsed, timeout time.Duration) *TimeoutError {
+	return &TimeoutError{PwError{
+		Kind:     CodeTimeout,
+		Op:       op,
+		Selector: selector,
+		Timeout:  timeout,
+		Elapsed:  elapsed,
+		Hint:     "放宽 timeout、确认页面已加载，或改用更稳的选择器",
+	}}
+}
+
+// NewStrictMode 构造严格模式错误。
+func NewStrictMode(op, selector string, matches int) *StrictModeError {
+	return &StrictModeError{PwError{
+		Kind:     CodeStrictMode,
+		Op:       op,
+		Selector: selector,
+		Cause:    fmt.Errorf("选择器命中 %d 个元素", matches),
+		Hint:     "用 nth/first/last 收窄，或换成更精确的选择器",
+	}}
+}
+
+// NewNotVisible 构造不可见错误。
+func NewNotVisible(op, selector, reason string) *NotVisibleError {
+	return &NotVisibleError{PwError{
+		Kind:     CodeNotVisible,
+		Op:       op,
+		Selector: selector,
+		Cause:    errors.New(reason),
+		Hint:     "等待元素可见/启用，或检查 CSS（display/visibility/opacity）",
+	}}
+}
+
+// NewDetached 构造失效错误。
+func NewDetached(op, selector, reason string) *DetachedError {
+	return &DetachedError{PwError{
+		Kind:     CodeDetached,
+		Op:       op,
+		Selector: selector,
+		Cause:    errors.New(reason),
+		Hint:     "页面已跳转或元素已重建，请重新定位",
+	}}
+}
+
+// NewBlocked 构造遮挡错误。
+func NewBlocked(op, selector, blocker string) *BlockedError {
+	return &BlockedError{PwError{
+		Kind:     CodeBlocked,
+		Op:       op,
+		Selector: selector,
+		Cause:    fmt.Errorf("被 %s 遮挡", blocker),
+		Hint:     "关闭遮罩层，或用 force 跳过遮挡检查",
+	}}
+}
+
+// NewInvalidSelector 构造选择器语法错误。
+func NewInvalidSelector(op, selector, reason string) *PwError {
+	return &PwError{
+		Kind:     CodeInvalidSelector,
+		Op:       op,
+		Selector: selector,
+		Cause:    errors.New(reason),
+		Hint:     "支持 css=/xpath=/text=/role=/label=/placeholder=/alt=/title=/testid=",
+	}
+}
+
+// NewUnsupported 构造能力缺失错误。
+func NewUnsupported(op, capability string) *PwError {
+	return &PwError{
+		Kind:  CodeUnsupported,
+		Op:    op,
+		Cause: fmt.Errorf("引擎不支持 %s", capability),
+		Hint:  "改用 engine=chromium109，或降级到不依赖该能力的路径",
+	}
+}
+
+// NewCanceled 构造"调用方取消"错误。
+//
+// Cause 保留 context 的原始错误，因此调用方仍可用 errors.Is(err, context.Canceled)
+// 判断；Kind 是 CodeCanceled 而非 CodeTimeout，避免工具层把取消当成超时重试。
+func NewCanceled(op, selector string, cause error) *PwError {
+	if cause == nil {
+		cause = context.Canceled
+	}
+	return &PwError{
+		Kind:     CodeCanceled,
+		Op:       op,
+		Selector: selector,
+		Cause:    cause,
+		Hint:     "操作被调用方取消：确认是否需要继续等待，或调大 timeout",
+	}
+}
+
+// NewNavigation 构造导航失败错误（SPEC-025 AC-5）。
+//
+// target 放进 Selector 字段，便于日志里直接看出失败的 URL。
+func NewNavigation(op, target string, cause error) *PwError {
+	return &PwError{
+		Kind:     CodeNavigation,
+		Op:       op,
+		Selector: target,
+		Cause:    cause,
+		Hint:     "检查 URL、代理与网络连通性；404/500 属于正常响应，不报此错",
+	}
+}
+
+// NewClosed 构造"资源已关闭"错误。
+//
+// 错误码沿用 detached（SPEC-024 AC-2 要求关闭 page 后操作返回 ErrDetached），
+// 但 hint 改成"重新打开"，避免把"引擎已关闭"误导成"元素被重建"。
+func NewClosed(op, what string) *DetachedError {
+	return &DetachedError{PwError{
+		Kind:  CodeDetached,
+		Op:    op,
+		Cause: errors.New(what + "已关闭"),
+		Hint:  "重新打开页面/上下文/引擎后再操作",
+	}}
+}
+
+// AsPwError 取出错误链中的 *PwError（任意具体类型都能命中）。
+func AsPwError(err error) (*PwError, bool) {
+	var direct *PwError
+	if errors.As(err, &direct) {
+		return direct, true
+	}
+	var (
+		timeout *TimeoutError
+		strict  *StrictModeError
+		notVis  *NotVisibleError
+		detach  *DetachedError
+		blocked *BlockedError
+	)
+	switch {
+	case errors.As(err, &timeout):
+		return &timeout.PwError, true
+	case errors.As(err, &strict):
+		return &strict.PwError, true
+	case errors.As(err, &notVis):
+		return &notVis.PwError, true
+	case errors.As(err, &detach):
+		return &detach.PwError, true
+	case errors.As(err, &blocked):
+		return &blocked.PwError, true
+	}
+	return nil, false
+}
+
+// IsCode 判断错误链中是否含指定错误码。
+func IsCode(err error, code Code) bool {
+	if err == nil {
+		return false
+	}
+	if e, ok := AsPwError(err); ok {
+		if e.Code() == code {
+			return true
+		}
+	}
+	var (
+		timeout *TimeoutError
+		strict  *StrictModeError
+		notVis  *NotVisibleError
+		detach  *DetachedError
+		blocked *BlockedError
+	)
+	switch code {
+	case CodeTimeout:
+		return errors.As(err, &timeout)
+	case CodeStrictMode:
+		return errors.As(err, &strict)
+	case CodeNotVisible:
+		return errors.As(err, &notVis)
+	case CodeDetached:
+		return errors.As(err, &detach)
+	case CodeBlocked:
+		return errors.As(err, &blocked)
+	}
+	return false
+}
+
+// quoteSelector 截断并引用选择器，避免日志被超长选择器刷屏。
+//
+// 按 rune 截断而不是按字节，避免把中文/emoji 切成半个字符
+// （strconv.Quote 虽然会转义，但日志里会出现 \xe4\xbd 这类噪音）。
+func quoteSelector(sel string) string {
+	const max = 256
+	if utf8.RuneCountInString(sel) > max {
+		runes := []rune(sel)
+		sel = string(runes[:max]) + "…"
+	}
+	return strconv.Quote(sel)
+}
