@@ -135,6 +135,8 @@ var defaultToolMeta = map[string]Tool{
 	"toolchain":            {Category: "analysis", Effects: EffectRead | EffectExec, Trust: "system"},
 	"datatable":            {Category: "analysis", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project"},
 	"word_doc":             {Category: "office", Effects: EffectRead | EffectWrite | EffectExec, Trust: "project"},
+	"excel_sheet":          {Category: "office", Effects: EffectRead | EffectWrite | EffectExec, Trust: "project"},
+	"ppt_deck":             {Category: "office", Effects: EffectRead | EffectWrite | EffectExec, Trust: "project"},
 	"visio_draw":           {Category: "office", Effects: EffectRead | EffectWrite | EffectExec, Trust: "project"},
 	"quality":              {Category: "analysis", Effects: EffectRead | EffectWrite | EffectExec | EffectHarnessState, Trust: "project"},
 	"read_image":           {Category: "multimodal", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project"},
