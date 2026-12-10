@@ -1,0 +1,7 @@
+BuildNumber=7601
+Caption=Microsoft Windows 7 Ultimate
+OSArchitecture=64-bit
+Version=6.1.7601
+Manufacturer=innotek GmbH
+Model=VirtualBox
+TotalPhysicalMemory=4294500352

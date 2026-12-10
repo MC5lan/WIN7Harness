@@ -1,0 +1,1361 @@
+{
+  "ok": true,
+  "started": "2026-12-10T08:26:56.222Z",
+  "duration_ms": 22981,
+  "user_agent": "Mozilla/5.0 (Windows NT 6.1; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36 Edg/109.0.1518.78",
+  "checks": [
+    {
+      "name": "page-loaded",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "css-applied",
+      "ok": true,
+      "detail": "grid"
+    },
+    {
+      "name": "bindings-ready",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "backend.state",
+      "ok": true,
+      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"\",\"note\":\"尚未配置模型端点和 API Key。请先在设置里配置并保存，保存后会自动生效。\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go "
+    },
+    {
+      "name": "initial-not-ready",
+      "ok": true,
+      "detail": "尚未配置模型端点和 API Key。请先在设置里配置并保存，保存后会自动生效。"
+    },
+    {
+      "name": "onboarding-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "composer-editable",
+      "ok": true,
+      "detail": "probe input"
+    },
+    {
+      "name": "composer-attachments",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mcp-reload-binding",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "group-bindings",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "context-bindings",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "assist-bindings",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "backend.context-list",
+      "ok": true,
+      "detail": "{\"commands\":[],\"files\":[{\"dir\":true,\"name\":\".harness/\"}],\"knowledge\":[],\"sessions\":[{\"group\":\"\",\"id\":\"web-1796891213264966700-1\",\"title\":\"新会话\"}],\"skills\":[{\"desc\":\"先复现、再定位、最后修根因的缺陷处理流程\",\"name\":\"bug-repro\",\"scope\":\"builti"
+    },
+    {
+      "name": "context-list-shape",
+      "ok": true,
+      "detail": "commands,files,knowledge,sessions,skills"
+    },
+    {
+      "name": "backend.slash-list",
+      "ok": true,
+      "detail": "[{\"desc\":\"显示可用命令\",\"name\":\"/help\",\"scope\":\"builtin\"},{\"desc\":\"新建会话\",\"name\":\"/new\",\"scope\":\"builtin\"},{\"desc\":\"设置\",\"name\":\"/settings\",\"scope\":\"builtin\"},{\"desc\":\"模型与上下文\",\"name\":\"/model\",\"scope\":\"builtin\"},{\"desc\":\"工作目录\",\"n"
+    },
+    {
+      "name": "slash-list-count",
+      "ok": true,
+      "detail": "21"
+    },
+    {
+      "name": "composer-group-chip",
+      "ok": true,
+      "detail": "BUTTON"
+    },
+    {
+      "name": "group-menu-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "group-menu-search",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "group-menu-count",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "group-menu-actions",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "group-menu-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "groupchip-chevron-direction",
+      "ok": true,
+      "detail": "matrix(0, 1, -1, 0, 0, 0) -> matrix(0, -1, 1, 0, 0, 0)"
+    },
+    {
+      "name": "composer-at-button-removed",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "notice-bell",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "perm-chip-cycle",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "composer-attachment-drop",
+      "ok": true,
+      "detail": "probe-note.txt16 B"
+    },
+    {
+      "name": "composer-attachment-input",
+      "ok": true,
+      "detail": "probe-picked.txt17 B"
+    },
+    {
+      "name": "composer-send-before-config-opens-settings",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "nav-assistants",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "nav-assistants-keeps-sidebar",
+      "ok": true,
+      "detail": "flex"
+    },
+    {
+      "name": "nav-automation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "nav-automation-keeps-sidebar",
+      "ok": true,
+      "detail": "flex"
+    },
+    {
+      "name": "nav-settings",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "nav-settings-hides-sidebar",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "nav-chat",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "nav-chat-no-duplicate-item",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "automation-schedule-form",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "automation-watch-form",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "automation-runs-card",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "automation-taskrun-binding",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "automation-schedule-add",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "assistants-page",
+      "ok": true,
+      "detail": "把重复的工作交给角色内置助理可按需启用或禁用；自定义专家从技能和子代理里来；连接器负责外部工具。助理 13/13 个内置技能已启用bug-repro先复现、再定位、最后修根因的缺陷处理流程内置技能 ·"
+    },
+    {
+      "name": "assistants-cards",
+      "ok": true,
+      "detail": "16"
+    },
+    {
+      "name": "assistants-bindings",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "agent-modal-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "agent-saved",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "agent-deleted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "backend.task-board",
+      "ok": true,
+      "detail": "{\"done\":0,\"goal\":null,\"goal_run\":\"\",\"phase\":\"\",\"running\":0,\"todos\":[],\"total\":0}"
+    },
+    {
+      "name": "task-board-binding",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "task-panel-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "task-panel-render",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "task-badge",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "task-panel-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-full-window",
+      "ok": true,
+      "detail": "none/1264/1264"
+    },
+    {
+      "name": "settings-brand",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "settings-tabs-count",
+      "ok": true,
+      "detail": "18"
+    },
+    {
+      "name": "settings-model",
+      "ok": true,
+      "detail": "接入方式 OpenAI Chat Completions 兼容端点提供方OpenCode Go / Go Plus自定义 OpenAI 兼容端点本地模型（Oll"
+    },
+    {
+      "name": "settings-controls-model",
+      "ok": true,
+      "detail": "23"
+    },
+    {
+      "name": "settings-network",
+      "ok": true,
+      "detail": "网络与证书代理跟随系统直连手动手动代理补充根证书（PEM）选择证书网络超时30 秒 · 快速失败1 分钟2 分钟5 分钟 · 默认10 分钟15 分钟连接模型端"
+    },
+    {
+      "name": "settings-controls-network",
+      "ok": true,
+      "detail": "18"
+    },
+    {
+      "name": "settings-perm",
+      "ok": true,
+      "detail": "权限与审批 程序侧闸门，优先于模型提示词审批模式每次确认自动执行只读计划auto 仍会对删除、复制、解释器等中高危操作确认。确认弹窗里点「本会话不再询问」可记住"
+    },
+    {
+      "name": "settings-controls-perm",
+      "ok": true,
+      "detail": "6"
+    },
+    {
+      "name": "settings-auto",
+      "ok": true,
+      "detail": "自动化执行自动验证auto（改完跑构建/测试）off子任务并行上限1 · 串行23 · 推荐468 · 最多并行越多越快，但也更吃网络与 token 预算。工具"
+    },
+    {
+      "name": "settings-controls-auto",
+      "ok": true,
+      "detail": "6"
+    },
+    {
+      "name": "settings-usage",
+      "ok": true,
+      "detail": "本会话跨会话洞察$ USD¥ CNY单价与预算本会话用量与成本尚未配置模型或当前会话没有可用引擎。去配置模型查看跨会话洞察（1 个会话）"
+    },
+    {
+      "name": "settings-controls-usage",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "name": "settings-budget",
+      "ok": true,
+      "detail": "预算与成本单会话花费上限（美元，0=不限）单会话 token 上限不限100K · 轻量250K500K · 常规1M · 长会话2M5M · 超大达到上限会停"
+    },
+    {
+      "name": "settings-controls-budget",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "settings-look",
+      "ok": true,
+      "detail": "外观与交互 与 GDI 暖纸 / 深色 / 高对比主题同源主题浅色 · 暖纸深色 · 暖炭高对比对话字号80% · 紧凑90%100% · 默认110%125%"
+    },
+    {
+      "name": "settings-controls-look",
+      "ok": true,
+      "detail": "10"
+    },
+    {
+      "name": "settings-workspace",
+      "ok": true,
+      "detail": "工作区 C:\\Users\\agent\\WIN7Harness-WorkspaceGit未检测到 Git 或不是仓库配置文件C:\\Users\\agent\\AppD"
+    },
+    {
+      "name": "settings-controls-workspace",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "settings-knowledge",
+      "ok": true,
+      "detail": "资料库 0 个文档支持 UTF-8 / GBK 纯文本、Markdown 和代码文件；单文件 ≤ 4 MB。导入会复制到本机资料库，输入 @资料库: 时按需读取"
+    },
+    {
+      "name": "settings-controls-knowledge",
+      "ok": true,
+      "detail": "5"
+    },
+    {
+      "name": "settings-knowledge-import",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-knowledge-search",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-research",
+      "ok": true,
+      "detail": "深度研究 空闲后台用独立引擎搜索和抓取来源，生成带引用的 Markdown 报告；不会打断当前会话。研究过程只读，报告保存到本机。新建研究打开报告目录问题 / "
+    },
+    {
+      "name": "settings-controls-research",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "settings-research-entry",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-research-list",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-extensions",
+      "ok": true,
+      "detail": "技能 13/13 个已启用名称范围状态说明操作bug-reprobuiltin已启用先复现、再定位、最后修根因的缺陷处理流程禁用context-recovery"
+    },
+    {
+      "name": "settings-controls-extensions",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "skill-builtin-no-copy",
+      "ok": true,
+      "detail": "13"
+    },
+    {
+      "name": "plugin-market-entry",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plugin-market-offline-empty",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-sessions",
+      "ok": true,
+      "detail": "会话归档 0 个全部恢复没有匹配的已归档会话"
+    },
+    {
+      "name": "settings-controls-sessions",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "settings-remote",
+      "ok": true,
+      "detail": "远程指挥台 已停止当前未启动。配置端口 8765，监听范围：仅本机，协议：HTTP。启动指挥台安全边界远程端只能查看状态、发送一句话、停止任务；不能直接改配置或"
+    },
+    {
+      "name": "settings-controls-remote",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "settings-browser",
+      "ok": true,
+      "detail": "运行状态 未启动（按需拉起）\n        \n          可用引擎自动 → 随包 WebView2 109\n          登录态目录尚无保存的登"
+    },
+    {
+      "name": "settings-controls-browser",
+      "ok": true,
+      "detail": "19"
+    },
+    {
+      "name": "settings-compare",
+      "ok": true,
+      "detail": "左侧会话新会话 · 12-10 16:26右侧会话新会话 · 12-10 16:26比较新会话 左侧空会话。右侧没有选择会话。"
+    },
+    {
+      "name": "settings-controls-compare",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "name": "settings-diagnostics",
+      "ok": true,
+      "detail": "离线自检在客户机当前环境中运行 77 项自检，覆盖沙箱、工具、权限、索引、后台任务、远程台和更新校验。自检不会调用模型，可能创建一个临时工作区。运行自检"
+    },
+    {
+      "name": "settings-controls-diagnostics",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "settings-notices",
+      "ok": true,
+      "detail": "启动与配置没有未处理的启动恢复提示。后台任务失败时间任务状态原因没有失败的后台任务。打开自动化更新检查更新导入本地更新包更新包会校验 SHA256/签名或架构；"
+    },
+    {
+      "name": "settings-controls-notices",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "name": "settings-notices-diagnostic-export",
+      "ok": true,
+      "detail": "启动与配置没有未处理的启动恢复提示。后台任务失败时间任务状态原因没有失败的后台任务。打开自动化更新检查更新导入本地更新包更新包会校验 SHA256/签名或架构；纯内网可导入本地 .exe/.zip 更新包。安装会关闭当前程序并自动重启。异常"
+    },
+    {
+      "name": "settings-tools",
+      "ok": true,
+      "detail": "关于版本WIN7 Harness v3.7.0WebView2 运行时C:\\Users\\agent\\AppData\\Local\\Programs\\WIN7Har"
+    },
+    {
+      "name": "settings-controls-tools",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "backend.knowledge-import",
+      "ok": true,
+      "detail": "{\"added\":1,\"dir\":\"C:\\\\Users\\\\agent\\\\AppData\\\\Local\\\\Temp\\\\w7h-ui-offline-error-final\\\\knowledge\",\"docs\":[{\"added\":\"12-10 16:27\",\"chars\":26,\"id\":\"kb-1\",\"name\":\"probe-kb.txt\",\"preview\":\"probe knowledge searchable\",\"size\":2"
+    },
+    {
+      "name": "knowledge-import-count",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "backend.knowledge-search",
+      "ok": true,
+      "detail": "[{\"id\":\"kb-1\",\"name\":\"probe-kb.txt\",\"snippet\":\"probe knowledge searchable\"}]"
+    },
+    {
+      "name": "knowledge-search-hit",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "backend.context-list-kb",
+      "ok": true,
+      "detail": "{\"commands\":[],\"files\":[{\"dir\":true,\"name\":\".harness/\"}],\"knowledge\":[{\"chars\":26,\"desc\":\"probe knowledge searchable\",\"id\":\"kb-1\",\"name\":\"probe-kb.txt\"}],\"sessions\":[{\"group\":\"\",\"id\":\"web-1796891213264966700-1\",\"title\":\""
+    },
+    {
+      "name": "context-knowledge-list",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "knowledge-row-render",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "assist-knowledge-panel",
+      "ok": true,
+      "detail": " probe-kb.txtprobe knowledge searchable"
+    },
+    {
+      "name": "assist-knowledge-mention",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "knowledge-doc-modal",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "knowledge-deleted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "backend.research-list",
+      "ok": true,
+      "detail": "{\"busy\":false,\"dir\":\"C:\\\\Users\\\\agent\\\\AppData\\\\Local\\\\Temp\\\\w7h-ui-offline-error-final\\\\research\",\"reports\":[]}"
+    },
+    {
+      "name": "research-list-shape",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "research-modal-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "research-modal-fields",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "research-modal-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-brand-button",
+      "ok": true,
+      "detail": "BUTTON"
+    },
+    {
+      "name": "settings-brand-home",
+      "ok": true,
+      "detail": "model"
+    },
+    {
+      "name": "composer-model-select",
+      "ok": true,
+      "detail": "BUTTON"
+    },
+    {
+      "name": "runtime-menu-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "runtime-menu-filter",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "runtime-menu-effort-seg",
+      "ok": true,
+      "detail": "4"
+    },
+    {
+      "name": "runtime-menu-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "runtime-chip-no-native-select",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-model-list",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "settings-model-pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-model-catalog",
+      "ok": true,
+      "detail": "尚未获取模型；点“拉取模型”从 /models 获取，或手动填写模型 ID。"
+    },
+    {
+      "name": "settings-model-filter",
+      "ok": true,
+      "detail": "search"
+    },
+    {
+      "name": "settings-temp-select",
+      "ok": true,
+      "detail": "9"
+    },
+    {
+      "name": "settings-context-select",
+      "ok": true,
+      "detail": "9"
+    },
+    {
+      "name": "settings-maxtok-select",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "settings-maxround-select",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "settings-model-auto-hint",
+      "ok": true,
+      "detail": "当前按模型自动选用：200K（Claude 系列常见 200k）。"
+    },
+    {
+      "name": "settings-ctx-auto-label",
+      "ok": true,
+      "detail": "自动（当前：200K · Claude 系列常见 200k）"
+    },
+    {
+      "name": "settings-maxtok-auto-label",
+      "ok": true,
+      "detail": "自动（当前：8.2k）"
+    },
+    {
+      "name": "settings-fontscale-select",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "settings-look-split-cards",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "settings-nav-back",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-budget-select",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "name": "settings-subto-select",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "name": "settings-maxtasks-select",
+      "ok": true,
+      "detail": "6"
+    },
+    {
+      "name": "settings-timeout-select",
+      "ok": true,
+      "detail": "6"
+    },
+    {
+      "name": "topbar-no-ctabs",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "chat-sidebar-restored",
+      "ok": true,
+      "detail": "flex"
+    },
+    {
+      "name": "palette-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette-filter",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "name": "palette-command-count",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "palette-run",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "confirm-modal-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "confirm-modal-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "diff-modal-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "diff-modal-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "session-menu-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "session-menu-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rename-modal-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "delete-modal-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "portable-modal-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "portable-modal-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "group-modal-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "group-modal-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "workspace-manager-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "workspace-manager-list",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "workspace-manager-save",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "workspace-manager-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "notice-pop-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "notice-pop-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "assist-at-panel",
+      "ok": true,
+      "detail": "37"
+    },
+    {
+      "name": "mention-chip",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "composer-at-entry",
+      "ok": true,
+      "detail": "37"
+    },
+    {
+      "name": "assist-slash-panel",
+      "ok": true,
+      "detail": "21"
+    },
+    {
+      "name": "theme-dark-preview",
+      "ok": true,
+      "detail": "dark"
+    },
+    {
+      "name": "theme-light-preview",
+      "ok": true,
+      "detail": "light"
+    },
+    {
+      "name": "backend.saveSettings",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "model-configured-ready",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "backend.settings-configured",
+      "ok": true,
+      "detail": "{\"api_key_hint\":\"留空保持现有 Key；填写则覆盖。\",\"auto_approve\":true,\"auto_download_update\":false,\"base_url\":\"http://127.0.0.1:9/v1\",\"budget_tokens\":0,\"budget_warn\":false,\"check_update_on_start\":false,\"config_path\":\"C:\\\\Users\\\\agent\\"
+    },
+    {
+      "name": "api-key-persisted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "composer-still-editable",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "effort-control",
+      "ok": true,
+      "detail": "high/probe-model · 思考高"
+    },
+    {
+      "name": "backend.usage",
+      "ok": true,
+      "detail": "{\"break_line\":\"还没有可统计的调用\",\"budget\":{\"cost_usd\":0,\"exceeded\":false,\"limit_cost\":0,\"limit_tokens\":0,\"used_ratio\":0,\"warn\":false},\"cache_write\":0,\"cached\":0,\"compact_count\":0,\"context_stats\":{\"answers\":0,\"command_runs\":0,\"f"
+    },
+    {
+      "name": "backend.usage-overview",
+      "ok": true,
+      "detail": "{\"commands\":[],\"coverage\":\"all\",\"days\":[],\"days_by_group\":{},\"groups\":[{\"cost_usd\":0,\"name\":\"未分组\",\"sessions\":2,\"tokens\":0}],\"range\":\"30d\",\"sessions\":[{\"archived\":false,\"commands\":[],\"context_total\":0,\"context_window\":128"
+    },
+    {
+      "name": "usage-overview-shape",
+      "ok": true,
+      "detail": "commands,coverage,days,days_by_group,groups,range,sessions,summary,timing,today,token_parts,tools,year"
+    },
+    {
+      "name": "usage-session-dashboard",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "usage-overview-dashboard",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "usage-dataset-range-switch",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "usage-currency-cny",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "backend.workspace",
+      "ok": true,
+      "detail": "{\"config\":\"C:\\\\Users\\\\agent\\\\AppData\\\\Local\\\\Temp\\\\w7h-ui-offline-error-final\\\\config.json\",\"entries\":[{\"dir\":true,\"mod\":\"12-06 01:37\",\"name\":\".harness\",\"size\":0}],\"exists\":true,\"git\":\"\",\"git_ok\":false,\"is_unc\":false,\"sn"
+    },
+    {
+      "name": "backend.extensions",
+      "ok": true,
+      "detail": "{\"agent_warn\":\"\",\"agents\":[],\"devices\":[],\"mcp_config\":[],\"mcp_status\":[],\"memory\":0,\"plugin_market\":{\"configured\":false,\"default_url\":\"\",\"keys\":\"\",\"plugins\":[],\"status\":{\"count\":0,\"fetched_at\":\"\",\"from_cache\":false,\"key"
+    },
+    {
+      "name": "backend.automation",
+      "ok": true,
+      "detail": "{\"background\":[],\"browser\":{\"allowed_count\":0,\"enabled\":false,\"engine_detected\":\"自动 → 随包 WebView2 109\",\"login_open\":false,\"profile_exists\":false},\"busy\":false,\"queue\":[],\"runs\":[],\"sched_err\":\"\",\"schedules\":[],\"watch_err"
+    },
+    {
+      "name": "backend.notices",
+      "ok": true,
+      "detail": "{\"config_error\":\"\",\"crashes\":[],\"startup\":\"\",\"task_failures\":[]}"
+    },
+    {
+      "name": "backend.compare",
+      "ok": true,
+      "detail": "{\"active\":\"web-1796891223968378200-2\",\"left\":{\"id\":\"web-1796891223968378200-2\",\"messages\":[],\"title\":\"新会话\"},\"right\":{\"id\":\"web-1796891213264966700-1\",\"messages\":[],\"title\":\"新会话\"},\"sessions\":[{\"id\":\"web-179689122396837820"
+    },
+    {
+      "name": "backend.remote-state",
+      "ok": true,
+      "detail": "{\"code\":\"\",\"https\":false,\"lan\":false,\"note\":\"\",\"pair\":\"\",\"port\":8765,\"qr\":[],\"running\":false,\"url\":\"\"}"
+    },
+    {
+      "name": "backend.mcp-templates",
+      "ok": true,
+      "detail": "[{\"desc\":\"在指定目录内读写文件，比内置文件工具更细粒度\",\"id\":\"filesystem\",\"installed\":false,\"name\":\"文件系统\",\"needs\":\"需要 Node.js（npx）\",\"net\":true,\"params\":[{\"env\":false,\"key\":\"dir\",\"prompt\":\"允许访问的目录绝对路径\",\"required\":true,\"sensitive\":false}]},{\"de"
+    },
+    {
+      "name": "backend.portable-status",
+      "ok": true,
+      "detail": "{\"locked\":false,\"mode\":false,\"password_set\":false,\"present\":false}"
+    },
+    {
+      "name": "backend.diagnostics",
+      "ok": true,
+      "detail": "{\"fail\":0,\"ok\":true,\"pass\":75,\"skip\":2,\"text\":\"WIN7 Harness 自检 v3.7.0\\n系统：Windows/amd64   时间：2026-12-10 16:27:05\\n沙箱：C:\\\\Users\\\\agent\\\\AppData\\\\Local\\\\Temp\\\\w7h-ui-offline-error-final\\\\webui-diagnostics\\n----------------"
+    },
+    {
+      "name": "backend.session-new",
+      "ok": true,
+      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasonin"
+    },
+    {
+      "name": "backend.session-group",
+      "ok": true,
+      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasonin"
+    },
+    {
+      "name": "session-group-assign",
+      "ok": true,
+      "detail": "probe-group"
+    },
+    {
+      "name": "workgroup-auto-register",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "backend.workgroup-remove",
+      "ok": true,
+      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasonin"
+    },
+    {
+      "name": "backend.session-rename",
+      "ok": true,
+      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasonin"
+    },
+    {
+      "name": "backend.session-archive",
+      "ok": true,
+      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasonin"
+    },
+    {
+      "name": "backend.session-restore",
+      "ok": true,
+      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasonin"
+    },
+    {
+      "name": "backend.session-delete",
+      "ok": true,
+      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasonin"
+    },
+    {
+      "name": "phase-rounds",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "name": "phase-final",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "statusbar-usage-tokens",
+      "ok": true,
+      "detail": "1 tok (in 0 / out 0)"
+    },
+    {
+      "name": "phase-tool-collapsible",
+      "ok": true,
+      "detail": "DETAILS"
+    },
+    {
+      "name": "phase-tool-open",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "phase-history-tool-collapsed",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "tool-icon-svg",
+      "ok": true,
+      "detail": "grep"
+    },
+    {
+      "name": "markdown-bold",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "markdown-blocks",
+      "ok": true,
+      "detail": "1fmt.Println(\"x\")"
+    },
+    {
+      "name": "code-block-header",
+      "ok": true,
+      "detail": "DIV"
+    },
+    {
+      "name": "code-long-collapsed",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "name": "code-collapsed-maxheight",
+      "ok": true,
+      "detail": "360px"
+    },
+    {
+      "name": "code-expand-toggle",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "stream-incremental-frozen",
+      "ok": true,
+      "detail": "frozen=true tail=true frozenLen=17"
+    },
+    {
+      "name": "stream-frozen-reuse",
+      "ok": true,
+      "detail": "reused=true"
+    },
+    {
+      "name": "stream-finalize-clear",
+      "ok": true,
+      "detail": "children=1"
+    },
+    {
+      "name": "stream-fence-no-trailing-nl",
+      "ok": true,
+      "detail": "0/0/0"
+    },
+    {
+      "name": "tool-args-summary",
+      "ok": true,
+      "detail": "go test ./..."
+    },
+    {
+      "name": "stream-auto-scroll",
+      "ok": true,
+      "detail": "2087/444/2531"
+    },
+    {
+      "name": "stream-respect-user-scroll",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "history-skip-empty-tool-bubble",
+      "ok": true,
+      "detail": "nonTool=2 empty=false tools=1"
+    },
+    {
+      "name": "history-window",
+      "ok": true,
+      "detail": "120"
+    },
+    {
+      "name": "history-expand",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "collapse-memory",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "confirm-options",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "confirm-options-hidden",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "shortcut-settings",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "shortcut-palette",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "shortcut-escape-palette",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "sidebar-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "sidebar-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-dirty-indicator",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-dirty-clear",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "fullscreen-start",
+      "ok": true,
+      "detail": "{\"fullscreen\":false}"
+    },
+    {
+      "name": "fullscreen-toggle-return",
+      "ok": true,
+      "detail": "{\"fullscreen\":true}"
+    },
+    {
+      "name": "fullscreen-toggle",
+      "ok": true,
+      "detail": "{\"fullscreen\":true}"
+    },
+    {
+      "name": "fullscreen-restore",
+      "ok": true,
+      "detail": "{\"fullscreen\":false}"
+    },
+    {
+      "name": "fullscreen-button",
+      "ok": true,
+      "detail": "<svg class=\"ico\" aria-hidden=\"true\"><use href=\"#i-expand\"></"
+    },
+    {
+      "name": "msg-copy-button",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "binding-name-collision-free",
+      "ok": true,
+      "detail": "bindings renamed"
+    },
+    {
+      "name": "research-delete-no-recursion",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "session-group-tree",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "name": "group-collapse-toggle",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "group-expand-toggle",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "session-more-button",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "name": "session-drag-enabled",
+      "ok": true,
+      "detail": "web-1796891213264966700-1"
+    },
+    {
+      "name": "sidebar-desktop-collapse",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "sidebar-ctrl-b-expand",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "sidebar-ctrl-b-collapse",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "sidebar-desktop-expand",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "hero-activity-grid",
+      "ok": true,
+      "detail": "371"
+    },
+    {
+      "name": "hero-month-axis",
+      "ok": true,
+      "detail": "12"
+    },
+    {
+      "name": "hero-metric-tokens",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "hero-metric-sessions",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "hero-group-filter",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "hero-group-filter-no-nav",
+      "ok": true,
+      "detail": "chatHidden=false"
+    },
+    {
+      "name": "hero-scroll-wrapper",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "hero-grid-click-navigates",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "statusbar-telemetry",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "new-session-reuse-empty",
+      "ok": true,
+      "detail": "web-1796891234021364600-3 -> web-1796891234021364600-3"
+    },
+    {
+      "name": "new-session-per-group-isolated",
+      "ok": true,
+      "detail": "A=web-1796891234021364600-3 B=web-1796891234074538600-4 cur=web-1796891234074538600-4"
+    },
+    {
+      "name": "workgroup-switch-keeps-session-group",
+      "ok": true,
+      "detail": "sessA.group=probe-grp-a active=web-1796891234074538600-4"
+    },
+    {
+      "name": "plugin-market-offline-error",
+      "ok": true,
+      "detail": "检查失败：插件下载失败（index）：Get \"http://127.0.0.1:1/index.json\": dial tcp 127.0.0.1:1: connectex: No connection could be made because the target machine actively refused it. 索引未验签"
+    },
+    {
+      "name": "button-probe-count",
+      "ok": true,
+      "detail": "220"
+    },
+    {
+      "name": "ui-errors",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "failures": [],
+  "errors": [],
+  "buttons": 220
+}
