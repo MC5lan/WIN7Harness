@@ -155,12 +155,26 @@ func (s *sessionStore) load(id string) (*sessionRecord, error) {
 }
 
 func (s *sessionStore) save(rec *sessionRecord) error {
+	return s.saveWithUpdated(rec, time.Now())
+}
+
+// saveKeepUpdated 写入会话内容但保留 Updated：切换会话只是把内存状态落盘，
+// 不应该改变侧栏的“最新在前”排序。
+func (s *sessionStore) saveKeepUpdated(rec *sessionRecord) error {
+	updated := rec.Updated
+	if updated.IsZero() {
+		updated = time.Now()
+	}
+	return s.saveWithUpdated(rec, updated)
+}
+
+func (s *sessionStore) saveWithUpdated(rec *sessionRecord, updated time.Time) error {
 	rec.Version = sessionFileVersion
 	now := time.Now()
 	if rec.Created.IsZero() {
 		rec.Created = now
 	}
-	rec.Updated = now
+	rec.Updated = updated
 	data, err := json.MarshalIndent(rec, "", "  ")
 	if err != nil {
 		return err
