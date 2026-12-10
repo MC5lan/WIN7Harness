@@ -3213,7 +3213,12 @@ async function ensureContextData(force){
   if(contextCache&&!force)return contextCache;
   try{
     const [list,slash]=await Promise.all([window.contextList(),window.slashList()]);
-    contextCache=Object.assign({},list||{},{commands:slash||[]});
+    // 后端返回的 name 已带前导 "/"，这里统一去掉，避免面板里出现 "//help"。
+    const cmds=(slash||[]).map(c=>{
+      const name=String((c&&c.name)||'').replace(/^\/+/,'');
+      return Object.assign({},c,{name});
+    }).filter(c=>c.name);
+    contextCache=Object.assign({},list||{},{commands:cmds});
   }catch(e){
     contextCache={files:[],sessions:[],skills:[],commands:[]};
     showToast('上下文列表读取失败：'+e,true);
