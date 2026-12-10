@@ -248,7 +248,7 @@ my-plugin.zip
 {
   "schema_version": 1,
   "algo": "ed25519",
-  "manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "manifest_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "pubkey": "BASE64_ED25519_PUBLIC_KEY_32_BYTES",
   "signature": "BASE64_ED25519_SIGNATURE_64_BYTES"
 }
