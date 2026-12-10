@@ -81,7 +81,9 @@ func (b *Backend) pluginBusyError(op string) error {
 
 // pluginPreview 返回安装确认数据；只读，不写文件，用户取消时不会产生副作用。
 func (b *Backend) pluginPreview(zipPath string) (*plugin.InstallPreview, error) {
-	return plugin.PreviewArchive(zipPath)
+	b.pluginMu.RLock()
+	defer b.pluginMu.RUnlock()
+	return plugin.PreviewArchiveWithConfig(zipPath, b.cfg)
 }
 
 // pluginEnablePreview 返回启用确认数据。

@@ -210,6 +210,9 @@ func (m *Manifest) Validate(dir string) error {
 		if !idPattern.MatchString(strings.TrimSpace(d.ID)) {
 			return fmt.Errorf("依赖 id 不合法：%q", d.ID)
 		}
+		if strings.TrimSpace(d.ID) == strings.TrimSpace(m.ID) {
+			return fmt.Errorf("依赖不能指向自身：%s", d.ID)
+		}
 		if seenDep[d.ID] {
 			return fmt.Errorf("依赖重复：%q", d.ID)
 		}

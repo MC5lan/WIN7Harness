@@ -76,6 +76,9 @@ func SetEnabled(cfg *core.Config, id string, enabled bool, save func(*core.Confi
 		if _, err := ManifestFor(cfg.Plugins[idx]); err != nil {
 			return err
 		}
+		if issues := CheckDependencies(cfg, id); len(issues) > 0 {
+			return fmt.Errorf("依赖不满足：%s", strings.Join(issues, "；"))
+		}
 	}
 	old := cfg.Plugins[idx].Enabled
 	if old == enabled {
@@ -110,6 +113,10 @@ func EnabledSpecs(cfg *core.Config) (specs []core.MCPServer, warnings []string) 
 	}
 	for _, p := range cfg.Plugins {
 		if !p.Enabled {
+			continue
+		}
+		if issues := CheckDependencies(cfg, p.ID); len(issues) > 0 {
+			warnings = append(warnings, "插件 "+p.ID+" 依赖不满足："+strings.Join(issues, "；"))
 			continue
 		}
 		spec, err := MCPSpec(p)

@@ -1,7 +1,7 @@
 # WIN7 Harness 插件包规范
 
 > 状态：**v1（M1）已实现**：包、清单、安装/卸载、验签、权限、MCP 注册、生命周期守卫。
-> **§9 索引读取/缓存/验签（SPEC-007）与市场浏览/安装（SPEC-008）已实现**；更新、依赖、升级回滚、运行时检测见对应 SPEC。
+> **§9 索引读取/缓存/验签（SPEC-007）与市场浏览/安装（SPEC-008）已实现**；依赖检查（SPEC-009）也已落地；更新、升级回滚、运行时检测见对应 SPEC。
 > 本文是插件作者与市场维护者的契约；需求见 [`requirements.md`](requirements.md)，取舍见 [`decisions.md`](decisions.md)。
 
 ## 1. 目标与术语
@@ -109,7 +109,7 @@ my-plugin.zip
 | `api_version` | int | 是 | 必须为 `1` |
 | `min_app_version` | string | 是 | SemVer；当前 Harness 低于此版本时拒绝 |
 | `permissions` | string[] | 是 | 白名单，≤ 16 项，不重复 |
-| `dependencies` | object[] | 否 | `{id, version}`，≤ 32 项；首版只解析/展示 |
+| `dependencies` | object[] | 否 | `{id, version}`，≤ 32 项；安装/启用前检查、卸载保护、环检测；不自动安装 |
 | `runtime` | object[] | 否 | `{command, min_version}`，≤ 8 项；检测见 SPEC-010 |
 | `mcp` | object | 是 | MCP stdio 启动定义 |
 | `tags` | string[] | 否 | ≤ 8 个，每个 ≤ 24 字符 |
@@ -447,7 +447,7 @@ func main() {
 | 包/清单/安装/卸载/验签/权限/启停/MCP 注册 | ✅ 已实现（M1） | SPEC-001 ~ 006 |
 | 索引拉取/缓存/验签 | ✅ 已实现（SPEC-007） | SPEC-007 |
 | 市场浏览/搜索/安装 | ✅ 已实现；更新待 SPEC-011 | SPEC-008 |
-| 插件间依赖 | 规划中 | SPEC-009 |
+| 插件间依赖 | ✅ 安装/启用检查、卸载保护、环检测；一键安装/跨源待后续 | SPEC-009 |
 | 外部运行时检测 | 规划中 | SPEC-010 |
 | 同 ID 升级/回滚 | 规划中 | SPEC-011 |
 | 统一错误模型/可观测性 | 规划中 | SPEC-012 |

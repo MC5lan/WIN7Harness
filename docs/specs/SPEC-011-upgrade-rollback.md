@@ -1,7 +1,7 @@
 ---
 id: SPEC-011
 title: 支持同 ID 升级与一版回滚
-status: blocked
+status: ready
 priority: P2
 depends-on: [SPEC-003, SPEC-006, SPEC-009]
 source:

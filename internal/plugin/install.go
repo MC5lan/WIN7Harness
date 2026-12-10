@@ -110,6 +110,9 @@ func InstallLocalWithOptions(zipPath string, opts InstallOptions, cfg *core.Conf
 			return nil, fmt.Errorf("安装失败：插件 %s 已安装（版本 %s）；升级请使用升级流程", m.ID, p.Version)
 		}
 	}
+	if issues := CheckManifestDependencies(cfg, m); len(issues) > 0 {
+		return nil, fmt.Errorf("安装失败：依赖不满足：%s", strings.Join(issues, "；"))
+	}
 	target := VersionDir(m.ID, m.Version)
 	if _, err := os.Stat(target); err == nil {
 		return nil, fmt.Errorf("安装失败：目标版本目录已存在：%s", target)
@@ -348,6 +351,9 @@ func Uninstall(cfg *core.Config, id string, save func(*core.Config) error) error
 	}
 	if idx < 0 {
 		return fmt.Errorf("卸载失败：插件 %s 未安装", id)
+	}
+	if deps := Dependents(cfg, id); len(deps) > 0 {
+		return fmt.Errorf("卸载失败：以下插件依赖 %s：%s；请先处理依赖者", id, strings.Join(deps, "、"))
 	}
 	if err := EnsureDirs(); err != nil {
 		return fmt.Errorf("卸载失败：%w", err)
