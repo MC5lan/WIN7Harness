@@ -25,7 +25,9 @@
 | UI 探针 386 | **269/269**，failures=0，errors=0；同上 |
 | 插件生命周期 amd64 | **PASS**：安装 → 启用 → `echo:hi` → 升级 → `echo:hi` → 回滚 → `echo:hi` → 禁用 → 卸载 |
 | 插件生命周期 386 | **PASS**，同上 |
+| 真实模型对话 amd64/386 | **PASS**：DeepSeek `deepseek-chat` 通过同一 Agent 循环调用 `mcp_plugin_example-echo_echo`，返回 `echo:hi` |
 | 物理断网 UI 探针 amd64 | **269/269**；`ping 8.8.8.8` 100% 丢包；市场页与本地安装均不阻塞 |
+| 断网市场错误横幅 amd64 | **270/270**；错误文案可见，滚动到插件市场卡片截图 |
 | 物理断网本地插件 amd64 | **PASS**：安装/启用/工具/升级/回滚/禁用/卸载全链路 |
 | `internal/plugin` 测试 amd64 | **35 pass / 0 fail** |
 | `internal/plugin` 测试 386 | **35 pass / 0 fail** |
@@ -86,7 +88,27 @@ PASS uninstall
 PASS plugin lifecycle
 ```
 
-说明：VM 没有配置真实模型；这里直接调用 `mcp_plugin_example-echo_echo`（对话侧使用的同一工具注册表），避免把模型不确定性混入插件验证。UI 侧的插件市场入口/离线空态由 269 项探针覆盖。
+真实模型对话（同一 Agent 循环，不经过 WebView2 按钮）：
+
+```powershell
+# DEEPSEEK_API_KEY 只放在临时命令环境里，不写盘、不进仓库
+Z:\pluginval\pluginchat-amd64.exe -zip Z:\pluginval\example-echo-1.0.0.zip `
+  -id example-echo -tool echo -text hi `
+  -home C:\Users\agent\AppData\Local\Temp\w7h-plugin-chat-amd64 `
+  -base https://api.deepseek.com/v1 -model deepseek-chat -timeout 180s
+```
+
+输出包含：
+
+```text
+EVENT tool_start mcp_plugin_example-echo_echo {"text": "hi"}
+EVENT tool_end mcp_plugin_example-echo_echo err= false ... echo:hi
+PASS model tool_call mcp_plugin_example-echo_echo
+PASS tool result echo:hi
+PASS real-model plugin chat
+```
+
+386 使用 `pluginchat-386.exe` 和 `example-echo-1.0.0-386.zip`，结果相同。模型端点返回真实 `tool_calls`，Harness 执行 MCP 工具并把结果回灌给模型；模型不是 mock。
 
 ### 3.4 升级与回滚（AC-4）
 
@@ -99,7 +121,7 @@ PASS plugin lifecycle
 - 断网下本地插件生命周期仍 **PASS**（本地 ZIP 不依赖网络）。
 - 缓存/失败路径：`internal/plugin` 的 `TestFetchIndexOfflineModeUsesCache`、`TestFetchIndexNoCacheFailure`、`TestFetchIndexTimeoutFallsBackToCache` 在 Win7 双架构通过；`internal/webchat` 的 `TestPluginRecentErrorViews` 覆盖错误展示。
 - 运行中启停：`internal/webchat` 的 `TestPluginLifecycleBlockedByScheduler`、`TestPluginLifecycleBlockedByOneSession`、`TestPluginLifecycleBlockedByManySessions` 在 Win7 双架构通过；空闲时 `TestPluginLifecycleAllowedWhenIdle` 通过。
-- 精确的“错误横幅截图”没有单独采集；错误渲染由上述单测和 UI 市场空态探针覆盖。
+- 错误横幅：配置 `http://127.0.0.1:1/index.json` 并断网/拒绝连接，UI 探针滚到插件市场卡片，显示“检查失败：插件下载失败（index）… connection refused”，报告 **270/270**，见 `win7-offline-error-amd64.png` 与 `ui-probe-offline-error-amd64-win7.json`。
 
 ### 3.6 评测与测试二进制
 
@@ -117,16 +139,16 @@ Z:\pluginval\evalrun-amd64.exe -out Z:\pluginval\eval-amd64 -tmp C:\Users\agent\
 | :--- | :--- | :--- |
 | AC-1 双架构启动/自检 | **通过**：amd64/386 均 75 pass / 0 fail / 2 skip | 第 2 节；`selftest-*-win7.*` |
 | AC-2 UI 探针含插件市场 | **通过**：双架构 269/269，含市场入口/离线空态 | `ui-probe-*-win7.json` |
-| AC-3 安装→启用→调用→禁用→卸载 | **通过**：脚本用例直接调用对话共用注册表，返回 `echo:hi` | `plugin-lifecycle-*-win7.log` |
+| AC-3 安装→启用→调用→禁用→卸载 | **通过**：脚本用例 + DeepSeek 真实模型 `tool_call` 都调用同一注册表并得到 `echo:hi` | `plugin-lifecycle-*-win7.log`、`pluginchat-deepseek-*-win7.log` |
 | AC-4 升级/回滚 | **通过**：v1→v2→v1，每一步工具调用正确 | `plugin-lifecycle-*`；`plugin-tests-*` |
-| AC-5 离线 | **通过**：物理断网 UI 探针 269/269；本地生命周期 PASS；离线缓存/失败单测通过 | `ui-probe-offline-amd64-win7.json`、`offline-ping.txt`、`plugin-lifecycle-offline-amd64-win7.log` |
+| AC-5 离线 | **通过**：物理断网 UI 探针 269/269；错误横幅 270/270 可见；本地生命周期 PASS；离线缓存/失败单测通过 | `ui-probe-offline-amd64-win7.json`、`ui-probe-offline-error-amd64-win7.json`、`win7-offline-error-amd64.png`、`offline-ping.txt`、`plugin-lifecycle-offline-amd64-win7.log` |
 | AC-6 运行中拒绝 | **通过**：三组运行态守卫测试在 Win7 双架构通过 | `webchat-tests-*-win7.log` |
 | AC-7 证据归档 | **通过**：命令、日志、通过数/失败数、截图均在证据目录 | `docs/evidence-v3.7.0-plugin-win7/` |
 | AC-8 `go test` / `evalrun` | **通过（范围说明）**：宿主机全量 `go test ./... -p 2` 绿；VM 内交叉测试二进制与 `evalrun` 双架构绿；VM 未装 Go，未在 guest 内执行全量 `go test` | 第 2/3 节；`evalrun-*-win7.*` |
 
 ## 5. 边界
 
-- 没有在 VM 内配置真实模型，因此 AC-3 的“对话调用”用脚本直接调用同一 MCP 注册表完成；模型侧未参与。
+- AC-3 的真实模型对话由 `cmd/pluginchat` 驱动同一 Agent 循环完成，没有在 WebView2 输入框里手动点击发送；模型是真实 DeepSeek 端点，不是 mock。
 - 没有原生 32 位 Win7 VM；386 是 Win7 x64 的 WOW64。
 - VM 没有使用快照；测试只新增了测试 exe 和 x86 WebView2 运行时，没有覆盖原安装的 v3.6.0 exe。
 - Win7 VM 没有 Go 工具链；AC-8 的全量 `go test ./...` 是宿主机结果，VM 内是交叉编译的测试二进制结果。
@@ -135,8 +157,9 @@ Z:\pluginval\evalrun-amd64.exe -out Z:\pluginval\eval-amd64 -tmp C:\Users\agent\
 
 - [`docs/evidence-v3.7.0-plugin-win7/README.md`](evidence-v3.7.0-plugin-win7/README.md)
 - 自检：`selftest-amd64-win7.md/json`、`selftest-386-win7.md/json`
-- UI：`ui-probe-amd64-win7.json`、`ui-probe-386-win7.json`、`ui-probe-offline-amd64-win7.json`
+- UI：`ui-probe-amd64-win7.json`、`ui-probe-386-win7.json`、`ui-probe-offline-amd64-win7.json`、`ui-probe-offline-error-amd64-win7.json`、`win7-offline-error-amd64.png`
 - 插件：`plugin-lifecycle-amd64-win7.log`、`plugin-lifecycle-386-win7.log`、`plugin-lifecycle-offline-amd64-win7.log`
+- 真实模型：`pluginchat-deepseek-amd64-win7.log`、`pluginchat-deepseek-386-win7.log`
 - 测试：`plugin-tests-*-win7.log`、`webchat-tests-*-win7.log`
 - 评测：`evalrun-amd64-win7.md/json`、`evalrun-386-win7.md/json`
 - 环境：`vm-os.txt`、`offline-ping.txt`、`win7-app-v3.7.0.png`

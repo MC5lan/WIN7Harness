@@ -69,7 +69,8 @@ owner: unassigned
 - amd64 / 386 自检均 **75 PASS / 0 FAIL / 2 SKIP**（ST16 模型未启用、ST40 无 Git）；无新增 FAIL。
 - amd64 / 386 UI 探针均 **269/269**，failures=0，errors=0；含 `plugin-market-entry` / `plugin-market-offline-empty`。
 - 示例插件生命周期在双架构上 **PASS**：安装 → 启用 → `mcp_plugin_example-echo_echo` 返回 `echo:hi` → 升级 → `echo:hi` → 回滚 → `echo:hi` → 禁用 → 卸载。
-- 物理断网（`ping` 100% 丢包）下 UI 探针仍 269/269，本地 ZIP 全生命周期仍 PASS。
+- 真实模型对话双架构 **PASS**：DeepSeek `deepseek-chat` 通过 `tool_calls` 调用同一插件工具并拿到 `echo:hi`。
+- 物理断网（`ping` 100% 丢包）下 UI 探针仍 269/269，本地 ZIP 全生命周期仍 PASS；断网错误横幅用例 270/270 并已截图。
 - `internal/plugin` 测试 35 PASS / 0 FAIL（双架构）；`internal/webchat` 插件测试 8 PASS / 0 FAIL / 1 SKIP（双架构）。
 - `evalrun` 双架构 37 PASS / 0 FAIL / 7 SKIP（base 37/37，模型用例按设计跳过）。
 - `win7_verified=true`；完整证据、命令、限制与 AC 对照见 [`docs/win7-plugin-validation-20261210.md`](../win7-plugin-validation-20261210.md) 和 [`docs/evidence-v3.7.0-plugin-win7/`](../evidence-v3.7.0-plugin-win7/README.md)。

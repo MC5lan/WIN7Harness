@@ -804,6 +804,36 @@
   await window.workGroupRemove('probe-grp-a');
   await window.workGroupRemove('probe-grp-b');
 
+  // 可选：留在扩展页并触发一次市场刷新，供断网错误横幅截图/人工验收。
+  // 只在 WIN7H_WEBCHAT_PROBE_STAY 存在时启用，不影响常规 269 项探针。
+  let stayInfo = null;
+  try {
+    if (typeof window.probeStay === 'function') {
+      stayInfo = await window.probeStay();
+      if (stayInfo && stayInfo.view === 'extensions') {
+        window.openSettingsTab('extensions');
+        if (stayInfo.url) {
+          try { await window.pluginIndexSave(stayInfo.url, stayInfo.keys || ''); } catch (_) {}
+          try { await window.pluginMarketRefresh(); } catch (_) {}
+        }
+        await sleep(3500);
+        if (stayInfo.url) {
+          const marketText = String(($('pluginMarketMsg') || {}).textContent || '') + ' ' +
+            String(($('pluginMarketList') || {}).textContent || '');
+          check('plugin-market-offline-error',
+            /(失败|错误|离线|超时|连接|无法|不可达)/.test(marketText),
+            marketText.slice(0, 300));
+          // 把错误提示滚到可视区，方便 VM 截图留证。
+          const msg = $('pluginMarketMsg');
+          if (msg && msg.scrollIntoView) msg.scrollIntoView({ block: 'center' });
+          await sleep(600);
+        }
+      }
+    }
+  } catch (e) {
+    if (stayInfo && stayInfo.url) check('plugin-market-offline-error', false, String(e));
+  }
+
   const buttons = Array.from(document.querySelectorAll('button')).filter(b => !b.disabled);
   check('button-probe-count', buttons.length > 0, buttons.length);
   check('ui-errors', errors.length === 0, errors.join(' | '));
