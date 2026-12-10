@@ -46,7 +46,16 @@ func retryableNetErr(ctx context.Context, err error) bool {
 	if isX509Error(err) {
 		return false
 	}
+	if isResponseHeaderTimeout(err) {
+		return false
+	}
 	return true
+}
+
+// isResponseHeaderTimeout 识别等待响应头超时（请求已发出，服务端正在排队或预填充）。
+// 这类超时重试只会把更多大请求叠到服务端，导致过载 5xx。
+func isResponseHeaderTimeout(err error) bool {
+	return strings.Contains(strings.ToLower(err.Error()), "timeout awaiting response headers")
 }
 
 // isX509Error 识别证书链校验类错误（含 fmt 包装）。
@@ -141,6 +150,10 @@ func friendlyNetErr(err error) error {
 		hint = "域名解析失败：检查网络、DNS 或代理设置"
 	case strings.Contains(msg, "connection refused"):
 		hint = "连接被拒绝：本地模型未启动，或代理/防火墙拦截了该端口"
+	case strings.Contains(msg, "timeout awaiting response headers"):
+		hint = "等待服务端响应头超时：请求已发出，但服务端排队或预填充耗时过长；可增大超时时间或缩减上下文"
+	case strings.Contains(msg, "use of closed network connection"):
+		hint = "连接已被本地中止（通常是等待响应超时或请求被取消，并非对端断网）"
 	case strings.Contains(msg, "timeout") || strings.Contains(msg, "timed out"):
 		hint = "连接超时：网络不通或代理未生效"
 	case strings.Contains(msg, "eof") || strings.Contains(msg, "reset by peer"):

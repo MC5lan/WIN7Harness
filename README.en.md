@@ -30,6 +30,7 @@
 ## What's new in v3.7.0
 
 - **Parallel sessions**: each session has its own engine, history and running state; switching away no longer interrupts a running turn.
+- **Drag-to-reorder sessions**: drag sessions in the sidebar to reorder them within a group. The order is persisted in `session-order.json`; new sessions still appear first by recency, and archiving or moving groups does not mix up the order.
 - **Deferred settings**: saving while a task is running stages the change and applies it at the next message.
 - **Office without Office**: pure-Go fallbacks for Word, Excel, PowerPoint and Visio, plus new `excel_sheet` and `ppt_deck` tools.
 - **Win7 UI fixes**: Chinese font priority, non-blocking endpoint test, reliable group deletion, settings persistence and fewer permission clicks.

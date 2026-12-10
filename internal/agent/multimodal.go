@@ -101,6 +101,9 @@ func (e *Engine) runAsync(ctx context.Context) {
 			e.running = false
 			e.cancel = nil
 			e.mu.Unlock()
+			if cb := e.OnRunDone; cb != nil {
+				cb()
+			}
 		}()
 		// 引擎跑在自己的 goroutine 上，panic 会被 Go 直接抛成进程级崩溃。
 		// 这里兜住：记录 + 落异常报告 + 给界面一个可读的错误，进程继续可用。

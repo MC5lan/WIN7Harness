@@ -345,6 +345,9 @@ func (b *Backend) sendWithAttachments(text, refsJSON string) (map[string]interfa
 	}
 	b.sessionMu.Unlock()
 	core.Logf("webchat: send prompt with %d attachments (%d chars)", len(refs), len([]rune(text)))
+	if rec := b.activeSession(); rec != nil {
+		b.runtimeFor(rec.ID).resetLive(true)
+	}
 	b.eng.SendWithImages(sendText, images)
 	if err := b.saveCurrent(); err == nil {
 		b.dispatch("sessionsChanged", b.sessionsView())

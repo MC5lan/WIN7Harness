@@ -22,6 +22,7 @@ func (b *Backend) deleteSession(id string) (map[string]interface{}, error) {
 	if err := b.store.delete(id); err != nil {
 		return nil, err
 	}
+	removeSessionOrder(id)
 	b.dropRuntime(id)
 	current := b.activeSession()
 	if current != nil && current.ID == id {
