@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -316,6 +317,35 @@ func TestPluginMarketCachedPreviewAndInstall(t *testing.T) {
 	}
 	if _, err := b.pluginMarketPreview("example-weather", "1.0.0"); err == nil {
 		t.Fatal("已安装版本不应再次预览安装")
+	}
+}
+
+func TestPluginRecentErrorViews(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	cfg := &core.Config{Plugins: []core.PluginConfig{{ID: "example-weather", Version: "1.0.0"}}}
+	b := &Backend{cfg: cfg, runtimes: map[string]*sessionRuntime{}}
+	b.recordPluginError("example-weather", plugin.NewError(plugin.StageDeps, "example-weather", "1.0.0", "enable",
+		errors.New("missing dep token=SECRET")))
+	view := b.pluginView()
+	items, _ := view["installed"].([]map[string]interface{})
+	if len(items) != 1 || items[0]["last_error_stage"] != "deps" || items[0]["last_error_at"] == "" {
+		t.Fatalf("plugin view=%+v", view)
+	}
+	if strings.Contains(items[0]["last_error"].(string), "SECRET") {
+		t.Fatalf("last_error not redacted: %v", items[0]["last_error"])
+	}
+
+	idx := &plugin.Index{SchemaVersion: 1, Plugins: []plugin.IndexPlugin{{
+		ID: "example-weather", Name: "Weather",
+		Versions: []plugin.IndexVersion{{
+			Version: "1.0.0", MinAppVersion: "3.7.0",
+			Download: "https://example.com/p.zip", SHA256: strings.Repeat("a", 64), AuthorPubkey: "x",
+		}},
+	}}}
+	market := b.pluginMarketView(idx, plugin.IndexStatus{Verified: true, Count: 1}, nil)
+	mitems, _ := market["plugins"].([]map[string]interface{})
+	if len(mitems) != 1 || mitems[0]["last_error_stage"] != "deps" {
+		t.Fatalf("market view=%+v", market)
 	}
 }
 

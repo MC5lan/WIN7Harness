@@ -76,13 +76,13 @@ func SetEnabled(cfg *core.Config, id string, enabled bool, save func(*core.Confi
 		rec := cfg.Plugins[idx]
 		m, err := ManifestFor(rec)
 		if err != nil {
-			return err
+			return NewError(StageVerify, id, rec.Version, "enable", err)
 		}
 		if issues := CheckDependencies(cfg, id); len(issues) > 0 {
-			return fmt.Errorf("依赖不满足：%s", strings.Join(issues, "；"))
+			return NewError(StageDeps, id, rec.Version, "enable", fmt.Errorf("%s", strings.Join(issues, "；")))
 		}
 		if issues := RuntimeIssues(NewRuntimeChecker().Check(m.Runtime, VersionDir(rec.ID, rec.Version))); len(issues) > 0 {
-			return fmt.Errorf("运行时检测失败：%s", strings.Join(issues, "；"))
+			return NewError(StageRuntime, id, rec.Version, "enable", fmt.Errorf("%s", strings.Join(issues, "；")))
 		}
 	}
 	old := cfg.Plugins[idx].Enabled
@@ -92,7 +92,7 @@ func SetEnabled(cfg *core.Config, id string, enabled bool, save func(*core.Confi
 	cfg.Plugins[idx].Enabled = enabled
 	if err := save(cfg); err != nil {
 		cfg.Plugins[idx].Enabled = old
-		return fmt.Errorf("保存插件状态失败：%w", err)
+		return NewError(StageConfig, id, cfg.Plugins[idx].Version, "enable", err)
 	}
 	return nil
 }

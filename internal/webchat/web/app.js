@@ -2410,8 +2410,9 @@ function renderPluginSection(host,x){
   const verified=p.verified?'<span class="txt-accent2">清单已签名</span>':'<span class="txt-bad">未验证来源</span>';
   const state=on?(p.connected?('已连接 '+p.tools+' 工具'):'已启用 / 未连接'):'已禁用';
   const err=p.error?'<div class="help txt-bad">'+esc(p.error)+'</div>':'';
+  const lastErr=p.last_error?'<div class="help txt-bad">最近错误'+(p.last_error_stage?' ['+esc(p.last_error_stage)+']':'')+'：'+esc(p.last_error)+' · '+esc(p.last_error_at||'')+'</div>':'';
   const rollback=p.previous?`<button data-onclick="pluginRollbackForm('${esc(p.id)}')">回滚 v${esc(p.previous)}</button>`:'';
-  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)} · ${esc(p.version)}</div></td><td>${verified}<div class="help">${esc(p.pubkey_fp||'')}${p.verified?' · 签名仅覆盖清单':''}</div></td><td>${esc(perms)}</td><td>${esc(state)}${err}</td><td><div class="settings-actions"><button data-onclick="pluginToggleForm('${esc(p.id)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>${rollback}<button data-onclick="pluginUninstallForm('${esc(p.id)}')">卸载</button></div></td></tr>`;
+  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)} · ${esc(p.version)}</div></td><td>${verified}<div class="help">${esc(p.pubkey_fp||'')}${p.verified?' · 签名仅覆盖清单':''}</div></td><td>${esc(perms)}</td><td>${esc(state)}${err}${lastErr}</td><td><div class="settings-actions"><button data-onclick="pluginToggleForm('${esc(p.id)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>${rollback}<button data-onclick="pluginUninstallForm('${esc(p.id)}')">卸载</button></div></td></tr>`;
  }).join('')||'<tr><td colspan="5" class="txt-muted">还没有安装插件。</td></tr>';
  const card=document.createElement('div');
  card.className='settings-card';
@@ -2495,6 +2496,7 @@ function renderPluginMarketList(){
   const deps=p.dependency_summary?(' · 依赖 '+p.dependency_summary):'';
   const depIssues=p.dependency_issues||[];
   const depBlock=depIssues.length?'<div class="help txt-bad">'+esc(depIssues.join('；'))+'</div>':'';
+  const lastErr=p.last_error?'<div class="help txt-bad">最近错误'+(p.last_error_stage?' ['+esc(p.last_error_stage)+']':'')+'：'+esc(p.last_error)+' · '+esc(p.last_error_at||'')+'</div>':'';
   let state='',action='';
   if(p.installed){
    state='已安装 '+(p.installed_version||'');
@@ -2505,7 +2507,7 @@ function renderPluginMarketList(){
   else if(depIssues.length){state='依赖不满足';action='<button disabled title="'+esc(depIssues.join('；'))+'">依赖不满足</button>'}
   else if(pluginMarketInstalling){state=pluginMarketInstalling===p.id?'正在安装…':'等待其他安装';action='<button disabled>'+(pluginMarketInstalling===p.id?'安装中…':'等待')+'</button>'}
   else{state='可安装';action=`<button class="primary" data-onclick="pluginMarketPreviewForm('${esc(p.id)}','${esc(latest)}')">安装</button>`}
-  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)}${latest?' · v'+esc(latest):''}${esc(deps)}</div>${depBlock}</td><td>${esc(p.summary||'')}</td><td>${esc(perms)}</td><td>${esc(p.author||'')}</td><td>${esc(state)}</td><td>${action}</td></tr>`;
+  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)}${latest?' · v'+esc(latest):''}${esc(deps)}</div>${depBlock}${lastErr}</td><td>${esc(p.summary||'')}</td><td>${esc(perms)}</td><td>${esc(p.author||'')}</td><td>${esc(state)}</td><td>${action}</td></tr>`;
  }).join('');
  box.innerHTML=`<table class="usage-table"><thead><tr><th>插件</th><th>说明</th><th>权限</th><th>作者</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table>`;
 }

@@ -7,11 +7,53 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"win7harness/internal/core"
 	"win7harness/internal/mcp"
 	"win7harness/internal/plugin"
 )
+
+// pluginErrorInfo 是最近一次插件失败，供扩展页/市场页展示。
+type pluginErrorInfo struct {
+	Stage   string `json:"stage,omitempty"`
+	Message string `json:"message"`
+	At      string `json:"at"`
+}
+
+func (b *Backend) recordPluginError(id string, err error) {
+	if b == nil || err == nil {
+		return
+	}
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return
+	}
+	stage := string(plugin.StageOf(err))
+	msg := plugin.RedactText(err.Error())
+	at := time.Now().Format("01-02 15:04")
+	b.pluginErrMu.Lock()
+	if b.pluginErrors == nil {
+		b.pluginErrors = make(map[string]pluginErrorInfo)
+	}
+	b.pluginErrors[id] = pluginErrorInfo{Stage: stage, Message: msg, At: at}
+	b.pluginErrMu.Unlock()
+	core.Logf("webchat: 插件 %s 失败 stage=%s：%s", id, stage, msg)
+}
+
+func (b *Backend) pluginErrorFor(id string) (pluginErrorInfo, bool) {
+	if b == nil {
+		return pluginErrorInfo{}, false
+	}
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return pluginErrorInfo{}, false
+	}
+	b.pluginErrMu.Lock()
+	defer b.pluginErrMu.Unlock()
+	e, ok := b.pluginErrors[id]
+	return e, ok
+}
 
 // pluginLifecycleAllowed 检查是否可以安全地启停/卸载插件。
 // 现有 MCP 重载是全局 Shutdown+Boot，任一任务在跑都会被打断，因此直接拒绝。
@@ -83,7 +125,11 @@ func (b *Backend) pluginBusyError(op string) error {
 func (b *Backend) pluginPreview(zipPath string) (*plugin.InstallPreview, error) {
 	b.pluginMu.RLock()
 	defer b.pluginMu.RUnlock()
-	return plugin.PreviewArchiveWithConfig(zipPath, b.cfg)
+	p, err := plugin.PreviewArchiveWithConfig(zipPath, b.cfg)
+	if err != nil {
+		return nil, plugin.NewError(plugin.StageVerify, "", "", "preview", err)
+	}
+	return p, nil
 }
 
 // pluginEnablePreview 返回启用确认数据。
@@ -93,7 +139,11 @@ func (b *Backend) pluginEnablePreview(id string) (*plugin.InstallPreview, error)
 	}
 	b.pluginMu.RLock()
 	defer b.pluginMu.RUnlock()
-	return plugin.PreviewInstalled(b.cfg, id)
+	p, err := plugin.PreviewInstalled(b.cfg, id)
+	if err != nil {
+		return nil, plugin.NewError(plugin.StageInstall, id, "", "enable", err)
+	}
+	return p, nil
 }
 
 // installPluginLocal 安装本地 ZIP；安装本身不启动进程，因此允许在任务运行中进行。
@@ -111,10 +161,19 @@ func (b *Backend) installPluginVerified(zipPath, expectedPubkey, expectedSHA256 
 	})
 }
 
-func (b *Backend) installPluginWithOptions(zipPath string, opts plugin.InstallOptions) (map[string]interface{}, error) {
+func (b *Backend) installPluginWithOptions(zipPath string, opts plugin.InstallOptions) (out map[string]interface{}, err error) {
 	if b.cfg == nil {
 		return nil, errors.New("配置未加载")
 	}
+	defer func() {
+		if err == nil {
+			return
+		}
+		var pe *plugin.Error
+		if errors.As(err, &pe) {
+			b.recordPluginError(pe.PluginID, err)
+		}
+	}()
 	b.pluginMu.Lock()
 	inst, err := plugin.InstallLocalWithOptions(zipPath, opts, b.cfg, func(c *core.Config) error {
 		return c.Save()
@@ -124,7 +183,7 @@ func (b *Backend) installPluginWithOptions(zipPath string, opts plugin.InstallOp
 	}
 	b.pluginMu.Unlock()
 	if err != nil {
-		core.Logf("webchat: 插件安装失败：%v", err)
+		core.Logf("webchat: 插件安装失败：%s", plugin.RedactText(err.Error()))
 		return nil, err
 	}
 	core.Logf("webchat: 插件已安装 %s %s（默认禁用）", inst.Manifest.ID, inst.Manifest.Version)
@@ -148,6 +207,7 @@ func (b *Backend) togglePlugin(id string, enabled bool) (map[string]interface{},
 	}
 	b.pluginMu.Unlock()
 	if err != nil {
+		b.recordPluginError(id, err)
 		return nil, err
 	}
 	if enabled {
@@ -183,6 +243,7 @@ func (b *Backend) uninstallPlugin(id string) (map[string]interface{}, error) {
 	}
 	b.pluginMu.Unlock()
 	if err != nil {
+		b.recordPluginError(id, err)
 		// 卸载失败时把其余插件重新拉起来，别让一次失败清空工具集。
 		b.bootMCP(false)
 		return nil, err
@@ -208,7 +269,8 @@ func (b *Backend) rollbackPlugin(id string) (map[string]interface{}, error) {
 	}
 	b.pluginMu.Unlock()
 	if err != nil {
-		core.Logf("webchat: 插件回滚失败：%v", err)
+		b.recordPluginError(id, err)
+		core.Logf("webchat: 插件回滚失败：%s", plugin.RedactText(err.Error()))
 		return nil, err
 	}
 	core.Logf("webchat: 插件已回滚 %s -> %s", id, inst.Manifest.Version)
@@ -251,6 +313,11 @@ func (b *Backend) pluginView() map[string]interface{} {
 				"previous_verified":  rec.PreviousVerified,
 				"previous_pubkey_fp": rec.PreviousPubkeyFingerprint,
 				"installed":          true, "connected": false, "tools": 0, "error": "",
+			}
+			if e, ok := b.pluginErrorFor(rec.ID); ok {
+				item["last_error"] = e.Message
+				item["last_error_stage"] = e.Stage
+				item["last_error_at"] = e.At
 			}
 			item["verified"] = rec.Verified
 			item["pubkey_fp"] = rec.PubkeyFingerprint

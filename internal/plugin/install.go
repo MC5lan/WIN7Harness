@@ -51,9 +51,18 @@ func InstallLocal(zipPath string, cfg *core.Config, save func(*core.Config) erro
 
 // InstallLocalWithOptions 校验并安装一个本地插件 ZIP，同时写入配置记录（默认禁用）。
 // save 由调用方提供，通常是 cfg.Save；失败时会删除已解压目录并回滚配置切片。
-func InstallLocalWithOptions(zipPath string, opts InstallOptions, cfg *core.Config, save func(*core.Config) error) (*Installed, error) {
+func InstallLocalWithOptions(zipPath string, opts InstallOptions, cfg *core.Config, save func(*core.Config) error) (inst *Installed, err error) {
+	var id, version string
+	defer func() {
+		if r := recover(); r != nil {
+			inst = nil
+			err = NewError(StageInstall, id, version, "install", fmt.Errorf("panic: %v", r))
+			return
+		}
+		err = stageOr(err, StageInstall, id, version, "install")
+	}()
 	if cfg == nil {
-		return nil, fmt.Errorf("安装失败：配置未加载")
+		return nil, fmt.Errorf("配置未加载")
 	}
 	if save == nil {
 		return nil, fmt.Errorf("安装失败：缺少配置保存回调")
@@ -75,10 +84,11 @@ func InstallLocalWithOptions(zipPath string, opts InstallOptions, cfg *core.Conf
 	}
 	m, err := ParseManifest(manifestData)
 	if err != nil {
-		return nil, fmt.Errorf("安装失败：%w", err)
+		return nil, NewError(StageVerify, "", "", "manifest", err)
 	}
+	id, version = m.ID, m.Version
 	if err := VerifyPackageHash(zipPath, opts.ExpectedSHA256); err != nil {
-		return nil, fmt.Errorf("安装失败：%w", err)
+		return nil, NewError(StageVerify, id, version, "package-hash", err)
 	}
 	verified := false
 	fingerprint := ""
@@ -89,41 +99,42 @@ func InstallLocalWithOptions(zipPath string, opts InstallOptions, cfg *core.Conf
 	if len(sigData) > 0 {
 		sig, perr := ParseSignature(sigData)
 		if perr != nil {
-			return nil, fmt.Errorf("安装失败：签名文件无效：%w", perr)
+			return nil, NewError(StageVerify, id, version, "signature", fmt.Errorf("签名文件无效：%w", perr))
 		}
 		_, fp, verr := VerifyManifestSignature(manifestData, sig, opts.ExpectedPubkey)
 		if verr != nil {
-			return nil, fmt.Errorf("安装失败：%w", verr)
+			return nil, NewError(StageVerify, id, version, "signature", verr)
 		}
 		verified = true
 		fingerprint = fp
 	} else if opts.RequireSignature {
-		return nil, fmt.Errorf("安装失败：缺少作者签名（%s）", SignatureFile)
+		return nil, NewError(StageVerify, id, version, "signature", fmt.Errorf("缺少作者签名（%s）", SignatureFile))
 	}
 	for _, p := range cfg.Plugins {
 		if p.ID == m.ID {
 			if fingerprint != "" && p.PubkeyFingerprint != "" &&
 				!strings.EqualFold(fingerprint, p.PubkeyFingerprint) && !opts.AllowPublisherChange {
-				return nil, fmt.Errorf("安装失败：发布者变更（原公钥 %s，新公钥 %s），需显式确认",
-					p.PubkeyFingerprint, fingerprint)
+				return nil, NewError(StageInstall, id, version, "publisher",
+					fmt.Errorf("发布者变更（原公钥 %s，新公钥 %s），需显式确认", p.PubkeyFingerprint, fingerprint))
 			}
-			return nil, fmt.Errorf("安装失败：插件 %s 已安装（版本 %s）；升级请使用升级流程", m.ID, p.Version)
+			return nil, NewError(StageInstall, id, version, "install",
+				fmt.Errorf("插件 %s 已安装（版本 %s）；升级请使用升级流程", m.ID, p.Version))
 		}
 	}
 	if issues := CheckManifestDependencies(cfg, m); len(issues) > 0 {
-		return nil, fmt.Errorf("安装失败：依赖不满足：%s", strings.Join(issues, "；"))
+		return nil, NewError(StageDeps, id, version, "deps", fmt.Errorf("%s", strings.Join(issues, "；")))
 	}
 	target := VersionDir(m.ID, m.Version)
 	if _, err := os.Stat(target); err == nil {
-		return nil, fmt.Errorf("安装失败：目标版本目录已存在：%s", target)
+		return nil, NewError(StageInstall, id, version, "install", fmt.Errorf("目标版本目录已存在：%s", target))
 	}
 	if err := EnsureDirs(); err != nil {
-		return nil, fmt.Errorf("安装失败：创建插件目录：%w", err)
+		return nil, NewError(StageExtract, id, version, "extract", fmt.Errorf("创建插件目录：%w", err))
 	}
 
 	tmp, err := os.MkdirTemp(TmpDir(), m.ID+"-")
 	if err != nil {
-		return nil, fmt.Errorf("安装失败：创建临时目录：%w", err)
+		return nil, NewError(StageExtract, id, version, "extract", fmt.Errorf("创建临时目录：%w", err))
 	}
 	moved := false
 	defer func() {
@@ -133,32 +144,32 @@ func InstallLocalWithOptions(zipPath string, opts InstallOptions, cfg *core.Conf
 	}()
 
 	if err := extractZip(zr, tmp); err != nil {
-		return nil, err
+		return nil, NewError(StageExtract, id, version, "extract", err)
 	}
 	// 解压后基于真实目录再次校验，确认相对命令/cwd 没有逃逸。
 	onDisk, err := os.ReadFile(ManifestPath(tmp))
 	if err != nil {
-		return nil, fmt.Errorf("安装失败：解压后缺少清单：%w", err)
+		return nil, NewError(StageExtract, id, version, "extract", fmt.Errorf("解压后缺少清单：%w", err))
 	}
 	m2, err := ParseManifest(onDisk)
 	if err != nil {
-		return nil, fmt.Errorf("安装失败：解压后清单无效：%w", err)
+		return nil, NewError(StageVerify, id, version, "manifest", fmt.Errorf("解压后清单无效：%w", err))
 	}
 	if m2.ID != m.ID || m2.Version != m.Version {
-		return nil, fmt.Errorf("安装失败：解压后的清单与初始解析不一致")
+		return nil, NewError(StageVerify, id, version, "manifest", fmt.Errorf("解压后的清单与初始解析不一致"))
 	}
 	if err := m2.Validate(tmp); err != nil {
-		return nil, fmt.Errorf("安装失败：%w", err)
+		return nil, NewError(StageVerify, id, version, "manifest", err)
 	}
 	if issues := RuntimeIssues(NewRuntimeChecker().Check(m2.Runtime, tmp)); len(issues) > 0 {
-		return nil, fmt.Errorf("安装失败：运行时检测失败：%s", strings.Join(issues, "；"))
+		return nil, NewError(StageRuntime, id, version, "runtime", fmt.Errorf("%s", strings.Join(issues, "；")))
 	}
 
 	if err := os.MkdirAll(PluginDir(m.ID), 0o755); err != nil {
-		return nil, fmt.Errorf("安装失败：创建插件目录：%w", err)
+		return nil, NewError(StageExtract, id, version, "extract", fmt.Errorf("创建插件目录：%w", err))
 	}
 	if err := os.Rename(tmp, target); err != nil {
-		return nil, fmt.Errorf("安装失败：落盘失败：%w", err)
+		return nil, NewError(StageExtract, id, version, "extract", fmt.Errorf("落盘失败：%w", err))
 	}
 	moved = true
 
@@ -176,7 +187,7 @@ func InstallLocalWithOptions(zipPath string, opts InstallOptions, cfg *core.Conf
 		_ = os.RemoveAll(target)
 		// 父目录若已空也删掉，避免留下"插件目录存在但无版本"的残影。
 		_ = os.Remove(PluginDir(m2.ID))
-		return nil, fmt.Errorf("安装失败：保存配置：%w", err)
+		return nil, NewError(StageConfig, id, version, "config", err)
 	}
 	return &Installed{
 		Manifest: m2, Dir: target,
