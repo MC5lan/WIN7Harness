@@ -114,8 +114,8 @@ go run ./cmd/plugincheck -index index.json `
 ## 9. 上架 PR
 
 1. 把 ZIP 上传到你的 HTTPS 托管（或 Release 附件）。
-2. 在 registry 索引仓库新增/更新条目，填 SHA256、size、author_pubkey。
-3. 用索引私钥签 `index.sig.json`，提交索引与签名。
+2. 在官方 [`registry/`](../registry/README.md) 或你自己的索引仓库新增/更新条目，填 SHA256、size、author_pubkey。
+3. 用索引私钥签 `index.sig.json`，提交索引与签名。官方索引的密钥、重建和轮换流程见 [`registry/README.md`](../registry/README.md)。
 4. PR 描述附：变更说明、权限说明、测试方式、许可证、Win7 测试结果。
 5. 审核按 [`plugin-review-checklist.md`](plugin-review-checklist.md) 逐项检查。
 

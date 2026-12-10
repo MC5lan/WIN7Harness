@@ -25,7 +25,7 @@
 
 > [!NOTE]
 > **项目状态：v3.7.0，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
-> 当前 main 还包含**尚未发版的工具插件系统**与 Win7 双架构实测证据，见 [插件规范](docs/plugin-spec.md) 和 [Win7 插件验证](docs/win7-plugin-validation-20261210.md)。
+> 当前 main 还包含**尚未发版的工具插件系统**、官方签名索引和 Win7 双架构实测证据，见 [插件规范](docs/plugin-spec.md)、[官方索引](registry/README.md) 和 [Win7 插件验证](docs/win7-plugin-validation-20261210.md)。
 > **先读：[完整使用指南 GUIDE.md](GUIDE.md)**——每个功能怎么用、参数、限制和故障排查。
 > 使用 **MIT License**，可个人/商业使用、修改、私有部署；保留 `LICENSE` 与版权声明即可。
 > 商业支持与定制见 [COMMERCIAL.md](COMMERCIAL.md)。
@@ -116,7 +116,7 @@ HTTP 自动上传仍然**刻意不做**：当前没有接收端、保留期和�
 | 差异化 | 怎么验证（不靠口号） |
 | :--- | :--- |
 | 真 Win7 SP1 可跑，不只是“交叉编译通过” | Win7 SP1 x64 VM：amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**；见 [2026-12-04 验证汇总](docs/win7-validation-20261204.md)（v3.2.0–v3.5.0） |
-| 自带 WebView2 Fixed 109，不装 Evergreen | v3.6.0 时 amd64/386 UI 探针 **215/215、0 failures**；当前探针已扩到 269/270 项。插件验证在 Win7 SP1 x64 VM 实测 **269/269 ×2**，见 [Win7 插件验证](docs/win7-plugin-validation-20261210.md)；完整包内含 `WebView2\109.0.1518.78\{x64|x86}` |
+| 自带 WebView2 Fixed 109，不装 Evergreen | v3.6.0 时 amd64/386 UI 探针 **215/215、0 failures**；当前标准探针 **270 项**（断网错误横幅场景 271）。插件验证当时在 Win7 SP1 x64 VM 实测 **269/269 ×2**，见 [Win7 插件验证](docs/win7-plugin-validation-20261210.md)；完整包内含 `WebView2\109.0.1518.78\{x64|x86}` |
 | 32/64 位分架构交付 | amd64 与 386 分别有独立 Setup/ZIP；386 在 Win7 x64 的 WOW64 实测 |
 | 命令默认询问，不拿 `auto` 当安全模式 | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
 | 崩溃/断点可恢复 | `/resume` 重建 turnlog；`go test ./internal/agent -run TestRecover` |
@@ -124,7 +124,7 @@ HTTP 自动上传仍然**刻意不做**：当前没有接收端、保留期和�
 | 评测可复现，不是“感觉变好了” | `go run ./cmd/evalrun`：离线 41 base + 2 脚本化 agent = 43 个用例、base/agent pass@1 均 100%、约 21s；真实模型 A03 单独用 `-model`，不计入 |
 | 更新链路不降级 | `latest.json` 只接受 `signature_v2`；v1-only 清单拒绝 |
 
-> 当前 UI 探针已扩到 **269/270** 项（v3.6.0 时为 215）；Win7 插件验证已用当前探针实测 **269/269 ×2**，并包含插件市场入口、离线空态与断网错误横幅。下一版发布前仍应按最终产物重跑一次并归档哈希。
+> 当前标准 UI 探针为 **270** 项（断网错误横幅场景再加 1 项；v3.6.0 时为 215）；Win7 插件验证当时实测 **269/269 ×2**，并包含插件市场入口、离线空态与断网错误横幅。下一版发布前仍应按最终产物重跑一次并归档哈希。
 
 ---
 
@@ -377,6 +377,7 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
 | [兼容性](docs/COMPATIBILITY.md) | Win7/Go/WebView2、安全沙箱、已知限制、验证 |
 | [使用说明](docs/使用说明.txt) | v3.6.0 历史手册；当前功能以 GUIDE 为准 |
 | [插件规范](docs/plugin-spec.md) | 插件包、清单、签名、索引与生命周期 |
+| [官方插件索引](registry/README.md) | 签名索引、信任根、构建/签名/上架流程 |
 | [插件需求与 SPEC](docs/specs/index.md) | 14 张插件票据、覆盖表与实现状态 |
 | [插件开发](docs/plugin-development.md) | 作者打包、签名、上架与审核 |
 | [WebView2 UI](docs/webview2-ui.md) | 页面、Win7 验证与打包说明 |
@@ -410,6 +411,7 @@ internal/policy/      命令风险分级、权限策略、审批规则
 internal/session/     会话索引、轮次日志、快照/撤销、checkpoint
 internal/core/        配置、路径、存储基座与通用基础
 build/                图标、Inno Setup、语言文件
+registry/             官方插件签名索引、信任根与示例包
 scripts/              安装器/UI/Win7 验证脚本
 docs/                 使用说明、设计、审计与兼容性文档
 ```

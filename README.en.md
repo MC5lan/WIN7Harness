@@ -23,7 +23,7 @@
 
 > [!NOTE]
 > **Status: v3.7.0, actively maintained.** Chinese is the primary documentation language. MIT licensed; commercial use is allowed under the license.
-> Current `main` also contains the **unreleased tool plugin system** and its Win7 validation evidence: [plugin spec](docs/plugin-spec.md), [Win7 plugin validation](docs/win7-plugin-validation-20261210.md).
+> Current `main` also contains the **unreleased tool plugin system**, the official signed index and its Win7 validation evidence: [plugin spec](docs/plugin-spec.md), [official index](registry/README.md), [Win7 plugin validation](docs/win7-plugin-validation-20261210.md).
 > **Start here: [full user guide (Chinese)](GUIDE.md)** — every feature, parameter, limit and troubleshooting step.
 
 ---
@@ -88,7 +88,7 @@ The Gitee repository mirrors the source and the `v3.7.0` tag. Its release provid
 | Claim | How to verify |
 | :--- | :--- |
 | Runs on real Win7 SP1, not just cross-compiled | Win7 SP1 x64 VM: amd64/386 selftest **75 PASS / 0 FAIL / 2 SKIP**; see [2026-12-04 validation summary](docs/win7-validation-20261204.md) (v3.2.0–v3.5.0) |
-| Bundled WebView2 Fixed 109, no Evergreen | v3.6.0: amd64/386 UI probe **215/215, 0 failures**; current probe is 269/270 checks. Plugin validation on Win7 SP1 x64 VM: **269/269 ×2**, see [Win7 plugin validation](docs/win7-plugin-validation-20261210.md); package contains `WebView2\109.0.1518.78\{x64|x86}` |
+| Bundled WebView2 Fixed 109, no Evergreen | v3.6.0: amd64/386 UI probe **215/215, 0 failures**; current standard probe is **270** checks (271 with offline error banner). Plugin validation at the time: **269/269 ×2** on Win7 SP1 x64 VM, see [Win7 plugin validation](docs/win7-plugin-validation-20261210.md); package contains `WebView2\109.0.1518.78\{x64|x86}` |
 | 32/64-bit separate delivery | Separate Setup/ZIP; 386 tested under WOW64 on Win7 x64 |
 | Ask-by-default command policy | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
 | Crash/interruption recovery | `/resume` rebuilds turnlog; `go test ./internal/agent -run TestRecover` |
@@ -96,7 +96,7 @@ The Gitee repository mirrors the source and the `v3.7.0` tag. Its release provid
 | Reproducible eval, not vibes | `go run ./cmd/evalrun`: offline 41 base + 2 scripted agent = 43 cases, base/agent pass@1 100%, ~21s; live model A03 is separate and not counted |
 | No update downgrade | `latest.json` requires `signature_v2`; v1-only manifests are rejected |
 
-The current UI probe has grown to **269/270** checks (215 in v3.6.0). The Win7 plugin validation already ran it at **269/269 ×2**, including plugin market entry, offline empty state and offline error banner. Re-run it against the final release artifact before publishing.
+The current standard UI probe has **270** checks (271 with the offline error banner; 215 in v3.6.0). The Win7 plugin validation ran it at **269/269 ×2** at the time, including plugin market entry, offline empty state and offline error banner. Re-run it against the final release artifact before publishing.
 
 ---
 
@@ -277,6 +277,7 @@ Plugin validation (2026-12-10, `main`, unreleased): on the same class of **Win7 
 | **[Full user guide (Chinese)](GUIDE.md)** | **Every feature, setting, limit, CLI flag and troubleshooting step** |
 | [Chinese install notes](docs/使用说明.txt) | v3.6.0 historical manual; current features are in GUIDE |
 | [Plugin spec](docs/plugin-spec.md) | Package, manifest, signature, index and lifecycle |
+| [Official plugin index](registry/README.md) | Signed index, trust root, build/sign/review flow |
 | [Plugin requirements / SPECs](docs/specs/index.md) | 14 tickets, coverage and implementation status |
 | [Plugin development](docs/plugin-development.md) | Author packaging, signing and review |
 | [Architecture](docs/ARCHITECTURE.md) | Layers, agent state machine, tools/policy, data directories, updates |
@@ -309,6 +310,7 @@ internal/policy/      command risk, permission policy, approval rules
 internal/session/     session index, turnlog, snapshots/undo, checkpoints
 internal/core/        config, paths, storage base and shared primitives
 build/                icons, Inno Setup, language files
+registry/             official plugin signed index, trust root and example package
 scripts/              installer/UI/Win7 validation scripts
 docs/                 guides, designs, audits and compatibility notes
 ```

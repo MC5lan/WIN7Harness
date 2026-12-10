@@ -83,7 +83,7 @@
 | 更新验签 | `internal/update/update.go`、`cmd/updatesign` | Ed25519 签名、`not_after`、`min_version`、`sequence`；注入公钥后拒绝 v1-only | 私钥泄露；构建机被控；未注入公钥的开发构建；无 Authenticode |
 | 远程台 | `internal/remote/` | 局域网监听、配对码过期/失败锁定、Bearer token、可选自签 HTTPS | 默认 HTTP 可被同网嗅探；手机审批默认开启；token 有效期 7 天 |
 | MCP 环境隔离 | `internal/mcp/client.go` | 只继承 PATH/SystemRoot 等基础变量；显式 Env 才额外传入 | MCP 进程仍可读工作区/网络；npx/uvx 供应链 |
-| 插件安装/签名 | `internal/plugin/` | 严格清单、ZIP 路径校验、清单 Ed25519、索引签名、整包 SHA256、同 ID 公钥变更确认 | 插件代码仍以用户权限运行；本地无索引安装不校验整包；官方 registry 未上线 |
+| 插件安装/签名 | `internal/plugin/`、`registry/` | 严格清单、ZIP 路径校验、清单 Ed25519、索引签名、整包 SHA256、同 ID 公钥变更确认 | 插件代码仍以用户权限运行；本地无索引安装不校验整包；官方静态索引已上线，但运营审核/自助上传未建 |
 | 浏览器自动化隔离 | `internal/browser/`、`internal/tools/browser.go` | 独立 host/profile、域名白名单、只读/交互策略、受控下载目录、受控登录窗口 | 不是网络沙箱；跨域 iframe/Canvas 限制；恶意内网页面仍可能诱导操作 |
 | 崩溃/恢复 | `internal/session/journal.go`、`internal/agent/turnlog.go` | 本地崩溃报告；轮次日志回放已完成工具结果 | 日志本身含敏感内容；无远程遥测；`/goal` 子代理不写详细日志 |
 

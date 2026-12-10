@@ -61,6 +61,7 @@ powershell -ExecutionPolicy Bypass -File scripts\webui_probe.ps1
 node scripts\audit_ui.js
 node internal\webchat\web\verify_ui.js
 go run ./cmd/plugincheck -index docs\examples\index.json -packages docs\examples -keys docs\examples\keys\index.keys -offline
+go run ./cmd/plugincheck -index registry\index.json -packages registry\plugins -keys registry\trust\index.keys -offline
 ```
 
 ## 提交规范
