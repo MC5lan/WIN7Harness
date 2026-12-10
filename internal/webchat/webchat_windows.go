@@ -154,12 +154,25 @@ func Run(cfg *core.Config, opt Options) int {
 			if err := core.WriteFileAtomic(reportPath, []byte(payload), 0o600); err != nil {
 				return err
 			}
-			go func() {
-				time.Sleep(300 * time.Millisecond)
-				w.Terminate()
-			}()
+			// WIN7H_WEBCHAT_PROBE_STAY 是手工验收用的“留在指定页面”开关：
+			// 写完后不自动关窗，便于对错误横幅/插件页截图。
+			if strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_PROBE_STAY")) == "" {
+				go func() {
+					time.Sleep(300 * time.Millisecond)
+					w.Terminate()
+				}()
+			}
 			return nil
 		})
+		if strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_PROBE_STAY")) != "" {
+			_ = w.Bind("probeStay", func() map[string]string {
+				return map[string]string{
+					"view": strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_PROBE_VIEW")),
+					"url":  strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_PROBE_MARKET_URL")),
+					"keys": strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_PROBE_MARKET_KEYS")),
+				}
+			})
+		}
 		time.AfterFunc(3*time.Second, func() {
 			w.Dispatch(func() { w.Eval(testProbeJS) })
 		})

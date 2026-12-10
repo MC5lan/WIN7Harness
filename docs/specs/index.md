@@ -141,4 +141,4 @@
 | 2026-12-10 | SPEC-010 运行时检测实现并验收为 done；安装/启用/升级接入 |
 | 2026-12-10 | SPEC-012 阶段错误/脱敏/最近错误/panic 兜底实现并验收为 done |
 | 2026-12-10 | SPEC-013 plugincheck/pluginsign/示例插件与作者文档完成；SPEC-014 解除依赖阻塞为 ready |
-| 2026-12-10 | SPEC-014 Win7 SP1 x64 VM 实测完成：双架构自检 75/0/2、UI 269/269、插件生命周期/升级回滚/离线通过；`win7_verified=true`，标为 done |
+| 2026-12-10 | SPEC-014 Win7 SP1 x64 VM 实测完成：双架构自检 75/0/2、UI 269/269、插件生命周期/升级回滚/离线通过；补 DeepSeek 真实模型 `tool_call` 与断网错误横幅 270/270 截图；`win7_verified=true`，标为 done |

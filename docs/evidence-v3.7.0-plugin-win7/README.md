@@ -24,7 +24,10 @@
 | UI 探针 amd64 | **269/269**，failures=0，errors=0 | `ui-probe-amd64-win7.json` |
 | UI 探针 386 | **269/269**，failures=0，errors=0 | `ui-probe-386-win7.json` |
 | 物理断网 UI 探针 amd64 | **269/269**，`ping 8.8.8.8` 100% 丢包 | `ui-probe-offline-amd64-win7.json`、`offline-ping.txt` |
+| 断网市场错误横幅 amd64 | **270/270**，错误文案可见并截图 | `ui-probe-offline-error-amd64-win7.json`、`win7-offline-error-amd64.png` |
 | 物理断网本地插件 amd64 | **PASS**，全生命周期 | `plugin-lifecycle-offline-amd64-win7.log` |
+| 真实模型对话 amd64 | **PASS**：DeepSeek 调用插件工具，返回 `echo:hi` | `pluginchat-deepseek-amd64-win7.log` |
+| 真实模型对话 386 | **PASS**，同上 | `pluginchat-deepseek-386-win7.log` |
 | 插件生命周期 amd64 | **PASS**：install → enable → `echo:hi` → upgrade → `echo:hi` → rollback → `echo:hi` → disable → uninstall | `plugin-lifecycle-amd64-win7.log` |
 | 插件生命周期 386 | **PASS**，同上 | `plugin-lifecycle-386-win7.log` |
 | `internal/plugin` 测试 amd64 | **35 pass / 0 fail** | `plugin-tests-amd64-win7.log` |
@@ -63,6 +66,13 @@ Z:\pluginval\plugine2e-amd64.exe -zip Z:\pluginval\example-echo-1.0.0.zip `
 Z:\pluginval\plugin.test-amd64.exe  -test.run "Depend|Upgrade|Rollback|Runtime|Index|Error|Offline" -test.v
 Z:\pluginval\webchat.test-amd64.exe -test.run "Plugin|RecentError" -test.v
 
+# 真实模型对话（API Key 只在临时环境变量里，不落盘）
+set DEEPSEEK_API_KEY=<由宿主机注入>
+Z:\pluginval\pluginchat-amd64.exe -zip Z:\pluginval\example-echo-1.0.0.zip ^
+  -id example-echo -tool echo -text hi ^
+  -home C:\Users\agent\AppData\Local\Temp\w7h-plugin-chat-amd64 ^
+  -base https://api.deepseek.com/v1 -model deepseek-chat -timeout 180s
+
 # 评测基线（不带 -model，模型用例跳过）
 Z:\pluginval\evalrun-amd64.exe -out Z:\pluginval\eval-amd64 -tmp C:\Users\agent\AppData\Local\Temp\harness-eval-amd64
 ```
@@ -97,10 +107,14 @@ VBoxManage controlvm win7agent setlinkstate1 on
 
 断网只影响市场刷新；本地 ZIP 安装、启用、工具调用和升级/回滚不依赖网络。UI 探针的 `plugin-market-entry` / `plugin-market-offline-empty` 均通过。
 
+错误横幅用例：在断网环境把市场地址设为 `http://127.0.0.1:1/index.json`，探针触发刷新并滚到插件市场卡片；报告 `plugin-market-offline-error=pass`，总检查数 **270/270**，截图 `win7-offline-error-amd64.png`。错误文案为 `检查失败：插件下载失败（index）… connection refused`。
+
 ## 6. 边界与说明
 
-- AC-3 的“对话调用”用 `plugine2e` 直接调用对话共用的 MCP 工具注册表完成（`mcp_plugin_example-echo_echo` → `echo:hi`），没有在 VM 里配置真实模型；这样把模型不确定性排除在插件链路之外。UI 探针另外覆盖了插件市场入口与离线空态。
-- AC-5 的断网/缓存行为由 `internal/plugin` 的 `TestFetchIndexOfflineModeUsesCache`、`TestFetchIndexNoCacheFailure` 等在 Win7 上覆盖；本地 ZIP 安装不依赖网络。
+- AC-3 的“对话调用”由 `cmd/pluginchat` 驱动同一 Agent 循环，使用真实 DeepSeek 端点（`deepseek-chat`）返回 `tool_calls`，Harness 执行 `mcp_plugin_example-echo_echo` 并得到 `echo:hi`；不是 mock。它没有在 WebView2 输入框里手动点击发送，界面侧由现有 269 项探针覆盖。
+- AC-5 的断网/缓存行为由物理断网 UI 探针、`plugin-market-offline-error`（270/270 + 截图）和 `internal/plugin` 的 `TestFetchIndexOfflineModeUsesCache`、`TestFetchIndexNoCacheFailure` 等在 Win7 上覆盖；本地 ZIP 安装不依赖网络。
 - AC-6 的“运行中拒绝”由 `internal/webchat` 的 `TestPluginLifecycleBlockedByScheduler/OneSession/ManySessions` 在 Win7 上覆盖。
 - 未在 VM 内安装 Go 工具链，因此 AC-8 的“全量 `go test ./...`”使用宿主机全量结果（预检）加 VM 内交叉编译的插件/会话测试二进制；`evalrun` 在 VM 内双架构实跑，模型用例按设计跳过。
 - VM 未使用快照；测试只新增了测试 exe 和 x86 WebView2 运行时，没有覆盖原安装的 v3.6.0 exe。
+- 错误横幅截图使用 `WIN7H_WEBCHAT_PROBE_STAY` 测试钩子：仅在探针环境绑定 `probeStay` 并禁止自动关窗；正常启动不设置该变量，不改变产品行为。
+- 真实模型 API Key 只经临时环境变量传给 `cmd/pluginchat`，未写入配置、证据或仓库。
