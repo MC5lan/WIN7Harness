@@ -7,7 +7,7 @@
 上游清单：[../browser-playwright-core-construction.md](../browser-playwright-core-construction.md)
 插件市场票据（另一条线）：[index.md](index.md)
 
-> 编号从 SPEC-015 起，接续插件市场 SPEC-001…014，不复用。
+> 编号 015–028 为浏览器核心专用；插件市场线在 014 之后新增的官方索引票据已改用 SPEC-029，两线不复用编号。
 
 ## 1. 票据列表
 
