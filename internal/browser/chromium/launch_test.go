@@ -85,6 +85,36 @@ func TestLaunchReportsVersionAndCloses(t *testing.T) {
 	}
 }
 
+func TestLaunchEarlyExitReturnsWithoutCloseTimeout(t *testing.T) {
+	// 用一个立即退出的 chrome.exe 替身验证失败路径：waitEndpoint 与 Close
+	// 都会等进程退出，单值通道被先到者消费后另一个会白等 10s。
+	sysRoot := os.Getenv("SystemRoot")
+	if sysRoot == "" {
+		t.Skip("SystemRoot 未设置")
+	}
+	raw, err := os.ReadFile(filepath.Join(sysRoot, "System32", "cmd.exe"))
+	if err != nil {
+		t.Skipf("读取 cmd.exe 失败：%v", err)
+	}
+	fake := filepath.Join(t.TempDir(), "chrome.exe")
+	if err := os.WriteFile(fake, raw, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	start := time.Now()
+	_, err = Launch(context.Background(), LaunchOptions{
+		Executable:   fake,
+		ExtraArgs:    []string{"/c", "exit", "7"},
+		StartTimeout: 5 * time.Second,
+	})
+	if err == nil {
+		t.Fatal("提前退出的进程不应返回成功")
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("提前退出后 Launch 耗时 %s，Close 不应再等 10s", elapsed)
+	}
+}
+
 func TestLaunchRejectsMissingExe(t *testing.T) {
 	_, err := Launch(context.Background(), LaunchOptions{Executable: filepath.Join(t.TempDir(), "nope", "chrome.exe")})
 	if !errors.Is(err, ErrNotFound) {

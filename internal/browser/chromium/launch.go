@@ -42,8 +42,9 @@ type Process struct {
 	profile string
 	owned   bool
 
-	stderr *tailBuffer
-	done   chan error
+	stderr  *tailBuffer
+	done    chan struct{}
+	waitErr error
 
 	closeOnce sync.Once
 	closeErr  error
@@ -129,9 +130,14 @@ func Launch(ctx context.Context, opt LaunchOptions) (*Process, error) {
 		profile: profile,
 		owned:   ownedProfile,
 		stderr:  buf,
-		done:    make(chan error, 1),
+		done:    make(chan struct{}),
 	}
-	go func() { p.done <- cmd.Wait() }()
+	// 用关闭通道而不是发送一次结果：waitEndpoint 与 Close 都可能等待退出，
+	// 单值通道会被先到者消费，另一个只能等到 10s 超时。
+	go func() {
+		p.waitErr = cmd.Wait()
+		close(p.done)
+	}()
 
 	timeout := opt.StartTimeout
 	if timeout <= 0 {
@@ -173,11 +179,12 @@ func (p *Process) waitEndpoint(ctx context.Context, timeout time.Duration) error
 	client := &http.Client{Timeout: 2 * time.Second}
 	for {
 		select {
-		case err := <-p.done:
+		case <-p.done:
 			// 进程提前退出；把退出码与 stderr 尾部带上。
+			// close(done) 先于这里发生，waitErr 的写入对当前 goroutine 可见。
 			tail := p.stderr.String()
-			if err != nil {
-				return fmt.Errorf("Chromium 提前退出: %w（stderr: %s）", err, tail)
+			if p.waitErr != nil {
+				return fmt.Errorf("Chromium 提前退出: %w（stderr: %s）", p.waitErr, tail)
 			}
 			return fmt.Errorf("Chromium 提前退出（stderr: %s）", tail)
 		case <-ctx.Done():
