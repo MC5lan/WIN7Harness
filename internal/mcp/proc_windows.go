@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"unicode"
 
 	"win7harness/internal/sandbox"
 	"win7harness/internal/win32"
@@ -44,7 +45,9 @@ func closeHandle(h uintptr) { win32.CloseHandle(h) }
 //     参数也不允许出现 %（%VAR% 在引号内仍会展开）；
 //  2. 命令行整体再包一层外层引号（cmd /d /s /c ""...""）：
 //     /s 只剥离最外层首尾引号，内层结构原样传给 .cmd；
-//  3. 命令本身只允许常见字符（盘符、路径、字母数字、. _ - 空格），其它一律拒绝。
+//  3. 命令本身拒绝 cmd 元字符（引号、%、!、& | < > ^ 与控制字符）；
+//     允许盘符、路径、字母数字、中文/全角字符、括号与 . _ - 空格。
+//     中文用户名、Program Files (x86) 都是合法路径，不能误杀。
 func newMCPCommand(command string, args []string) (*exec.Cmd, error) {
 	cmd := strings.TrimSpace(command)
 	if cmd == "" {
@@ -54,9 +57,11 @@ func newMCPCommand(command string, args []string) (*exec.Cmd, error) {
 		for _, r := range s {
 			switch {
 			case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
-			case r == ' ' || r == '.' || r == '-' || r == '_' || r == ':' || r == '\\' || r == '/':
+			case r == ' ' || r == '.' || r == '-' || r == '_' || r == ':' || r == '\\' || r == '/' || r == '(' || r == ')' || r == '~':
+			case r >= 0x80 && !unicode.IsControl(r):
+				// 中文/全角路径字符；cmd 不把它们当元字符。
 			default:
-				return fmt.Errorf("命令名含有不允许的字符 %q（仅字母数字与 . _ - : \\ / 空格）", r)
+				return fmt.Errorf("命令名含有不允许的字符 %q（拒绝引号、百分号、叹号与 & | < > ^ 控制字符）", r)
 			}
 		}
 		return nil

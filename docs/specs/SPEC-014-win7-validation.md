@@ -1,7 +1,7 @@
 ---
 id: SPEC-014
 title: 完成插件功能 Win7 双架构验证
-status: draft
+status: ready
 priority: P3
 depends-on: [SPEC-001, SPEC-002, SPEC-003, SPEC-004, SPEC-005, SPEC-006, SPEC-007, SPEC-008, SPEC-009, SPEC-010, SPEC-011, SPEC-012, SPEC-013]
 source:

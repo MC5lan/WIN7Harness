@@ -1,6 +1,6 @@
 # 插件市场 Spec 索引 / Spec Index
 
-状态：**M1 已落地；索引/缓存（SPEC-007）、市场浏览/安装（SPEC-008）、依赖检查（SPEC-009）、运行时检测（SPEC-010）、升级/回滚（SPEC-011）、错误模型（SPEC-012）已完成**
+状态：**M1 已落地；索引/缓存（SPEC-007）、市场浏览/安装（SPEC-008）、依赖检查（SPEC-009）、运行时检测（SPEC-010）、升级/回滚（SPEC-011）、错误模型（SPEC-012）、工具链/示例（SPEC-013）已完成；Win7 实机验证（SPEC-014）待跑**
 需求来源：[../requirements.md](../requirements.md)
 架构：[../architecture.md](../architecture.md) · 规范：[../plugin-spec.md](../plugin-spec.md) · 决策：[../decisions.md](../decisions.md)
 实现状态：[../plugin-spec.md#14-实现状态](../plugin-spec.md#14-实现状态)
@@ -21,8 +21,8 @@
 | SPEC-010 | 检测插件所需外部运行时 | done | P2 | 001 | FR-9；ADR-007 | [SPEC-010](SPEC-010-runtime-detection.md) |
 | SPEC-011 | 支持同 ID 升级与一版回滚 | done | P2 | 003, 006, 009 | FR-13；NFR-9；ADR-010 | [SPEC-011](SPEC-011-upgrade-rollback.md) |
 | SPEC-012 | 统一插件错误模型与可观测性 | done | P2 | 002 | FR-16；NFR-7/8 | [SPEC-012](SPEC-012-error-observability.md) |
-| SPEC-013 | 产出索引规范校验工具与示例插件 | draft | P2 | 007 | M4；FR-4/7/8 | [SPEC-013](SPEC-013-registry-tooling-examples.md) |
-| SPEC-014 | 完成插件功能 Win7 双架构验证 | draft | P3 | 全部 | NFR-1/2；M5 | [SPEC-014](SPEC-014-win7-validation.md) |
+| SPEC-013 | 产出索引规范校验工具与示例插件 | done | P2 | 007 | M4；FR-4/7/8 | [SPEC-013](SPEC-013-registry-tooling-examples.md) |
+| SPEC-014 | 完成插件功能 Win7 双架构验证 | ready | P3 | 全部 | NFR-1/2；M5 | [SPEC-014](SPEC-014-win7-validation.md) |
 
 ## 2. 需求覆盖表
 
@@ -91,7 +91,7 @@
   SPEC-014（全部完成后）
 ```
 
-依赖无环；`007/008/009/010/011` 已实现为 `done`，`013/014` 保持 `draft`。
+依赖无环；`007/008/009/010/011/012/013` 已实现为 `done`，`014` 解除依赖阻塞为 `ready`（需 Win7 VM 实测）。
 
 ## 5. 就绪条件检查
 
@@ -109,8 +109,8 @@
 | 010 | 是 | 是 | 001 | 无 | done |
 | 011 | 是 | 是 | 003/006/009 | 依赖已满足 | done |
 | 012 | 是 | 是 | 002 | 无 | done |
-| 013 | 是 | 是 | 007 | 依赖 007 | draft |
-| 014 | 是 | 是 | 全部 | 依赖全部 | draft |
+| 013 | 是 | 是 | 007 | 依赖已满足 | done |
+| 014 | 是 | 是 | 全部 | 依赖全部 | ready（待 Win7 VM） |
 
 ## 6. 未决问题汇总
 
@@ -140,3 +140,4 @@
 | 2026-12-10 | SPEC-011 同 ID 升级/一版回滚实现并验收为 done；市场更新按钮接通 |
 | 2026-12-10 | SPEC-010 运行时检测实现并验收为 done；安装/启用/升级接入 |
 | 2026-12-10 | SPEC-012 阶段错误/脱敏/最近错误/panic 兜底实现并验收为 done |
+| 2026-12-10 | SPEC-013 plugincheck/pluginsign/示例插件与作者文档完成；SPEC-014 解除依赖阻塞为 ready |

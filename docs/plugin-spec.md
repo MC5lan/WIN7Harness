@@ -1,7 +1,7 @@
 # WIN7 Harness 插件包规范
 
 > 状态：**v1（M1）已实现**：包、清单、安装/卸载、验签、权限、MCP 注册、生命周期守卫。
-> **§9 索引读取/缓存/验签（SPEC-007）、市场浏览/安装/更新（SPEC-008）已实现**；依赖检查（SPEC-009）、运行时检测（SPEC-010）、同 ID 升级/回滚（SPEC-011）、统一错误模型（SPEC-012）也已落地。
+> **§9 索引读取/缓存/验签（SPEC-007）、市场浏览/安装/更新（SPEC-008）已实现**；依赖检查（SPEC-009）、运行时检测（SPEC-010）、同 ID 升级/回滚（SPEC-011）、统一错误模型（SPEC-012）、工具链/示例（SPEC-013）也已落地。
 > 本文是插件作者与市场维护者的契约；需求见 [`requirements.md`](requirements.md)，取舍见 [`decisions.md`](decisions.md)。
 
 ## 1. 目标与术语
@@ -375,6 +375,8 @@ my-plugin.zip
 
 ## 13. 示例
 
+> 完整可运行示例、签名索引、公钥、构建/校验脚本见 [`docs/examples/`](examples/)；作者打包/签名/上架流程见 [`docs/plugin-development.md`](plugin-development.md)。
+
 ### 13.1 最小包
 
 ```text
@@ -456,8 +458,8 @@ func main() {
 | 外部运行时检测 | ✅ 已实现（PATH/随包/版本/超时） | SPEC-010 |
 | 同 ID 升级/回滚 | ✅ 已实现（保留一版；市场可更新/回滚） | SPEC-011 |
 | 统一错误模型/可观测性 | ✅ 已实现（阶段/脱敏/最近错误/panic） | SPEC-012 |
-| 索引校验工具/示例插件 | 规划中 | SPEC-013 |
-| Win7 amd64/386 实机验证 | 待做 | SPEC-014 |
+| 索引校验工具/示例插件 | ✅ 已实现（plugincheck/pluginsign/示例/作者文档） | SPEC-013 |
+| Win7 amd64/386 实机验证 | ready（待 VM 实测） | SPEC-014 |
 | CLI `plugin add/list/install` | 未排期（Q6） | — |
 | WASM 沙箱 runtime | 未排期（未来） | — |
 

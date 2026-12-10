@@ -1,7 +1,7 @@
 ---
 id: SPEC-013
 title: 产出索引规范校验工具与示例插件
-status: draft
+status: done
 priority: P2
 depends-on: [SPEC-007]
 source:
@@ -32,14 +32,14 @@ owner: unassigned
 
 ## 验收标准
 
-- [ ] AC-1：校验工具可对 `index.json` 与插件 ZIP 执行：schema、ID、版本、URL、SHA256、签名、权限枚举、依赖可解。
-- [ ] AC-2：非法条目返回非零退出码并列出具体错误；合法条目返回 0。
-- [ ] AC-3：工具可在无网络模式校验本地包（`-offline`）。
-- [ ] AC-4：示例插件可被客户端（M1 完成后）安装并启动，提供一个只读示例工具。
-- [ ] AC-5：`docs/plugin-development.md` 包含清单示例、签名命令、打包命令、上架 PR 步骤、安全红线。
-- [ ] AC-6：审核清单覆盖权限一致性、无自动更新器、无混淆载荷、许可证。
-- [ ] AC-7：示例与文档不包含真实私钥或可被误用的密钥。
-- [ ] AC-8：CI 工具在 Windows PowerShell 与 Go 测试环境均可运行。
+- [x] AC-1：校验工具可对 `index.json` 与插件 ZIP 执行：schema、ID、版本、URL、SHA256、签名、权限枚举、依赖可解。
+- [x] AC-2：非法条目返回非零退出码并列出具体错误；合法条目返回 0。
+- [x] AC-3：工具可在无网络模式校验本地包（`-offline`）。
+- [x] AC-4：示例插件可被客户端（M1 完成后）安装并启动，提供一个只读示例工具。
+- [x] AC-5：`docs/plugin-development.md` 包含清单示例、签名命令、打包命令、上架 PR 步骤、安全红线。
+- [x] AC-6：审核清单覆盖权限一致性、无自动更新器、无混淆载荷、许可证。
+- [x] AC-7：示例与文档不包含真实私钥或可被误用的密钥。
+- [x] AC-8：CI 工具在 Windows PowerShell 与 Go 测试环境均可运行。
 
 ## 技术说明
 
@@ -66,5 +66,14 @@ go run ./cmd/plugincheck -index docs\examples\index.json -offline
 
 ## 未决问题
 
-- [ ] Q1：索引签名强制与否，决定校验工具默认行为。
-- [ ] 示例插件用 Go 还是 Node？若用 Node，需在文档注明运行时要求。
+- [x] Q1：索引签名默认强制；`-allow-unsigned` 仅开发模式。
+- [x] 示例插件用 Go（无 Node/Python 运行时要求）。
+
+## 实现记录（2026-12-10）
+
+- 新增 `cmd/plugincheck`：校验索引 schema/签名、ID/版本、下载 URL、SHA256/size、作者公钥、权限、依赖可解、本地 ZIP 清单/签名；`-offline` 本地校验。
+- 新增 `cmd/pluginsign`：生成 Ed25519 密钥、签清单/索引；私钥只写本机文件。
+- 示例：`docs/examples/example-echo-1.0.0.zip`（amd64，只读 `echo` MCP 工具）、`docs/examples/index.json` + `index.sig.json`、公钥与构建脚本。
+- 文档：`docs/plugin-development.md`（打包/签名/上架/红线）、`docs/plugin-review-checklist.md`、`docs/examples/README.md`。
+- 测试：`cmd/plugincheck` 覆盖合法/坏哈希/坏索引签名/缺包/未签名/坏条目；示例包安装、启用、MCP 启动并调用 `echo` 通过。
+- 示例私钥未入库；`docs/examples/build/` 已被 `.gitignore` 忽略。

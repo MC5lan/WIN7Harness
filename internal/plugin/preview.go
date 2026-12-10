@@ -80,43 +80,55 @@ func PreviewArchiveWithConfig(zipPath string, cfg *core.Config) (*InstallPreview
 }
 
 func previewArchive(zipPath string) (*InstallPreview, *Manifest, error) {
-	zr, err := zip.OpenReader(strings.TrimSpace(zipPath))
-	if err != nil {
-		return nil, nil, fmt.Errorf("读取插件包失败：%w", err)
-	}
-	defer zr.Close()
-
-	data, err := readRootManifest(zr)
+	m, verified, fp, err := inspectPackage(zipPath)
 	if err != nil {
 		return nil, nil, err
-	}
-	m, err := ParseManifest(data)
-	if err != nil {
-		return nil, nil, err
-	}
-	fp := ""
-	verified := false
-	sigData, err := readRootFile(zr, SignatureFile, MaxManifestBytes)
-	if err != nil {
-		return nil, nil, err
-	}
-	if len(sigData) > 0 {
-		sig, perr := ParseSignature(sigData)
-		if perr != nil {
-			return nil, nil, fmt.Errorf("签名文件无效：%w", perr)
-		}
-		pub, f, verr := VerifyManifestSignature(data, sig, "")
-		if verr != nil {
-			return nil, nil, verr
-		}
-		_ = pub
-		fp = f
-		verified = true
 	}
 	pv := previewFromManifest(m, fp, verified)
 	pv.Runtimes = NewRuntimeChecker().Check(m.Runtime, "")
 	pv.RuntimeIssues = RuntimeIssues(pv.Runtimes)
 	return pv, m, nil
+}
+
+// InspectPackage 只读解析并验签插件 ZIP，不执行运行时检测、不写文件。
+func InspectPackage(zipPath string) (*Manifest, bool, string, error) {
+	return inspectPackage(zipPath)
+}
+
+func inspectPackage(zipPath string) (*Manifest, bool, string, error) {
+	zr, err := zip.OpenReader(strings.TrimSpace(zipPath))
+	if err != nil {
+		return nil, false, "", fmt.Errorf("读取插件包失败：%w", err)
+	}
+	defer zr.Close()
+
+	data, err := readRootManifest(zr)
+	if err != nil {
+		return nil, false, "", err
+	}
+	m, err := ParseManifest(data)
+	if err != nil {
+		return nil, false, "", err
+	}
+	fp := ""
+	verified := false
+	sigData, err := readRootFile(zr, SignatureFile, MaxManifestBytes)
+	if err != nil {
+		return nil, false, "", err
+	}
+	if len(sigData) > 0 {
+		sig, perr := ParseSignature(sigData)
+		if perr != nil {
+			return nil, false, "", fmt.Errorf("签名文件无效：%w", perr)
+		}
+		_, f, verr := VerifyManifestSignature(data, sig, "")
+		if verr != nil {
+			return nil, false, "", verr
+		}
+		fp = f
+		verified = true
+	}
+	return m, verified, fp, nil
 }
 
 // PreviewInstalled 返回已安装插件的启用确认数据。
