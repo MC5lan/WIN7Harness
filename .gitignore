@@ -52,3 +52,6 @@ release/SHA256SUMS-*.txt
 
 # 本机隔离测试实例（含本机配置/会话，绝不提交）
 /testrun/
+
+# 示例构建输出（含本机生成的私钥/ZIP）
+/docs/examples/build/
