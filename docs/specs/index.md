@@ -141,3 +141,4 @@
 | 2026-12-10 | SPEC-010 运行时检测实现并验收为 done；安装/启用/升级接入 |
 | 2026-12-10 | SPEC-012 阶段错误/脱敏/最近错误/panic 兜底实现并验收为 done |
 | 2026-12-10 | SPEC-013 plugincheck/pluginsign/示例插件与作者文档完成；SPEC-014 解除依赖阻塞为 ready |
+| 2026-12-10 | SPEC-014 预检完成（Windows 11，win7_verified=false）：双架构自检 76/0/1，amd64 UI 269/269；Win7 VM 待跑 |

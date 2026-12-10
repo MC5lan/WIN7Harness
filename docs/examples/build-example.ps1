@@ -1,6 +1,7 @@
 ﻿param(
   [ValidateSet("amd64", "386")]
   [string]$Arch = "amd64",
+  [string]$Version = "1.0.0",
   [string]$Go = "go"
 )
 
@@ -33,7 +34,7 @@ try {
   $authorPub = (Get-Content $authorPubFile -Raw).Trim()
 
   $manifest = @{
-    schema_version = 1; id = "example-echo"; name = "Example Echo"; version = "1.0.0"
+    schema_version = 1; id = "example-echo"; name = "Example Echo"; version = $Version
     description = "Minimal read-only MCP echo example"; author = "WIN7Harness examples"
     homepage = "https://github.com/MC5lan/WIN7Harness"; license = "MIT"
     api_version = 1; min_app_version = "3.7.0"; permissions = @("process.exec")
@@ -46,7 +47,7 @@ try {
   & $Go run ./cmd/pluginsign -kind plugin -key $authorKey -in $manifestPath -out (Join-Path $build "plugin.sig.json")
   if ($LASTEXITCODE -ne 0) { throw "清单签名失败" }
 
-  $zip = Join-Path $build "example-echo-1.0.0.zip"
+  $zip = Join-Path $build ("example-echo-" + $Version + ".zip")
   if (Test-Path $zip) { Remove-Item $zip -Force }
   Compress-Archive -Path $manifestPath, (Join-Path $build "plugin.sig.json"), $exe -DestinationPath $zip -Force
   $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
@@ -67,8 +68,8 @@ try {
       author = "WIN7Harness examples"; homepage = "https://github.com/MC5lan/WIN7Harness"
       tags = @("example", "mcp")
       versions = @(@{
-        version = "1.0.0"; min_app_version = "3.7.0"
-        download = "https://example.com/plugins/example-echo-1.0.0.zip"
+        version = $Version; min_app_version = "3.7.0"
+        download = ("https://example.com/plugins/example-echo-" + $Version + ".zip")
         sha256 = $hash; size = $size; permissions = @("process.exec"); dependencies = @()
         author_pubkey = $authorPub; published_at = "2026-12-10T00:00:00Z"
       })

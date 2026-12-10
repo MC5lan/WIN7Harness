@@ -1,0 +1,31 @@
+{
+  "at": "20261210-122755",
+  "os": "Windows 10 Home China 10.0.26200.0 (build 26200, SP0, AMD64)",
+  "is_win7": false,
+  "service_pack": 0,
+  "win7_sp1": false,
+  "arch": "AMD64",
+  "app": "dist\\WIN7Harness-amd64.exe",
+  "app_sha256": "0f21a641e1256c843505d6b7c73c2b40ccc45bce5bfb0072dc37da94751c27db",
+  "app_ok": true,
+  "version": "3.7.0",
+  "selftest": {
+    "ran": true,
+    "exit": 0,
+    "pass": 76,
+    "fail": 0,
+    "skip": 1,
+    "total": 77,
+    "log": "C:\\Users\\（MC5L~1\\AppData\\Local\\Temp\\win7-plugin-preflight-amd64\\selftest.log"
+  },
+  "bench": {
+    "ran": false,
+    "exit": -1,
+    "log": "C:\\Users\\（MC5L~1\\AppData\\Local\\Temp\\win7-plugin-preflight-amd64\\bench.log"
+  },
+  "selftest_ok": true,
+  "bench_ok": true,
+  "win7_verified": false,
+  "smoke_ok": true,
+  "report_dir": "C:\\Users\\（MC5L~1\\AppData\\Local\\Temp\\win7-plugin-preflight-amd64"
+}
