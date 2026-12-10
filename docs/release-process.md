@@ -90,6 +90,18 @@ go run ./cmd/plugincheck -index docs\examples\index.json `
 Win7 发布前还应在完整包上跑双架构自检、UI 探针和插件生命周期/离线用例，并归档到
 `docs/win7-plugin-validation-<date>.md`；模板和 AC 对照见 `docs/specs/SPEC-014-win7-validation.md`。
 
+如果本次改动涉及 `registry/index.json`、`registry/plugins/` 或官方索引密钥，必须先重建并重签：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-registry.ps1 `
+  -Go C:\go1.20.14\bin\go.exe
+go run ./cmd/plugincheck -index registry\index.json `
+  -packages registry\plugins -keys registry\trust\index.keys -offline
+```
+
+确认默认索引 URL（`plugin.DefaultIndexURL`）、内置公钥（`OfficialIndexPubkey`）和
+`registry/trust/index.pub` 三处一致；`go test ./internal/plugin -run TestOfficial` 会兜底检查。
+
 ## 3. 打 tag
 
 ```bash

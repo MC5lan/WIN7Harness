@@ -287,7 +287,7 @@ my-plugin.zip
 
 ## 9. 索引 index.json
 
-> 索引读取/缓存/验签（SPEC-007）、市场浏览/安装（SPEC-008）与升级/回滚（SPEC-011）均已实现。官方 registry 尚未上线，默认索引 URL/公钥为空。
+> 索引读取/缓存/验签（SPEC-007）、市场浏览/安装（SPEC-008）与升级/回滚（SPEC-011）均已实现。官方静态索引已上线到 `registry/`；官方 registry 运营后台/自助上传仍未建设，当前只有示例插件。
 
 ### 9.1 结构
 
@@ -329,19 +329,19 @@ my-plugin.zip
 ```json
 {
   "schema_version": 1,
-  "key_id": "official-2026",
+  "key_id": "official",
   "index_sha256": "LOWERCASE_HEX_SHA256_OF_INDEX_JSON",
   "signature": "BASE64_ED25519_SIGNATURE_OF_INDEX_JSON"
 }
 ```
 
-- 官方公钥由构建注入（`OfficialIndexPubkey`）；当前正式构建尚未注入，官方源也未上线，因此开箱市场为空。私有源公钥必须显式导入并命名 `key_id`。
+- 官方公钥内置在 `internal/plugin.OfficialIndexPubkey`（`registry/trust/index.pub` 是同一把钥匙）；默认索引地址指向 `registry/index.json`。私有源公钥必须显式导入并命名 `key_id`，不能覆盖 `official`。
 - 签名缺失、未知 `key_id`、验签失败 → 拒绝使用该索引；`AllowUnsigned` 仅供开发模式，状态标记“未验证来源”。
 - 索引缓存：`plugins/.index/index.json`、`index.sig.json`、`meta.json`（URL、ETag、时间、验签状态）；二次请求带 `If-None-Match`/`If-Modified-Since`，304 复用缓存。
 - 网络/服务失败或离线模式：回退到上次**已验签**缓存并标记“离线/过期”；无缓存时返回明确错误。
 - 启动时不自动拉取；只有市场页/用户点击检查时触发。
 - 同 ID 多版本按 SemVer 选最高满足约束的稳定版；`yanked` 排除。
-- 配置：`plugin_index_url` 与 `plugin_index_keys:[{key_id,pubkey}]`；`official` 为保留 key_id。默认 URL/官方公钥为空时不联网。
+- 配置：`plugin_index_url` 与 `plugin_index_keys:[{key_id,pubkey}]`；`official` 为保留 key_id。默认 URL 为空时不联网；当前默认值指向 `registry/index.json`，只有打开市场页或用户点击检查时才会发起请求。
 
 ## 10. 版本与兼容
 

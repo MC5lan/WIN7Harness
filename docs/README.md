@@ -19,6 +19,7 @@
 | [decisions.md](decisions.md) | 插件架构决策记录（ADR） |
 | [specs/index.md](specs/index.md) | 插件市场 14 张 SPEC 与实现状态 |
 | [examples/README.md](examples/README.md) | 示例插件、签名索引与本地校验 |
+| [../registry/README.md](../registry/README.md) | 官方签名索引、信任根、构建/签名/上架流程 |
 | [win7-plugin-validation-20261210.md](win7-plugin-validation-20261210.md) | **Win7 SP1 x64 VM：插件双架构自检/UI/生命周期/评测实测** |
 | [release-process.md](release-process.md) | 版本、tag、签名、Gitee 镜像与分片 |
 | [threat-model.md](threat-model.md) | 信任边界、攻击者能力与缓解 |

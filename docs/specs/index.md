@@ -1,6 +1,6 @@
 # 插件市场 Spec 索引 / Spec Index
 
-状态：**M1 已落地；索引/缓存（SPEC-007）、市场浏览/安装（SPEC-008）、依赖检查（SPEC-009）、运行时检测（SPEC-010）、升级/回滚（SPEC-011）、错误模型（SPEC-012）、工具链/示例（SPEC-013）已完成；Win7 双架构实机验证（SPEC-014）已通过**
+状态：**M1 已落地；索引/缓存（SPEC-007）、市场浏览/安装（SPEC-008）、依赖检查（SPEC-009）、运行时检测（SPEC-010）、升级/回滚（SPEC-011）、错误模型（SPEC-012）、工具链/示例（SPEC-013）已完成；Win7 双架构实机验证（SPEC-014）已通过；官方静态签名索引 bootstrap 已落地到 `registry/`（运营后台/自助上传仍待建）**
 需求来源：[../requirements.md](../requirements.md)
 架构：[../ARCHITECTURE.md](../ARCHITECTURE.md) · 规范：[../plugin-spec.md](../plugin-spec.md) · 决策：[../decisions.md](../decisions.md)
 实现状态：[../plugin-spec.md#14-实现状态](../plugin-spec.md#14-实现状态)
@@ -67,7 +67,7 @@
 
 | 项 | 原因 | 来源 |
 | :--- | :--- | :--- |
-| 官方 registry 仓库与运营后台 | 本次只交付客户端与规范，registry 后续另建 | ADR-009 |
+| 官方 registry 运营后台与自助上传 | 静态签名索引已随仓库交付；审核后台/自助上传后续另建 | ADR-009 |
 | UI 面板/主题/技能/命令/Hook 混合包 | 范围外，仅工具插件 | requirements §3.2 |
 | 自动下载/安装运行时 | 明确不做，只检测 | ADR-007 |
 | 后台静默更新 | 与离线/无遥测原则冲突 | ADR-008 |

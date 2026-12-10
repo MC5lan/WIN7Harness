@@ -27,7 +27,7 @@ owner: unassigned
   - 作者文档：`docs/plugin-development.md`（从作者视角的打包/签名/上架步骤）。
   - 审核清单模板。
 - 不包含：
-  - 官方 registry 仓库本体、托管、审核后台。
+  - 官方 registry 运营后台与自助上传；静态签名索引已随仓库交付（`registry/`）。
   - 自动合并、评分、下载量统计。
 
 ## 验收标准
