@@ -133,3 +133,4 @@
 | 2026-12-09 | SPEC-001/002/003/004 实现并验收为 done；`go test ./internal/plugin ./internal/core ./internal/mcp ./internal/agent ./internal/webchat` 通过 |
 | 2026-12-09 | Q1 确认：索引强制签名（ADR-013）；SPEC-007 解除 blocked，008/009/011 仍等待依赖完成 |
 | 2026-12-09 | SPEC-005/006 实现并验收为 done；扩展页插件 UI、权限确认、签名与哈希校验完成 |
+| 2026-12-10 | 补齐 `requirements.md` / `plugin-spec.md` / `decisions.md`；M1 文档收口，索引/市场仍按 SPEC-007/008 推进 |
