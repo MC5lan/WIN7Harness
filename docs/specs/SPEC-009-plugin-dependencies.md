@@ -1,7 +1,7 @@
 ---
 id: SPEC-009
 title: 解析插件间依赖并保护被依赖项
-status: blocked
+status: ready
 priority: P2
 depends-on: [SPEC-007]
 source:

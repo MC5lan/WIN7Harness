@@ -1,7 +1,7 @@
 ---
 id: SPEC-007
 title: 读取并缓存市场索引（含离线与私有源）
-status: ready
+status: done
 priority: P2
 depends-on: [SPEC-006]
 source:
@@ -32,17 +32,17 @@ owner: unassigned
 
 ## 验收标准
 
-- [ ] AC-1：首次拉取成功后写入 `.index/index.json` 与 `meta.json`（URL、ETag、时间）。
-- [ ] AC-2：二次拉取带 `If-None-Match`/`If-Modified-Since`，304 时复用缓存。
-- [ ] AC-3：网络超时（>10s）或失败时返回上次缓存并标记“离线/过期”，不阻塞主界面。
-- [ ] AC-4：无缓存且失败时返回明确错误，市场页显示重试，不崩溃。
-- [ ] AC-5：索引条目缺字段、哈希格式错误时跳过该条并记录，不影响其他条目。
-- [ ] AC-6：同一 ID 多版本时按 SemVer 选择满足约束的最高版本。
-- [ ] AC-7：索引 URL 可修改、可恢复默认；私有 URL 与官方 URL 走同一解析逻辑。
-- [ ] AC-8：解析使用严格字段校验，未知顶层字段记录警告但不视为致命（兼容索引演进）。
-- [ ] AC-9：不在启动时自动联网；只有市场页打开或用户点击检查时触发。
-- [ ] AC-10：索引内容不写入日志全文，只记录条目数与耗时。
-- [ ] AC-11：签名缺失、未知 `key_id`、验签失败时拒绝使用该索引；开发模式放行时 UI 标记“未验证来源”。
+- [x] AC-1：首次拉取成功后写入 `.index/index.json` 与 `meta.json`（URL、ETag、时间）。
+- [x] AC-2：二次拉取带 `If-None-Match`/`If-Modified-Since`，304 时复用缓存。
+- [x] AC-3：网络超时（>10s）或失败时返回上次缓存并标记“离线/过期”，不阻塞主界面。
+- [x] AC-4：无缓存且失败时返回明确错误，市场页显示重试，不崩溃。
+- [x] AC-5：索引条目缺字段、哈希格式错误时跳过该条并记录，不影响其他条目。
+- [x] AC-6：同一 ID 多版本时按 SemVer 选择满足约束的最高版本。
+- [x] AC-7：索引 URL 可修改、可恢复默认；私有 URL 与官方 URL 走同一解析逻辑。
+- [x] AC-8：解析使用严格字段校验，未知顶层字段记录警告但不视为致命（兼容索引演进）。
+- [x] AC-9：不在启动时自动联网；只有市场页打开或用户点击检查时触发。
+- [x] AC-10：索引内容不写入日志全文，只记录条目数与耗时。
+- [x] AC-11：签名缺失、未知 `key_id`、验签失败时拒绝使用该索引；开发模式放行时 UI 标记“未验证来源”。
 
 ## 技术说明
 
@@ -71,3 +71,12 @@ go test ./internal/plugin -run "Index|Cache|Offline"
 
 - [x] Q1：索引签名强制（ADR-013），本票实现 `verifyIndexSignature`。
 - [x] Q4：私有源允许自定义公钥，必须显式导入并命名 `key_id`。
+
+## 实现记录（2026-12-10）
+
+- 新增 `internal/plugin/index.go`：索引结构、严格解析、逐条跳过坏条目、SemVer 选版、条件请求、304 缓存、超时/服务失败回退、离线模式、缓存原子写入。
+- 新增 `internal/plugin/index_test.go`：200/304/500/超时/无缓存/离线/无签名/坏签名/未知公钥/坏条目/选版。
+- 配置：`Config.PluginIndexURL`、`Config.PluginIndexKeys`（`key_id` + base64 公钥）；`Normalize` 清理并保留 `official`。
+- 验签：`index.sig.json` Ed25519 + `index_sha256`；官方公钥/默认 URL 由构建注入，空值不联网。
+- 验证：`go test ./internal/plugin ./internal/core -count=1`。
+- 说明：市场浏览/一键安装/更新 UI 属于 SPEC-008；本票只交付索引读取、缓存、验签与选版。

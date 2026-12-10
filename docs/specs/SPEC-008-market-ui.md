@@ -1,7 +1,7 @@
 ---
 id: SPEC-008
 title: 提供市场浏览搜索与一键安装更新
-status: blocked
+status: ready
 priority: P2
 depends-on: [SPEC-002, SPEC-007]
 source:
