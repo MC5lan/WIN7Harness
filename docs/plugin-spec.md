@@ -1,0 +1,466 @@
+# WIN7 Harness 插件包规范
+
+> 状态：**v1（M1）已实现**：包、清单、安装/卸载、验签、权限、MCP 注册、生命周期守卫。
+> **§9 索引/市场为规划中**（SPEC-007/008）；依赖、升级回滚、运行时检测见对应 SPEC。
+> 本文是插件作者与市场维护者的契约；需求见 [`requirements.md`](requirements.md)，取舍见 [`decisions.md`](decisions.md)。
+
+## 1. 目标与术语
+
+插件是一个可安装的 ZIP，根目录包含 `harness-plugin.json` 清单；Harness 安装后把它作为**标准 MCP stdio 子进程**启动，由主程序负责校验、权限确认、启停和生命周期。
+
+| 术语 | 含义 |
+| :--- | :--- |
+| 插件包 | ZIP 文件，根目录含清单，可选签名 |
+| 清单 | `harness-plugin.json` |
+| 签名 | `plugin.sig.json`，作者对清单原始字节的 Ed25519 签名 |
+| 整包哈希 | 索引固定的 ZIP SHA256，覆盖清单、代码和资源 |
+| 服务名 | `plugin_<id>`，插件在 MCP 注册表中的保留名 |
+| 权限 | 清单声明的能力标签，仅用于告知，不是沙箱 |
+
+## 2. 包格式
+
+### 2.1 目录结构
+
+```text
+my-plugin.zip
+├─ harness-plugin.json     # 必须，位于根目录，且只能有一个
+├─ plugin.sig.json         # 可选；市场安装要求必须有
+├─ server.exe              # 插件自己的程序/脚本/资源
+├─ server.py
+└─ assets/
+```
+
+### 2.2 硬性限制
+
+| 项 | 限制 |
+| :--- | :--- |
+| 文件数 | ≤ 2000 |
+| 单文件解压后 | ≤ 64 MB |
+| 解压总量 | ≤ 256 MB |
+| 压缩比 | ≤ 200:1 |
+| 清单大小 | ≤ 1 MB |
+| 签名文件大小 | ≤ 1 MB |
+
+### 2.3 安全校验
+
+解压前拒绝：
+
+- 绝对路径、盘符路径（`C:`）、UNC（`\\server\share`）；
+- `..` 路径穿越；
+- 符号链接、非常规文件；
+- 重复条目（同名文件）；
+- 缺少根目录 `harness-plugin.json`，或根目录出现多个清单。
+
+解压到 `plugins/.tmp/`，二次解析清单并校验相对路径，再原子重命名到 `plugins/<id>/<version>/`。任一步失败都会清理临时目录，不写配置。
+
+## 3. 清单 `harness-plugin.json`
+
+### 3.1 示例
+
+```json
+{
+  "schema_version": 1,
+  "id": "com.example.weather",
+  "name": "天气工具",
+  "version": "1.0.0",
+  "description": "查询城市天气",
+  "author": "example",
+  "homepage": "https://example.com/weather",
+  "license": "MIT",
+  "api_version": 1,
+  "min_app_version": "3.7.0",
+  "permissions": ["process.exec", "net.http"],
+  "dependencies": [],
+  "runtime": [],
+  "mcp": {
+    "command": ".\\weather.exe",
+    "args": [],
+    "env": [],
+    "cwd": "."
+  },
+  "tags": ["weather", "api"]
+}
+```
+
+如果插件用 Python 提供 MCP：
+
+```json
+"mcp": {
+  "command": "python.exe",
+  "args": ["server.py"],
+  "cwd": "."
+}
+```
+
+`python.exe` 从 `PATH` 解析；`server.py` 相对 `cwd`（版本目录）解析。作者应自带 exe，或明确声明运行时要求（§6）。
+
+### 3.2 字段
+
+| 字段 | 类型 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `schema_version` | int | 是 | 必须为 `1` |
+| `id` | string | 是 | `^[a-z0-9][a-z0-9_-]{0,47}$`，全局唯一 |
+| `name` | string | 是 | 1–64 字符 |
+| `version` | string | 是 | SemVer，如 `1.0.0` |
+| `description` | string | 是 | 1–500 字符 |
+| `author` | string | 是 | 1–64 字符 |
+| `homepage` | string | 否 | 必须是 `https://`，≤ 300 字符 |
+| `license` | string | 否 | ≤ 64 字符 |
+| `api_version` | int | 是 | 必须为 `1` |
+| `min_app_version` | string | 是 | SemVer；当前 Harness 低于此版本时拒绝 |
+| `permissions` | string[] | 是 | 白名单，≤ 16 项，不重复 |
+| `dependencies` | object[] | 否 | `{id, version}`，≤ 32 项；首版只解析/展示 |
+| `runtime` | object[] | 否 | `{command, min_version}`，≤ 8 项；检测见 SPEC-010 |
+| `mcp` | object | 是 | MCP stdio 启动定义 |
+| `tags` | string[] | 否 | ≤ 8 个，每个 ≤ 24 字符 |
+
+清单使用**严格 JSON**：未知字段、尾随内容、类型错误一律拒绝，避免“看起来生效、实际被忽略”的配置。
+
+### 3.3 `mcp` 字段
+
+| 字段 | 说明 |
+| :--- | :--- |
+| `command` | 非空；不能含 NUL/换行；不能是绝对路径。裸命令从 `PATH` 解析；带 `/` 或 `\` 的相对路径锚定到版本目录；`./`/`../` 前缀会做目录逃逸检查 |
+| `args` | ≤ 64 项；不能含 NUL；相对文件路径由子进程相对 `cwd` 解析 |
+| `env` | ≤ 64 项，每项 `KEY=VALUE`；键不区分大小写去重；不允许覆盖 `PATH`、`SYSTEMROOT`、`WINDIR`、`COMSPEC`、`PATHEXT`、`TEMP`、`TMP`、`USERPROFILE`、`APPDATA`、`LOCALAPPDATA`、`PROGRAMFILES`、`PROGRAMFILES(X86)`、`PROGRAMDATA` |
+| `cwd` | 可选，默认 `.`；必须是相对路径且位于版本目录内 |
+
+> `mcp.env` 中的值会传给子进程；敏感值请由用户在插件设置或系统环境中提供，不要写进公开包。
+
+## 4. 权限
+
+首版权限白名单：
+
+| Code | 中文 | 说明 |
+| :--- | :--- | :--- |
+| `process.exec` | 可运行本地程序 | 插件会启动自己的进程来提供工具 |
+| `fs.read` | 可读取工作区文件 | 插件可能读取工作区中的文件内容 |
+| `fs.write` | 可修改工作区文件 | 插件可能创建、修改或删除工作区文件 |
+| `net.http` | 可访问网络 | 插件可能向外部地址发起网络请求 |
+| `env.read` | 可读取环境变量 | 插件可能读取当前用户的环境变量 |
+
+规则：
+
+- 未知权限、重复权限在清单解析阶段拒绝；
+- 安装与启用前都必须展示权限、启动命令和“不是沙箱”提示；
+- 详情页持续展示权限；
+- **权限是告知式，不是运行时强制拦截**。插件以当前用户权限运行，声明 `fs.read` 并不会阻止它写文件，声明 `net.http` 也不会限制域名。
+
+## 5. 安装布局与生命周期
+
+### 5.1 目录
+
+```text
+%LOCALAPPDATA%\Win7Harness\
+  plugins\
+    .tmp\                    # 安装/卸载临时目录（与目标同卷）
+    .index\                  # 索引缓存（SPEC-007，规划中）
+    com.example.weather\
+      1.0.0\
+        harness-plugin.json
+        plugin.sig.json
+        weather.exe
+```
+
+便携模式跟随 `data` 目录（`core.LocalDataDir()`）。
+
+### 5.2 配置记录
+
+安装成功后在 `config.json` 追加：
+
+```json
+{
+  "id": "com.example.weather",
+  "version": "1.0.0",
+  "enabled": false,
+  "source": "local",
+  "verified": true,
+  "pubkey_fp": "0123456789abcdef"
+}
+```
+
+| 字段 | 说明 |
+| :--- | :--- |
+| `id` / `version` | 安装的插件与版本 |
+| `enabled` | 默认 `false`；启用是独立动作 |
+| `previous` | 升级/回滚目标（SPEC-011，规划中） |
+| `source` | `local` 或 `registry` |
+| `verified` | 清单签名是否通过（不代表整包已验证） |
+| `pubkey_fp` | `sha256(pubkey)` 前 8 字节的十六进制 |
+
+### 5.3 安装流程
+
+1. 读取根清单并严格解析/校验；
+2. 若索引提供 `ExpectedSHA256`，校验整包 SHA256；
+3. 若有 `plugin.sig.json`，校验清单 SHA256 + Ed25519 签名 + 公钥一致性；
+4. 检查同 ID 是否已安装、发布者是否变化；
+5. 解压到 `.tmp/<id>-*`，拒绝路径穿越/链接/超限；
+6. 基于解压后的清单再次校验相对命令与 `cwd`；
+7. 原子重命名到 `plugins/<id>/<version>/`；
+8. 追加配置并保存；保存失败删除新目录并回滚配置。
+
+注册表安装（未来）额外要求 `RequireSignature=true` 并固定 `ExpectedPubkey`；本地安装允许无签名，但标记“未验证来源”。
+
+### 5.4 启停与卸载
+
+- 默认禁用；启用前必须确认权限与“不是沙箱”；
+- 启用 = 写配置 + 重载 MCP；禁用 = 写配置 + 重载 MCP；
+- 任意会话或后台调度器运行时，拒绝启用/禁用/卸载（ADR-005）；
+- 卸载：先 `mcp.Shutdown()` 释放文件锁 → 目录移到 `.tmp/uninstall-*` → 删除配置 → 删除回收目录；配置保存失败时恢复目录与记录。
+
+### 5.5 旧配置兼容
+
+- 旧 `config.json` 没有 `plugins` 字段 → 空列表；
+- `Clone` 深拷贝；`Normalize` 丢弃空/非法/重复 ID；
+- 不根据目录是否存在自动启用插件。
+
+## 6. 运行时要求
+
+`runtime` 用于声明插件依赖的外部命令：
+
+```json
+"runtime": [
+  {"command": "python.exe", "min_version": "3.8.0"}
+]
+```
+
+- M1 只解析/校验；完整检测见 SPEC-010。
+- 检测只回答“有没有、版本够不够”，**不自动下载/安装**（ADR-007）。
+- 作者应优先自带 exe，或使用 Win7 自带的 `cmd.exe` / PowerShell 2.0；不要在安装时偷偷拉运行时。
+- `min_app_version` 是 Harness 版本要求，与 `runtime.min_version` 是两件事。
+
+## 7. MCP 注册
+
+- 服务名：`plugin_<id>`；`plugin_` 为保留前缀。
+- 工具名：宿主清洗为 `mcp_plugin_<id>_<tool>`；实际名称以工具列表为准，长度 ≤ 64。
+- 不能覆盖内建工具；`RegisterDynamic` 会拒绝内建同名。
+- 与普通 MCP 服务名冲突（不区分大小写）时跳过插件并给出警告，不替换已有连接。
+- 启动时设置 `Dir` 为版本目录或 `mcp.cwd`；相对命令/参数锚定在插件目录。
+- 工具信任级别为 `external`；输出超过 12 KB 时摘要并保存完整产物。
+- 预算：全局最多 64 个工具、128 KB schema、16000 描述字符；单服务最多 32 个工具；插件工具与普通 MCP 共用预算。
+- 单个插件启动失败只影响自己，其他 MCP/插件继续连接。
+
+## 8. 签名 plugin.sig.json
+
+### 8.1 结构
+
+```json
+{
+  "schema_version": 1,
+  "algo": "ed25519",
+  "manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "pubkey": "BASE64_ED25519_PUBLIC_KEY_32_BYTES",
+  "signature": "BASE64_ED25519_SIGNATURE_64_BYTES"
+}
+```
+
+| 字段 | 说明 |
+| :--- | :--- |
+| `schema_version` | 必须为 `1` |
+| `algo` | 必须为 `ed25519`（大小写不敏感） |
+| `manifest_sha256` | `harness-plugin.json` 原始字节的 SHA256，小写十六进制 |
+| `pubkey` | Ed25519 公钥，base64（原始 32 字节） |
+| `signature` | 对清单原始字节的 Ed25519 签名，base64（64 字节） |
+
+### 8.2 规则
+
+- 签名对象是**清单原始字节**；不得重新序列化后再验。
+- 公钥指纹 = `sha256(pubkey)` 的前 8 字节十六进制（16 个字符）。
+- 整包哈希 = ZIP 文件本身的 SHA256；由市场索引固定，本地安装可选提供。
+- 同一 ID 升级时，若新公钥指纹与已安装记录不同，默认拒绝，必须显式确认发布者变更。
+- 市场安装：签名缺失/验签失败/公钥不匹配 → 拒绝。
+- 本地安装：允许无签名，标记“未验证来源”；有签名时标记“清单已签名”，但**整包代码未校验**。
+
+### 8.3 边界
+
+签名只证明“清单未被篡改、发布者持有对应私钥”，不证明：
+
+- 插件代码安全；
+- 发布者身份可信；
+- 整包内容与清单一致（这由索引的整包 SHA256 覆盖）。
+
+因此本地安装即使签名有效，也显示“清单已签名 / 整包未校验”；市场安装必须同时校验索引固定的整包哈希。
+
+## 9. 索引 index.json
+
+> 规划中（SPEC-007/008）。本节定义客户端将读取的格式，尚未实现。
+
+### 9.1 结构
+
+```json
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-09T00:00:00Z",
+  "plugins": [
+    {
+      "id": "com.example.weather",
+      "name": "天气工具",
+      "summary": "查询城市天气",
+      "author": "example",
+      "homepage": "https://example.com/weather",
+      "tags": ["weather", "api"],
+      "versions": [
+        {
+          "version": "1.0.0",
+          "min_app_version": "3.7.0",
+          "download": "https://example.com/plugins/weather-1.0.0.zip",
+          "sha256": "LOWERCASE_HEX_SHA256_OF_ZIP",
+          "size": 123456,
+          "permissions": ["process.exec", "net.http"],
+          "author_pubkey": "BASE64_ED25519_PUBLIC_KEY",
+          "published_at": "2026-12-09T00:00:00Z",
+          "yanked": false
+        }
+      ]
+    }
+  ]
+}
+```
+
+### 9.2 索引签名
+
+`index.sig.json`：
+
+```json
+{
+  "schema_version": 1,
+  "key_id": "official-2026",
+  "index_sha256": "LOWERCASE_HEX_SHA256_OF_INDEX_JSON",
+  "signature": "BASE64_ED25519_SIGNATURE_OF_INDEX_JSON"
+}
+```
+
+- 官方公钥内置；私有源公钥必须显式导入并命名 `key_id`。
+- 签名缺失、未知 `key_id`、验签失败 → 拒绝使用该索引。
+- 开发模式放行时，UI 必须标记“未验证来源”。
+- 索引缓存：`plugins/.index/index.json` + `meta.json`（URL、ETag、时间）；二次请求带 `If-None-Match`/`If-Modified-Since`，304 复用缓存。
+- 启动时不自动拉取；只有市场页/用户点击检查时触发。
+- 同 ID 多版本按 SemVer 选最高满足约束的稳定版；`yanked` 排除。
+
+## 10. 版本与兼容
+
+- 插件 `version` 使用 SemVer；`min_app_version` 必须能被当前 Harness 满足。
+- `schema_version` 与 `api_version` 目前都为 `1`；未来兼容窗口为 N 与 N-1（Q3）。
+- 同 ID 只允许一个启用版本；升级/回滚见 SPEC-011。
+- 旧配置没有 `plugins` 字段按空列表处理；保存可往返，不丢其他字段。
+- 清单未知字段一律拒绝；索引未知顶层字段可记录警告（兼容演进，SPEC-007）。
+
+## 11. 错误与可观测性
+
+- 错误按阶段返回：清单、验签、解压、落盘、配置、启动。
+- 单插件失败隔离；扩展页显示连接状态、工具数和最近错误。
+- 日志记录插件 ID/版本/命令/权限摘要；不记录环境变量中的密钥值。
+- 不记录索引全文、插件包内容、签名私钥。
+- 诊断包包含插件配置记录与相关日志，不包含插件代码/密钥。
+
+## 12. 安全边界
+
+**插件不是沙箱。** 插件以当前用户权限运行，Win7 没有 AppContainer，宿主无法可靠限制文件/网络/注册表。具体来说：
+
+- 权限声明只用于告知，不会阻止插件执行其他操作；
+- 清单签名只覆盖 `harness-plugin.json`，不覆盖代码；
+- 本地安装没有索引固定的整包哈希，显示“清单已签名 / 整包未校验”；
+- 市场安装依赖索引签名 + 整包 SHA256 + 审核；
+- 默认禁用；启用/卸载有运行态守卫；不自动更新；
+- 用户应把插件当普通程序：只装可信来源，必要时在隔离 VM 中测试。
+
+未来若要强制隔离，应增加 WASM runtime（能力白名单、内存/超时限制），而不是在 Win7 上假装进程沙箱。
+
+## 13. 示例
+
+### 13.1 最小包
+
+```text
+hello-plugin/
+├─ harness-plugin.json
+├─ plugin.sig.json
+└─ hello.exe
+```
+
+清单：
+
+```json
+{
+  "schema_version": 1,
+  "id": "com.example.hello",
+  "name": "Hello",
+  "version": "1.0.0",
+  "description": "最小 MCP 示例",
+  "author": "example",
+  "api_version": 1,
+  "min_app_version": "3.7.0",
+  "permissions": ["process.exec"],
+  "mcp": {"command": ".\\hello.exe", "args": [], "env": [], "cwd": "."},
+  "tags": ["example"]
+}
+```
+
+打包（Windows PowerShell）：
+
+```powershell
+Compress-Archive -Path .\hello-plugin\* -DestinationPath .\hello-plugin.zip -Force
+```
+
+插件必须实现标准 MCP stdio：读取 stdin 的 JSON-RPC 行，响应 `initialize`、`tools/list`、`tools/call`。最小参考见 `internal/webchat/plugin_e2e_test.go` 里的 Python fake。
+
+### 13.2 生成签名（示例）
+
+> 正式发布请持久化私钥；下面每次运行都会生成新密钥，仅用于演示格式。
+
+```go
+package main
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+)
+
+func main() {
+	manifest, _ := os.ReadFile("harness-plugin.json")
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	sum := sha256.Sum256(manifest)
+	sig := ed25519.Sign(priv, manifest)
+	out := map[string]interface{}{
+		"schema_version":  1,
+		"algo":            "ed25519",
+		"manifest_sha256": hex.EncodeToString(sum[:]),
+		"pubkey":          base64.StdEncoding.EncodeToString(pub),
+		"signature":       base64.StdEncoding.EncodeToString(sig),
+	}
+	b, _ := json.MarshalIndent(out, "", "  ")
+	_ = os.WriteFile("plugin.sig.json", b, 0o644)
+	_ = os.WriteFile("plugin.pub", []byte(base64.StdEncoding.EncodeToString(pub)), 0o644)
+}
+```
+
+## 14. 实现状态
+
+| 能力 | 状态 | 对应 SPEC |
+| :--- | :--- | :--- |
+| 包/清单/安装/卸载/验签/权限/启停/MCP 注册 | ✅ 已实现（M1） | SPEC-001 ~ 006 |
+| 索引拉取/缓存/验签 | 规划中 | SPEC-007 |
+| 市场浏览/搜索/一键安装更新 | 规划中 | SPEC-008 |
+| 插件间依赖 | 规划中 | SPEC-009 |
+| 外部运行时检测 | 规划中 | SPEC-010 |
+| 同 ID 升级/回滚 | 规划中 | SPEC-011 |
+| 统一错误模型/可观测性 | 规划中 | SPEC-012 |
+| 索引校验工具/示例插件 | 规划中 | SPEC-013 |
+| Win7 amd64/386 实机验证 | 待做 | SPEC-014 |
+| CLI `plugin add/list/install` | 未排期（Q6） | — |
+| WASM 沙箱 runtime | 未排期（未来） | — |
+
+验证命令：
+
+```powershell
+go test ./internal/plugin ./internal/webchat -count=1
+go test ./... -count=1
+node scripts/audit_ui.js
+node internal/webchat/web/verify_ui.js
+```
+
+> 当前 `go test ./internal/webchat -run TestPluginMCPEndToEnd` 需要 `python.exe`；未安装 Python 的机器会 skip，作者机器上已验证通过。
