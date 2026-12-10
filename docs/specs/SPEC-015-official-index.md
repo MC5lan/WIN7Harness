@@ -74,3 +74,4 @@ go run ./cmd/plugine2e -zip registry\plugins\example-echo-1.0.0.zip `
 - 扩展页首次打开自动检查官方索引；恢复默认后重新检查。
 - `build.sh` / `build-release.ps1` 支持 `PLUGIN_INDEX_URL` / `PLUGIN_INDEX_PUBKEY` 覆盖。
 - CI/Release 增加官方索引校验。
+- 推送后在 Windows 11 宿主机上通过客户端默认 raw URL 拉取并验签成功，缓存 `meta.json` 为 `verified=true / key_id=official`；UI 探针 270/270。Win7 VM 网络回归（AC-8）仍待补。

@@ -89,7 +89,8 @@ Win7 上分别用 amd64/386 的 `plugine2e.exe` 跑一遍；示例包内的 `run
 
 - 2026-12-10：`plugincheck` 对 `index.json` + `index.sig.json` + ZIP 通过（`key_id=official`）。
 - 2026-12-10：`plugine2e` 在 Windows 11 宿主机上分别用 amd64 和 386（WOW64）跑通 `install → enable → echo:hi → disable → uninstall`；386 路径由 `run.cmd` 选择 `example-echo-386.exe`。
-- 尚未完成：默认 raw URL 在真实网络/Win7 VM 上的首次拉取、安装和断网缓存回归。推送 `registry/` 到 `main` 后应按 `docs/win7-plugin-validation-20261210.md` 的方式补一次。
+- 2026-12-10：推送到 `main` 后，客户端在 Windows 11 宿主机通过默认 raw URL 成功拉取索引并验签，缓存 `meta.json` 为 `verified=true / key_id=official`；UI 探针 270/270。
+- 尚未完成：Win7 SP1 VM 上的默认 raw URL 首次拉取、安装和断网缓存回归。应按 `docs/win7-plugin-validation-20261210.md` 的方式补一次。
 
 ## 新增插件
 
