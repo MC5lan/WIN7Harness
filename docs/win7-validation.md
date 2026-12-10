@@ -69,7 +69,7 @@ powershell -ExecutionPolicy Bypass -File C:\win7val\win7_validation.ps1 `
 
 ### WebView2 UI 探针（可选）
 
-`scripts\win7_ui_probe.ps1` 会启动产品 exe、载入页面内置的 `test_probe.js`，等待页面把 116 项 UI 检查结果写到报告，并输出 `webview2-ui-probe-*.json/md`：
+`scripts\win7_ui_probe.ps1` 会启动产品 exe、载入页面内置的 `test_probe.js`，等待页面把当前 269/270 项 UI 检查结果写到报告（v3.6.0 时为 215 项），并输出 `webview2-ui-probe-*.json/md`：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
@@ -78,6 +78,8 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
 ```
 
 脚本默认要求真实 Win7/2008 R2；开发机只做 smoke 时可加 `-AllowNonWin7`，结果不能作为 Win7 证据。运行时默认取 exe 同级的 `WebView2\109.0.1518.78\x64`（386 为 `x86`），也可以显式传 `-Runtime`。窗口图标要显示，需把 `win7harness.ico` 放在 exe 同级或上一级；发布包已包含。
+
+插件功能的 Win7 双架构实测（自检、UI 探针、生命周期、断网、真实模型、evalrun）见 [win7-plugin-validation-20261210.md](win7-plugin-validation-20261210.md)。
 
 带模型跑 bench（Key 只放环境变量，不放到命令行）：
 

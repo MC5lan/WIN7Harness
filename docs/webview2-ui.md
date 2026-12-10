@@ -34,7 +34,9 @@ powershell -ExecutionPolicy Bypass -File scripts\webui_probe.ps1 `
 
 > `-ProbeHome` 的旧参数名 `-Home` 仍通过 Alias 兼容；不要直接写 `$Home`，Windows PowerShell 把它当只读自动变量。
 
-2026-12-06 v3.6.0 已在 **Win7 SP1 x64 VM** 实测：**amd64 215/215、386（WOW64）215/215，0 failures**，两架构自检均为 **75 PASS / 0 FAIL / 2 SKIP**；开发机复核同样 215/215。`verify_ui.js` 69/0，`scripts/audit_ui.js` 0 致命。原始报告与运行日志见 [win7-validation-20261206-v360.md](win7-validation-20261206-v360.md) 和 `evidence-v3.6.0/`。
+2026-12-06 v3.6.0 已在 **Win7 SP1 x64 VM** 实测：**amd64 215/215、386（WOW64）215/215，0 failures**，两架构自检均为 **75 PASS / 0 FAIL / 2 SKIP**；开发机复核同样 215/215。`verify_ui.js` 77/0，`scripts/audit_ui.js` 0 致命。原始报告与运行日志见 [win7-validation-20261206-v360.md](win7-validation-20261206-v360.md) 和 `evidence-v3.6.0/`。
+
+2026-12-10 插件功能在 **Win7 SP1 x64 VM** 上实测：amd64/386 UI 探针均为 **269/269**（断网错误横幅场景 **270/270**），包含 `plugin-market-entry` / `plugin-market-offline-empty`；同一 VM 双架构自检 **75 PASS / 0 FAIL / 2 SKIP**。证据见 [win7-plugin-validation-20261210.md](win7-plugin-validation-20261210.md) 和 `evidence-v3.7.0-plugin-win7/`。
 
 ## 页面布局
 

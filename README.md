@@ -25,6 +25,7 @@
 
 > [!NOTE]
 > **项目状态：v3.7.0，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
+> 当前 main 还包含**尚未发版的工具插件系统**与 Win7 双架构实测证据，见 [插件规范](docs/plugin-spec.md) 和 [Win7 插件验证](docs/win7-plugin-validation-20261210.md)。
 > **先读：[完整使用指南 GUIDE.md](GUIDE.md)**——每个功能怎么用、参数、限制和故障排查。
 > 使用 **MIT License**，可个人/商业使用、修改、私有部署；保留 `LICENSE` 与版权声明即可。
 > 商业支持与定制见 [COMMERCIAL.md](COMMERCIAL.md)。
@@ -87,7 +88,7 @@ Gitee 仓库已同步源码和 `v3.7.0` tag。Gitee Release 提供按 80 MB 分�
 - **修复**：`openKnown` / `deleteResearch` / `exportResearch` 绑定撞名导致“打开目录/删除/导出”失效；诊断自检按钮未禁用；用量状态行缺失。
 - **文档**：新增 [完整使用指南 GUIDE.md](GUIDE.md)，并随安装包/便携 ZIP 分发。
 
-> 验证：`go test ./...` 全绿；UI 静态检查 69/0、绑定审计 0 致命；WebView2 Fixed 109 UI 探针 amd64 **215/215**、386（WOW64）**215/215**。**已在本机 Win7 SP1 VM 实测**：两架构自检 **75 PASS / 0 FAIL / 2 SKIP**，UI 探针 **215/215 ×2**；证据见 [2026-12-06 Win7 验证](docs/win7-validation-20261206-v360.md)。
+> 验证：`go test ./...` 全绿；UI 静态检查 77/0、绑定审计 0 致命；WebView2 Fixed 109 UI 探针 v3.6.0 为 amd64 **215/215**、386（WOW64）**215/215**。**已在本机 Win7 SP1 VM 实测**：两架构自检 **75 PASS / 0 FAIL / 2 SKIP**，UI 探针 **215/215 ×2**；证据见 [2026-12-06 Win7 验证](docs/win7-validation-20261206-v360.md)。
 
 </details>
 
@@ -115,7 +116,7 @@ HTTP 自动上传仍然**刻意不做**：当前没有接收端、保留期和�
 | 差异化 | 怎么验证（不靠口号） |
 | :--- | :--- |
 | 真 Win7 SP1 可跑，不只是“交叉编译通过” | Win7 SP1 x64 VM：amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**；见 [2026-12-04 验证汇总](docs/win7-validation-20261204.md)（v3.2.0–v3.5.0） |
-| 自带 WebView2 Fixed 109，不装 Evergreen | 同一 VM 上 amd64/386 UI 探针 **123/123、0 failures**；完整包内含 `WebView2\109.0.1518.78\{x64|x86}` |
+| 自带 WebView2 Fixed 109，不装 Evergreen | v3.6.0 时 amd64/386 UI 探针 **215/215、0 failures**；当前探针已扩到 269/270 项。插件验证在 Win7 SP1 x64 VM 实测 **269/269 ×2**，见 [Win7 插件验证](docs/win7-plugin-validation-20261210.md)；完整包内含 `WebView2\109.0.1518.78\{x64|x86}` |
 | 32/64 位分架构交付 | amd64 与 386 分别有独立 Setup/ZIP；386 在 Win7 x64 的 WOW64 实测 |
 | 命令默认询问，不拿 `auto` 当安全模式 | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
 | 崩溃/断点可恢复 | `/resume` 重建 turnlog；`go test ./internal/agent -run TestRecover` |
@@ -123,7 +124,7 @@ HTTP 自动上传仍然**刻意不做**：当前没有接收端、保留期和�
 | 评测可复现，不是“感觉变好了” | `go run ./cmd/evalrun`：离线 41 base + 2 脚本化 agent = 43 个用例、base/agent pass@1 均 100%、约 21s；真实模型 A03 单独用 `-model`，不计入 |
 | 更新链路不降级 | `latest.json` 只接受 `signature_v2`；v1-only 清单拒绝 |
 
-> host UI smoke 在 v3.2.0–v3.5.0 间从 **124** 增至 **130**；Win7 真机基线仍记录 **123/123**。新增检查不依赖联网，下一次 Win7 交互桌面回归可直接补齐 130 项证据。
+> 当前 UI 探针已扩到 **269/270** 项（v3.6.0 时为 215）；Win7 插件验证已用当前探针实测 **269/269 ×2**，并包含插件市场入口、离线空态与断网错误横幅。下一版发布前仍应按最终产物重跑一次并归档哈希。
 
 ---
 
@@ -190,6 +191,8 @@ opencode-go / deepseek-v4.1-flash 在本机 Windows（非 Win7 VM）重跑：22/
 | 🧵 **多会话** | 每会话独立引擎/历史/运行态；可同时运行多个会话，切换不打断；后台任务有并发上限。 |
 | 🛠️ **编程智能体** | 文件读写/搜索、代码索引、命令执行、测试、Git、补丁逐段审阅、长期记忆、技能包、MCP、子代理、并发任务。 |
 | 📄 **办公文档** | Word / Excel / PowerPoint / Visio 基础生成与读取；无 Office 时走纯 Go 兜底，有 Office 时可套模板/导出 PDF。 |
+| 🧩 **工具插件** | 本地 ZIP / 签名索引安装、权限确认、启停/升级/回滚、MCP 工具注入；插件不是沙箱（main 已包含，尚未发版）。 |
+| 🌐 **浏览器自动化** | 独立 WebView2 host、内网域名白名单、登录态隔离、同源 iframe/分体表格、表格导出、受控下载与断网错误提示。 |
 | 🎨 **会话 UI** | 拖拽/粘贴/选择附件、图片缩略图、Markdown 安全渲染、emoji 工具状态、可折叠工具卡、最终结论标签、历史窗口化、自动滚动、浅色/深色/高对比主题。 |
 | 🛡️ **安全** | 权限模式（ask/auto/plan）、默认询问、高危命令确认、补丁 diff 审阅、API Key DPAPI/密码加密、更新 SHA256 + Ed25519。 |
 | 💾 **部署** | 标准安装、当前用户安装、便携 U 盘模式、U 盘密码、托盘最近任务、单实例窗口激活。 |
@@ -356,9 +359,11 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
   -OutDir D:\win7-validation\ui
 ```
 
-最近一次完整 Win7 证据仍是 **v3.6.0**：Win7 SP1 VM 实测 amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**，WebView2 Fixed 109 UI 探针 **amd64 215/215、386（WOW64）215/215**。完整记录见 [2026-12-06 Win7 验证](docs/win7-validation-20261206-v360.md)，原始报告在 `docs/evidence-v3.6.0/`。
+最近一次完整 Win7 **发布产物**证据仍是 **v3.6.0**：Win7 SP1 VM 实测 amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**，WebView2 Fixed 109 UI 探针 **amd64 215/215、386（WOW64）215/215**。完整记录见 [2026-12-06 Win7 验证](docs/win7-validation-20261206-v360.md)，原始报告在 `docs/evidence-v3.6.0/`。
 
 **v3.7.0 说明**：本次发布由 GitHub Actions 在 Windows 上完成双架构构建与安装包/便携包打包，并在宿主 WebView2 做了 UI 回归；未在 Win7 VM 重跑全量自检和 215 项 UI 探针。Win7 实机证据按上一版记录引用，不冒充 v3.7.0 成绩。
+
+**插件验证补充（2026-12-10，main，未发版）**：Win7 SP1 x64 VM 上 amd64/386 自检 **75/0/2**、UI 探针 **269/269 ×2**（断网错误横幅场景 270/270），插件生命周期、断网本地安装、真实模型工具调用与 evalrun 均通过。证据见 [Win7 插件验证](docs/win7-plugin-validation-20261210.md) 和 `docs/evidence-v3.7.0-plugin-win7/`。该证据对应 main 的插件功能，不是 v3.7.0 Release 产物。
 
 ---
 
@@ -370,13 +375,17 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
 | [文档索引](docs/README.md) | 当前文档与历史版本化文档入口 |
 | [架构](docs/ARCHITECTURE.md) | 分层、Agent 状态机、工具/权限、数据目录、更新 |
 | [兼容性](docs/COMPATIBILITY.md) | Win7/Go/WebView2、安全沙箱、已知限制、验证 |
-| [使用说明](docs/使用说明.txt) | 命令、配置、安装与常见问题 |
+| [使用说明](docs/使用说明.txt) | v3.6.0 历史手册；当前功能以 GUIDE 为准 |
+| [插件规范](docs/plugin-spec.md) | 插件包、清单、签名、索引与生命周期 |
+| [插件需求与 SPEC](docs/specs/index.md) | 14 张插件票据、覆盖表与实现状态 |
+| [插件开发](docs/plugin-development.md) | 作者打包、签名、上架与审核 |
 | [WebView2 UI](docs/webview2-ui.md) | 页面、Win7 验证与打包说明 |
 | [发布流程](docs/release-process.md) | 版本、tag、签名、Gitee 镜像与分片 |
 | [威胁模型](docs/threat-model.md) | 信任边界、攻击者能力与缓解 |
-| [已知限制](docs/known-limitations.md) | 沙箱、远程台、MCP、更新与 UI 当前缺口 |
+| [已知限制](docs/known-limitations.md) | 沙箱、插件、远程台、MCP、更新与 UI 当前缺口 |
 | [Win7 验证](docs/win7-validation.md) | 真机/VM 判定口径、脚本与证据 |
-| **[v3.6.0 Win7 VM 验证](docs/win7-validation-20261206-v360.md)** | **真实 Win7 SP1 VM：自检 75/0/2 ×2；UI 215/215 ×2** |
+| **[Win7 插件验证](docs/win7-plugin-validation-20261210.md)** | **Win7 SP1 x64 VM：双架构自检 75/0/2；UI 269/269 ×2；插件生命周期/断网/真实模型通过** |
+| [v3.6.0 Win7 VM 验证](docs/win7-validation-20261206-v360.md) | 历史证据：自检 75/0/2 ×2；UI 215/215 ×2 |
 | [依赖审计](docs/deps-audit.md) | 直接/间接依赖与许可证 |
 | [更新日志](CHANGELOG.md) | 版本演进 |
 | [贡献指南](CONTRIBUTING.md) | 红线、构建、验证与 PR 规范 |
@@ -393,7 +402,9 @@ cmd/giteebootstrap/   Gitee 分片引导下载器
 internal/webchat/     WebView2 页面、会话、设置、绑定与托盘
 internal/agent/       对话-工具循环、子代理、验证、成本
 internal/llm/         OpenAI 兼容客户端、TLS/代理/端点诊断
-internal/tools/       文件、命令、Git、测试、MCP、索引等工具
+internal/tools/       文件、命令、Git、测试、MCP、索引、浏览器等工具
+internal/browser/     WebView2 CDP 自动化宿主、白名单、登录态与受控下载
+internal/plugin/      插件包、清单、索引、验签、依赖与生命周期
 internal/update/      更新清单、签名验证、GitHub/Gitee 源、下载与替换
 internal/policy/      命令风险分级、权限策略、审批规则
 internal/session/     会话索引、轮次日志、快照/撤销、checkpoint

@@ -19,6 +19,7 @@ https://github.com/MC5lan/WIN7Harness/security/advisories/new
 
 - 模型 API Key（标准模式 DPAPI，便携模式 U 盘密码 + AES-256-GCM）
 - 会话、附件、快照、日志、代码索引
+- 插件代码、插件配置记录、索引公钥与 `browser-profile` 登录态
 - 可选的远程指挥台配对 token、MCP 凭据
 
 ## 命令执行
@@ -26,6 +27,13 @@ https://github.com/MC5lan/WIN7Harness/security/advisories/new
 - `auto` 模式只自动放行只读白名单（如 `dir`、`type`、`where`、`git status`、`go version`）；未知命令和写命令默认询问用户。
 - 删除/覆盖/提权类命令（`del /s`、`rd /s`、`robocopy /MIR`、`takeown`、`sdelete`、`cipher /w`、`icacls /grant` 等）按高危处理。
 - `run_command` 的工作区外 `cwd`、全盘递归搜索、UNC 路径都会先确认或直接拒绝；无法确认时 fail-closed。
+
+## 插件与浏览器自动化
+
+- 插件以当前用户权限运行，`permissions` 只是告知，不是沙箱；只安装可信来源。
+- 清单签名只覆盖 `harness-plugin.json`；整包代码依赖索引 SHA256、市场审核和用户判断。本地无索引安装会标记“整包未校验”。
+- 市场索引必须带 `index.sig.json`；私有源公钥要显式导入。官方默认索引尚未上线。
+- 浏览器自动化使用独立 `browser-profile` 和域名白名单；登录态/下载文件仍可能含敏感信息，不要公开回传整个目录。
 
 ## 建议
 

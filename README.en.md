@@ -23,6 +23,7 @@
 
 > [!NOTE]
 > **Status: v3.7.0, actively maintained.** Chinese is the primary documentation language. MIT licensed; commercial use is allowed under the license.
+> Current `main` also contains the **unreleased tool plugin system** and its Win7 validation evidence: [plugin spec](docs/plugin-spec.md), [Win7 plugin validation](docs/win7-plugin-validation-20261210.md).
 > **Start here: [full user guide (Chinese)](GUIDE.md)** — every feature, parameter, limit and troubleshooting step.
 
 ---
@@ -79,7 +80,7 @@ The Gitee repository mirrors the source and the `v3.7.0` tag. Its release provid
 - **Fixes**: binding/function name collisions that broke open directory/delete/export; diagnostics button ID; usage status line.
 - **Docs**: full Chinese [GUIDE.md](GUIDE.md) shipped in installers and portable ZIPs.
 
-> Validation: `go test ./...`; UI static check 69/0; binding audit 0 fatal; WebView2 Fixed 109 UI probe **215/215** on amd64 and **215/215** on 386 WOW64. **Verified on a real Win7 SP1 VM**: both architectures passed 75/0/2 selftest and 215/215 UI probe; see [2026-12-06 Win7 validation](docs/win7-validation-20261206-v360.md).
+> Validation: `go test ./...`; UI static check 77/0; binding audit 0 fatal; WebView2 Fixed 109 UI probe was **215/215** on amd64 and **215/215** on 386 WOW64 in v3.6.0. **Verified on a real Win7 SP1 VM**: both architectures passed 75/0/2 selftest and 215/215 UI probe; see [2026-12-06 Win7 validation](docs/win7-validation-20261206-v360.md).
 
 
 ## Verifiable differentiation
@@ -87,7 +88,7 @@ The Gitee repository mirrors the source and the `v3.7.0` tag. Its release provid
 | Claim | How to verify |
 | :--- | :--- |
 | Runs on real Win7 SP1, not just cross-compiled | Win7 SP1 x64 VM: amd64/386 selftest **75 PASS / 0 FAIL / 2 SKIP**; see [2026-12-04 validation summary](docs/win7-validation-20261204.md) (v3.2.0–v3.5.0) |
-| Bundled WebView2 Fixed 109, no Evergreen | Same VM: amd64/386 UI probe **123/123, 0 failures**; package contains `WebView2\109.0.1518.78\{x64|x86}` |
+| Bundled WebView2 Fixed 109, no Evergreen | v3.6.0: amd64/386 UI probe **215/215, 0 failures**; current probe is 269/270 checks. Plugin validation on Win7 SP1 x64 VM: **269/269 ×2**, see [Win7 plugin validation](docs/win7-plugin-validation-20261210.md); package contains `WebView2\109.0.1518.78\{x64|x86}` |
 | 32/64-bit separate delivery | Separate Setup/ZIP; 386 tested under WOW64 on Win7 x64 |
 | Ask-by-default command policy | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
 | Crash/interruption recovery | `/resume` rebuilds turnlog; `go test ./internal/agent -run TestRecover` |
@@ -95,7 +96,7 @@ The Gitee repository mirrors the source and the `v3.7.0` tag. Its release provid
 | Reproducible eval, not vibes | `go run ./cmd/evalrun`: offline 41 base + 2 scripted agent = 43 cases, base/agent pass@1 100%, ~21s; live model A03 is separate and not counted |
 | No update downgrade | `latest.json` requires `signature_v2`; v1-only manifests are rejected |
 
-Host UI smoke grew from **124** to **130** checks between v3.2.0 and v3.5.0. The archived Win7 baseline remains **123/123**; the new checks are offline and can be included in the next interactive Win7 run.
+The current UI probe has grown to **269/270** checks (215 in v3.6.0). The Win7 plugin validation already ran it at **269/269 ×2**, including plugin market entry, offline empty state and offline error banner. Re-run it against the final release artifact before publishing.
 
 ---
 
@@ -147,6 +148,8 @@ Useful commands: `/help`, `/doctor`, `/status`, `/context`, `/model`, `/dir`, `/
 | :--- | :--- |
 | **Models** | Any OpenAI Chat Completions compatible endpoint: OpenCode Go, DeepSeek, Moonshot, GLM, Qwen, SiliconFlow, Ollama, LM Studio, vLLM, llama.cpp server. |
 | **Agent** | Read/write/search files, run commands and tests, Git operations, patch review, long-term memory, bundled skills, MCP, subagents, parallel tasks. |
+| **Plugins** | Local ZIP / signed-index install, permission consent, enable/disable/upgrade/rollback, MCP tool injection; not a sandbox (on `main`, unreleased). |
+| **Browser automation** | Dedicated WebView2 host, intranet allowlist, isolated login state, same-origin iframe/split tables, table export, controlled downloads and offline error banner. |
 | **UI** | Bundled WebView2 Fixed 109; drag/drop/paste attachments, image thumbnails, warm-paper/dark/high-contrast themes, safe Markdown, emoji tool states, collapsible tool rounds, virtualized long sessions, full-window settings. |
 | **Safety** | Permission modes, ask-by-default, high-risk confirmations, per-hunk diff review, DPAPI/password-encrypted API keys, SHA256 + Ed25519 update verification. |
 | **Deployment** | Per-user/all-users install, portable USB mode, USB password, tray recent-task menu, single-instance activation. |
@@ -263,6 +266,8 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
 
 v3.6.0 current evidence: on a **real Win7 SP1 VM**, both amd64 and 386 passed selftest **75/0/2** and the WebView2 Fixed 109 UI probe **215/215**. Full record: [2026-12-06 Win7 validation](docs/win7-validation-20261206-v360.md); raw reports are under `docs/evidence-v3.6.0/`.
 
+Plugin validation (2026-12-10, `main`, unreleased): on the same class of **Win7 SP1 x64 VM**, both architectures passed selftest **75/0/2**, UI probe **269/269 ×2** (offline error banner 270/270), plugin lifecycle, offline local install, live-model tool call and evalrun. Evidence: [Win7 plugin validation](docs/win7-plugin-validation-20261210.md), `docs/evidence-v3.7.0-plugin-win7/`. This is evidence for the plugin feature on `main`, not for the v3.7.0 release artifact.
+
 ---
 
 ## Documentation
@@ -270,14 +275,18 @@ v3.6.0 current evidence: on a **real Win7 SP1 VM**, both amd64 and 386 passed se
 | Document | Contents |
 | :--- | :--- |
 | **[Full user guide (Chinese)](GUIDE.md)** | **Every feature, setting, limit, CLI flag and troubleshooting step** |
-| [Chinese install notes](docs/使用说明.txt) | Commands, config, install and FAQ |
+| [Chinese install notes](docs/使用说明.txt) | v3.6.0 historical manual; current features are in GUIDE |
+| [Plugin spec](docs/plugin-spec.md) | Package, manifest, signature, index and lifecycle |
+| [Plugin requirements / SPECs](docs/specs/index.md) | 14 tickets, coverage and implementation status |
+| [Plugin development](docs/plugin-development.md) | Author packaging, signing and review |
 | [Architecture](docs/ARCHITECTURE.md) | Layers, agent state machine, tools/policy, data directories, updates |
 | [WebView2 UI](docs/webview2-ui.md) | Pages, Win7 validation and packaging |
 | [Release process](docs/release-process.md) | Versioning, tags, signatures and Gitee mirror |
 | [Threat model](docs/threat-model.md) | Assets, trust boundaries and mitigations |
 | [Known limitations](docs/known-limitations.md) | Current gaps |
 | [Win7 validation](docs/win7-validation.md) | Test criteria and evidence |
-| **[v3.6.0 Win7 VM validation](docs/win7-validation-20261206-v360.md)** | **Real Win7 SP1 VM: selftest 75/0/2 ×2; UI probe 215/215 ×2** |
+| **[Win7 plugin validation](docs/win7-plugin-validation-20261210.md)** | **Win7 SP1 x64 VM: selftest 75/0/2 ×2; UI 269/269 ×2; lifecycle/offline/live model passed** |
+| [v3.6.0 Win7 VM validation](docs/win7-validation-20261206-v360.md) | Historical: selftest 75/0/2 ×2; UI probe 215/215 ×2 |
 | [Changelog](CHANGELOG.md) | Version history |
 | [Contributing](CONTRIBUTING.md) | Build, validation and PR rules |
 
@@ -292,7 +301,9 @@ cmd/giteebootstrap/   Gitee chunked downloader
 internal/webchat/     WebView2 pages, sessions, settings, bindings, tray
 internal/agent/       chat-tool loop, subagents, verification, cost
 internal/llm/         OpenAI-compatible client, TLS/proxy/endpoint diagnostics
-internal/tools/       file, command, Git, test, MCP and index tools
+internal/tools/       file, command, Git, test, MCP, index and browser tools
+internal/browser/     WebView2 CDP automation host, allowlist, login state, downloads
+internal/plugin/      plugin packages, manifests, index, signatures, dependencies, lifecycle
 internal/update/      manifests, signatures, GitHub/Gitee sources, download/replace
 internal/policy/      command risk, permission policy, approval rules
 internal/session/     session index, turnlog, snapshots/undo, checkpoints

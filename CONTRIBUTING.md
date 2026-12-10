@@ -57,7 +57,10 @@ Windows 侧再跑：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\installer_regression.ps1
-powershell -ExecutionPolicy Bypass -File scripts\ui_regression.ps1
+powershell -ExecutionPolicy Bypass -File scripts\webui_probe.ps1
+node scripts\audit_ui.js
+node internal\webchat\web\verify_ui.js
+go run ./cmd/plugincheck -index docs\examples\index.json -packages docs\examples -keys docs\examples\keys\index.keys -offline
 ```
 
 ## 提交规范

@@ -10,14 +10,13 @@ Go module cache（`$(go env GOMODCACHE)`）中查看。
 |---|---|---|
 | `github.com/alexbrainman/sspi` | v0.0.0-20250919150558-7d374ff0d59e | BSD-3-Clause |
 | `github.com/jchv/go-webview2` | v0.0.0-20260205173254-56598839c808（本地 fork） | MIT |
-| `github.com/tdewolff/canvas` | v0.0.0-20231121141746-0503a63df052 | MIT |
 | `go.etcd.io/bbolt` | v1.3.8 | MIT |
 | `golang.org/x/image` | v0.13.0 | BSD-3-Clause |
 | `golang.org/x/net` | v0.17.0 | BSD-3-Clause |
 | `golang.org/x/text` | v0.13.0 | BSD-3-Clause |
 
-间接依赖（字体排版、压缩、图像解码、TeX 解析等）见 `go.mod` 的 `require` 块；
-均为 MIT / BSD / Apache-2.0 等宽松许可。发布时请保留本文件和上游版权声明。
+间接依赖（Windows 加载器、测试断言、`x/sys` 等）见 `go.mod` 的 `require` 块；
+均为 MIT / BSD 等宽松许可。发布时请保留本文件和上游版权声明。
 
 ### WebView2 Fixed Version 109
 
@@ -49,11 +48,6 @@ Go module cache（`$(go env GOMODCACHE)`）中查看。
   来自 Inno Setup 官方翻译（维护者 Zhenghan Yang），随安装器构建使用。
 - **rsrc**：把图标嵌入 PE 的构建工具，不随源码包分发。
 - **Go 1.20.14**：构建工具链，不随源码包分发；Go 自身使用 BSD-3-Clause。
-
-## 字体
-
-`_render/fonts/NotoSansSC-Regular.otf` 仅用于开发期渲染核对，**不包含在发布源码包中**。
-如你从历史副本中取得该字体，它使用 SIL Open Font License 1.1，版权归 Google/Noto 项目所有。
 
 ## 根证书
 

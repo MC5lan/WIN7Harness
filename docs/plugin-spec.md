@@ -154,7 +154,7 @@ my-plugin.zip
 %LOCALAPPDATA%\Win7Harness\
   plugins\
     .tmp\                    # 安装/卸载临时目录（与目标同卷）
-    .index\                  # 索引缓存（SPEC-007，规划中）
+    .index\                  # 索引缓存（SPEC-007 已实现）
     example-weather\
       1.0.0\
         harness-plugin.json
@@ -183,7 +183,7 @@ my-plugin.zip
 | :--- | :--- |
 | `id` / `version` | 安装的插件与版本 |
 | `enabled` | 默认 `false`；启用是独立动作 |
-| `previous` | 升级/回滚目标（SPEC-011，规划中） |
+| `previous` | 升级/回滚目标（SPEC-011 已实现） |
 | `source` | `local` 或 `registry` |
 | `verified` | 清单签名是否通过（不代表整包已验证） |
 | `pubkey_fp` | `sha256(pubkey)` 前 8 字节的十六进制 |
@@ -199,7 +199,7 @@ my-plugin.zip
 7. 原子重命名到 `plugins/<id>/<version>/`；
 8. 追加配置并保存；保存失败删除新目录并回滚配置。
 
-注册表安装（未来）额外要求 `RequireSignature=true` 并固定 `ExpectedPubkey`；本地安装允许无签名，但标记“未验证来源”。
+市场索引安装额外要求 `RequireSignature=true` 并固定 `ExpectedPubkey` 与整包 `ExpectedSHA256`（SPEC-008 已实现）；本地安装允许无签名，但标记“未验证来源”。
 
 ### 5.4 启停、升级与卸载
 
@@ -287,7 +287,7 @@ my-plugin.zip
 
 ## 9. 索引 index.json
 
-> 索引读取/缓存/验签（SPEC-007）与市场浏览/安装（SPEC-008）已实现；更新流程待 SPEC-011。
+> 索引读取/缓存/验签（SPEC-007）、市场浏览/安装（SPEC-008）与升级/回滚（SPEC-011）均已实现。官方 registry 尚未上线，默认索引 URL/公钥为空。
 
 ### 9.1 结构
 
@@ -335,7 +335,7 @@ my-plugin.zip
 }
 ```
 
-- 官方公钥由构建注入（`OfficialIndexPubkey`）；私有源公钥必须显式导入并命名 `key_id`。
+- 官方公钥由构建注入（`OfficialIndexPubkey`）；当前正式构建尚未注入，官方源也未上线，因此开箱市场为空。私有源公钥必须显式导入并命名 `key_id`。
 - 签名缺失、未知 `key_id`、验签失败 → 拒绝使用该索引；`AllowUnsigned` 仅供开发模式，状态标记“未验证来源”。
 - 索引缓存：`plugins/.index/index.json`、`index.sig.json`、`meta.json`（URL、ETag、时间、验签状态）；二次请求带 `If-None-Match`/`If-Modified-Since`，304 复用缓存。
 - 网络/服务失败或离线模式：回退到上次**已验签**缓存并标记“离线/过期”；无缓存时返回明确错误。
@@ -459,7 +459,7 @@ func main() {
 | 同 ID 升级/回滚 | ✅ 已实现（保留一版；市场可更新/回滚） | SPEC-011 |
 | 统一错误模型/可观测性 | ✅ 已实现（阶段/脱敏/最近错误/panic） | SPEC-012 |
 | 索引校验工具/示例插件 | ✅ 已实现（plugincheck/pluginsign/示例/作者文档） | SPEC-013 |
-| Win7 amd64/386 实机验证 | ✅ 已完成（Win7 SP1 x64 VM，双架构自检/UI/生命周期/评测通过） | SPEC-014 |
+| Win7 amd64/386 实机验证 | ✅ 已完成（Win7 SP1 x64 VM，双架构自检/UI/生命周期/断网/真实模型/评测通过） | SPEC-014 |
 | CLI `plugin add/list/install` | 未排期（Q6） | — |
 | WASM 沙箱 runtime | 未排期（未来） | — |
 
