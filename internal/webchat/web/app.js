@@ -2407,10 +2407,10 @@ function renderPluginSection(host,x){
  const rows=list.map(p=>{
   const on=p.enabled;
   const perms=p.permission_summary||'未声明额外权限';
-  const verified=p.verified?'<span class="txt-accent2">已验签</span>':'<span class="txt-bad">未验证来源</span>';
+  const verified=p.verified?'<span class="txt-accent2">清单已签名</span>':'<span class="txt-bad">未验证来源</span>';
   const state=on?(p.connected?('已连接 '+p.tools+' 工具'):'已启用 / 未连接'):'已禁用';
   const err=p.error?'<div class="help txt-bad">'+esc(p.error)+'</div>':'';
-  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)} · ${esc(p.version)}</div></td><td>${verified}<div class="help">${esc(p.pubkey_fp||'')}</div></td><td>${esc(perms)}</td><td>${esc(state)}${err}</td><td><div class="settings-actions"><button data-onclick="pluginToggleForm('${esc(p.id)}',${on?'false':'true'})">${on?'禁用':'启用'}</button><button data-onclick="pluginUninstallForm('${esc(p.id)}')">卸载</button></div></td></tr>`;
+  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)} · ${esc(p.version)}</div></td><td>${verified}<div class="help">${esc(p.pubkey_fp||'')}${p.verified?' · 签名仅覆盖清单':''}</div></td><td>${esc(perms)}</td><td>${esc(state)}${err}</td><td><div class="settings-actions"><button data-onclick="pluginToggleForm('${esc(p.id)}',${on?'false':'true'})">${on?'禁用':'启用'}</button><button data-onclick="pluginUninstallForm('${esc(p.id)}')">卸载</button></div></td></tr>`;
  }).join('')||'<tr><td colspan="5" class="txt-muted">还没有安装插件。</td></tr>';
  const card=document.createElement('div');
  card.className='settings-card';
@@ -2424,7 +2424,7 @@ async function pluginPreviewForm(){
   const pv=await window.pluginPreview(p);pluginPendingZip=p;
   const perms=(pv.permissions||[]).map(x=>`${esc(x.label)}（${esc(x.code)}）`).join('<br>')||'未声明额外权限';
   const box=$('pluginPreviewBox');
-  box.innerHTML=`<div class="settings-card"><h2>确认安装 ${esc(pv.name)} <small>v${esc(pv.version)}</small></h2><p class="help">作者：${esc(pv.author)} · ${pv.verified?'已验签':'未验证来源'} ${esc(pv.pubkey_fp||'')}</p><p class="help">权限：<br>${perms}</p><p class="help">命令：${esc(pv.command)} ${esc((pv.args||[]).join(' '))}</p><p class="help">${esc(pv.warning)}</p><div class="settings-actions"><button class="primary" data-onclick="pluginInstallConfirm()">确认安装</button><button data-onclick="pluginCancelPreview()">取消</button></div></div>`;
+  box.innerHTML=`<div class="settings-card"><h2>确认安装 ${esc(pv.name)} <small>v${esc(pv.version)}</small></h2><p class="help">作者：${esc(pv.author)} · ${pv.verified?'清单已签名（整包未校验）':'未验证来源'} ${esc(pv.pubkey_fp||'')}</p><p class="help">权限：<br>${perms}</p><p class="help">命令：${esc(pv.command)} ${esc((pv.args||[]).join(' '))}</p><p class="help">${esc(pv.warning)}</p><div class="settings-actions"><button class="primary" data-onclick="pluginInstallConfirm()">确认安装</button><button data-onclick="pluginCancelPreview()">取消</button></div></div>`;
  }catch(e){setMsgTo('pluginMsg','预览失败：'+e,'bad')}
 }
 function pluginCancelPreview(){pluginPendingZip='';const box=$('pluginPreviewBox');if(box)box.innerHTML='';setMsgTo('pluginMsg','已取消','')}

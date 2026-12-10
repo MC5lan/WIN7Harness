@@ -32,7 +32,11 @@ func previewFromManifest(m *Manifest, fp string, verified bool) *InstallPreview 
 		deps = append(deps, d.ID+" "+d.Version)
 	}
 	warning := SandboxWarning
-	if !verified {
+	if verified {
+		// 签名只覆盖 harness-plugin.json，不覆盖 MCP 服务代码与包内其他文件。
+		// 本地安装没有索引固定的整包 SHA256，不能把“清单已签名”说成“整包已验证”。
+		warning = "清单已签名，但整包未校验：签名只覆盖 harness-plugin.json，不覆盖插件代码或其他文件；" + warning
+	} else {
 		warning = "未验证来源：该插件没有可验证的作者签名。" + warning
 	}
 	args := make([]string, len(m.MCP.Args))
