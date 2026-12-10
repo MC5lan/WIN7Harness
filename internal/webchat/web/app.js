@@ -2401,7 +2401,7 @@ async function submitAgent(){
 
 async function renderExtensions(){const c=sectionTarget('extensionsContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取扩展…</div>';try{const [x,mcpTpl]=await Promise.all([window.extensions(),window.mcpTemplates()]);mcpCatalog=mcpTpl||[];const skills=(x.skills||[]).map(s=>{const on=s.enabled!==false;const tog=`<button data-onclick="toggleSkillUI('${esc(s.name)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>`;let copy='';if(s.scope!=='builtin'&&!s.readonly){if(s.scope==='project'){copy=`<button data-onclick="copySkillForm('${esc(s.name)}','global')">复制到全局</button>`}else{copy=`<button data-onclick="copySkillForm('${esc(s.name)}','project')">复制到项目</button>`}}const stLabel=on?'<span class="txt-accent2">已启用</span>':'<span class="txt-muted">已禁用</span>';return `<tr class="${on?'':'is-disabled'}"><td>${esc(s.name)}</td><td>${esc(s.scope)}</td><td>${stLabel}</td><td>${esc(s.desc)}</td><td><div class="settings-actions">${tog}${copy}</div></td></tr>`}).join('')||'<tr><td colspan="5" class="txt-muted">没有技能。</td></tr>';const agents=(x.agents||[]).map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.model||'inherit')}</td><td>${esc(a.desc)}</td><td>${esc(a.tools)}</td></tr>`).join('')||'<tr><td colspan="4" class="txt-muted">没有子代理定义。</td></tr>';const mcp=(x.mcp_config||[]).map(m=>{const st=(x.mcp_status||[]).find(s=>s.name===m.name);const state=!m.enabled?'停用':(!st?'未连接':(st.alive?('已连接 '+st.tools+' 工具'):'失败'));return `<tr><td>${esc(m.name)}</td><td>${esc(m.target)}</td><td>${esc(state)}</td><td>${esc(st&&st.err||'')}</td></tr>`}).join('')||'<tr><td colspan="4" class="txt-muted">未配置 MCP 服务。</td></tr>';const dev=(x.devices||[]).map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.created)}</td><td>${esc(d.last)}</td><td>${d.expired?'已过期':'有效'}</td></tr>`).join('')||'<tr><td colspan="4" class="txt-muted">没有已配对设备。</td></tr>';const tplOpts=mcpCatalog.map(t=>`<option value="${esc(t.id)}" ${t.installed?'disabled':''}>${esc(t.name)}${t.installed?'（已安装）':''}</option>`).join('');const mcpInstall=`<div class="settings-card"><h2>安装 MCP <small>模板</small></h2><div class="sgrid"><div class="sfield"><label>模板</label><select id="mcpTpl" data-onchange="renderMCPParams()">${tplOpts}</select></div></div><div id="mcpParams"></div><div class="settings-actions mt10" ><button class="primary" data-onclick="installMCPForm()">安装</button><span class="help" id="mcpInstallMsg"></span></div></div>`;const onCnt=(x.skills||[]).filter(s=>s.enabled!==false).length;c.innerHTML=`<div class="settings-card"><h2>技能 <small>${onCnt}/${(x.skills||[]).length} 个已启用</small></h2><table class="usage-table"><thead><tr><th>名称</th><th>范围</th><th>状态</th><th>说明</th><th>操作</th></tr></thead><tbody>${skills}</tbody></table></div><div class="settings-card"><h2>子代理 <small>${esc(x.agent_warn||'')}</small></h2><table class="usage-table"><thead><tr><th>名称</th><th>模型</th><th>说明</th><th>工具</th></tr></thead><tbody>${agents}</tbody></table></div><div class="settings-card"><h2>MCP 服务</h2><table class="usage-table"><thead><tr><th>名称</th><th>目标</th><th>状态</th><th>类型</th></tr></thead><tbody>${mcp}</tbody></table><div class="settings-actions mt10" ><button data-onclick="reloadMCPUI()">重连 MCP</button></div></div>${mcpInstall}<div class="settings-card"><h2>已配对设备</h2><table class="usage-table"><thead><tr><th>名称</th><th>配对</th><th>最后使用</th><th>状态</th></tr></thead><tbody>${dev}</tbody></table><p class="help mt10" >记忆条目：${x.memory||0}</p></div>`;renderMCPParams();setMsgTo('extensionsMsg','');renderPluginSection(c,x)}catch(e){c.innerHTML='<div class="settings-card"><h2>扩展读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
 
-let pluginPendingZip='';
+let pluginPendingZip='', pluginMarketData={}, pluginMarketQuery='', pluginMarketInstalling='';
 function renderPluginSection(host,x){
  const list=x.plugins||[];
  const rows=list.map(p=>{
@@ -2416,6 +2416,8 @@ function renderPluginSection(host,x){
  card.className='settings-card';
  card.innerHTML=`<h2>工具插件 <small>本地 ZIP / MCP</small></h2><p class="help">${esc(x.plugin_warning||'插件以当前用户权限运行，不是沙箱。')}</p><table class="usage-table"><thead><tr><th>插件</th><th>来源</th><th>权限</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table><div class="sgrid mt10"><div class="sfield"><label>本地插件 ZIP</label><input id="pluginZipPath" placeholder="C:\\path\\plugin.zip"></div></div><div class="settings-actions"><button class="primary" data-onclick="pluginPreviewForm()">预览安装</button><span class="help" id="pluginMsg"></span></div><div id="pluginPreviewBox"></div>`;
  host.appendChild(card);
+ host.appendChild(pluginMarketCard(x.plugin_market||{}));
+ renderPluginMarketList();
 }
 async function pluginPreviewForm(){
  const el=$('pluginZipPath');const p=el?el.value.trim():'';
@@ -2443,6 +2445,93 @@ async function pluginUninstallForm(id){
  try{if(!window.confirm('卸载插件 '+id+'？插件目录与配置记录都会被删除。'))return;await window.pluginUninstall(id);await renderExtensions()}
  catch(e){setMsgTo('pluginMsg','卸载失败：'+e,'bad')}
 }
+function pluginFmtBytes(n){n=Number(n)||0;if(n>=1048576)return (n/1048576).toFixed(1)+' MB';if(n>=1024)return Math.round(n/1024)+' KB';return n+' B'}
+function pluginMarketStatusText(m){
+ const st=(m&&m.status)||{};const bits=[];
+ if(!m||!m.url)bits.push('未配置索引地址');
+ else if(st.verified)bits.push('索引已验签'+(st.key_id?'（'+st.key_id+'）':''));
+ else bits.push('索引未验签');
+ if(st.from_cache)bits.push('缓存'+(st.stale?' / 过期':''));
+ if(st.offline)bits.push('离线');
+ if(st.count)bits.push(st.count+' 个插件');
+ if(st.fetched_at)bits.push('检查于 '+st.fetched_at);
+ if(st.warning)bits.push(st.warning);
+ return bits.join(' · ')||'尚未检查市场';
+}
+function pluginMarketCard(m){
+ pluginMarketData=m||{};
+ const card=document.createElement('div');
+ card.className='settings-card';
+ card.innerHTML=`<h2>插件市场 <small>签名索引</small></h2><p class="help">从签名索引安装工具插件；安装前会校验整包 SHA256、作者公钥与权限。插件仍以当前用户权限运行，不是沙箱。</p><div class="sgrid"><div class="sfield"><label>索引地址</label><input id="pluginIndexUrl" value="${esc(pluginMarketData.url||'')}" placeholder="https://…/index.json"></div></div><details class="mt10"><summary class="help">私有源公钥（key_id=BASE64，每行一个）</summary><div class="sfield"><textarea id="pluginIndexKeys" rows="3" placeholder="my-key=BASE64_ED25519_PUBLIC_KEY">${esc(pluginMarketData.keys||'')}</textarea></div></details><div class="settings-actions"><button class="primary" data-onclick="pluginMarketSaveCheck()">保存并检查</button><button data-onclick="pluginMarketReset()">恢复默认</button><span class="help" id="pluginMarketMsg">${esc(pluginMarketStatusText(pluginMarketData))}</span></div><div class="sgrid mt10"><div class="sfield"><label>搜索</label><input id="pluginMarketSearch" placeholder="按名称 / ID / 描述过滤" data-oninput="filterPluginMarket()"></div></div><div id="pluginMarketList"></div><div id="pluginMarketPreviewBox"></div>`;
+ return card;
+}
+function renderPluginMarketList(){
+ const box=$('pluginMarketList');if(!box)return;
+ const all=pluginMarketData.plugins||[];const q=(pluginMarketQuery||'').trim().toLowerCase();
+ const list=q?all.filter(p=>[p.id,p.name,p.summary,p.author].join(' ').toLowerCase().indexOf(q)>=0):all;
+ if(!all.length){box.innerHTML='<p class="help">'+esc(pluginMarketStatusText(pluginMarketData))+'</p>';return}
+ if(!list.length){box.innerHTML='<p class="help">没有匹配的插件。</p>';return}
+ const rows=list.map(p=>{
+  const latest=p.latest||'';const perms=p.permission_summary||'未声明额外权限';
+  const deps=p.dependency_summary?(' · 依赖 '+p.dependency_summary):'';
+  let state='',action='';
+  if(p.installed){state='已安装 '+(p.installed_version||'');action=p.update?'<button disabled title="升级流程待 SPEC-011">更新</button>':'<button disabled>已安装</button>'}
+  else if(!p.compatible){state='需要 Harness ≥ '+(p.min_app||'?');action='<button disabled>不兼容</button>'}
+  else if(pluginMarketInstalling){state=pluginMarketInstalling===p.id?'正在安装…':'等待其他安装';action='<button disabled>'+(pluginMarketInstalling===p.id?'安装中…':'等待')+'</button>'}
+  else{state='可安装';action=`<button class="primary" data-onclick="pluginMarketPreviewForm('${esc(p.id)}','${esc(latest)}')">安装</button>`}
+  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)}${latest?' · v'+esc(latest):''}${esc(deps)}</div></td><td>${esc(p.summary||'')}</td><td>${esc(perms)}</td><td>${esc(p.author||'')}</td><td>${esc(state)}</td><td>${action}</td></tr>`;
+ }).join('');
+ box.innerHTML=`<table class="usage-table"><thead><tr><th>插件</th><th>说明</th><th>权限</th><th>作者</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+function filterPluginMarket(){const el=$('pluginMarketSearch');pluginMarketQuery=el?el.value:'';renderPluginMarketList()}
+async function pluginMarketSaveCheck(){
+ const url=($('pluginIndexUrl')||{}).value||'',keys=($('pluginIndexKeys')||{}).value||'';
+ try{
+  const m=await window.pluginIndexSave(url,keys);pluginMarketData=m||pluginMarketData;renderPluginMarketList();
+  setMsgTo('pluginMarketMsg','已保存，正在检查市场…','');
+  await window.pluginMarketRefresh();
+ }catch(e){setMsgTo('pluginMarketMsg','保存/检查失败：'+e,'bad')}
+}
+async function pluginMarketReset(){
+ try{const m=await window.pluginIndexReset();pluginMarketData=m||pluginMarketData;const u=$('pluginIndexUrl');if(u)u.value=pluginMarketData.url||'';renderPluginMarketList();setMsgTo('pluginMarketMsg','已恢复默认索引地址','ok')}
+ catch(e){setMsgTo('pluginMarketMsg','恢复失败：'+e,'bad')}
+}
+async function pluginMarketPreviewForm(id,version){
+ try{
+  const pv=await window.pluginMarketPreview(id,version);
+  const perms=(pv.permissions||[]).map(x=>`${esc(x.label)}（${esc(x.code)}）`).join('<br>')||'未声明额外权限';
+  const size=pv.size>0?pluginFmtBytes(pv.size):'未知';
+  const deps=pv.dependency_summary?`<p class="help">依赖：${esc(pv.dependency_summary)}</p>`:'';
+  const box=$('pluginMarketPreviewBox');
+  box.innerHTML=`<div class="settings-card"><h2>确认安装 ${esc(pv.name)} <small>v${esc(pv.version)}</small></h2><p class="help">作者：${esc(pv.author||'')} · 大小：${esc(size)} · 整包 SHA256：${esc((pv.sha256||'').slice(0,16))}…</p><p class="help">权限：<br>${perms}</p>${deps}<p class="help">${esc(pv.warning)}</p><div class="settings-actions"><button class="primary" data-onclick="pluginMarketInstallConfirm('${esc(pv.id)}','${esc(pv.version)}')">确认下载并安装</button><button data-onclick="pluginMarketCancelPreview()">取消</button></div></div>`;
+ }catch(e){setMsgTo('pluginMarketMsg','预览失败：'+e,'bad')}
+}
+function pluginMarketCancelPreview(){const box=$('pluginMarketPreviewBox');if(box)box.innerHTML='';setMsgTo('pluginMarketMsg','已取消','')}
+async function pluginMarketInstallConfirm(id,version){
+ try{
+  const box=$('pluginMarketPreviewBox');if(box)box.innerHTML='';
+  pluginMarketInstalling=id;renderPluginMarketList();
+  setMsgTo('pluginMarketMsg','正在下载并校验…','');
+  await window.pluginMarketInstall(id,version);
+ }catch(e){pluginMarketInstalling='';renderPluginMarketList();setMsgTo('pluginMarketMsg','安装启动失败：'+e,'bad')}
+}
+window.pluginMarketChanged=m=>{
+ if(m&&m.market){pluginMarketData=m.market;if(currentView==='settings'&&settingsTab==='extensions')renderPluginMarketList()}
+ if(m&&m.error)setMsgTo('pluginMarketMsg','检查失败：'+m.error,'bad');
+ else if(m&&m.ok)setMsgTo('pluginMarketMsg','市场已更新','ok');
+};
+window.pluginInstallProgress=p=>{
+ if(!p||currentView!=='settings'||settingsTab!=='extensions')return;
+ const got=Number(p.received||0),total=Number(p.total||0);
+ const pct=total>0?Math.min(100,Math.round(got*100/total)):0;
+ setMsgTo('pluginMarketMsg','下载中 '+(total>0?pct+'% ':'')+'('+pluginFmtBytes(got)+(total>0?' / '+pluginFmtBytes(total):'')+')','');
+};
+window.pluginInstallDone=r=>{
+ if(!r)return;
+ pluginMarketInstalling='';
+ if(r.ok){setMsgTo('pluginMarketMsg','安装完成：'+r.id+' '+r.version,'ok');showToast('插件已安装（默认禁用）');renderExtensions()}
+ else{setMsgTo('pluginMarketMsg','安装失败：'+(r.error||'未知错误'),'bad');renderPluginMarketList()}
+};
 function renderMCPParams(){const box=$('mcpParams');if(!box)return;const t=mcpCatalog.find(x=>x.id===($('mcpTpl')?$('mcpTpl').value:''));if(!t){box.innerHTML='';return}box.innerHTML=`<div class="sgrid">${(t.params||[]).map(p=>`<div class="sfield"><label>${esc(p.prompt)}${p.required?' *':''}</label><input id="mcp_p_${esc(p.key)}" type="${p.sensitive?'password':'text'}"></div>`).join('')||'<p class="help">该模板无需参数。</p>'}</div><p class="help">${esc(t.needs||'')}${t.net?' · 安装/首次运行可能需要联网':''}</p>`}
 async function reloadMCPUI(){try{const st=await window.reloadMCP()||[];setMsgTo('extensionsMsg','MCP 已重连：'+st.map(s=>s.name+(s.alive?'(ok)':'(fail)')).join('、'),'ok');await renderExtensions()}catch(e){setMsgTo('extensionsMsg','重连失败：'+e,'bad')}}
 async function installMCPForm(){const t=mcpCatalog.find(x=>x.id===($('mcpTpl')?$('mcpTpl').value:''));if(!t){setMsgTo('mcpInstallMsg','请选择模板','bad');return}const vals={};(t.params||[]).forEach(p=>{const el=$('mcp_p_'+p.key);if(el)vals[p.key]=el.value});try{await window.installMCP(t.id,vals);setMsgTo('mcpInstallMsg','已安装；重启/重载后连接','ok');await renderExtensions()}catch(e){setMsgTo('mcpInstallMsg','安装失败：'+e,'bad')}}

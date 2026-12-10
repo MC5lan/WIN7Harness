@@ -70,15 +70,16 @@ type IndexPlugin struct {
 
 // IndexVersion 是一个可安装版本。
 type IndexVersion struct {
-	Version       string   `json:"version"`
-	MinAppVersion string   `json:"min_app_version"`
-	Download      string   `json:"download"`
-	SHA256        string   `json:"sha256"`
-	Size          int64    `json:"size,omitempty"`
-	Permissions   []string `json:"permissions,omitempty"`
-	AuthorPubkey  string   `json:"author_pubkey"`
-	PublishedAt   string   `json:"published_at,omitempty"`
-	Yanked        bool     `json:"yanked,omitempty"`
+	Version       string       `json:"version"`
+	MinAppVersion string       `json:"min_app_version"`
+	Download      string       `json:"download"`
+	SHA256        string       `json:"sha256"`
+	Size          int64        `json:"size,omitempty"`
+	Permissions   []string     `json:"permissions,omitempty"`
+	Dependencies  []Dependency `json:"dependencies,omitempty"`
+	AuthorPubkey  string       `json:"author_pubkey"`
+	PublishedAt   string       `json:"published_at,omitempty"`
+	Yanked        bool         `json:"yanked,omitempty"`
 }
 
 // IndexSignature 是 index.sig.json 的结构。
@@ -419,6 +420,36 @@ func IndexStatusFromCache() (IndexStatus, error) {
 	return statusFromCache(c), nil
 }
 
+// IndexStatusFromCached 返回已加载缓存的摘要。
+func IndexStatusFromCached(c *CachedIndex) IndexStatus { return statusFromCache(c) }
+
+// LoadVerifiedCachedIndex 读取缓存并在有签名时验签。
+// allowUnsigned 为 false（默认）时，无签名缓存视为不可用。
+func LoadVerifiedCachedIndex(keys map[string]string, allowUnsigned bool) (*CachedIndex, error) {
+	c, err := LoadCachedIndex()
+	if err != nil {
+		return nil, err
+	}
+	if c == nil {
+		return nil, nil
+	}
+	verifyCachedIndex(c, keys)
+	if c.Signature == nil {
+		if !allowUnsigned {
+			return nil, errors.New("索引缓存缺少签名")
+		}
+		return c, nil
+	}
+	if !c.Meta.Verified {
+		msg := "索引缓存验签失败"
+		if len(c.Warnings) > 0 {
+			msg += "：" + strings.Join(c.Warnings, "；")
+		}
+		return nil, errors.New(msg)
+	}
+	return c, nil
+}
+
 func statusFromCache(c *CachedIndex) IndexStatus {
 	if c == nil {
 		return IndexStatus{FromCache: true}
@@ -604,6 +635,12 @@ func validateIndexVersions(id string, in []IndexVersion) ([]IndexVersion, []stri
 			warnings = append(warnings, fmt.Sprintf("插件 %s %s：权限不合法，已跳过", id, raw))
 			continue
 		}
+		deps, ok := normalizeIndexDependencies(v.Dependencies)
+		if !ok {
+			warnings = append(warnings, fmt.Sprintf("插件 %s %s：依赖不合法，已跳过", id, raw))
+			continue
+		}
+		v.Dependencies = deps
 		pub := strings.TrimSpace(v.AuthorPubkey)
 		if b, err := base64.StdEncoding.DecodeString(pub); err != nil || len(b) != ed25519.PublicKeySize {
 			warnings = append(warnings, fmt.Sprintf("插件 %s %s：author_pubkey 非法，已跳过", id, raw))
@@ -619,6 +656,27 @@ func validateIndexVersions(id string, in []IndexVersion) ([]IndexVersion, []stri
 		out = append(out, v)
 	}
 	return out, warnings
+}
+
+func normalizeIndexDependencies(in []Dependency) ([]Dependency, bool) {
+	if len(in) == 0 {
+		return nil, true
+	}
+	if len(in) > depsMax {
+		return nil, false
+	}
+	out := make([]Dependency, 0, len(in))
+	seen := make(map[string]bool, len(in))
+	for _, d := range in {
+		id := strings.TrimSpace(d.ID)
+		version := strings.TrimSpace(d.Version)
+		if !idPattern.MatchString(id) || !isValidRange(version) || seen[id] {
+			return nil, false
+		}
+		seen[id] = true
+		out = append(out, Dependency{ID: id, Version: version})
+	}
+	return out, true
 }
 
 func normalizeIndexPermissions(in []string) ([]string, bool) {
@@ -752,6 +810,66 @@ func FindIndexPlugin(idx *Index, id string) (IndexPlugin, bool) {
 		}
 	}
 	return IndexPlugin{}, false
+}
+
+// FindIndexVersion 按 ID 和精确版本查找条目。
+func FindIndexVersion(idx *Index, id, version string) (IndexPlugin, IndexVersion, bool) {
+	p, ok := FindIndexPlugin(idx, id)
+	if !ok {
+		return IndexPlugin{}, IndexVersion{}, false
+	}
+	version = strings.TrimSpace(version)
+	for _, v := range p.Versions {
+		if v.Version == version {
+			return p, v, true
+		}
+	}
+	return IndexPlugin{}, IndexVersion{}, false
+}
+
+// SelectCompatibleVersion 返回满足当前 Harness 版本的最高未撤回版本。
+func SelectCompatibleVersion(idx *Index, id, constraint string) (IndexVersion, bool) {
+	if idx == nil {
+		return IndexVersion{}, false
+	}
+	id = strings.TrimSpace(id)
+	constraint = strings.TrimSpace(constraint)
+	if constraint == "" {
+		constraint = "*"
+	}
+	var best IndexVersion
+	var bestV semver
+	found := false
+	for _, p := range idx.Plugins {
+		if p.ID != id {
+			continue
+		}
+		for _, v := range p.Versions {
+			if v.Yanked || !v.Compatible() || !matchesRange(v.Version, constraint) {
+				continue
+			}
+			sv, err := parseSemver(v.Version)
+			if err != nil {
+				continue
+			}
+			if !found || compareSemver(sv, bestV) > 0 {
+				best = v
+				bestV = sv
+				found = true
+			}
+		}
+	}
+	return best, found
+}
+
+// CompareVersions 比较两个 SemVer；任一非法时返回 0。
+func CompareVersions(a, b string) int {
+	va, ea := parseSemver(a)
+	vb, eb := parseSemver(b)
+	if ea != nil || eb != nil {
+		return 0
+	}
+	return compareSemver(va, vb)
 }
 
 // Compatible 判断版本要求是否满足当前 Harness。

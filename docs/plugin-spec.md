@@ -1,7 +1,7 @@
 # WIN7 Harness 插件包规范
 
 > 状态：**v1（M1）已实现**：包、清单、安装/卸载、验签、权限、MCP 注册、生命周期守卫。
-> **§9 索引读取/缓存/验签（SPEC-007）已实现**；市场 UI（SPEC-008）、依赖、升级回滚、运行时检测见对应 SPEC。
+> **§9 索引读取/缓存/验签（SPEC-007）与市场浏览/安装（SPEC-008）已实现**；更新、依赖、升级回滚、运行时检测见对应 SPEC。
 > 本文是插件作者与市场维护者的契约；需求见 [`requirements.md`](requirements.md)，取舍见 [`decisions.md`](decisions.md)。
 
 ## 1. 目标与术语
@@ -283,7 +283,7 @@ my-plugin.zip
 
 ## 9. 索引 index.json
 
-> 索引读取/缓存/验签已实现（SPEC-007）；市场浏览与一键安装 UI 规划中（SPEC-008）。
+> 索引读取/缓存/验签（SPEC-007）与市场浏览/安装（SPEC-008）已实现；更新流程待 SPEC-011。
 
 ### 9.1 结构
 
@@ -307,6 +307,7 @@ my-plugin.zip
           "sha256": "LOWERCASE_HEX_SHA256_OF_ZIP",
           "size": 123456,
           "permissions": ["process.exec", "net.http"],
+          "dependencies": [],
           "author_pubkey": "BASE64_ED25519_PUBLIC_KEY",
           "published_at": "2026-12-09T00:00:00Z",
           "yanked": false
@@ -445,7 +446,7 @@ func main() {
 | :--- | :--- | :--- |
 | 包/清单/安装/卸载/验签/权限/启停/MCP 注册 | ✅ 已实现（M1） | SPEC-001 ~ 006 |
 | 索引拉取/缓存/验签 | ✅ 已实现（SPEC-007） | SPEC-007 |
-| 市场浏览/搜索/一键安装更新 | 规划中 | SPEC-008 |
+| 市场浏览/搜索/安装 | ✅ 已实现；更新待 SPEC-011 | SPEC-008 |
 | 插件间依赖 | 规划中 | SPEC-009 |
 | 外部运行时检测 | 规划中 | SPEC-010 |
 | 同 ID 升级/回滚 | 规划中 | SPEC-011 |
