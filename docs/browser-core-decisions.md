@@ -1,0 +1,238 @@
+# 浏览器核心决策记录（ADR）
+
+- 文档版本：1.0
+- 日期：2026-12-10
+- 配套：`docs/browser-core-requirements.md`、`docs/browser-core-implementation-path.md`
+- 状态说明：Proposed = 已决定但未验证；Accepted = 已决定并有实测证据；Superseded = 被替代
+
+| ADR | 标题 | 状态 |
+| --- | --- | --- |
+| ADR-001 | 主引擎选用独立 Chromium 109，WebView2 降为适配器 | Accepted（x64 已实测启动） |
+| ADR-002 | Chromium 109 二进制采用"内置随包 + 外部路径覆盖" | Accepted |
+| ADR-003 | 新建平行核心包，冻结现有 `manager.go`/`CDPConn` | Accepted |
+| ADR-004 | CDP 传输层从"单 target 直连"改为"browser 级连接 + sessionId 路由" | Accepted |
+| ADR-005 | engine 开关复用 `BrowserConfig.Engine` 枚举，不新增独立 feature flag 字段 | Accepted |
+| ADR-006 | 无 Win7 环境下采用 dev gate / release gate 双门槛 | Accepted |
+| ADR-007 | Trace/录屏产物默认存帧序列，WebM 编码作为可选增强 | Proposed |
+| ADR-008 | 32 位 Win7 不提供独立 Chromium，改由 WebView2 x86 承担 | Accepted（官方源实测） |
+
+---
+
+## ADR-001 主引擎选用独立 Chromium 109，WebView2 降为适配器
+
+### 背景
+
+现有实现同时支持 `webview2`（`third_party/go-webview2` 自建 host）与 `chrome`/`edge`/`cdp_url`（外部进程）。目标是 Playwright 级能力，核心依赖 `Target.createBrowserContext`、`Target.setAutoAttach(flatten)`、`Fetch`、`Page.printToPDF` 等域。
+
+### 决策
+
+主引擎为独立 Chromium 109（Win7 最后可用版本）；WebView2 只保留三种用途：登录窗口、轻量抓取、兼容回退。两者都实现 `core.Engine` 接口，WebView2 适配器允许能力缺失（返回 `ErrUnsupportedCapability`）。
+
+### 理由
+
+1. WebView2 的 `createBrowserContext` 支持情况不受我们控制，且 Fixed Version 109 无法升级。
+2. 独立 Chromium 可自由控制 profile、启动参数、下载目录、权限。
+3. 两者共用 CDP，适配器成本低。
+
+### 后果
+
+- 发布包体积 +200MB 左右（x64 运行时 zip 约 192MB，展开更大）。
+- 需要处理 Chromium BSD 许可披露，并在 README 写明 109 无安全更新。
+- 32 位 Win7 拿不到官方 Chromium，只能走 WebView2（见 ADR-008）。
+- `engine=webview2` 仍可用，但 M2–M7 新能力不保证在 WebView2 上可用。
+
+### 证据（M0 回填）
+
+- x64 运行时：官方快照 revision `1070054`，`chrome.exe` FileVersion `109.0.5414.0`；
+  启动后 `GET /json/version` 返回 `{"Browser":"HeadlessChrome/109.0.5414.0","Protocol-Version":"1.3"}`。
+- 对照：`1070525` 的构建是 `110.0.5415.0`——V8 分支号不能用来推断里程碑，
+  必须读 chrome.exe 版本资源（fetch 脚本已内置版本闸门）。
+- 能力矩阵仍待 SPEC-016：`go run ./cmd/cdp_probe -base http://127.0.0.1:9222 -out docs`
+
+---
+
+## ADR-002 Chromium 109 分发：内置 + 外部路径可覆盖
+
+### 决策
+
+默认从 `third_party/chromium109/runtime/<arch>/` 取（发布时 stage 到 `dist/chromium109/<arch>/`）；`BrowserConfig.ExecutablePath` 优先级最高，允许用户指定其它路径。二进制不入库，沿用 `.gitignore` 忽略模式（与 `/third_party/webview2/runtime/` 同策略）。
+
+### 理由
+
+- Win7 现场常常离线，首次下载不可靠。
+- 内部测试/客户可能已有受管 Chromium，需要覆盖。
+- 与既有 WebView2 分发先例一致（`scripts/fetch_webview2.ps1` + `scripts/stage_webview2.ps1`）。
+
+### 后果
+
+- 新增 `scripts/fetch_chromium109.ps1`、`scripts/stage_chromium109.ps1`、`third_party/chromium109/README.md` 与 `LICENSE`。
+- 解析顺序固定为：`ExecutablePath` > `WIN7H_CHROMIUM109_DIR` > 发布布局 `<exeDir>/chromium109/x64` > 仓库布局 `third_party/chromium109/runtime/<revision>/x64` > 未找到报错（`ErrNotFound`，含期望路径与 fetch 命令）。
+- 钉死值：revision `1070054`、版本 `109.0.5414.0`、zip SHA256 `21796533…e19d`；换版本必须同步脚本、README 与本 ADR。
+
+### 待确认
+
+- 无（原 Q2 已由 ADR-008 关闭：官方无 x86 构建，不单独发布 chromium109-x86）。
+
+---
+
+## ADR-003 新建平行核心包，冻结现有 manager/CDPConn
+
+### 背景
+
+`internal/browser/manager.go` 36KB，`CDPConn` 无 session 概念。若原地重构，M1 期间旧工具存在回归风险；若全量拆分，M0–M1 无法交付可用切片。
+
+### 决策
+
+```
+internal/browser/core     ← 接口层，只依赖标准库
+internal/browser/cdp      ← 传输层（复用 ws.go，加 sessionId 路由）
+internal/browser/chromium ← 进程与 profile
+internal/browser/locator  ← 选择器注入与 actionability
+internal/browser/page     ← Page/Frame/事件/产物
+```
+
+旧的 `manager.go`/`cdp.go`/`snapshot.go`/`ws.go` **冻结**：只接受 bugfix，不再加新能力。`internal/tools` 在 M1-17/18 一次性切到 `core`；其余 4 个工具（tabs/downloads/export_table/close）在 M2 再接。
+
+### 依赖方向（评审检查项）
+
+- `core` 不得 import `cdp`/`chromium`/`net/http`/`internal/tools`。
+- 实现包只依赖 `core` 接口。
+- `tools` 依赖 `core`，不依赖具体实现（由 `core.NewEngine` 工厂装配）。
+
+### 后果
+
+- 双轨期约 6 周（M1–M2），期间新增浏览器能力只进新包。
+- `internal/browser/core/fake` 提供 fake engine，使上层可单测。
+
+---
+
+## ADR-004 CDP 传输层改为 browser 级连接 + sessionId 路由
+
+### 背景
+
+现有 `DialCDP(wsURL)` 连的是 page 级 ws，`Call` 不带 `sessionId`，也无 `Target.*` 调用（已核对 `internal/browser/cdp.go`）。M2 的多 context、OOPIF、多 page 并行都依赖 flatten 会话。
+
+### 决策
+
+新增 `internal/browser/cdp`：
+
+- 连接层：优先连 browser 级 `webSocketDebuggerUrl`（来自 `/json/version`）。
+- `Session`：持有 `sessionID`，`Call` 自动注入 `sessionId`。
+- 事件路由：`Target.attachedToTarget` → 新建 Session 并派发给订阅者；`Target.detachedFromTarget` → 关闭并失效句柄。
+- 保留 page 级直连作为降级路径（`cdp_url` 引擎仍走旧 `CDPConn`）。
+
+### 理由
+
+- 只有 browser 级连接能同时管理多 target 与多 context。
+- 保留 page 级兼容，避免破坏 `engine=cdp_url` 用户。
+
+### 后果
+
+- 事件分发需要有界队列，避免 Win7 内存压力下积压。
+- 测试需覆盖：伪造 `/json/version` + ws 服务端（扩展现有 `cdp_test.go` 的 mock 方式）。
+
+---
+
+## ADR-005 engine 开关复用 `BrowserConfig.Engine` 枚举
+
+### 决策
+
+不新增 `feature_flag` 字段，直接扩展 `Engine` 取值：`auto | webview2 | chromium109 | chrome | edge | cdp_url`。默认 `auto` 保持现有探测顺序，`chromium109` 需显式指定（灰度）。
+
+### 理由
+
+- `internal/core/config_validate.go:307` 已有枚举白名单，扩展一处即可。
+- 避免两个开关造成"engine=webview2 但 flag=on"的组合歧义。
+
+### 后果
+
+- 配置校验需新增用例；非 Windows 平台 `chromium109` 返回 `ErrUnsupportedPlatform`（与 `manager_other.go` 现有行为一致）。
+- 回滚 = 配置改回 `webview2`，无需回退代码。
+
+---
+
+## ADR-006 无 Win7 环境下的双门槛验收
+
+### 背景
+
+已确认当前无 Win7 SP1 真机/VM，开发侧只能 Win10/11。
+
+### 决策
+
+| 门槛 | 内容 |
+| --- | --- |
+| dev gate（每里程碑） | Win10/11 上 Chromium 109 跑 fixture；`go build ./...` amd64 + `GOARCH=386 go build ./...`；`go test ./...`；`cmd/cdp_probe` 矩阵更新 |
+| release gate（发布前一次） | 用户侧 Win7 SP1 x86/x64 执行 `scripts/win7_validation.ps1 -BrowserSmoke`，报告归档 |
+
+### 理由
+
+- 不阻塞开发，同时保留真实兼容证据链。
+- 386 编译 + 同版本 Chromium 能提前暴露大部分架构相关问题（句柄大小、`int` 溢出、路径编码）。
+
+### 后果
+
+- 每个里程碑的验收表把"Win7 32/64 通过"标记为 **deferred（release gate）**，不再作为完成条件。
+- 发布说明必须写明本版本在 Win7 上的验证日期与报告文件名。
+
+---
+
+## ADR-007 Trace/录屏产物默认存帧序列
+
+### 状态
+
+Proposed（M6 前决定）
+
+### 决策草案
+
+`Page.startScreencast` 帧默认存 PNG 序列 + `index.json`（时间戳/序号/size）；WebM 编码作为可选增强包（内置 ffmpeg 或用户提供），不作为默认依赖。
+
+### 理由
+
+- Win7 上打包 ffmpeg 增加体积与杀软误报面。
+- 帧序列对失败复现已够用，且可用现有图像工具做视觉回归。
+
+### 待验证
+
+M6 实测帧率与磁盘占用（1080p、60s）。
+
+---
+
+## ADR-008 32 位 Win7 不提供独立 Chromium，改由 WebView2 x86 承担
+
+### 背景
+
+原计划是"独立 Chromium 109，Win7 SP1 32/64 位都能用"。SPEC-015 施工时对官方源做了实测。
+
+### 实测证据
+
+| 检查 | 结果 |
+| :--- | :--- |
+| `chromium-browser-snapshots/Win_x86/LAST_CHANGE` | `NoSuchKey`（桶里没有该前缀） |
+| `Win_x86/1070054/chrome-win.zip`、`1070723`、`1070804` | 全部 `404` |
+| `Win_x64/1070054/chrome-win.zip` | `200`，201,714,520 字节 |
+| `Win_x64/1070525` 的 chrome.exe | `110.0.5415.0`（不是 109） |
+| `Win_x64/1070054` 的 chrome.exe | `109.0.5414.0`（M109 分支点 1070088 之前） |
+
+### 决策
+
+| 平台 | 引擎 |
+| :--- | :--- |
+| Win7 SP1 **x64** | 独立 Chromium 109（revision 1070054） |
+| Win7 SP1 **x86** | WebView2 Fixed Version 109.0.1518.78（x86 包，已有 fetch/stage 脚本） |
+| Win10/11 | 同 x64 路径，可用 `ExecutablePath` 覆盖成任意 Chrome/Chromium |
+
+`engine=chromium109` 在 386 进程中不提供能力，解析时直接返回
+`ErrUnsupportedArch` 并提示改用 WebView2，不静默降级。
+
+### 理由
+
+1. 官方快照桶没有 32 位 Windows 构建，第三方 32 位 Chromium 109 需要额外许可与来源审查，收益不抵成本。
+2. WebView2 x86 109 已随包分发并被现有登录窗口使用，32 位场景（登录、轻量抓取）本就够用。
+3. 32 位 Win7 内存上限低，跑 OOPIF/多 context 本就不现实；把它留给 WebView2 更稳。
+
+### 后果
+
+- requirements 的 NFR-3 与 FR-0.1 明确"x64 用 Chromium、x86 用 WebView2"。
+- M2 的 Context/OOPIF 能力在 32 位上不承诺；验收矩阵只在 x64 上跑 Chromium 用例。
+- 如果将来确实需要 32 位 OOPIF，必须先解决"32 位 Chromium 109 的合法来源"，
+  那是新 ADR，不在本计划内。

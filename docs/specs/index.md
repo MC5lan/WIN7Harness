@@ -1,5 +1,7 @@
 # 插件市场 Spec 索引 / Spec Index
 
+> 浏览器核心（Playwright-core 路线）票据是另一条线，见 [browser-core-index.md](browser-core-index.md)（SPEC-015…028）。
+
 状态：**M1 已落地；索引/缓存（SPEC-007）、市场浏览/安装（SPEC-008）、依赖检查（SPEC-009）、运行时检测（SPEC-010）、升级/回滚（SPEC-011）、错误模型（SPEC-012）、工具链/示例（SPEC-013）已完成；Win7 实机验证（SPEC-014）待跑**
 需求来源：[../requirements.md](../requirements.md)
 架构：[../architecture.md](../architecture.md) · 规范：[../plugin-spec.md](../plugin-spec.md) · 决策：[../decisions.md](../decisions.md)
