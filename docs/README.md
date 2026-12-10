@@ -17,7 +17,7 @@
 | [plugin-development.md](plugin-development.md) | 插件作者打包/签名/上架指南 |
 | [plugin-review-checklist.md](plugin-review-checklist.md) | 插件上架审核清单 |
 | [decisions.md](decisions.md) | 插件架构决策记录（ADR） |
-| [specs/index.md](specs/index.md) | 插件市场 14 张 SPEC 与实现状态 |
+| [specs/index.md](specs/index.md) | 插件市场 15 张 SPEC 与实现状态 |
 | [examples/README.md](examples/README.md) | 示例插件、签名索引与本地校验 |
 | [../registry/README.md](../registry/README.md) | 官方签名索引、信任根、构建/签名/上架流程 |
 | [win7-plugin-validation-20261210.md](win7-plugin-validation-20261210.md) | **Win7 SP1 x64 VM：插件双架构自检/UI/生命周期/评测实测** |

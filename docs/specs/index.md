@@ -23,6 +23,7 @@
 | SPEC-012 | 统一插件错误模型与可观测性 | done | P2 | 002 | FR-16；NFR-7/8 | [SPEC-012](SPEC-012-error-observability.md) |
 | SPEC-013 | 产出索引规范校验工具与示例插件 | done | P2 | 007 | M4；FR-4/7/8 | [SPEC-013](SPEC-013-registry-tooling-examples.md) |
 | SPEC-014 | 完成插件功能 Win7 双架构验证 | done | P3 | 全部 | NFR-1/2；M5 | [SPEC-014](SPEC-014-win7-validation.md) |
+| SPEC-015 | 官方签名索引与默认市场源 | done | P1 | 007, 008, 013 | FR-4；ADR-009 | [SPEC-015](SPEC-015-official-index.md) |
 
 ## 2. 需求覆盖表
 
@@ -33,7 +34,7 @@
 | FR-1 插件包格式 | SPEC-001, SPEC-002 | 覆盖 |
 | FR-2 清单解析 | SPEC-001 | 覆盖 |
 | FR-3 本地 ZIP 安装 | SPEC-002 | 覆盖 |
-| FR-4 官方索引 | SPEC-007, SPEC-013 | 覆盖（Q1 已确认：强制签名） |
+| FR-4 官方索引 | SPEC-007, SPEC-013, SPEC-015 | 覆盖（Q1 已确认：强制签名；官方静态索引已落地） |
 | FR-5 市场浏览与搜索 | SPEC-008 | 覆盖 |
 | FR-6 一键安装与更新 | SPEC-008 | 覆盖 |
 | FR-7 签名与哈希 | SPEC-006, SPEC-013 | 覆盖 |
@@ -87,11 +88,12 @@
   SPEC-007 → SPEC-009 → SPEC-011
   SPEC-007 → SPEC-013
 
-批次 3（验证 M5）
+批次 3（验证 M5 / 官方源）
   SPEC-014（全部完成后）
+  SPEC-015（官方静态索引与默认市场源）
 ```
 
-依赖无环；`007/008/009/010/011/012/013` 已实现为 `done`，`014` 已在 Win7 SP1 x64 VM 完成双架构实测并标为 `done`。
+依赖无环；`007/008/009/010/011/012/013/015` 已实现为 `done`，`014` 已在 Win7 SP1 x64 VM 完成双架构实测并标为 `done`。`015` 的默认 raw URL 首次拉取仍需在推送后做 Win7 VM 网络回归。
 
 ## 5. 就绪条件检查
 
@@ -111,6 +113,7 @@
 | 012 | 是 | 是 | 002 | 无 | done |
 | 013 | 是 | 是 | 007 | 依赖已满足 | done |
 | 014 | 是 | 是 | 全部 | 依赖全部 | done（Win7 VM 实测） |
+| 015 | 是 | 是 | 007/008/013 | 推送后补 Win7 网络回归 | done（实现/本机验证） |
 
 ## 6. 未决问题汇总
 
@@ -142,3 +145,4 @@
 | 2026-12-10 | SPEC-012 阶段错误/脱敏/最近错误/panic 兜底实现并验收为 done |
 | 2026-12-10 | SPEC-013 plugincheck/pluginsign/示例插件与作者文档完成；SPEC-014 解除依赖阻塞为 ready |
 | 2026-12-10 | SPEC-014 Win7 SP1 x64 VM 实测完成：双架构自检 75/0/2、UI 269/269、插件生命周期/升级回滚/离线通过；补 DeepSeek 真实模型 `tool_call` 与断网错误横幅 270/270 截图；`win7_verified=true`，标为 done |
+| 2026-12-10 | 新增 SPEC-015：官方签名索引 `registry/`、默认 URL/公钥、双架构示例插件、`build-registry.ps1`、CI/Release 校验落地；本机 `plugincheck` 与 amd64/386 WOW64 生命周期通过，标为 done（Win7 raw URL 网络回归待推送后补） |

@@ -278,7 +278,7 @@ Plugin validation (2026-12-10, `main`, unreleased): on the same class of **Win7 
 | [Chinese install notes](docs/使用说明.txt) | v3.6.0 historical manual; current features are in GUIDE |
 | [Plugin spec](docs/plugin-spec.md) | Package, manifest, signature, index and lifecycle |
 | [Official plugin index](registry/README.md) | Signed index, trust root, build/sign/review flow |
-| [Plugin requirements / SPECs](docs/specs/index.md) | 14 tickets, coverage and implementation status |
+| [Plugin requirements / SPECs](docs/specs/index.md) | 15 tickets, coverage and implementation status |
 | [Plugin development](docs/plugin-development.md) | Author packaging, signing and review |
 | [Architecture](docs/ARCHITECTURE.md) | Layers, agent state machine, tools/policy, data directories, updates |
 | [WebView2 UI](docs/webview2-ui.md) | Pages, Win7 validation and packaging |
