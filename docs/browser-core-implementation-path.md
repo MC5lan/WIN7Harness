@@ -108,6 +108,7 @@ internal/tools  ->  internal/browser/core  <-  internal/browser/{cdp,chromium,we
 | 落点 | `cmd/cdp_probe/main.go`（新增，仿 `cmd/webview2probe`）、`docs/cdp-capability-matrix.{json,md}` |
 | 步骤 | 1) probe 支持 `-base http://127.0.0.1:9222 -out docs/` → 2) 拉 `/json/protocol`，按域统计 method 数 → 3) 关键方法存在性检查（见 M0-03/04 清单）→ 4) 输出 json + md |
 | 验证 | `go run ./cmd/cdp_probe -base http://127.0.0.1:9222 -out docs` 生成两份文件，md 中每域有 supported/partial/unsupported |
+| 状态 | 已实现（SPEC-016，2026-12-11）：`cmd/cdp_probe` + `docs/cdp-capability-matrix.{json,md}` |
 | 依赖 | M0-01 |
 
 ### M0-03 `Target.createBrowserContext` 可用性（独立 Chromium vs WebView2）
@@ -117,6 +118,7 @@ internal/tools  ->  internal/browser/core  <-  internal/browser/{cdp,chromium,we
 | 落点 | `cmd/cdp_probe` 增加 `-probe=context` |
 | 步骤 | 1) 连 browser 级 ws（`/json/version` 的 `webSocketDebuggerUrl`）→ 2) `Target.createBrowserContext` → 3) 成功则 `createTarget` 指向该 context，再 `disposeBrowserContext` → 4) 记录耗时与错误原文；5) 对 WebView2 host（`cmd/win7harness` host 模式）重复一遍 |
 | 验证 | 矩阵中 `Target.createBrowserContext` 对两种引擎各有明确结论 |
+| 状态 | 已实现（SPEC-016）：`-probe=context` 真实创建/销毁，Chromium 109 与 WebView2 各一份矩阵 |
 | 依赖 | M0-02 |
 
 ### M0-04 OOPIF / flatten / isolated world
@@ -126,6 +128,7 @@ internal/tools  ->  internal/browser/core  <-  internal/browser/{cdp,chromium,we
 | 落点 | `cmd/cdp_probe` 增加 `-probe=frames -url <fixture>` |
 | 步骤 | 1) `Target.setAutoAttach{autoAttach:true,flatten:true,waitForDebuggerOnStart:false}` → 2) 打开跨域 iframe 页（M0-05 的 `oopif.html`）→ 3) 统计 `Target.attachedToTarget` 事件数量与 `targetInfo.type` → 4) 对子 session 调 `Page.createIsolatedWorld` |
 | 验证 | 事件数 ≥ 1 且能拿到子 sessionId；isolated world 返回 `executionContextId` |
+| 状态 | 已实现（SPEC-016）：`-probe=frames`；109 的 browser 级 auto-attach 只支持 `flatten=true`，子会话改用 `attachToTarget(flatten=false)` + `sendMessageToTarget`；loopback fixture 需 `--site-per-process` |
 | 依赖 | M0-01、M0-05（页面可先用手写最小页面） |
 
 ### M0-05 本地测试站
@@ -152,6 +155,7 @@ internal/tools  ->  internal/browser/core  <-  internal/browser/{cdp,chromium,we
 | --- | --- |
 | 落点 | `docs/browser-core-decisions.md` 的 ADR-001/002 由 Proposed 提升为 Accepted，附 M0-02/03 实测证据 |
 | 验证 | ADR 中每个决策都有"证据"小节，引用矩阵文件与命令 |
+| 状态 | 已回填（SPEC-016）：ADR-001 证据小节含 3 组命令与结论（109 独立运行、OOPIF、WebView2 host） |
 
 ### M0-08 feature flag：`engine=chromium109`
 
