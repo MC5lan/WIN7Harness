@@ -19,7 +19,7 @@ func newMCPCommand(command string, args []string) (*exec.Cmd, error) {
 
 func hideMCPWindow(cmd *exec.Cmd) {}
 
-func killProcessTreePS(pid int) {}
+func killProcessTreePS(pid int) bool { return false }
 
 func assignJob(pid int) (uintptr, bool) { return 0, false }
 
