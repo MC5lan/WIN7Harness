@@ -1,15 +1,14 @@
 ---
 name: excel-authoring
-description: 用 excel_sheet 读写 .xlsx 工作簿（纯 Go，无需安装 Excel）
-when: 生成报表、周报数据表、读取或覆盖 Excel 工作簿
+description: 生成与分析 Excel 工作簿，支持多表、公式、图表与模板
+when: 做经营报表、数据台账、公式统计或填 Excel 模板
 category: 办公
-tags: excel, xlsx, table, report
-version: 1
+tags: excel, xlsx, formula, chart
+version: 2
 ---
 
-# Excel 工作簿读写规范
+# Excel 工作簿制作规范
 
-1. **读取**：用 `excel_sheet(action="read", path=..., sheet_name=...)`；返回工作表列表与制表符分隔的表格。旧版 `.xls` 请先另存为 `.xlsx` 或 `.csv`。
-2. **新建**：用 `excel_sheet(action="create", output_path=..., sheet_name=..., headers=[...], rows=[[...],...])`。表头与数据行都按字符串传，数字也建议传字符串以免精度丢失。
-3. **覆盖前确认**：覆盖已有文件会触发权限/快照流程；确认路径和内容摘要后再写。
-4. **环境**：纯 Go 生成，不依赖本机 Excel COM；`low`（Low IL）沙箱下禁止写 Office 文件，请切换到 `restricted` 或 `off`。
+1. **多表与动态公式**：复杂报表拆为“汇总 + 明细”多工作表；合计、占比、毛利率等**必须**用动态公式（如 `=SUM(...)`）与 `summary_row`，禁止写死汇总值。
+2. **格式与可视化**：按列指定 `column_formats`（货币/百分比/日期/文本防去零），开启冻结窗格、筛选、条件格式与原生图表。
+3. **模板与性能**：`action="template"` 另存为新文件；超 5,000 行自动流式写入（32 位安全）；`low` 沙箱禁用。

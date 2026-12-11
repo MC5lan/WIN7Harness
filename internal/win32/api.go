@@ -3,6 +3,7 @@
 package win32
 
 import (
+	"os"
 	"syscall"
 	"time"
 	"unsafe"
@@ -116,7 +117,8 @@ var (
 	pGlobalLock         = dKernel32.NewProc("GlobalLock")
 	pGlobalUnlock       = dKernel32.NewProc("GlobalUnlock")
 	pGlobalFree         = dKernel32.NewProc("GlobalFree")
-	pOutputDebugStringW = dKernel32.NewProc("OutputDebugStringW")
+	pOutputDebugStringW   = dKernel32.NewProc("OutputDebugStringW")
+	pProcessIdToSessionId = dKernel32.NewProc("ProcessIdToSessionId")
 
 	pShellExecuteW = dShell32.NewProc("ShellExecuteW")
 
@@ -139,6 +141,14 @@ func CoInit() {
 
 // CoUninit 反初始化 COM。
 func CoUninit() { _, _, _ = pcall(pCoUninitialize) }
+
+// CurrentSessionID returns the Windows Terminal Services session ID for the
+// current process (0 = non-interactive Windows Service session).
+func CurrentSessionID() (uint32, bool) {
+	var sid uint32
+	r1, _, _ := pcall(pProcessIdToSessionId, uintptr(os.Getpid()), uintptr(unsafe.Pointer(&sid)))
+	return sid, r1 != 0
+}
 
 // ModuleHandle 返回当前模块句柄。
 func ModuleHandle() uintptr {
