@@ -237,3 +237,61 @@ func TestHighStandardOfficeToolsEndToEnd(t *testing.T) {
 		t.Fatalf("visio_draw create failed: err=%v out=%q", err, vRes.Output)
 	}
 }
+
+func TestWordDocCreateA1MergesFloatWidthsAndValidation(t *testing.T) {
+	dir := t.TempDir()
+	ctx := &Context{WorkDir: dir, PreApproved: true}
+
+	res, err := runWordDoc(ctx, map[string]interface{}{
+		"action":      "create",
+		"output_path": "plan.docx",
+		"blocks": []interface{}{
+			map[string]interface{}{
+				"type":       "table",
+				"headers":    []interface{}{"阶段", "周期", "任务"},
+				"col_widths": []interface{}{1.8, 1.8, 5.2},
+				"rows": []interface{}{
+					[]interface{}{"第一阶段", "1-4周", "接入"},
+					[]interface{}{"整体", "", "总结"},
+				},
+				"merges": []interface{}{"A3:B3"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("runWordDoc create with A1 merges & float widths failed: %v", err)
+	}
+	if !strings.Contains(res.Output, "plan.docx") {
+		t.Fatalf("unexpected output: %q", res.Output)
+	}
+
+	if _, err := runWordDoc(ctx, map[string]interface{}{
+		"action":      "create",
+		"output_path": "bad.docx",
+		"blocks": []interface{}{
+			map[string]interface{}{
+				"type":    "table",
+				"headers": []interface{}{"A", "B"},
+				"rows":    []interface{}{[]interface{}{"1", "2"}},
+				"merges":  []interface{}{"BAD"},
+			},
+		},
+	}); err == nil {
+		t.Fatal("expected parseDocxSpec error for invalid merges, got nil")
+	}
+}
+
+func TestOfficePowerShellScriptsDoNotAssignReadOnlyPID(t *testing.T) {
+	scripts := map[string]string{
+		"wordPSScript":  wordPSScript,
+		"excelPSScript": excelPSScript,
+		"pptPSScript":   pptPSScript,
+		"visioPSScript": visioPSScript,
+	}
+	for name, body := range scripts {
+		lower := strings.ToLower(body)
+		if strings.Contains(lower, "foreach ($pid") || strings.Contains(lower, "$pid =") || strings.Contains(lower, "$pid=") {
+			t.Fatalf("%s assigns to PowerShell read-only automatic variable $PID", name)
+		}
+	}
+}

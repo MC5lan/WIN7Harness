@@ -3,6 +3,7 @@ package docx
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"image"
 	"image/color"
 	"image/png"
@@ -83,6 +84,7 @@ func TestWriteHighStandardDocxAllThemesAndFeatures(t *testing.T) {
 			t.Fatalf("word/document.xml missing %q", want)
 		}
 	}
+	assertTblBordersOrder(t, docXML)
 
 	// 2. gov_gb9704 red-head theme
 	govOut := filepath.Join(dir, "公文通知.docx")
@@ -169,4 +171,83 @@ func readZipEntry(t *testing.T, zipPath, name string) string {
 	}
 	t.Fatalf("%s not found in %s", name, zipPath)
 	return ""
+}
+
+func TestBlockSpecA1MergeAndFloatColWidths(t *testing.T) {
+	raw := []byte(`{
+		"blocks": [{
+			"type": "table",
+			"headers": ["阶段", "周期", "主要任务", "责任方", "交付物", "验收标准"],
+			"col_widths": [1.8, 1.8, 5.2, 2.2, 3.2, 4.0],
+			"rows": [
+				["第一阶段", "1-4周", "接入", "平台组", "清单", "达标"],
+				["第二阶段", "5-8周", "建模", "平台组", "字典", "达标"],
+				["第三阶段", "9-12周", "发布", "运维组", "手册", "达标"],
+				["整体（12 周）", "", "项目管理", "PMO", "周报", "达标"]
+			],
+			"merges": ["A5:B5"]
+		}]
+	}`)
+	var spec DocumentSpec
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		t.Fatalf("json.Unmarshal failed: %v", err)
+	}
+	if len(spec.Blocks) != 1 || len(spec.Blocks[0].Merges) != 1 {
+		t.Fatalf("unexpected parsed spec: %+v", spec)
+	}
+	m := spec.Blocks[0].Merges[0]
+	if m.Row != 4 || m.Col != 0 || m.Colspan != 2 || m.Rowspan != 1 {
+		t.Fatalf("unexpected A5:B5 merge: %+v", m)
+	}
+	out := filepath.Join(t.TempDir(), "merged.docx")
+	res, err := WriteDocument(out, spec)
+	if err != nil || !res.Lint.Valid {
+		t.Fatalf("WriteDocument failed: err=%v lint=%+v", err, res)
+	}
+	docXML := readZipEntry(t, out, "word/document.xml")
+	if !strings.Contains(docXML, `<w:gridSpan w:val="2"/>`) {
+		t.Fatalf("expected <w:gridSpan w:val=\"2\"/> in document.xml")
+	}
+
+	// Invalid merge string must return an error instead of being silently ignored.
+	badRaw := []byte(`{"blocks":[{"type":"table","headers":["A","B"],"rows":[["1","2"]],"merges":["BAD"]}]}`)
+	var badSpec DocumentSpec
+	if err := json.Unmarshal(badRaw, &badSpec); err == nil {
+		t.Fatal("expected error for invalid merge string, got nil")
+	}
+}
+
+func assertTblBordersOrder(t *testing.T, docXML string) {
+	t.Helper()
+	order := []string{"<w:top ", "<w:left ", "<w:bottom ", "<w:right ", "<w:insideH ", "<w:insideV "}
+	rest := docXML
+	count := 0
+	for {
+		start := strings.Index(rest, "<w:tblBorders>")
+		if start < 0 {
+			break
+		}
+		rest = rest[start+len("<w:tblBorders>"):]
+		end := strings.Index(rest, "</w:tblBorders>")
+		if end < 0 {
+			t.Fatalf("unclosed <w:tblBorders>")
+		}
+		block := rest[:end]
+		rest = rest[end+len("</w:tblBorders>"):]
+		count++
+		prev := -1
+		for _, tag := range order {
+			idx := strings.Index(block, tag)
+			if idx < 0 {
+				t.Fatalf("tblBorders block #%d missing %q: %s", count, tag, block)
+			}
+			if idx < prev {
+				t.Fatalf("tblBorders block #%d out of CT_TblBorders order (%q at %d < %d): %s", count, tag, idx, prev, block)
+			}
+			prev = idx
+		}
+	}
+	if count < 2 {
+		t.Fatalf("expected at least 2 tblBorders blocks (callout + table), got %d", count)
+	}
 }

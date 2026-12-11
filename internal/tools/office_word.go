@@ -36,7 +36,7 @@ func init() {
     "footer":{"type":"string","description":"页脚文字（可选）"},
     "page_numbers":{"type":"boolean","description":"是否显示页码（默认 true）"},
     "markdown":{"type":"string","description":"create 时要写入的 Markdown 正文（支持标题、行内粗斜体/代码/链接、Callout、多级列表、表格、代码块、图片）"},
-    "blocks":{"type":"array","description":"可选的结构化内容块数组：{type,level,text,title,tone,items,headers,rows,col_widths,aligns,merges,path,caption,orientation}","items":{"type":"object"}},
+    "blocks":{"type":"array","description":"可选的结构化内容块数组：{type,level,text,title,tone,items,headers,rows,col_widths,aligns,merges,path,caption,orientation}。其中 table 块的 col_widths 为列宽相对权重数字数组（支持整数或小数）；merges 为合并单元格数组，支持 {\"row\":0,\"col\":0,\"colspan\":2,\"rowspan\":1}（0 基索引，第 0 行为表头）或 \"A5:B5\"（1 基区域字符串，第 1 行为表头）","items":{"type":"object"}},
     "replacements":{"type":"object","description":"template 动作的占位符键值映射，如 {\"{{week}}\": \"第49周\"}"},
     "table_index":{"type":"integer","description":"template 动作要追加行的表格序号（从 1 开始）"},
     "append_rows":{"type":"array","description":"template 动作向指定表格追加的行数据（二维字符串数组）","items":{"type":"array","items":{"type":"string"}}},
@@ -285,8 +285,11 @@ func runWordDoc(ctx *Context, args map[string]interface{}) (Result, error) {
 func parseDocxSpec(ctx *Context, args map[string]interface{}) (docx.DocumentSpec, error) {
 	var spec docx.DocumentSpec
 	raw, err := json.Marshal(args)
-	if err == nil {
-		_ = json.Unmarshal(raw, &spec)
+	if err != nil {
+		return spec, fmt.Errorf("word_doc 参数序列化失败: %w", err)
+	}
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		return spec, fmt.Errorf("word_doc 参数格式错误: %w", err)
 	}
 	if md := strings.TrimSpace(Get(args, "markdown")); md != "" {
 		mdBlocks := docx.ParseMarkdown(md)
@@ -662,9 +665,9 @@ function Create-WordApp() {
   $names = @("WINWORD", "wps")
   $before = @{}
   foreach ($p in (Get-Process -Name $names -ErrorAction SilentlyContinue)) { $before[$p.Id] = $true }
-  foreach ($pid in @("Word.Application", "KWPS.Application")) {
+  foreach ($progId in @("Word.Application", "KWPS.Application")) {
     try {
-      $app = New-Object -ComObject $pid
+      $app = New-Object -ComObject $progId
       if ($PidPath -ne "") {
         $newPids = @()
         foreach ($p in (Get-Process -Name $names -ErrorAction SilentlyContinue)) {

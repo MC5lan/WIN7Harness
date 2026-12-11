@@ -291,9 +291,9 @@ function Create-ExcelApp() {
   $names = @("EXCEL", "et")
   $before = @{}
   foreach ($p in (Get-Process -Name $names -ErrorAction SilentlyContinue)) { $before[$p.Id] = $true }
-  foreach ($pid in @("Excel.Application", "KET.Application")) {
+  foreach ($progId in @("Excel.Application", "KET.Application")) {
     try {
-      $app = New-Object -ComObject $pid
+      $app = New-Object -ComObject $progId
       if ($PidPath -ne "") {
         $newPids = @()
         foreach ($p in (Get-Process -Name $names -ErrorAction SilentlyContinue)) {

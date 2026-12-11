@@ -233,9 +233,9 @@ function Create-PPTApp() {
   $names = @("POWERPNT", "wpp")
   $before = @{}
   foreach ($p in (Get-Process -Name $names -ErrorAction SilentlyContinue)) { $before[$p.Id] = $true }
-  foreach ($pid in @("PowerPoint.Application", "KWPP.Application")) {
+  foreach ($progId in @("PowerPoint.Application", "KWPP.Application")) {
     try {
-      $p = New-Object -ComObject $pid
+      $p = New-Object -ComObject $progId
       if ($PidPath -ne "") {
         $newPids = @()
         foreach ($proc in (Get-Process -Name $names -ErrorAction SilentlyContinue)) {
