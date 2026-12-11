@@ -14,7 +14,8 @@
 - **插件市场**：签名索引读取/缓存/离线回退、浏览/搜索/安装、同 ID 升级与一版回滚、依赖检查与卸载保护、外部运行时只检测不安装、统一阶段错误与最近错误。
 - **工具链与示例**：`cmd/plugincheck`、`cmd/pluginsign`、`docs/examples/` 示例插件与作者/审核文档；`cmd/plugine2e`、`cmd/pluginchat` 验证辅助工具。
 - **Win7 验证**：Win7 SP1 x64 VM 双架构自检 75/0/2、UI 探针 269/269（断网错误横幅 270/270）、插件生命周期、断网本地安装、真实模型工具调用和 evalrun 通过；证据见 `docs/win7-plugin-validation-20261210.md` 与 `docs/evidence-v3.7.0-plugin-win7/`。
-- **边界**：插件不是沙箱；清单签名不覆盖代码；官方默认索引尚未上线，开箱市场为空；依赖一键安装、跨源依赖检查和插件 CLI 仍未排期。
+- **依赖来源**：`PluginConfig.IndexURL` / `PreviousIndexURL` 记录插件来源索引；安装、启用、预览、升级、回滚都会拒绝跨索引源依赖。缺失依赖一键安装和插件 CLI 仍未排期。
+- **边界**：插件不是沙箱；清单签名不覆盖代码；官方市场目前只有 `example-echo` 示例插件，registry 运营后台/自助上传未建。
 
 ### 输入框
 
