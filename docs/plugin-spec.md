@@ -373,6 +373,8 @@ my-plugin.zip
 
 未来若要强制隔离，应增加 WASM runtime（能力白名单、内存/超时限制），而不是在 Win7 上假装进程沙箱。
 
+WASM 运行时（实验性，ADR-014）：`mcp.command` 以 `.wasm` 结尾时，宿主用内置的 wazero WASI 沙箱运行模块；没有文件系统、网络或环境变量，只有 stdin/stdout/stderr，并受内存上限与超时约束。当前不支持 `mcp.args` / `mcp.env`，也没有宿主能力函数；完整 MCP 集成仍未验证。
+
 ## 13. 示例
 
 > 完整可运行示例、签名索引、公钥、构建/校验脚本见 [`docs/examples/`](examples/)；作者打包/签名/上架流程见 [`docs/plugin-development.md`](plugin-development.md)。
