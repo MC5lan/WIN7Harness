@@ -135,7 +135,7 @@ go run ./cmd/registryserve `
 - 审计：`GET /api/v1/audit`
 - 审核通过只把包放进 `plugins/` 并写 `pending.json`；之后用 `registryadmin add` 更新并签名索引。
 - GitHub OAuth 需配置 `-github-client-id` / `-github-client-secret` / `-base-url`；当前 MVP 优先用 Bearer token 做本地与自动化。
-- 限流、病毒扫描、备份恢复和 OAuth 生产联调仍未实现。
+- 已带每 IP 限流和上传大小限制；病毒扫描、备份恢复和 OAuth 生产联调仍未实现。
 
 ## 新增插件
 

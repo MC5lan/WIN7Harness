@@ -21,7 +21,7 @@
 ### Registry 服务（未发版）
 
 - **MVP 后端**：新增 `cmd/registryserve` + `internal/registryservice`：bbolt 元数据/审计、隔离区上传、签名校验、维护者审核、公开索引与插件下载、可选 GitHub OAuth。索引签名仍由离线 `registryadmin` 完成。
-- **边界**：限流、病毒扫描、备份恢复与 OAuth 生产联调尚未实现。
+- **边界**：已带每 IP 限流与上传大小限制；病毒扫描、备份恢复与 OAuth 生产联调尚未实现。
 
 ### WASM 沙箱（未发版）
 
