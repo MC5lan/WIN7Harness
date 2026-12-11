@@ -154,3 +154,4 @@
 | 2026-12-11 | SPEC-009 AC-3 缺失依赖一键安装落地：`PlanDependencyInstall` 规划拓扑顺序，市场预览按钮执行安装/启用，失败回滚；版本冲突/跨源/环仍拒绝 |
 | 2026-12-11 | 新增 SPEC-030（registry 托管服务/审核后台）与 SPEC-031（WASM 插件运行时）设计草案；两者 status=draft，未实现 |
 | 2026-12-11 | ADR-014/015：WASM 若实现选纯 Go wazero（待 depguard 与 Win7 双架构 spike）；registry 服务端选单二进制 Go + bbolt + 本地磁盘 + GitHub OAuth |
+| 2026-12-11 | wazero v1.6.0 spike 通过：Go 1.20、宿主 amd64/386、Win7 SP1 VM amd64/386；依赖已入主仓库，`internal/pluginwasm` 提供无文件/网络/环境变量的 WASI 沙箱与超时。MCP 集成仍未完成 |

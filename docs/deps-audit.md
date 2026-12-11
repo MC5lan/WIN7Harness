@@ -8,10 +8,10 @@
 
 | 指标 | 数值 |
 | --- | --- |
-| `go list -m all` 模块数 | 19（含主模块与测试/工具链传递依赖） |
-| `go.mod` 直接依赖 | 6 |
+| `go list -m all` 模块数 | 20（含主模块与测试/工具链传递依赖） |
+| `go.mod` 直接依赖 | 7 |
 | `go.mod` 间接依赖 | 3 |
-| `go mod graph` 边数 | 30 |
+| `go mod graph` 边数 | 31 |
 
 ## 直接依赖
 
@@ -20,6 +20,7 @@
 | `go.etcd.io/bbolt` | v1.3.8 | MIT | 会话/索引/任务队列的嵌入式 KV | 纯 Go，无 CGO，Win7 可用 |
 | `github.com/alexbrainman/sspi` | v0.0.0-20250919150558 | BSD-3-Clause | NTLM/Negotiate 企业代理转发桥 | 只调用 Win7 已有的 SSPI，无新 DLL |
 | `github.com/jchv/go-webview2` | local fork | MIT | WebView2 宿主（Win32/COM） | 随包 Fixed 109；无系统 Evergreen |
+| `github.com/tetratelabs/wazero` | v1.6.0 | Apache-2.0 | 纯 Go WASM 运行时（`internal/pluginwasm`） | 无 CGO；Go 1.20；amd64/386 已过 Win7 spike |
 | `golang.org/x/net` | v0.17.0 | BSD-3-Clause | HTTP/2、代理、IDNA | 纯 Go |
 | `golang.org/x/image` | v0.13.0 | BSD-3-Clause | 图片缩放、字体/栅格辅助 | 纯 Go |
 | `golang.org/x/text` | v0.13.0 | BSD-3-Clause | GBK/UTF-16 编码、宽度计算 | 纯 Go |
@@ -32,13 +33,14 @@ v3.0.0 移除了自绘 GDI UI，`tdewolff/canvas` 及其 textlayout/freetype 传
 
 ## 间接依赖与依赖链
 
-`go mod graph` 共 30 条边；GDI 时期的 canvas/textlayout/freetype 链已删除：
+`go mod graph` 共 31 条边；GDI 时期的 canvas/textlayout/freetype 链已删除：
 
 ```text
 win7harness
   -> go.etcd.io/bbolt
   -> github.com/alexbrainman/sspi
   -> github.com/jchv/go-webview2 (local fork)
+  -> github.com/tetratelabs/wazero
   -> golang.org/x/{net,image,text}
 ```
 
@@ -65,7 +67,7 @@ go mod why -m github.com/jchv/go-webview2
 2. 没有 CGO 依赖；Go 程序本体仍是静态链接的 Windows exe，但**完整发行包不是单文件、也不是零依赖**。
 3. 自 v3.0.0 起，完整的 Win7 安装包/整合包随包分发 WebView2 Fixed 109 Chromium 运行时（x64/x86），它是第三方二进制，不计入 Go module 审计。GDI 回退已移除，因此运行时缺失时 GUI 不能启动。
 4. `tdewolff/canvas` 随 GDI 界面一并移除；当前只保留 `golang.org/x/image` 供图片工具使用。
-5. 插件系统复用现有 MCP/Go 依赖，未新增 Go module；插件本身是外部程序，不计入本审计。
+5. 插件系统复用现有 MCP/Go 依赖；WASM 沙箱按 ADR-014 新增了纯 Go 的 `wazero`（Apache-2.0），已过 `depguard`、Go 1.20 与 amd64/386 构建。插件本身是外部程序，不计入本审计。
 
 ## WebView2 运行时例外
 

@@ -18,6 +18,10 @@
 - **缺失依赖一键安装**：市场预览新增「安装缺失依赖」，按拓扑顺序安装并启用依赖，失败回滚本次新增；版本冲突、跨源和依赖环仍拒绝。插件 CLI 仍未排期。
 - **边界**：插件不是沙箱；清单签名不覆盖代码；官方市场目前只有 `example-echo` 示例插件，registry 运营后台/自助上传未建。
 
+### WASM 沙箱（未发版）
+
+- **wazero 接入**：按 ADR-014 新增纯 Go `wazero` v1.6.0 依赖，新增 `internal/pluginwasm`：WASI 仅 stdin/stdout/stderr，无文件系统/环境变量/网络，支持内存上限与超时。已通过 Go 1.20、宿主 amd64/386 与 Win7 amd64/386 spike；MCP 集成尚未完成。
+
 ### MCP 与子进程
 
 - **关闭路径去重**：MCP 客户端的 `Close`/`reap` 共享同一个 `exec.Cmd.Wait` 完成信号，并且只在 `taskkill`/Job 终止都失败时才兜底 `Process.Kill`，避免对已退出进程重复 `TerminateProcess`。

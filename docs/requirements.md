@@ -247,7 +247,7 @@
 ### NFR-2 构建
 
 - Go 1.20.14；`CGO_ENABLED=0`；`go.mod` 保持 `go 1.20`。
-- amd64 / 386 均可编译；不新增第三方依赖。
+- amd64 / 386 均可编译；插件市场本身不新增第三方依赖；WASM 运行时的 `wazero` 已按 ADR-014 批准。
 - 静态单文件主程序；WebView2 仍使用随包 Fixed 109。
 
 <a id="NFR-3" name="NFR-3"></a>
