@@ -67,8 +67,9 @@ WASM 插件仍通过 stdin/stdout 交换 MCP JSON-RPC，但默认**没有 WASI**
 - 已接入 `--wasm-host` 宿主模式：清单 `mcp.command` 以 `.wasm` 结尾时，`MCPSpec` 改为启动宿主自身并传入 `--wasm-host <绝对路径>`；WASM 插件暂不接受 `mcp.args` / `mcp.env`。
 - Win7 SP1 x64 VM 上，amd64/386 宿主运行 hello WASI 模块均输出 `hello`，`WASM_EXIT=0`。
 - 新增真正的 WASI MCP 测试模块（`internal/pluginwasm/testdata/mcp-echo/`，Rust std-only echo 服务）与自动回归 `TestMCPServerOverWASM`：`initialize` / `tools/list` / `tools/call` JSON-RPC 往返通过；同一模块在 Win7 SP1 VM 的 amd64/386 上也通过 stdio 交互。
-- 新增能力测试模块（`internal/pluginwasm/testdata/capabilities/`，Rust std-only）与 `TestCapabilityHostFunctions`：读取工作区文件、写入结果、路径穿越拒绝、未授权能力返回拒绝码；Win7 SP1 VM 的 amd64/386 也实际完成读写。
-- **仍未实现**：HTTP 能力、燃料/指令计数、清单权限到宿主能力的映射、权限确认/快照和 UI；WASM 插件默认仍无文件/网络/环境能力。
+- 新增能力测试模块（`internal/pluginwasm/testdata/capabilities/`，Rust std-only）与 `TestCapabilityHostFunctions`：读取工作区文件、写入结果、HTTP GET、路径穿越拒绝、未授权能力返回拒绝码；Win7 SP1 VM 的 amd64/386 也实际完成读写与 HTTP 调用。
+- `harness.http_get` 必须显式开启 `AllowHTTP` 并提供 `HTTPHosts` 域名白名单；空白名单一律拒绝。
+- **仍未实现**：燃料/指令计数、清单权限到宿主能力的映射、权限确认/快照和 UI；WASM 插件默认仍无文件/网络/环境能力。
 
 ## 验收标准（草案）
 
