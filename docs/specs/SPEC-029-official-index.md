@@ -77,4 +77,4 @@ go run ./cmd/plugine2e -zip registry\plugins\example-echo-1.0.0.zip `
 - 推送后在 Windows 11 宿主机上通过客户端默认 raw URL 拉取并验签成功，缓存 `meta.json` 为 `verified=true / key_id=official`；当时的 UI 探针 270/270（后续浏览器 PR 增加检查后为 272 项）。
 - 2026-12-11：Win7 SP1 x64 VM 的 DNS 把 GitHub 解析到 `127.0.0.1`，Gitee CDN 在 Win7 上 HTTPS 超时（百度正常），因此 AC-8 仍未完成；需要在网络可达的 Win7 VM 上补默认源拉取、安装和断网缓存回归。
 - 2026-12-11：补齐离线可验证的客户端路径：`FetchIndex` 默认使用 `DefaultIndexURL`，用仓库内真实官方索引/签名在本地 HTTP 服务上完成拉取、验签、缓存单测；`registry/trust/index.pub` 与内置公钥的一致性也有单测。
-- 2026-12-11：官方示例包在 Win7 SP1 x64 VM 上跑生命周期：386（WOW64）PASS 且退出码 0；amd64 全部步骤 PASS，但进程退出码 `0xC0000374`（堆损坏）。旧版 `plugine2e-amd64.exe` 同样复现；跳过 `mcp.Shutdown` 可避免该退出码（MCP 未停，卸载失败），已修复重复 `exec.Cmd.Wait`，崩溃仍在 MCP 关闭路径，需继续定位；不改变“生命周期功能通过”的结论。
+- 2026-12-11：官方示例包在 Win7 SP1 x64 VM 上跑生命周期：amd64 与 386（WOW64）全部步骤 PASS。`VBoxManage guestcontrol` 有时报告 `0xC0000374`，但用 `cmd.exe` 包裹时 `PLUGIN_E2E_EXIT=0`，说明是 MCP 后代进程/会话的退出码，不是 `plugine2e` 自身崩溃；同时修复了 MCP 关闭路径重复 `exec.Cmd.Wait` 和重复 `TerminateProcess` 的竞态。

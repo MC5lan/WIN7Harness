@@ -460,7 +460,7 @@ func main() {
 | 统一错误模型/可观测性 | ✅ 已实现（阶段/脱敏/最近错误/panic） | SPEC-012 |
 | 索引校验工具/示例插件 | ✅ 已实现（plugincheck/pluginsign/示例/作者文档） | SPEC-013 |
 | Win7 amd64/386 实机验证 | ✅ 已完成（Win7 SP1 x64 VM，双架构自检/UI/生命周期/断网/真实模型/评测通过） | SPEC-014 |
-| CLI `plugin add/list/install` | 未排期（Q6） | — |
+| CLI 插件管理 | ✅ 已实现（`pluginctl list/install/enable/disable/uninstall/rollback/check`；主程序 `plugin` 子命令） | Q6 |
 | WASM 沙箱 runtime | 未排期（未来） | — |
 
 验证命令：

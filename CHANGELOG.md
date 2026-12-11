@@ -20,7 +20,7 @@
 
 ### MCP 与子进程
 
-- **单一 Wait**：MCP 客户端的 `Close`/`reap` 共享同一个 `exec.Cmd.Wait` 完成信号，避免重复或并发 Wait 竞争 `exec.Cmd` 内部状态。
+- **关闭路径去重**：MCP 客户端的 `Close`/`reap` 共享同一个 `exec.Cmd.Wait` 完成信号，并且只在 `taskkill`/Job 终止都失败时才兜底 `Process.Kill`，避免对已退出进程重复 `TerminateProcess`。
 
 ### 输入框
 
