@@ -137,6 +137,19 @@ func main() {
 		os.Exit(code)
 	}
 
+	// 插件管理 CLI：win7harness.exe plugin list|install|enable|disable|uninstall|rollback|check
+	// 不开界面、不占单实例互斥量，适合脚本和无人值守维护。
+	if len(os.Args) >= 2 && os.Args[1] == "plugin" {
+		runMode = true
+		core.MarkRunning(core.Version)
+		cleanup := setupRunConsole()
+		code := runPluginCLI(os.Args[2:])
+		cleanup()
+		core.MarkCleanExit(code)
+		core.CloseLog()
+		os.Exit(code)
+	}
+
 	// 单实例：同名互斥量已存在说明有实例在跑，激活它并退出，
 	// 避免两个进程同时写 config.json 和会话文件。
 	mutex, already := win32.AcquireSingleInstance(singleMutexName())
