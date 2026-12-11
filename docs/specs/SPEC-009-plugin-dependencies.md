@@ -35,7 +35,7 @@ owner: unassigned
 - [x] AC-6：每个 ID 只允许一个已安装版本；冲突时拒绝并说明。
 - [x] AC-7：卸载被依赖插件时拒绝，列出依赖者。
 - [x] AC-8：升级/回滚依赖者时，若新版本不再满足被依赖者范围，拒绝操作；已接入 SPEC-011。
-- [ ] AC-9：只允许同一索引源的依赖；跨源依赖被拒绝。当前 `Source` 只有 local/registry，缺少索引源 URL 跟踪，待后续。
+- [x] AC-9：只允许同一索引源的依赖；跨源依赖被拒绝。`PluginConfig.IndexURL` / `PreviousIndexURL` 记录来源，安装/启用/升级/回滚/预览都会检查；本地或旧记录没有来源时不误报。
 - [x] AC-10：解析结果稳定（同一输入同一顺序），便于测试与 UI 展示。
 
 ## 技术说明
@@ -73,4 +73,4 @@ go test ./internal/plugin -run "Depend|Cycle|UninstallGuard"
 - `Uninstall` 在移动目录前拒绝仍有依赖者的插件。
 - 清单校验拒绝自依赖；安装预览返回 `dependency_issues`，扩展页启用/安装确认与市场列表都会展示。
 - 测试：`go test ./internal/plugin -run "Depend|Uninstall|Preview"`。
-- 说明：一键安装缺失依赖、跨索引源检查延后；升级/回滚的依赖者范围校验已随 SPEC-011 落地。当前保证“不会在依赖不满足时启用/安装/升级/回滚/卸载”。
+- 说明：跨索引源检查已随 `IndexURL` 记录落地；一键安装缺失依赖仍延后。升级/回滚的依赖者范围校验已随 SPEC-011 落地。当前保证“不会在依赖不满足或跨源时启用/安装/升级/回滚/卸载”。
