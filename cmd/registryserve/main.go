@@ -33,6 +33,7 @@ func main() {
 	scannerExe := flag.String("scanner-exe", "", "可选扫描程序；非零退出码拒绝上传")
 	scannerArgs := flag.String("scanner-args", "%FILE%", "扫描参数，%FILE% 替换为 ZIP 路径")
 	requiredApprovals := flag.Int("required-approvals", 1, "发布前需要的最少维护者批准数")
+	reviewSLA := flag.Duration("review-sla", 0, "首次审核目标时长，例如 168h；0 表示不计算")
 	flag.Parse()
 
 	// 优先用环境变量，避免 client secret 出现在命令行历史和进程列表里。
@@ -95,6 +96,7 @@ func main() {
 		AdminToken: *adminToken, Maintainers: list,
 		GitHubID: *githubID, GitHubSecret: *githubSecret, BaseURL: *baseURL,
 		RateLimit: *rateLimit, Scan: scan, RequiredApprovals: *requiredApprovals,
+		ReviewSLA: *reviewSLA,
 	})
 	if err != nil {
 		log.Fatal(err)
