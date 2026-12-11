@@ -162,6 +162,7 @@ var allProcs = []*syscall.LazyProc{
 	pMoveToEx,
 	pOpenClipboard,
 	pOutputDebugStringW,
+	pProcessIdToSessionId,
 	pPostMessageW,
 	pPostQuitMessage,
 	pRectangle,

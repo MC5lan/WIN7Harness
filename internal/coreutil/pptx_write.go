@@ -153,9 +153,10 @@ func pptxTextBox(id int, name string, x, y, cx, cy int, lines []string, size int
 	b.WriteString(fmt.Sprintf(`<p:spPr><a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>`, x, y, cx, cy))
 	b.WriteString(`<p:txBody><a:bodyPr wrap="square"><a:normAutofit/></a:bodyPr><a:lstStyle/>`)
 	for _, line := range lines {
-		b.WriteString(`<a:p><a:pPr marL="285750" indent="-285750"><a:buChar char="•"/></a:pPr><a:r><a:rPr lang="zh-CN" sz="` + fmt.Sprint(size) + `"`)
 		if bold {
-			b.WriteString(` b="1"`)
+			b.WriteString(`<a:p><a:pPr><a:buNone/></a:pPr><a:r><a:rPr lang="zh-CN" sz="` + fmt.Sprint(size) + `" b="1"`)
+		} else {
+			b.WriteString(`<a:p><a:pPr marL="285750" indent="-285750"><a:buChar char="•"/></a:pPr><a:r><a:rPr lang="zh-CN" sz="` + fmt.Sprint(size) + `"`)
 		}
 		b.WriteString(`><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="Microsoft YaHei"/><a:ea typeface="Microsoft YaHei"/></a:rPr><a:t>`)
 		writeEscaped(&b, line)

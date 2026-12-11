@@ -44,3 +44,25 @@ func TestEnforceRoundLimitStopsWithoutDialog(t *testing.T) {
 		t.Fatal("预算允许 1 轮时，round=1 应停止")
 	}
 }
+
+func TestDefaultToolRoundsAndMidRunNotice(t *testing.T) {
+	if DefaultToolRounds != 40 {
+		t.Fatalf("DefaultToolRounds = %d，want 40", DefaultToolRounds)
+	}
+	var events []Event
+	e := &Engine{
+		MaxToolRounds: 20,
+		Emit: func(ev Event) {
+			events = append(events, ev)
+		},
+	}
+	if !e.enforceRoundLimit(10) {
+		t.Fatal("round=10 < limit=20 应继续")
+	}
+	if len(events) != 1 || events[0].Kind != "notice" {
+		t.Fatalf("expected 1 mid-run notice at round 10, got %+v", events)
+	}
+	if e.enforceRoundLimit(20) {
+		t.Fatal("round=20 == limit=20 应停止")
+	}
+}
