@@ -1,0 +1,164 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+
+	"win7harness/internal/browser"
+)
+
+// method 状态取值。静态判定与真实调用分开记录：
+//   - supported     协议声明存在，且本轮真实调用成功
+//   - partial       协议声明存在，调用成功但部分能力/参数不可用（如 printToPDF transferMode）
+//   - declared_only 协议声明存在，但真实调用失败
+//   - unsupported   协议未声明该 method
+//   - not_probed    协议声明存在，但本轮探测没有覆盖（如 version 模式下的 createBrowserContext）
+//   - declared      仅协议声明，尚未探测（矩阵中每个域的全量 method 默认值）
+const (
+	statusSupported    = "supported"
+	statusPartial      = "partial"
+	statusDeclaredOnly = "declared_only"
+	statusUnsupported  = "unsupported"
+	statusNotProbed    = "not_probed"
+	statusDeclared     = "declared"
+)
+
+type protocolDescription struct {
+	Version struct {
+		Major string `json:"major"`
+		Minor string `json:"minor"`
+	} `json:"version"`
+	Domains []protocolDomain `json:"domains"`
+}
+
+type protocolDomain struct {
+	Domain   string `json:"domain"`
+	Commands []struct {
+		Name       string `json:"name"`
+		Parameters []struct {
+			Name string `json:"name"`
+		} `json:"parameters"`
+	} `json:"commands"`
+}
+
+// fetchProtocol 读取 /json/protocol 的静态声明。
+func fetchProtocol(ctx context.Context, baseURL string) (*protocolDescription, string, error) {
+	u, err := browser.CheckCDPURL(baseURL)
+	if err != nil {
+		return nil, "", err
+	}
+	u.Path = "/json/protocol"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, "", err
+	}
+	client := &http.Client{
+		Timeout: 15 * time.Second,
+		// 本机调试端口不走系统/企业代理，与 internal/browser 的约定一致。
+		Transport: &http.Transport{Proxy: nil},
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("CDP /json/protocol 返回 %s", resp.Status)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	if err != nil {
+		return nil, "", err
+	}
+	var proto protocolDescription
+	if err := json.Unmarshal(body, &proto); err != nil {
+		return nil, "", fmt.Errorf("解析 /json/protocol 失败: %w", err)
+	}
+	if len(proto.Domains) == 0 {
+		return nil, "", fmt.Errorf("/json/protocol 未返回任何域")
+	}
+	return &proto, strings.TrimSpace(proto.Version.Major + "." + proto.Version.Minor), nil
+}
+
+// buildDomains 把协议声明转成矩阵域列表，method 初始状态为 declared。
+func buildDomains(proto *protocolDescription) []Domain {
+	domains := make([]Domain, 0, len(proto.Domains))
+	for _, d := range proto.Domains {
+		methods := make([]Method, 0, len(d.Commands))
+		for _, cmd := range d.Commands {
+			methods = append(methods, Method{
+				Name:      d.Domain + "." + cmd.Name,
+				Supported: statusDeclared,
+				Evidence:  "协议声明存在（未探测）",
+			})
+		}
+		domains = append(domains, Domain{
+			Name:      d.Domain,
+			Total:     len(methods),
+			Supported: 0,
+			Status:    domainStatus(methods),
+			Methods:   methods,
+		})
+	}
+	sort.SliceStable(domains, func(i, j int) bool { return domains[i].Name < domains[j].Name })
+	return domains
+}
+
+// domainStatus 根据域内 method 状态计算域结论。
+func domainStatus(methods []Method) string {
+	if len(methods) == 0 {
+		return statusUnsupported
+	}
+	supported := 0
+	failed := false
+	for _, m := range methods {
+		switch m.Supported {
+		case statusSupported:
+			supported++
+		case statusPartial, statusDeclaredOnly, statusUnsupported:
+			failed = true
+		}
+	}
+	if failed {
+		return statusPartial
+	}
+	if supported > 0 {
+		return statusSupported
+	}
+	return statusDeclared
+}
+
+// keyCapability 是需求明确点名的方法；矩阵与 Markdown 都按这张表展示结论。
+type keyCapability struct {
+	Method  string // 协议里的 method 名（Domain.command）
+	Display string // 表格中展示的名字，含关键参数
+	Role    string
+}
+
+var keyCapabilities = []keyCapability{
+	{"Target.createBrowserContext", "Target.createBrowserContext", "M2 隔离上下文"},
+	{"Target.disposeBrowserContext", "Target.disposeBrowserContext", "M2 上下文回收"},
+	{"Target.createTarget", "Target.createTarget", "多 Page / 新窗口"},
+	{"Target.attachToTarget", "Target.attachToTarget", "session 路由"},
+	{"Target.setAutoAttach", "Target.setAutoAttach(flatten:true)", "OOPIF 自动纳管"},
+	{"Page.createIsolatedWorld", "Page.createIsolatedWorld", "每 frame 注入引擎"},
+	{"DOM.getDocument", "DOM.getDocument(pierce:true)", "closed shadow root 遍历"},
+	{"DOM.performSearch", "DOM.performSearch", "shadow/canvas 节点检索"},
+	{"Page.printToPDF", "Page.printToPDF", "M3 PDF"},
+	{"Browser.setDownloadBehavior", "Browser.setDownloadBehavior", "M3 下载目录"},
+	{"Page.setDownloadBehavior", "Page.setDownloadBehavior", "M3 下载目录（旧 API）"},
+	{"Fetch.enable", "Fetch.enable", "M4 路由/拦截"},
+	{"Network.getAllCookies", "Network.getAllCookies", "M5 storageState"},
+	{"Page.startScreencast", "Page.startScreencast", "M6 录屏"},
+}
+
+// capabilityDomains 是 AC-2 要求必须给出 method 计数的域。
+var capabilityDomains = []string{
+	"Browser", "Target", "Page", "DOM", "Runtime", "Input",
+	"Network", "Fetch", "Storage", "Emulation", "Security",
+}

@@ -1,0 +1,3324 @@
+{
+  "engine": "chromium109",
+  "version": "HeadlessChrome/109.0.5414.0",
+  "generated_at": "2026-12-11T16:28:37+08:00",
+  "base": "http://127.0.0.1:9222",
+  "probe_mode": "all",
+  "url": "http://127.0.0.1:18080/oopif.html",
+  "reachable": true,
+  "protocol_version": "1.3",
+  "domains": [
+    {
+      "name": "Accessibility",
+      "total": 8,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 8 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "Accessibility.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Accessibility.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Accessibility.getPartialAXTree",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Accessibility.getFullAXTree",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Accessibility.getRootAXNode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Accessibility.getAXNodeAndAncestors",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Accessibility.getChildAXNodes",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Accessibility.queryAXTree",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Animation",
+      "total": 10,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 10 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "Animation.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Animation.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Animation.getCurrentTime",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Animation.getPlaybackRate",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Animation.releaseAnimations",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Animation.resolveAnimation",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Animation.seekAnimations",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Animation.setPaused",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Animation.setPlaybackRate",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Animation.setTiming",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Audits",
+      "total": 4,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 4 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "Audits.getEncodedResponse",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Audits.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Audits.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Audits.checkContrast",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "BackgroundService",
+      "total": 4,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 4 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "BackgroundService.startObserving",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "BackgroundService.stopObserving",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "BackgroundService.setRecording",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "BackgroundService.clearEvents",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Browser",
+      "total": 17,
+      "supported": 2,
+      "status": "supported",
+      "evidence": "协议声明 17 个 method，实测成功 2 个",
+      "methods": [
+        {
+          "name": "Browser.setPermission",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Browser.grantPermissions",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Browser.resetPermissions",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Browser.setDownloadBehavior",
+          "supported": "supported",
+          "evidence": "behavior=default 被接受"
+        },
+        {
+          "name": "Browser.cancelDownload",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Browser.close",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Browser.crash",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Browser.crashGpuProcess",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Browser.getVersion",
+          "supported": "supported",
+          "evidence": "Browser= Protocol=1.3"
+        },
+        {
+          "name": "Browser.getBrowserCommandLine",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Browser.getHistograms",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Browser.getHistogram",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Browser.getWindowBounds",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Browser.getWindowForTarget",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Browser.setWindowBounds",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Browser.setDockTile",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Browser.executeBrowserCommand",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "CSS",
+      "total": 29,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 29 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "CSS.addRule",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.collectClassNames",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.createStyleSheet",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.forcePseudoState",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.getBackgroundColors",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.getComputedStyleForNode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.getInlineStylesForNode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.getMatchedStylesForNode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.getMediaQueries",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.getPlatformFontsForNode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.getStyleSheetText",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.getLayersForNode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.trackComputedStyleUpdates",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.takeComputedStyleUpdates",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.setEffectivePropertyValueForNode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.setKeyframeKey",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.setMediaText",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.setContainerQueryText",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.setSupportsText",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.setScopeText",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.setRuleSelector",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.setStyleSheetText",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.setStyleTexts",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.startRuleUsageTracking",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.stopRuleUsageTracking",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.takeCoverageDelta",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CSS.setLocalFontsEnabled",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "CacheStorage",
+      "total": 5,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 5 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "CacheStorage.deleteCache",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CacheStorage.deleteEntry",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CacheStorage.requestCacheNames",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CacheStorage.requestCachedResponse",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "CacheStorage.requestEntries",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Cast",
+      "total": 6,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 6 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "Cast.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Cast.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Cast.setSinkToUse",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Cast.startDesktopMirroring",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Cast.startTabMirroring",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Cast.stopCasting",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Console",
+      "total": 3,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 3 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "Console.clearMessages",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Console.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Console.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "DOM",
+      "total": 49,
+      "supported": 2,
+      "status": "supported",
+      "evidence": "协议声明 49 个 method，实测成功 2 个",
+      "methods": [
+        {
+          "name": "DOM.collectClassNamesFromSubtree",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.copyTo",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.describeNode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.scrollIntoViewIfNeeded",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.discardSearchResults",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.focus",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.getAttributes",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.getBoxModel",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.getContentQuads",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.getDocument",
+          "supported": "supported",
+          "evidence": "pierce=true 返回 root=#document childNodeCount=1 shadowRoots=0"
+        },
+        {
+          "name": "DOM.getFlattenedDocument",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.getNodesForSubtreeByStyle",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.getNodeForLocation",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.getOuterHTML",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.getRelayoutBoundary",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.getSearchResults",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.hideHighlight",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.highlightNode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.highlightRect",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.markUndoableState",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.moveTo",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.performSearch",
+          "supported": "supported",
+          "evidence": "query=body resultCount=1"
+        },
+        {
+          "name": "DOM.pushNodeByPathToFrontend",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.pushNodesByBackendIdsToFrontend",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.querySelector",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.querySelectorAll",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.getTopLayerElements",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.redo",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.removeAttribute",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.removeNode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.requestChildNodes",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.requestNode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.resolveNode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.setAttributeValue",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.setAttributesAsText",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.setFileInputFiles",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.setNodeStackTracesEnabled",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.getNodeStackTraces",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.getFileInfo",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.setInspectedNode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.setNodeName",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.setNodeValue",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.setOuterHTML",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.undo",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.getFrameOwner",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.getContainerForNode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOM.getQueryingDescendantsForContainer",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "DOMDebugger",
+      "total": 10,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 10 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "DOMDebugger.getEventListeners",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOMDebugger.removeDOMBreakpoint",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOMDebugger.removeEventListenerBreakpoint",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOMDebugger.removeInstrumentationBreakpoint",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOMDebugger.removeXHRBreakpoint",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOMDebugger.setBreakOnCSPViolation",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOMDebugger.setDOMBreakpoint",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOMDebugger.setEventListenerBreakpoint",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOMDebugger.setInstrumentationBreakpoint",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOMDebugger.setXHRBreakpoint",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "DOMSnapshot",
+      "total": 4,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 4 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "DOMSnapshot.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOMSnapshot.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOMSnapshot.getSnapshot",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOMSnapshot.captureSnapshot",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "DOMStorage",
+      "total": 6,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 6 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "DOMStorage.clear",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOMStorage.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOMStorage.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOMStorage.getDOMStorageItems",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOMStorage.removeDOMStorageItem",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DOMStorage.setDOMStorageItem",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Database",
+      "total": 4,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 4 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "Database.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Database.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Database.executeSQL",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Database.getDatabaseTableNames",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Debugger",
+      "total": 32,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 32 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "Debugger.continueToLocation",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.evaluateOnCallFrame",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.getPossibleBreakpoints",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.getScriptSource",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.disassembleWasmModule",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.nextWasmDisassemblyChunk",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.getWasmBytecode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.getStackTrace",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.pause",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.pauseOnAsyncCall",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.removeBreakpoint",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.restartFrame",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.resume",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.searchInContent",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.setAsyncCallStackDepth",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.setBlackboxPatterns",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.setBlackboxedRanges",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.setBreakpoint",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.setInstrumentationBreakpoint",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.setBreakpointByUrl",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.setBreakpointOnFunctionCall",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.setBreakpointsActive",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.setPauseOnExceptions",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.setReturnValue",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.setScriptSource",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.setSkipAllPauses",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.setVariableValue",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.stepInto",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.stepOut",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Debugger.stepOver",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "DeviceOrientation",
+      "total": 2,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 2 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "DeviceOrientation.clearDeviceOrientationOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "DeviceOrientation.setDeviceOrientationOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Emulation",
+      "total": 29,
+      "supported": 1,
+      "status": "supported",
+      "evidence": "协议声明 29 个 method，实测成功 1 个",
+      "methods": [
+        {
+          "name": "Emulation.canEmulate",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.clearDeviceMetricsOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.clearGeolocationOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.resetPageScaleFactor",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setFocusEmulationEnabled",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setAutoDarkModeOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setCPUThrottlingRate",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setDefaultBackgroundColorOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setDeviceMetricsOverride",
+          "supported": "supported",
+          "evidence": "800x600/DPR1 被接受，随后 clearDeviceMetricsOverride"
+        },
+        {
+          "name": "Emulation.setScrollbarsHidden",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setDocumentCookieDisabled",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setEmitTouchEventsForMouse",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setEmulatedMedia",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setEmulatedVisionDeficiency",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setGeolocationOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setIdleOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.clearIdleOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setNavigatorOverrides",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setPageScaleFactor",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setScriptExecutionDisabled",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setTouchEmulationEnabled",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setVirtualTimePolicy",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setLocaleOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setTimezoneOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setVisibleSize",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setDisabledImageTypes",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setHardwareConcurrencyOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setUserAgentOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Emulation.setAutomationOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "EventBreakpoints",
+      "total": 2,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 2 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "EventBreakpoints.setInstrumentationBreakpoint",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "EventBreakpoints.removeInstrumentationBreakpoint",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Fetch",
+      "total": 9,
+      "supported": 1,
+      "status": "supported",
+      "evidence": "协议声明 9 个 method，实测成功 1 个",
+      "methods": [
+        {
+          "name": "Fetch.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Fetch.enable",
+          "supported": "supported",
+          "evidence": "Fetch.enable(urlPattern=*) 被接受，随后 Fetch.disable"
+        },
+        {
+          "name": "Fetch.failRequest",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Fetch.fulfillRequest",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Fetch.continueRequest",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Fetch.continueWithAuth",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Fetch.continueResponse",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Fetch.getResponseBody",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Fetch.takeResponseBodyAsStream",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "HeadlessExperimental",
+      "total": 3,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 3 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "HeadlessExperimental.beginFrame",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "HeadlessExperimental.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "HeadlessExperimental.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "HeapProfiler",
+      "total": 12,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 12 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "HeapProfiler.addInspectedHeapObject",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "HeapProfiler.collectGarbage",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "HeapProfiler.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "HeapProfiler.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "HeapProfiler.getHeapObjectId",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "HeapProfiler.getObjectByHeapObjectId",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "HeapProfiler.getSamplingProfile",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "HeapProfiler.startSampling",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "HeapProfiler.startTrackingHeapObjects",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "HeapProfiler.stopSampling",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "HeapProfiler.stopTrackingHeapObjects",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "HeapProfiler.takeHeapSnapshot",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "IO",
+      "total": 3,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 3 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "IO.close",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "IO.read",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "IO.resolveBlob",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "IndexedDB",
+      "total": 9,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 9 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "IndexedDB.clearObjectStore",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "IndexedDB.deleteDatabase",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "IndexedDB.deleteObjectStoreEntries",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "IndexedDB.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "IndexedDB.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "IndexedDB.requestData",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "IndexedDB.getMetadata",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "IndexedDB.requestDatabase",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "IndexedDB.requestDatabaseNames",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Input",
+      "total": 12,
+      "supported": 1,
+      "status": "supported",
+      "evidence": "协议声明 12 个 method，实测成功 1 个",
+      "methods": [
+        {
+          "name": "Input.dispatchDragEvent",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Input.dispatchKeyEvent",
+          "supported": "supported",
+          "evidence": "keyUp(Shift) 被接受"
+        },
+        {
+          "name": "Input.insertText",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Input.imeSetComposition",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Input.dispatchMouseEvent",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Input.dispatchTouchEvent",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Input.emulateTouchFromMouseEvent",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Input.setIgnoreInputEvents",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Input.setInterceptDrags",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Input.synthesizePinchGesture",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Input.synthesizeScrollGesture",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Input.synthesizeTapGesture",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Inspector",
+      "total": 2,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 2 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "Inspector.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Inspector.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "LayerTree",
+      "total": 9,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 9 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "LayerTree.compositingReasons",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "LayerTree.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "LayerTree.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "LayerTree.loadSnapshot",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "LayerTree.makeSnapshot",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "LayerTree.profileSnapshot",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "LayerTree.releaseSnapshot",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "LayerTree.replaySnapshot",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "LayerTree.snapshotCommandLog",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Log",
+      "total": 5,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 5 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "Log.clear",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Log.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Log.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Log.startViolationsReport",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Log.stopViolationsReport",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Media",
+      "total": 2,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 2 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "Media.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Media.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Memory",
+      "total": 10,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 10 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "Memory.getDOMCounters",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Memory.prepareForLeakDetection",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Memory.forciblyPurgeJavaScriptMemory",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Memory.setPressureNotificationsSuppressed",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Memory.simulatePressureNotification",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Memory.startSampling",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Memory.stopSampling",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Memory.getAllTimeSamplingProfile",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Memory.getBrowserSamplingProfile",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Memory.getSamplingProfile",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Network",
+      "total": 33,
+      "supported": 1,
+      "status": "supported",
+      "evidence": "协议声明 33 个 method，实测成功 1 个",
+      "methods": [
+        {
+          "name": "Network.setAcceptedEncodings",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.clearAcceptedEncodingsOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.canClearBrowserCache",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.canClearBrowserCookies",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.canEmulateNetworkConditions",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.clearBrowserCache",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.clearBrowserCookies",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.continueInterceptedRequest",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.deleteCookies",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.emulateNetworkConditions",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.getAllCookies",
+          "supported": "supported",
+          "evidence": "cookies=0"
+        },
+        {
+          "name": "Network.getCertificate",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.getCookies",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.getResponseBody",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.getRequestPostData",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.getResponseBodyForInterception",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.takeResponseBodyForInterceptionAsStream",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.replayXHR",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.searchInResponseBody",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.setBlockedURLs",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.setBypassServiceWorker",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.setCacheDisabled",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.setCookie",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.setCookies",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.setExtraHTTPHeaders",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.setAttachDebugStack",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.setRequestInterception",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.setUserAgentOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.getSecurityIsolationStatus",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.enableReportingApi",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Network.loadNetworkResource",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Overlay",
+      "total": 28,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 28 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "Overlay.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.getHighlightObjectForTest",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.getGridHighlightObjectsForTest",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.getSourceOrderHighlightObjectForTest",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.hideHighlight",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.highlightFrame",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.highlightNode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.highlightQuad",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.highlightRect",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.highlightSourceOrder",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.setInspectMode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.setShowAdHighlights",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.setPausedInDebuggerMessage",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.setShowDebugBorders",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.setShowFPSCounter",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.setShowGridOverlays",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.setShowFlexOverlays",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.setShowScrollSnapOverlays",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.setShowContainerQueryOverlays",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.setShowPaintRects",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.setShowLayoutShiftRegions",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.setShowScrollBottleneckRects",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.setShowHitTestBorders",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.setShowWebVitals",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.setShowViewportSizeOnResize",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.setShowHinge",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Overlay.setShowIsolatedElements",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Page",
+      "total": 59,
+      "supported": 4,
+      "status": "supported",
+      "evidence": "协议声明 59 个 method，实测成功 4 个",
+      "methods": [
+        {
+          "name": "Page.addScriptToEvaluateOnLoad",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.addScriptToEvaluateOnNewDocument",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.bringToFront",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.captureScreenshot",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.captureSnapshot",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.clearDeviceMetricsOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.clearDeviceOrientationOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.clearGeolocationOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.createIsolatedWorld",
+          "supported": "supported",
+          "evidence": "主 frame + 1/1 子 session 建 world 成功"
+        },
+        {
+          "name": "Page.deleteCookie",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.getAppManifest",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.getInstallabilityErrors",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.getManifestIcons",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.getAppId",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.getAdScriptId",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.getCookies",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.getFrameTree",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.getLayoutMetrics",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.getNavigationHistory",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.resetNavigationHistory",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.getResourceContent",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.getResourceTree",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.handleJavaScriptDialog",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.navigate",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.navigateToHistoryEntry",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.printToPDF",
+          "supported": "supported",
+          "evidence": "默认参数与 transferMode=ReturnAsStream 均可用"
+        },
+        {
+          "name": "Page.reload",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.removeScriptToEvaluateOnLoad",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.removeScriptToEvaluateOnNewDocument",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.screencastFrameAck",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.searchInResource",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.setAdBlockingEnabled",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.setBypassCSP",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.getPermissionsPolicyState",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.getOriginTrials",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.setDeviceMetricsOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.setDeviceOrientationOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.setFontFamilies",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.setFontSizes",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.setDocumentContent",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.setDownloadBehavior",
+          "supported": "supported",
+          "evidence": "behavior=default 被接受（deprecated API）"
+        },
+        {
+          "name": "Page.setGeolocationOverride",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.setLifecycleEventsEnabled",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.setTouchEmulationEnabled",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.startScreencast",
+          "supported": "supported",
+          "evidence": "startScreencast(jpeg) 被接受，随后 stopScreencast"
+        },
+        {
+          "name": "Page.stopLoading",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.crash",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.close",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.setWebLifecycleState",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.stopScreencast",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.produceCompilationCache",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.addCompilationCache",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.clearCompilationCache",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.setSPCTransactionMode",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.generateTestReport",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.waitForDebugger",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Page.setInterceptFileChooserDialog",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Performance",
+      "total": 4,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 4 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "Performance.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Performance.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Performance.setTimeDomain",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Performance.getMetrics",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "PerformanceTimeline",
+      "total": 1,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 1 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "PerformanceTimeline.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Profiler",
+      "total": 9,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 9 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "Profiler.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Profiler.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Profiler.getBestEffortCoverage",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Profiler.setSamplingInterval",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Profiler.start",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Profiler.startPreciseCoverage",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Profiler.stop",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Profiler.stopPreciseCoverage",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Profiler.takePreciseCoverage",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Runtime",
+      "total": 23,
+      "supported": 1,
+      "status": "supported",
+      "evidence": "协议声明 23 个 method，实测成功 1 个",
+      "methods": [
+        {
+          "name": "Runtime.awaitPromise",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.callFunctionOn",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.compileScript",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.discardConsoleEntries",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.evaluate",
+          "supported": "supported",
+          "evidence": "expression=1+1 → 2"
+        },
+        {
+          "name": "Runtime.getIsolateId",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.getHeapUsage",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.getProperties",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.globalLexicalScopeNames",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.queryObjects",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.releaseObject",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.releaseObjectGroup",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.runIfWaitingForDebugger",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.runScript",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.setAsyncCallStackDepth",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.setCustomObjectFormatterEnabled",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.setMaxCallStackSizeToCapture",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.terminateExecution",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.addBinding",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.removeBinding",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Runtime.getExceptionDetails",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Schema",
+      "total": 1,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 1 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "Schema.getDomains",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Security",
+      "total": 5,
+      "supported": 1,
+      "status": "supported",
+      "evidence": "协议声明 5 个 method，实测成功 1 个",
+      "methods": [
+        {
+          "name": "Security.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Security.enable",
+          "supported": "supported",
+          "evidence": "Security.enable 被接受，随后 disable"
+        },
+        {
+          "name": "Security.setIgnoreCertificateErrors",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Security.handleCertificateError",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Security.setOverrideCertificateErrors",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "ServiceWorker",
+      "total": 13,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 13 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "ServiceWorker.deliverPushMessage",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "ServiceWorker.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "ServiceWorker.dispatchSyncEvent",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "ServiceWorker.dispatchPeriodicSyncEvent",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "ServiceWorker.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "ServiceWorker.inspectWorker",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "ServiceWorker.setForceUpdateOnPageLoad",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "ServiceWorker.skipWaiting",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "ServiceWorker.startWorker",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "ServiceWorker.stopAllWorkers",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "ServiceWorker.stopWorker",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "ServiceWorker.unregister",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "ServiceWorker.updateRegistration",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Storage",
+      "total": 24,
+      "supported": 1,
+      "status": "supported",
+      "evidence": "协议声明 24 个 method，实测成功 1 个",
+      "methods": [
+        {
+          "name": "Storage.getStorageKeyForFrame",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.clearDataForOrigin",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.clearDataForStorageKey",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.getCookies",
+          "supported": "supported",
+          "evidence": "cookies=0"
+        },
+        {
+          "name": "Storage.setCookies",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.clearCookies",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.getUsageAndQuota",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.overrideQuotaForOrigin",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.trackCacheStorageForOrigin",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.trackIndexedDBForOrigin",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.trackIndexedDBForStorageKey",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.untrackCacheStorageForOrigin",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.untrackIndexedDBForOrigin",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.untrackIndexedDBForStorageKey",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.getTrustTokens",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.clearTrustTokens",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.getInterestGroupDetails",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.setInterestGroupTracking",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.getSharedStorageMetadata",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.getSharedStorageEntries",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.setSharedStorageEntry",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.deleteSharedStorageEntry",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.clearSharedStorageEntries",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Storage.setSharedStorageTracking",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "SystemInfo",
+      "total": 2,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 2 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "SystemInfo.getInfo",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "SystemInfo.getProcessInfo",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Target",
+      "total": 17,
+      "supported": 6,
+      "status": "supported",
+      "evidence": "协议声明 17 个 method，实测成功 6 个",
+      "methods": [
+        {
+          "name": "Target.activateTarget",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Target.attachToTarget",
+          "supported": "supported",
+          "evidence": "flatten=true 返回 sessionId=791799F8；随后 detachFromTarget"
+        },
+        {
+          "name": "Target.attachToBrowserTarget",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Target.closeTarget",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Target.exposeDevToolsProtocol",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Target.createBrowserContext",
+          "supported": "supported",
+          "evidence": "browserContextId=ED458B19"
+        },
+        {
+          "name": "Target.getBrowserContexts",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Target.createTarget",
+          "supported": "supported",
+          "evidence": "targetId=AFD9D066（about:blank）"
+        },
+        {
+          "name": "Target.detachFromTarget",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Target.disposeBrowserContext",
+          "supported": "supported",
+          "evidence": "browserContextId=ED458B19 已销毁"
+        },
+        {
+          "name": "Target.getTargetInfo",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Target.getTargets",
+          "supported": "supported",
+          "evidence": "targetInfos=2"
+        },
+        {
+          "name": "Target.sendMessageToTarget",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Target.setAutoAttach",
+          "supported": "supported",
+          "evidence": "autoAttach=true/flatten=true 被接受；随后关闭并 detach 自动会话"
+        },
+        {
+          "name": "Target.autoAttachRelated",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Target.setDiscoverTargets",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Target.setRemoteLocations",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Tethering",
+      "total": 2,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 2 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "Tethering.bind",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Tethering.unbind",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "Tracing",
+      "total": 5,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 5 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "Tracing.end",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Tracing.getCategories",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Tracing.recordClockSyncMarker",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Tracing.requestMemoryDump",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "Tracing.start",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "WebAudio",
+      "total": 3,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 3 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "WebAudio.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "WebAudio.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "WebAudio.getRealtimeData",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    },
+    {
+      "name": "WebAuthn",
+      "total": 12,
+      "supported": 0,
+      "status": "declared",
+      "evidence": "协议声明 12 个 method，实测成功 0 个",
+      "methods": [
+        {
+          "name": "WebAuthn.enable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "WebAuthn.disable",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "WebAuthn.addVirtualAuthenticator",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "WebAuthn.setResponseOverrideBits",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "WebAuthn.removeVirtualAuthenticator",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "WebAuthn.addCredential",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "WebAuthn.getCredential",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "WebAuthn.getCredentials",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "WebAuthn.removeCredential",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "WebAuthn.clearCredentials",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "WebAuthn.setUserVerified",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        },
+        {
+          "name": "WebAuthn.setAutomaticPresenceSimulation",
+          "supported": "declared",
+          "evidence": "协议声明存在（未探测）"
+        }
+      ]
+    }
+  ],
+  "probes": [
+    {
+      "name": "browser.protocol",
+      "ok": true,
+      "ms": 0,
+      "detail": "/json/protocol 声明 46 个域"
+    },
+    {
+      "name": "Browser.getVersion",
+      "ok": true,
+      "ms": 0,
+      "detail": "Browser= Protocol=1.3"
+    },
+    {
+      "name": "Target.getTargets",
+      "ok": true,
+      "ms": 0,
+      "detail": "targetInfos=2"
+    },
+    {
+      "name": "Target.createTarget",
+      "ok": true,
+      "ms": 2,
+      "detail": "targetId=AFD9D066（about:blank）"
+    },
+    {
+      "name": "Target.attachToTarget(flatten=true)",
+      "ok": true,
+      "ms": 1,
+      "detail": "flatten=true 返回 sessionId=791799F8"
+    },
+    {
+      "name": "Target.setAutoAttach(flatten=true)",
+      "ok": true,
+      "ms": 1,
+      "detail": "autoAttach=true/flatten=true 被接受；随后关闭并 detach 自动会话"
+    },
+    {
+      "name": "Browser.setDownloadBehavior",
+      "ok": true,
+      "ms": 0,
+      "detail": "behavior=default 被接受"
+    },
+    {
+      "name": "page.attach(flatten=false)",
+      "ok": true,
+      "ms": 0,
+      "detail": "sessionId=BD06A766"
+    },
+    {
+      "name": "Page.createIsolatedWorld",
+      "ok": true,
+      "ms": 1,
+      "detail": "frameId=AFD9D066 executionContextId=1"
+    },
+    {
+      "name": "DOM.getDocument(pierce=true)",
+      "ok": true,
+      "ms": 0,
+      "detail": "pierce=true 返回 root=#document childNodeCount=1 shadowRoots=0"
+    },
+    {
+      "name": "DOM.performSearch",
+      "ok": true,
+      "ms": 1,
+      "detail": "query=body resultCount=1"
+    },
+    {
+      "name": "Page.printToPDF",
+      "ok": true,
+      "ms": 2,
+      "detail": "默认参数返回 base64 PDF 880 字节"
+    },
+    {
+      "name": "Page.printToPDF(transferMode=ReturnAsStream)",
+      "ok": true,
+      "ms": 0,
+      "detail": "transferMode=ReturnAsStream 被接受，stream=11"
+    },
+    {
+      "name": "Page.setDownloadBehavior",
+      "ok": true,
+      "ms": 1,
+      "detail": "behavior=default 被接受（deprecated API）"
+    },
+    {
+      "name": "Network.getAllCookies",
+      "ok": true,
+      "ms": 0,
+      "detail": "cookies=0"
+    },
+    {
+      "name": "Runtime.evaluate",
+      "ok": true,
+      "ms": 2,
+      "detail": "expression=1+1 → 2"
+    },
+    {
+      "name": "Input.dispatchKeyEvent",
+      "ok": true,
+      "ms": 1,
+      "detail": "keyUp(Shift) 被接受"
+    },
+    {
+      "name": "Emulation.setDeviceMetricsOverride",
+      "ok": true,
+      "ms": 0,
+      "detail": "800x600/DPR1 被接受，随后 clearDeviceMetricsOverride"
+    },
+    {
+      "name": "Storage.getCookies",
+      "ok": true,
+      "ms": 0,
+      "detail": "cookies=0"
+    },
+    {
+      "name": "Security.enable",
+      "ok": true,
+      "ms": 0,
+      "detail": "Security.enable 被接受，随后 disable"
+    },
+    {
+      "name": "Page.startScreencast",
+      "ok": true,
+      "ms": 1,
+      "detail": "startScreencast(jpeg) 被接受，随后 stopScreencast"
+    },
+    {
+      "name": "Fetch.enable",
+      "ok": true,
+      "ms": 0,
+      "detail": "Fetch.enable(urlPattern=*) 被接受，随后 Fetch.disable"
+    },
+    {
+      "name": "Target.createBrowserContext",
+      "ok": true,
+      "ms": 0,
+      "detail": "browserContextId=ED458B19"
+    },
+    {
+      "name": "Target.disposeBrowserContext",
+      "ok": true,
+      "ms": 0,
+      "detail": "browserContextId=ED458B19 已销毁"
+    },
+    {
+      "name": "Target.setAutoAttach(flatten=false)@browser",
+      "ok": false,
+      "ms": 0,
+      "error": "CDP 错误 (-32602): Only flatten protocol is supported with browser level auto-attach",
+      "detail": "预期失败：109 的 browser 级 auto-attach 只支持 flatten=true"
+    },
+    {
+      "name": "frames.createTarget",
+      "ok": true,
+      "ms": 2,
+      "detail": "targetId=6A60FF0C"
+    },
+    {
+      "name": "Target.setDiscoverTargets",
+      "ok": true,
+      "ms": 0,
+      "detail": "discover=true"
+    },
+    {
+      "name": "frames.navigate",
+      "ok": true,
+      "ms": 2,
+      "detail": "http://127.0.0.1:18080/oopif.html"
+    },
+    {
+      "name": "frames.isolatedWorld",
+      "ok": true,
+      "ms": 5,
+      "detail": "http://[::1]:18081/oopif-child.html frameId=A7638A2D executionContextId=2"
+    },
+    {
+      "name": "frames.attachedToTarget",
+      "ok": true,
+      "ms": 0,
+      "detail": "Target.attachedToTarget(iframe)=1 urls=http://[::1]:18081/oopif-child.html"
+    }
+  ],
+  "summary": {
+    "domains": 46,
+    "methods": 541,
+    "supported": 21,
+    "declared_only": 0,
+    "unsupported": 0,
+    "not_probed": 0,
+    "probes_ok": 29,
+    "probes_failed": 1
+  }
+}
