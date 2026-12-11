@@ -15,7 +15,8 @@ WebView2 Fixed 109 UI
   └─ internal/webchat      页面、会话、设置、绑定、托盘、远程台
       └─ internal/agent    Agent 状态机、工具轮次、压缩、验证、子代理
           ├─ internal/llm  OpenAI 兼容客户端、TLS/代理、流式、重试
-          ├─ internal/tools 文件/命令/Git/测试/索引/MCP/技能/浏览器工具
+          ├─ internal/tools 文件/命令/Git/测试/索引/MCP/技能/浏览器/办公工具
+          ├─ internal/office/{common,xlsx,docx,pptx,vsdx} 纯 Go 高标准 OOXML 引擎与质检/探测
           ├─ internal/browser WebView2 CDP 自动化宿主、白名单、登录态与受控下载
           ├─ internal/plugin 插件包/清单/索引/验签/依赖/生命周期
           ├─ internal/update 更新清单、签名、GitHub/Gitee 源、下载/替换

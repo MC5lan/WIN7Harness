@@ -33,7 +33,7 @@
 - **Parallel sessions**: each session has its own engine, history and running state; switching away no longer interrupts a running turn.
 - **Drag-to-reorder sessions**: drag sessions in the sidebar to reorder them within a group. The order is persisted in `session-order.json`; new sessions still appear first by recency, and archiving or moving groups does not mix up the order.
 - **Deferred settings**: saving while a task is running stages the change and applies it at the next message.
-- **Office without Office**: pure-Go fallbacks for Word, Excel, PowerPoint and Visio, plus new `excel_sheet` and `ppt_deck` tools.
+- **High-standard Office dual-engine**: Pure-Go primary OOXML engines for Word (4 themes incl. GB/T 9704, cover/TOC, merged tables, images, run-coalescing templates), Excel (`excelize` v2.8.0 multi-sheet, formulas, styles, conditional formatting, native charts, 32-bit streaming >5,000 rows), PowerPoint (5 themes, 11 archetypes, native charts/tables, density linter, visual QA), and Visio (10 shape geometries, 1D orthogonal routing, swimlanes, multi-page, pure-Go SVG preview), with optional lightweight MS Office / WPS COM post-processing for formula recalc, TOC update, and PDF/PNG export.
 - **Win7 UI fixes**: Chinese font priority, non-blocking endpoint test, reliable group deletion, settings persistence and fewer permission clicks.
 - **Observability**: non-zero exit codes now show the exit code and stderr tail; file edits render as diff cards; code blocks get syntax highlighting and line numbers.
 - **Message actions**: copy, regenerate and edit-and-resend are icon buttons; fixed the sidebar session disappearing after edit-and-resend.

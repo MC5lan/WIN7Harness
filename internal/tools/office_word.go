@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"os"
@@ -11,27 +12,36 @@ import (
 	"time"
 
 	"win7harness/internal/coreutil"
+	"win7harness/internal/office/common"
+	"win7harness/internal/office/docx"
 )
 
 func init() {
 	register(Tool{
 		Name: "word_doc",
-		Desc: "读写与生成 Microsoft Word 文档（支持 .docx/.doc，导出 PDF）。纯读 .docx 零进程直解；生成/套模板/读旧版 .doc/转 PDF 通过本机 Word COM 安全执行。",
+		Desc: "读写与生成高标准 Word 文档（.docx/.doc），支持主题/公文红头、封面目录、表格插图、模板填充与导 PDF。",
 		Schema: `{
   "type":"object",
   "properties":{
-    "action":{"type":"string","enum":["probe","read","create","template","to_pdf"],"description":"操作类型：probe 检测本机 Word，read 读取文档，create 从 Markdown 或结构化块生成文档，template 基于模板替换占位符/追加表格行，to_pdf 导出 PDF"},
+    "action":{"type":"string","enum":["probe","read","create","template","to_pdf"],"description":"操作类型：probe 检测本机 Word/WPS，read 读取文档，create 生成高标准文档，template 基于模板替换占位符/追加表格行，to_pdf 导出 PDF"},
     "path":{"type":"string","description":"源文件或目标文件路径（read/to_pdf 时为源文档；create 时也可作 output_path 的别名）"},
     "template_path":{"type":"string","description":"template 动作的模板 .docx/.doc 路径"},
     "output_path":{"type":"string","description":"输出文件路径（默认 .docx 或 .pdf）"},
+    "theme":{"type":"string","enum":["business_blue","gov_gb9704","tech_spec","executive_clean"],"description":"排版主题，默认 business_blue（gov_gb9704 为 GB/T 9704 公文红头规范）"},
     "title":{"type":"string","description":"文档标题（create 可选）"},
     "subtitle":{"type":"string","description":"文档副标题（create 可选）"},
-    "markdown":{"type":"string","description":"create/template 时要写入的 Markdown 正文，自动解析标题、列表、表格、代码块"},
-    "blocks":{"type":"array","description":"可选的结构化内容块数组：{type, level, text, items, rows}","items":{"type":"object"}},
+    "cover":{"type":"object","description":"可选独立封面或公文红头：{title,subtitle,author,department,date,classification,issuer,doc_no,logo_path}"},
+    "toc":{"type":"boolean","description":"是否插入自动目录域（默认 false）"},
+    "header":{"type":"string","description":"页眉文字（可选）"},
+    "footer":{"type":"string","description":"页脚文字（可选）"},
+    "page_numbers":{"type":"boolean","description":"是否显示页码（默认 true）"},
+    "markdown":{"type":"string","description":"create 时要写入的 Markdown 正文（支持标题、行内粗斜体/代码/链接、Callout、多级列表、表格、代码块、图片）"},
+    "blocks":{"type":"array","description":"可选的结构化内容块数组：{type,level,text,title,tone,items,headers,rows,col_widths,aligns,merges,path,caption,orientation}","items":{"type":"object"}},
     "replacements":{"type":"object","description":"template 动作的占位符键值映射，如 {\"{{week}}\": \"第49周\"}"},
     "table_index":{"type":"integer","description":"template 动作要追加行的表格序号（从 1 开始）"},
     "append_rows":{"type":"array","description":"template 动作向指定表格追加的行数据（二维字符串数组）","items":{"type":"array","items":{"type":"string"}}},
-    "export_pdf":{"type":"boolean","description":"create/template 保存后是否同时导出同名 .pdf"}
+    "update_fields":{"type":"boolean","description":"保存后是否尝试调用本机 Word/WPS 刷新目录与页码域（默认 false）"},
+    "export_pdf":{"type":"boolean","description":"create/template 保存后是否同时导出同名 .pdf（需本机 Word/WPS）"}
   },
   "required":["action"]
 }`,
@@ -76,11 +86,7 @@ func runWordDoc(ctx *Context, args map[string]interface{}) (Result, error) {
 	action := strings.ToLower(strings.TrimSpace(Get(args, "action")))
 	switch action {
 	case "probe":
-		out, err := runOfficeScript(ctx, wordPSScript, wordJobXML{Action: "probe"}, 30*time.Second)
-		if err != nil {
-			return Result{}, err
-		}
-		return Result{Output: out, Display: true, Title: "Word 本机环境检测"}, nil
+		return Result{Output: common.ProbeSuite(false).FormatReport(), Display: true, Title: "Word 本机环境检测"}, nil
 
 	case "read":
 		rawPath := firstNonBlank(Get(args, "path"), Get(args, "template_path"))
@@ -111,6 +117,42 @@ func runWordDoc(ctx *Context, args map[string]interface{}) (Result, error) {
 		if err != nil {
 			return Result{}, err
 		}
+		if strings.EqualFold(filepath.Ext(outPath), ".docx") {
+			spec, err := parseDocxSpec(ctx, args)
+			if err != nil {
+				return Result{}, err
+			}
+			res, err := docx.WriteDocument(outPath, spec)
+			if err != nil {
+				return Result{}, err
+			}
+			var msg strings.Builder
+			fmt.Fprintf(&msg, "已生成 Word 文档：%s\n段落：%d，表格：%d，图片：%d", res.OutputPath, res.Paragraphs, res.Tables, res.Images)
+			if ls := res.Lint.Summary(); ls != "" {
+				msg.WriteString("\n\n" + ls)
+			}
+			exportPDF := GetBool(args, "export_pdf", false)
+			updateFields := GetBool(args, "update_fields", false)
+			if exportPDF || updateFields {
+				pdfPath := ""
+				if exportPDF {
+					pdfPath = strings.TrimSuffix(outPath, filepath.Ext(outPath)) + ".pdf"
+				}
+				if out, cerr := runOfficeScript(ctx, wordPSScript, wordJobXML{
+					Action:     "post",
+					InputPath:  outPath,
+					OutputPath: outPath,
+					PDFPath:    pdfPath,
+				}, 90*time.Second); cerr != nil {
+					msg.WriteString("\n\n[提示] .docx 已成功生成，但本机 Word/WPS 刷新域或导出 PDF 未执行：" + cerr.Error())
+				} else if strings.TrimSpace(out) != "" {
+					msg.WriteString("\n" + strings.TrimSpace(out))
+				}
+			}
+			return Result{Output: msg.String(), Display: true, Title: "已生成 Word：" + filepath.Base(outPath)}, nil
+		}
+
+		// Legacy .doc path via COM
 		blocks := collectWordBlocks(args)
 		if len(blocks) == 0 && strings.TrimSpace(Get(args, "title")) == "" {
 			return Result{}, fmt.Errorf("create 动作需要提供 markdown、blocks 或 title")
@@ -128,27 +170,6 @@ func runWordDoc(ctx *Context, args map[string]interface{}) (Result, error) {
 		}
 		out, err := runOfficeScript(ctx, wordPSScript, job, 120*time.Second)
 		if err != nil {
-			// Word COM 已经写出文件但 PDF 导出失败：文档其实成功了，不要误报创建失败。
-			if st, statErr := os.Stat(outPath); statErr == nil && st.Size() > 0 {
-				note := out
-				if strings.TrimSpace(note) == "" {
-					note = "文档已保存。"
-				}
-				note += "\n\n[提示] PDF 导出或后续步骤失败，但 .docx 已成功写入：" + outPath + "\n原因：" + err.Error()
-				return Result{Output: note, Display: true, Title: "已生成 Word：" + filepath.Base(outPath)}, nil
-			}
-			// 本机没有安装/激活 Word（COM 不可用）时，用纯 Go 生成基础 .docx，
-			// 这样 Win7 裸机也能完成「创建 Word」。
-			if strings.EqualFold(filepath.Ext(outPath), ".docx") {
-				if werr := coreutil.WriteDocx(outPath, job.Title, job.Subtitle, wordDocxBlocks(blocks)); werr == nil {
-					msg := "本机 Word/COM 不可用，已用内置 DOCX 引擎生成基础文档：\n" + outPath
-					if job.PDFPath != "" {
-						msg += "\n\n[提示] 未安装 Word，PDF 未导出；需要 PDF 请安装 Word 2010+ 后重试。"
-					}
-					msg += "\n\n原始错误：" + err.Error()
-					return Result{Output: msg, Display: true, Title: "已生成 Word（内置引擎）：" + filepath.Base(outPath)}, nil
-				}
-			}
 			return Result{}, err
 		}
 		return Result{Output: out, Display: true, Title: "已生成 Word：" + filepath.Base(outPath)}, nil
@@ -167,6 +188,53 @@ func runWordDoc(ctx *Context, args map[string]interface{}) (Result, error) {
 		if err != nil {
 			return Result{}, err
 		}
+		if strings.EqualFold(filepath.Ext(tplPath), ".docx") && strings.EqualFold(filepath.Ext(outPath), ".docx") {
+			reps := map[string]string{}
+			if m, ok := args["replacements"].(map[string]interface{}); ok {
+				for k, v := range m {
+					if strings.TrimSpace(k) != "" {
+						reps[k] = fmt.Sprint(v)
+					}
+				}
+			}
+			var appendRows [][]string
+			for _, r := range collectWordRows(args["append_rows"]) {
+				appendRows = append(appendRows, r.Cells)
+			}
+			res, err := docx.FillTemplate(tplPath, outPath, docx.TemplateSpec{
+				Replacements: reps,
+				TableIndex:   GetInt(args, "table_index", 1),
+				AppendRows:   appendRows,
+			})
+			if err != nil {
+				return Result{}, err
+			}
+			var msg strings.Builder
+			fmt.Fprintf(&msg, "已基于模板生成 Word 文档：%s（替换 %d 处，追加表格行 %d 行）", res.OutputPath, res.Replacements, res.AppendedRows)
+			if ls := res.Lint.Summary(); ls != "" {
+				msg.WriteString("\n\n" + ls)
+			}
+			exportPDF := GetBool(args, "export_pdf", false)
+			updateFields := GetBool(args, "update_fields", false)
+			if exportPDF || updateFields {
+				pdfPath := ""
+				if exportPDF {
+					pdfPath = strings.TrimSuffix(outPath, filepath.Ext(outPath)) + ".pdf"
+				}
+				if out, cerr := runOfficeScript(ctx, wordPSScript, wordJobXML{
+					Action:     "post",
+					InputPath:  outPath,
+					OutputPath: outPath,
+					PDFPath:    pdfPath,
+				}, 90*time.Second); cerr != nil {
+					msg.WriteString("\n\n[提示] .docx 已成功生成，但本机 Word/WPS 刷新域或导出 PDF 未执行：" + cerr.Error())
+				} else if strings.TrimSpace(out) != "" {
+					msg.WriteString("\n" + strings.TrimSpace(out))
+				}
+			}
+			return Result{Output: msg.String(), Display: true, Title: "已套模板生成：" + filepath.Base(outPath)}, nil
+		}
+
 		job := wordJobXML{
 			Action:       "template",
 			TemplatePath: tplPath,
@@ -212,6 +280,38 @@ func runWordDoc(ctx *Context, args map[string]interface{}) (Result, error) {
 	default:
 		return Result{}, fmt.Errorf("不支持的 word_doc action=%q（支持 probe/read/create/template/to_pdf）", action)
 	}
+}
+
+func parseDocxSpec(ctx *Context, args map[string]interface{}) (docx.DocumentSpec, error) {
+	var spec docx.DocumentSpec
+	raw, err := json.Marshal(args)
+	if err == nil {
+		_ = json.Unmarshal(raw, &spec)
+	}
+	if md := strings.TrimSpace(Get(args, "markdown")); md != "" {
+		mdBlocks := docx.ParseMarkdown(md)
+		spec.Blocks = append(mdBlocks, spec.Blocks...)
+	}
+	if spec.Cover != nil && strings.TrimSpace(spec.Cover.LogoPath) != "" {
+		p, err := prepareOfficeReadPath(ctx, spec.Cover.LogoPath, "嵌入封面 Logo 到 Word")
+		if err != nil {
+			return spec, err
+		}
+		spec.Cover.LogoPath = p
+	}
+	for i := range spec.Blocks {
+		if strings.EqualFold(strings.TrimSpace(spec.Blocks[i].Type), "image") && strings.TrimSpace(spec.Blocks[i].Path) != "" {
+			p, err := prepareOfficeReadPath(ctx, spec.Blocks[i].Path, "嵌入图片到 Word")
+			if err != nil {
+				return spec, err
+			}
+			spec.Blocks[i].Path = p
+		}
+	}
+	if len(spec.Blocks) == 0 && strings.TrimSpace(spec.Title) == "" && spec.Cover == nil {
+		return spec, fmt.Errorf("create 动作需要提供 markdown、blocks、title 或 cover")
+	}
+	return spec, nil
 }
 
 // wordDocxBlocks 把 Word 任务块转成纯 Go DOCX 生成器的内容块。
@@ -434,7 +534,7 @@ func splitMDTableRow(line string) []string {
 	return out
 }
 
-const wordPSScript = `param([string]$XmlPath, [string]$OutPath)
+const wordPSScript = `param([string]$XmlPath, [string]$OutPath, [string]$PidPath)
 $ErrorActionPreference = "Stop"
 
 function Write-Out([string]$Text) {
@@ -558,13 +658,59 @@ function Replace-InRange($rng, [string]$findText, [string]$repText) {
   return $hits
 }
 
+function Create-WordApp() {
+  $names = @("WINWORD", "wps")
+  $before = @{}
+  foreach ($p in (Get-Process -Name $names -ErrorAction SilentlyContinue)) { $before[$p.Id] = $true }
+  foreach ($pid in @("Word.Application", "KWPS.Application")) {
+    try {
+      $app = New-Object -ComObject $pid
+      if ($PidPath -ne "") {
+        $newPids = @()
+        foreach ($p in (Get-Process -Name $names -ErrorAction SilentlyContinue)) {
+          if (-not $before.ContainsKey($p.Id)) { $newPids += [string]$p.Id }
+        }
+        if ($newPids.Count -gt 0) {
+          [System.IO.File]::WriteAllText($PidPath, ($newPids -join [Environment]::NewLine), [System.Text.Encoding]::UTF8)
+        }
+      }
+      $app.Visible = $false
+      try { $app.DisplayAlerts = 0 } catch {}
+      return $app
+    } catch {}
+  }
+  throw "未检测到本机 Microsoft Word 或 WPS 文字 COM 组件"
+}
+
+function Save-WordDoc($app, $doc, [string]$outPath, [int]$fmt) {
+  $ver = 14.0
+  try { $ver = [double]($app.Version -replace '[^0-9.]', '') } catch {}
+  if ($ver -lt 14.0) {
+    $doc.SaveAs($outPath, $fmt)
+  } else {
+    try { $doc.SaveAs2($outPath, $fmt) } catch { $doc.SaveAs($outPath, $fmt) }
+  }
+}
+
 try {
-  $word = New-Object -ComObject Word.Application
-  $word.Visible = $false
-  $word.DisplayAlerts = 0 # wdAlertsNone
+  $word = Create-WordApp
 
   if ($action -eq "probe") {
     Write-Out ("Word COM 可用，版本: " + $word.Version)
+    exit 0
+  }
+
+  if ($action -eq "post") {
+    $doc = $word.Documents.Open([string]$job.input_path)
+    try { $doc.Fields.Update() } catch {}
+    try { foreach ($toc in $doc.TablesOfContents) { $toc.Update() } } catch {}
+    $doc.Save()
+    $notes = @("已刷新文档域与目录")
+    if ([string]$job.pdf_path -ne "") {
+      $doc.ExportAsFixedFormat([string]$job.pdf_path, 17)
+      $notes += ("已同时导出 PDF: " + [string]$job.pdf_path)
+    }
+    Write-Out ($notes -join [Environment]::NewLine)
     exit 0
   }
 
@@ -628,7 +774,7 @@ try {
     Append-Blocks $doc $job.blocks
     $fmt = 16
     try { $fmt = [int]$job.save_format } catch {}
-    $doc.SaveAs2([string]$job.output_path, $fmt)
+    Save-WordDoc $word $doc ([string]$job.output_path) $fmt
     $msg = "已生成 Word 文档: " + [string]$job.output_path
     if ([string]$job.pdf_path -ne "") {
       $doc.ExportAsFixedFormat([string]$job.pdf_path, 17)
@@ -676,7 +822,7 @@ try {
     Append-Blocks $doc $job.blocks
     $fmt = 16
     try { $fmt = [int]$job.save_format } catch {}
-    $doc.SaveAs2([string]$job.output_path, $fmt)
+    Save-WordDoc $word $doc ([string]$job.output_path) $fmt
     $msg = "已基于模板生成 Word 文档: " + [string]$job.output_path + "（替换 " + $repCount + " 处，追加表格行 " + $appended + " 行）"
     if ([string]$job.pdf_path -ne "") {
       $doc.ExportAsFixedFormat([string]$job.pdf_path, 17)

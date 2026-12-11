@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"math"
@@ -11,27 +12,31 @@ import (
 	"unicode/utf8"
 
 	"win7harness/internal/coreutil"
+	"win7harness/internal/office/common"
+	"win7harness/internal/office/vsdx"
 )
 
 func init() {
 	register(Tool{
 		Name: "visio_draw",
-		Desc: "读写与绘制 Microsoft Visio 图纸（支持 .vsdx/.vsd，导出 PNG/SVG/PDF）。纯读 .vsdx 零进程直解；画流程图/架构图/泳道图/读旧版 .vsd/导出图片通过本机 Visio COM 安全执行。",
+		Desc: "读写与绘制高标准 Visio 图纸（.vsdx/.vsd），支持泳道/架构布局、正交连接线、多页、SVG 预览及导出 PNG/PDF。",
 		Schema: `{
   "type":"object",
   "properties":{
-    "action":{"type":"string","enum":["probe","read","create","export"],"description":"操作类型：probe 检测本机 Visio，read 读取图纸结构，create 绘制并保存流程图/架构图，export 导出 PNG/SVG/PDF"},
+    "action":{"type":"string","enum":["probe","read","create","export"],"description":"操作类型：probe 检测本机 Visio，read 读取图纸结构，create 绘制高标准流程图/架构图/泳道图，export 导出 PNG/SVG/PDF"},
     "path":{"type":"string","description":"源图纸路径（read/export 时使用）"},
     "output_path":{"type":"string","description":"输出 .vsdx/.vsd 路径（create）或导出文件路径（export）"},
     "diagram_type":{"type":"string","enum":["flowchart","architecture","org","swimlane"],"description":"图表类型，默认 flowchart"},
     "direction":{"type":"string","enum":["TB","LR"],"description":"排版方向：TB 从上到下，LR 从左到右，默认 TB"},
     "page_name":{"type":"string","description":"Visio 页面名称（可选）"},
-    "nodes":{"type":"array","description":"节点列表：{id, label, shape(process/start/end/decision/data/database/document/note), group, color}","items":{"type":"object"}},
+    "nodes":{"type":"array","description":"节点列表：{id, label, shape(process/start/end/decision/data/database/document/note/service/component), group, color}","items":{"type":"object"}},
     "edges":{"type":"array","description":"连线列表：{from, to, label, dashed}","items":{"type":"object"}},
     "groups":{"type":"array","description":"分组/泳道容器（可选）：{id, label, color, members}","items":{"type":"object"}},
-    "auto_layout":{"type":"boolean","description":"保存前是否额外调用 Visio 自动重排，默认 false（使用确定性分层布局）"},
-    "export_image":{"type":"boolean","description":"create 后是否同时导出同名 .png 预览图，默认 true"},
-    "export_pdf":{"type":"boolean","description":"create 后是否同时导出同名 .pdf，默认 false"},
+    "pages":{"type":"array","description":"多页图纸数组（可选）：[{page_name,diagram_type,direction,nodes,edges,groups}]","items":{"type":"object"}},
+    "auto_layout":{"type":"boolean","description":"保存前是否额外调用 Visio 自动重排，默认 false（使用确定性分层正交布局）"},
+    "export_svg":{"type":"boolean","description":"create 后是否同步生成纯 Go .svg 预览图（默认 true，零依赖）"},
+    "export_image":{"type":"boolean","description":"create 后是否尝试调用本机 Visio 导出同名 .png 预览图，默认 false"},
+    "export_pdf":{"type":"boolean","description":"create 后是否尝试调用本机 Visio 导出同名 .pdf，默认 false"},
     "export_path":{"type":"string","description":"export 动作的目标文件（.png/.svg/.pdf）"}
   },
   "required":["action"]
@@ -126,11 +131,7 @@ func runVisioDraw(ctx *Context, args map[string]interface{}) (Result, error) {
 	action := strings.ToLower(strings.TrimSpace(Get(args, "action")))
 	switch action {
 	case "probe":
-		out, err := runOfficeScript(ctx, visioPSScript, visioJobXML{Action: "probe"}, 30*time.Second)
-		if err != nil {
-			return Result{}, err
-		}
-		return Result{Output: out, Display: true, Title: "Visio 本机环境检测"}, nil
+		return Result{Output: common.ProbeSuite(false).FormatReport(), Display: true, Title: "Visio 本机环境检测"}, nil
 
 	case "read":
 		p, err := prepareOfficeReadPath(ctx, Get(args, "path"), "读取 Visio 图纸")
@@ -155,12 +156,62 @@ func runVisioDraw(ctx *Context, args map[string]interface{}) (Result, error) {
 		return Result{Output: out, Display: true, Title: "读取 Visio：" + filepath.Base(p)}, nil
 
 	case "create":
-		spec, err := parseVisioSpec(args)
+		rawOut := firstNonBlank(Get(args, "output_path"), Get(args, "path"))
+		outPath, err := prepareOfficeWritePath(ctx, rawOut, ".vsdx", "绘制 Visio 图纸")
 		if err != nil {
 			return Result{}, err
 		}
-		rawOut := firstNonBlank(Get(args, "output_path"), Get(args, "path"))
-		outPath, err := prepareOfficeWritePath(ctx, rawOut, ".vsdx", "绘制 Visio 图纸")
+
+		// Primary Pure-Go high-standard .vsdx + SVG path
+		if strings.EqualFold(filepath.Ext(outPath), ".vsdx") {
+			var dspec vsdx.DiagramSpec
+			if raw, err := json.Marshal(args); err == nil {
+				_ = json.Unmarshal(raw, &dspec)
+			}
+			if len(dspec.Pages) == 0 && len(dspec.Nodes) == 0 {
+				return Result{}, fmt.Errorf("create 动作需要提供非空的 nodes 节点列表或 pages")
+			}
+			svgPath := ""
+			if GetBool(args, "export_svg", true) {
+				svgPath = strings.TrimSuffix(outPath, filepath.Ext(outPath)) + ".svg"
+			}
+			res, _, err := vsdx.WriteDiagram(outPath, svgPath, dspec)
+			if err != nil {
+				return Result{}, err
+			}
+			var msg strings.Builder
+			fmt.Fprintf(&msg, "已绘制 Visio 图纸：%s（%d 页，%d 节点，%d 连线）", res.OutputPath, res.Pages, res.Nodes, res.Edges)
+			if res.SVGPath != "" {
+				msg.WriteString("\n已同步生成纯 Go SVG 预览：" + res.SVGPath)
+			}
+			if ls := res.Lint.Summary(); ls != "" {
+				msg.WriteString("\n\n" + ls)
+			}
+			wantPNG := GetBool(args, "export_image", false)
+			wantPDF := GetBool(args, "export_pdf", false)
+			if wantPNG || wantPDF {
+				if common.ProbeSuite(false).Visio.Available {
+					if wantPNG {
+						pngOut := strings.TrimSuffix(outPath, filepath.Ext(outPath)) + ".png"
+						if _, cerr := runOfficeScript(ctx, visioPSScript, visioJobXML{Action: "export", InputPath: outPath, OutputPath: pngOut, PageName: dspec.PageName}, 90*time.Second); cerr == nil {
+							msg.WriteString("\n已导出 PNG 预览：" + pngOut)
+						}
+					}
+					if wantPDF {
+						pdfOut := strings.TrimSuffix(outPath, filepath.Ext(outPath)) + ".pdf"
+						if _, cerr := runOfficeScript(ctx, visioPSScript, visioJobXML{Action: "export", InputPath: outPath, OutputPath: pdfOut, PageName: dspec.PageName}, 90*time.Second); cerr == nil {
+							msg.WriteString("\n已导出 PDF：" + pdfOut)
+						}
+					}
+				} else {
+					msg.WriteString("\n[提示] 本机未安装 Visio，已使用 SVG 预览替代 PNG/PDF。")
+				}
+			}
+			return Result{Output: msg.String(), Display: true, Title: "已绘制 Visio：" + filepath.Base(outPath)}, nil
+		}
+
+		// Legacy .vsd path via Visio COM
+		spec, err := parseVisioSpec(args)
 		if err != nil {
 			return Result{}, err
 		}
@@ -175,25 +226,6 @@ func runVisioDraw(ctx *Context, args map[string]interface{}) (Result, error) {
 		}
 		out, err := runOfficeScript(ctx, visioPSScript, job, 120*time.Second)
 		if err != nil {
-			if st, statErr := os.Stat(outPath); statErr == nil && st.Size() > 0 {
-				return Result{Output: "图纸已保存：" + outPath + "\n\n[提示] 导出图片/PDF 失败，但 .vsdx 已成功写入。\n原因：" + err.Error(), Display: true, Title: "已绘制 Visio：" + filepath.Base(outPath)}, nil
-			}
-			if strings.EqualFold(filepath.Ext(outPath), ".vsdx") {
-				nodes := make([]coreutil.VSDXNode, 0, len(job.Nodes))
-				for _, n := range job.Nodes {
-					nodes = append(nodes, coreutil.VSDXNode{ID: n.ID, Label: n.Label, X: n.PinX, Y: n.PinY, W: n.Width, H: n.Height, Color: n.Fill})
-				}
-				edges := make([]coreutil.VSDXEdge, 0, len(job.Edges))
-				for _, e := range job.Edges {
-					edges = append(edges, coreutil.VSDXEdge{From: e.From, To: e.To})
-				}
-				if werr := coreutil.WriteVSDX(outPath, job.PageName, nodes, edges); werr == nil {
-					msg := "本机 Visio/COM 不可用，已用内置 VSDX 引擎生成基础图纸：\n" + outPath
-					msg += "\n\n[提示] 内置引擎只画节点与连接线；复杂泳道/母版样式请安装 Visio 后重试。"
-					msg += "\n原始错误：" + err.Error()
-					return Result{Output: msg, Display: true, Title: "已绘制 Visio（内置引擎）：" + filepath.Base(outPath)}, nil
-				}
-			}
 			return Result{}, err
 		}
 		return Result{Output: out, Display: true, Title: "已绘制 Visio：" + filepath.Base(outPath)}, nil
@@ -688,7 +720,7 @@ func round2(v float64) float64 {
 	return math.Round(v*100) / 100
 }
 
-const visioPSScript = `param([string]$XmlPath, [string]$OutPath)
+const visioPSScript = `param([string]$XmlPath, [string]$OutPath, [string]$PidPath)
 $ErrorActionPreference = "Stop"
 
 function Write-Out([string]$Text) {
@@ -711,11 +743,22 @@ function Release-Com($obj) {
 }
 
 function Create-VisioApp() {
+  $before = @{}
+  foreach ($p in (Get-Process -Name "VISIO" -ErrorAction SilentlyContinue)) { $before[$p.Id] = $true }
   try {
     $app = New-Object -ComObject Visio.InvisibleApp
   } catch {
     $app = New-Object -ComObject Visio.Application
     try { $app.Visible = $false } catch {}
+  }
+  if ($PidPath -ne "") {
+    $newPids = @()
+    foreach ($p in (Get-Process -Name "VISIO" -ErrorAction SilentlyContinue)) {
+      if (-not $before.ContainsKey($p.Id)) { $newPids += [string]$p.Id }
+    }
+    if ($newPids.Count -gt 0) {
+      [System.IO.File]::WriteAllText($PidPath, ($newPids -join [Environment]::NewLine), [System.Text.Encoding]::UTF8)
+    }
   }
   try { $app.AlertResponse = 1 } catch {}
   return $app
