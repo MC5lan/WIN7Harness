@@ -62,6 +62,8 @@ type MCPDef struct {
 	Args    []string `json:"args,omitempty"`
 	Env     []string `json:"env,omitempty"`
 	Cwd     string   `json:"cwd,omitempty"`
+	// HTTPHosts 是 WASM 插件 net.http 能力的域名白名单。
+	HTTPHosts []string `json:"http_hosts,omitempty"`
 }
 
 // Manifest 是 harness-plugin.json 的结构。
@@ -255,6 +257,26 @@ func (m *Manifest) Validate(dir string) error {
 	return m.validateMCP(dir)
 }
 
+// validHTTPHost 接受主机名、IP、localhost 和 *.example.com；拒绝裸 *。
+func validHTTPHost(h string) bool {
+	h = strings.ToLower(strings.TrimSpace(h))
+	if h == "" || len(h) > 253 || strings.ContainsAny(h, "/\\:@?# \t\r\n") {
+		return false
+	}
+	if strings.HasPrefix(h, "*.") {
+		h = h[2:]
+	}
+	if h == "" || h == "*" {
+		return false
+	}
+	for _, part := range strings.Split(h, ".") {
+		if part == "" || strings.HasPrefix(part, "-") || strings.HasSuffix(part, "-") {
+			return false
+		}
+	}
+	return true
+}
+
 func (m *Manifest) validateMCP(dir string) error {
 	cmd := strings.TrimSpace(m.MCP.Command)
 	if cmd == "" {
@@ -297,6 +319,20 @@ func (m *Manifest) validateMCP(dir string) error {
 	}
 	if len(m.MCP.Env) > 64 {
 		return fmt.Errorf("mcp.env 超过 64 项")
+	}
+	if len(m.MCP.HTTPHosts) > 16 {
+		return fmt.Errorf("mcp.http_hosts 超过 16 项")
+	}
+	seenHost := map[string]bool{}
+	for _, h := range m.MCP.HTTPHosts {
+		h = strings.ToLower(strings.TrimSpace(h))
+		if !validHTTPHost(h) {
+			return fmt.Errorf("mcp.http_hosts 含非法主机：%q", h)
+		}
+		if seenHost[h] {
+			return fmt.Errorf("mcp.http_hosts 重复：%s", h)
+		}
+		seenHost[h] = true
 	}
 	cwd := strings.TrimSpace(m.MCP.Cwd)
 	if cwd == "" {

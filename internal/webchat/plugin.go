@@ -330,6 +330,10 @@ func (b *Backend) pluginView() map[string]interface{} {
 				item["permission_details"] = plugin.PermissionInfos(m.Permissions)
 				item["permission_summary"] = plugin.PermissionSummary(m.Permissions)
 				item["dependencies"] = m.Dependencies
+				wasm, caps, hosts := plugin.WASMCapabilities(m)
+				item["wasm"] = wasm
+				item["capabilities"] = caps
+				item["http_hosts"] = hosts
 			}
 			if st, ok := status[plugin.MCPServerName(rec.ID)]; ok {
 				item["connected"] = st.Alive
