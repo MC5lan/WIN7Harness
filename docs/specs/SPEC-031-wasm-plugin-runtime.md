@@ -55,6 +55,16 @@ WASM 插件仍通过 stdin/stdout 交换 MCP JSON-RPC，但默认**没有 WASI**
 - 每次调用有内存上限、指令/燃料上限、墙钟超时；超时终止实例。
 - 工具输出仍受 12 KB 预算、不可信内容边界和 artifact 落盘约束。
 
+## Spike 结果（2026-12-11）
+
+- `wazero` v1.6.0（Apache-2.0）在 Go 1.20.14 下编译通过；`depguard` 通过。
+- 最小模块在宿主 Windows amd64/386 和 **Win7 SP1 x64 VM 的 amd64/386（WOW64）** 上均运行成功；单文件约 5 MB。
+- 主仓库已加入依赖，并新增 `internal/pluginwasm`：
+  - WASI preview1，仅 stdin/stdout/stderr；没有文件系统、环境变量或网络
+  - 支持线性内存上限、context 取消与超时
+  - 目前没有宿主能力函数，也没有接入 MCP/插件清单
+- 依赖已按 ADR-014 批准；**MCP 集成、能力接口、清单 `runtime` 字段和 UI 仍未实现**。
+
 ## 验收标准（草案）
 
 - [ ] AC-1：模块校验失败、导入未允许的函数、超过内存/燃料/时间上限时被拒绝，主程序不崩溃。

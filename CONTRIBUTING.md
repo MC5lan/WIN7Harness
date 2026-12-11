@@ -13,7 +13,7 @@
 5. **只使用 Win7 SP1 存在的 Win32 API**。`internal/win32/` 下的 syscall 声明、
    `LazyDLL` 加载名、结构体布局一律不改。新增 API 前先看
    [docs/win32-api-notes.md](docs/win32-api-notes.md)。
-6. **不新增第三方依赖**。确有必要时先跑 `go run ./cmd/depguard`，并在 PR 中单独说明理由。
+6. **新增第三方依赖必须先过 `go run ./cmd/depguard`，并有 ADR/PR 单独说明理由**。当前已批准 `wazero`（Apache-2.0，ADR-014）；不要自行再加别的依赖。
 7. **不改 `.gitattributes` 的行尾规则**：`*.bat/*.cmd/*.ps1/*.txt` = CRLF，
    `*.sh/*.go/*.md` = LF。
 8. **不改更新签名的 payload 结构**。`core.canonicalManifestPayload` 的字段集合与顺序
