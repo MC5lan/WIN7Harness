@@ -7,7 +7,7 @@
 
 | ADR | 标题 | 状态 |
 | --- | --- | --- |
-| ADR-001 | 主引擎选用独立 Chromium 109，WebView2 降为适配器 | Accepted（x64 已实测启动） |
+| ADR-001 | 主引擎选用独立 Chromium 109，WebView2 降为适配器 | Accepted（x64 已实测启动 + 能力矩阵回填） |
 | ADR-002 | Chromium 109 二进制采用"内置随包 + 外部路径覆盖" | Accepted |
 | ADR-003 | 新建平行核心包，冻结现有 `manager.go`/`CDPConn` | Accepted |
 | ADR-004 | CDP 传输层从"单 target 直连"改为"browser 级连接 + sessionId 路由" | Accepted |
@@ -47,7 +47,25 @@
   启动后 `GET /json/version` 返回 `{"Browser":"HeadlessChrome/109.0.5414.0","Protocol-Version":"1.3"}`。
 - 对照：`1070525` 的构建是 `110.0.5415.0`——V8 分支号不能用来推断里程碑，
   必须读 chrome.exe 版本资源（fetch 脚本已内置版本闸门）。
-- 能力矩阵仍待 SPEC-016：`go run ./cmd/cdp_probe -base http://127.0.0.1:9222 -out docs`
+- 能力矩阵（2026-12-11，落盘 `docs/cdp-capability-matrix.{json,md}`）：
+  - 命令：`dist\chromium109\x64\chrome.exe --headless --site-per-process --remote-debugging-port=9222 --user-data-dir=%TEMP%\w7h109 about:blank`，
+    然后 `go run ./cmd/cdp_probe -base http://127.0.0.1:9222 -out docs -probe=all -url http://127.0.0.1:18080/oopif.html`。
+  - 结论：`/json/protocol` 声明 46 个域、541 个 method；14 个关键方法全部 `supported`，包括
+    `Target.createBrowserContext` / `disposeBrowserContext`（真实创建并销毁）、`Target.setAutoAttach(flatten:true)`、
+    `Page.createIsolatedWorld`、`DOM.getDocument(pierce:true)`、`Page.printToPDF`（含 `transferMode=ReturnAsStream`）、
+    `Fetch.enable`、`Network.getAllCookies`、`Page.startScreencast`。
+  - OOPIF：跨 site iframe 会作为独立 `iframe` target 出现在 `targetCreated` / `Target.getTargets`；
+    `Target.attachToTarget(flatten=false)` 后经 `Target.sendMessageToTarget` 在子 session 建 isolated world 成功（1/1）。
+    本机 loopback fixture（`127.0.0.1` vs `[::1]`）需要 chrome 加 `--site-per-process` 才产生 OOPIF。
+  - browser 级 auto-attach 在 109 **只接受 flatten=true**（`flatten=false` 返回
+    `-32602 Only flatten protocol is supported with browser level auto-attach`）→ M2 必须实现顶层 `sessionId` 路由（ADR-004），
+    不能依赖 `sendMessageToTarget`。
+  - `Page.printToPDF` 的 `transferMode=ReturnAsStream` 在 109 可用（原未决问题关闭）。
+- WebView2 侧（2026-12-11，落盘 `docs/cdp-capability-matrix-webview2.{json,md}`）：
+  - 命令：`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9223 --remote-debugging-address=127.0.0.1"` 启动
+    `cmd/webview2probe -runtime <dir>`，再 `go run ./cmd/cdp_probe -engine webview2 -base http://127.0.0.1:9223 -out docs -probe=all -url ...`。
+  - 结论：go-webview2 host **会暴露 browser 级 `webSocketDebuggerUrl`**；本机为常青版 `Edg/158.0.4370.61`（非 Fixed 109），
+    关键方法同样全部 `supported`。Fixed 109 运行时用 `scripts/fetch_webview2.ps1` 获取后在 Win7 侧复测（SPEC-019）。
 
 ---
 
