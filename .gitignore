@@ -58,5 +58,8 @@ release/SHA256SUMS-*.txt
 # 示例构建输出（含本机生成的私钥/ZIP）
 /docs/examples/build/
 
+# WASM MCP 测试模块的 Rust 构建目录
+/internal/pluginwasm/testdata/mcp-echo/target/
+
 # Chromium 109 独立运行时（由 scripts/fetch_chromium109.ps1 下载）
 /third_party/chromium109/runtime/
