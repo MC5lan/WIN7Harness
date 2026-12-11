@@ -156,4 +156,4 @@
 | 2026-12-11 | ADR-014/015：WASM 若实现选纯 Go wazero（待 depguard 与 Win7 双架构 spike）；registry 服务端选单二进制 Go + bbolt + 本地磁盘 + GitHub OAuth |
 | 2026-12-11 | wazero v1.6.0 spike 通过：Go 1.20、宿主 amd64/386、Win7 SP1 VM amd64/386；依赖已入主仓库，`internal/pluginwasm` 提供无文件/网络/环境变量的 WASI 沙箱与超时。MCP 集成仍未完成 |
 | 2026-12-11 | WASM 宿主模式 `--wasm-host` 接入：`.wasm` 插件由宿主沙箱启动；新增 Rust WASI MCP echo 模块与 `TestMCPServerOverWASM`，Win7 amd64/386 的 hello WASI 与 MCP JSON-RPC 均通过 |
-| 2026-12-11 | WASM 显式能力函数 `harness.log/read_file/write_file` 落地：默认拒绝，读写限工作区并解析链接；Rust 能力模块 + `TestCapabilityHostFunctions`（含路径穿越拒绝），Win7 amd64/386 实测。HTTP 能力、燃料上限、权限确认/UI 仍未完成 |
+| 2026-12-11 | WASM 显式能力函数 `harness.log/read_file/write_file/http_get` 落地：默认拒绝，读写限工作区并解析链接，HTTP 需域名白名单；Rust 能力模块 + `TestCapabilityHostFunctions`（含路径穿越/白名单拒绝），Win7 amd64/386 实测。燃料上限、权限确认/UI 仍未完成 |
