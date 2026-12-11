@@ -27,6 +27,34 @@ type InstallPreview struct {
 	Runtimes          []RuntimeStatus  `json:"runtimes,omitempty"`
 	RuntimeIssues     []string         `json:"runtime_issues,omitempty"`
 	Warning           string           `json:"warning"`
+	WASM              bool             `json:"wasm,omitempty"`
+	Capabilities      []string         `json:"capabilities,omitempty"`
+	HTTPHosts         []string         `json:"http_hosts,omitempty"`
+}
+
+// WASMCapabilities 把清单的 WASM 能力映射成可读摘要，供预览/启用确认共用。
+func WASMCapabilities(m *Manifest) (wasm bool, caps []string, httpHosts []string) {
+	if m == nil || !strings.HasSuffix(strings.ToLower(strings.TrimSpace(m.MCP.Command)), ".wasm") {
+		return false, nil, nil
+	}
+	if hasPermission(m.Permissions, "fs.read") {
+		caps = append(caps, "读取工作区文件")
+	}
+	if hasPermission(m.Permissions, "fs.write") {
+		caps = append(caps, "写入工作区文件")
+	}
+	if hasPermission(m.Permissions, "net.http") {
+		if len(m.MCP.HTTPHosts) > 0 {
+			caps = append(caps, "访问白名单网络")
+			httpHosts = append([]string(nil), m.MCP.HTTPHosts...)
+		} else {
+			caps = append(caps, "网络（未配置白名单，暂不开放）")
+		}
+	}
+	if hasPermission(m.Permissions, "env.read") {
+		caps = append(caps, "读取环境变量（当前 WASM 未开放）")
+	}
+	return true, caps, httpHosts
 }
 
 func previewFromManifest(m *Manifest, fp string, verified bool) *InstallPreview {
@@ -44,6 +72,7 @@ func previewFromManifest(m *Manifest, fp string, verified bool) *InstallPreview 
 	}
 	args := make([]string, len(m.MCP.Args))
 	copy(args, m.MCP.Args)
+	wasm, caps, hosts := WASMCapabilities(m)
 	return &InstallPreview{
 		ID:                m.ID,
 		Name:              m.Name,
@@ -57,6 +86,9 @@ func previewFromManifest(m *Manifest, fp string, verified bool) *InstallPreview 
 		Args:              args,
 		Dependencies:      deps,
 		Warning:           warning,
+		WASM:              wasm,
+		Capabilities:      caps,
+		HTTPHosts:         hosts,
 	}
 }
 

@@ -88,7 +88,12 @@ func MCPSpecWithWorkspace(rec core.PluginConfig, workspace string) (core.MCPServ
 		if hasPermission(m.Permissions, "fs.write") {
 			args = append(args, "--allow-write")
 		}
-		// net.http 需要域名白名单；在清单字段定下来之前不自动开放。
+		if hasPermission(m.Permissions, "net.http") {
+			if len(m.MCP.HTTPHosts) == 0 {
+				return core.MCPServer{}, fmt.Errorf("插件 %s：声明 net.http 时必须提供 mcp.http_hosts", m.ID)
+			}
+			args = append(args, "--allow-http", "--http-hosts", strings.Join(m.MCP.HTTPHosts, ","))
+		}
 		spec.Args = args
 	}
 	return spec, nil
