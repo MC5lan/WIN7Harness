@@ -86,6 +86,11 @@ type Client struct {
 	seq    int64
 	closed bool
 
+	// waitOnce 保证 exec.Cmd.Wait 只调用一次。Close/reap 都可能收尸，
+	// 并发或重复 Wait 会破坏 Cmd 内部状态（Win7 amd64 上表现为退出时堆损坏）。
+	waitOnce sync.Once
+	waitDone chan struct{}
+
 	// job 与 jobOK：子进程挂到 KILL_ON_JOB_CLOSE 的 Job Object（Windows）。
 	// 父进程崩溃/退出时 Windows 自动杀整棵进程树，避免孤儿 MCP 常驻。
 	job   uintptr
@@ -477,11 +482,7 @@ func (c *Client) reap(timeout time.Duration) error {
 	if c.cmd == nil {
 		return nil
 	}
-	done := make(chan struct{})
-	core.SafeGo("mcp/client.go:reap", func() {
-		_ = c.cmd.Wait()
-		close(done)
-	})
+	done := c.waitProcess()
 	select {
 	case <-done:
 	case <-time.After(timeout):
@@ -512,8 +513,7 @@ func (c *Client) Close() error {
 	}
 	// 先等 3 秒自行退出（多数 MCP 收到 stdin 关闭后会自己退），
 	// 3 秒没退就收整棵树，最后统一收尸并关 Job。
-	done := make(chan struct{})
-	core.SafeGo("mcp/client.go:close", func() { _ = c.cmd.Wait(); close(done) })
+	done := c.waitProcess()
 	select {
 	case <-done:
 		if c.job != 0 {
@@ -525,6 +525,24 @@ func (c *Client) Close() error {
 		c.killTree()
 		return c.reap(3 * time.Second)
 	}
+}
+
+// waitProcess 启动且只启动一次 Wait，返回其完成信号。
+// Close 与 reap 共享同一个信号，避免重复 Wait 竞争 exec.Cmd 内部状态。
+func (c *Client) waitProcess() <-chan struct{} {
+	if c.cmd == nil {
+		ch := make(chan struct{})
+		close(ch)
+		return ch
+	}
+	c.waitOnce.Do(func() {
+		c.waitDone = make(chan struct{})
+		core.SafeGo("mcp/client.go:wait", func() {
+			_ = c.cmd.Wait()
+			close(c.waitDone)
+		})
+	})
+	return c.waitDone
 }
 
 // Alive 连接是否仍可用。
