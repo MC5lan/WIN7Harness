@@ -7,6 +7,8 @@ Windows 7 SP1 x86/x64 是产品承诺的核心，但 GitHub Actions 的 `windows
 - 一台 Win7 SP1 真机或 VM 定时跑 `scripts/win7_validation.ps1`；
 - 报告 JSON/Markdown 落在本机目录，按需复制到共享盘/发布附件。
 
+当前范围：原生 32 位 Win7 已明确跳过，不作为验证要求；386 产物在 Win7 x64 的 WOW64 上验证。
+
 ## 覆盖范围
 
 `scripts/win7_validation.ps1` 会做：

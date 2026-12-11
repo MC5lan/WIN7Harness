@@ -208,7 +208,7 @@ The static Go exe owns config, sessions, tools and the agent loop; WebView2 is o
 | :--- | :--- |
 | Windows 7 SP1 x64 native | ✅ amd64 build, UI probe, selftest, tray and installer tested |
 | Windows 7 SP1 x64 + WOW64 | ✅ 386 build, WebView2 x86, UI probe and selftest tested |
-| Native 32-bit Windows 7 SP1 | ⚠️ Build and compatibility work done; native x86 VM not yet available |
+| Native 32-bit Windows 7 SP1 | ⏭ Explicitly skipped (not in the project validation baseline); the 386 build is tested under WOW64 on Win7 x64 |
 | Windows 10 / 11 | ✅ Same binaries |
 
 Suggested updates: KB2533623, KB4474419, KB4490628, KB3140245 (TLS / root certificates / updates).
