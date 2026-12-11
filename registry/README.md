@@ -115,6 +115,28 @@ go run ./cmd/registryadmin list
 
 `add` 会从 ZIP 读取清单与作者签名，校验作者签名，计算整包 SHA256/size，再写 `index.json` 和 `index.sig.json`。`-key-id` 默认 `official`；使用官方 key_id 时会校验私钥指纹与内置公钥一致。
 
+## Registry 服务（MVP）
+
+`cmd/registryserve` 提供上传/审核/审计的最小后端；它不持有索引私钥。
+
+```powershell
+go run ./cmd/registryserve `
+  -addr 127.0.0.1:8092 `
+  -data registry-data `
+  -public registry `
+  -public-url https://your.host/registry `
+  -admin-token dev-token `
+  -maintainers your-github-login
+```
+
+- 上传：`POST /api/v1/submissions`（multipart `zip`，Authorization: Bearer）
+- 列表/详情：`GET /api/v1/submissions`
+- 审核：`POST /api/v1/submissions/{id}/review`，JSON `{"decision":"approve","reason":"..."}`
+- 审计：`GET /api/v1/audit`
+- 审核通过只把包放进 `plugins/` 并写 `pending.json`；之后用 `registryadmin add` 更新并签名索引。
+- GitHub OAuth 需配置 `-github-client-id` / `-github-client-secret` / `-base-url`；当前 MVP 优先用 Bearer token 做本地与自动化。
+- 限流、病毒扫描、备份恢复和 OAuth 生产联调仍未实现。
+
 ## 新增插件
 
 1. 按 [插件开发指南](../docs/plugin-development.md) 打包并签名；作者私钥不能入库。

@@ -18,6 +18,11 @@
 - **缺失依赖一键安装**：市场预览新增「安装缺失依赖」，按拓扑顺序安装并启用依赖，失败回滚本次新增；版本冲突、跨源和依赖环仍拒绝。插件 CLI 仍未排期。
 - **边界**：插件不是沙箱；清单签名不覆盖代码；官方市场目前只有 `example-echo` 示例插件，registry 运营后台/自助上传未建。
 
+### Registry 服务（未发版）
+
+- **MVP 后端**：新增 `cmd/registryserve` + `internal/registryservice`：bbolt 元数据/审计、隔离区上传、签名校验、维护者审核、公开索引与插件下载、可选 GitHub OAuth。索引签名仍由离线 `registryadmin` 完成。
+- **边界**：限流、病毒扫描、备份恢复与 OAuth 生产联调尚未实现。
+
 ### WASM 沙箱（未发版）
 
 - **wazero 接入**：按 ADR-014 新增纯 Go `wazero` v1.6.0 依赖，新增 `internal/pluginwasm`：WASI 仅 stdin/stdout/stderr，无文件系统/环境变量/网络，支持内存上限与超时。已通过 Go 1.20、宿主 amd64/386 与 Win7 amd64/386 spike；MCP 集成尚未完成。
