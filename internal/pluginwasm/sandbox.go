@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,6 +42,9 @@ type Options struct {
 	// AllowRead / AllowWrite 显式开放 harness.read_file / harness.write_file。
 	AllowRead  bool
 	AllowWrite bool
+	// AllowHTTP 开放 harness.http_get；HTTPHosts 是必需的域名白名单。
+	AllowHTTP bool
+	HTTPHosts []string
 }
 
 // Result 是一次沙箱执行的退出结果。
@@ -108,6 +113,11 @@ func Run(ctx context.Context, wasm []byte, opts Options) (*Result, error) {
 		dataPtr, dataLen := api.DecodeU32(stack[2]), api.DecodeU32(stack[3])
 		stack[0] = api.EncodeI32(writeFileCapability(m, opts, pathPtr, pathLen, dataPtr, dataLen))
 	}), []api.ValueType{api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32}, []api.ValueType{api.ValueTypeI32}).Export("write_file")
+	harness.NewFunctionBuilder().WithGoModuleFunction(api.GoModuleFunc(func(c context.Context, m api.Module, stack []uint64) {
+		urlPtr, urlLen := api.DecodeU32(stack[0]), api.DecodeU32(stack[1])
+		outPtr, outCap := api.DecodeU32(stack[2]), api.DecodeU32(stack[3])
+		stack[0] = api.EncodeI32(httpGetCapability(c, m, opts, urlPtr, urlLen, outPtr, outCap))
+	}), []api.ValueType{api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32}, []api.ValueType{api.ValueTypeI32}).Export("http_get")
 	if _, err := harness.Instantiate(ctx); err != nil {
 		return nil, fmt.Errorf("初始化能力宿主失败：%w", err)
 	}
@@ -187,6 +197,64 @@ func writeFileCapability(m api.Module, opts Options, pathPtr, pathLen, dataPtr, 
 		return -4
 	}
 	return 0
+}
+
+func httpGetCapability(ctx context.Context, m api.Module, opts Options, urlPtr, urlLen, outPtr, outCap uint32) int32 {
+	if !opts.AllowHTTP {
+		return -1
+	}
+	raw, ok := readGuestString(m, urlPtr, urlLen)
+	if !ok {
+		return -2
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return -2
+	}
+	if !hostAllowed(u.Hostname(), opts.HTTPHosts) {
+		return -2
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+	if err != nil {
+		return -2
+	}
+	resp, err := core.NetworkHTTPClient(10 * time.Second).Do(req)
+	if err != nil {
+		return -3
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return -4
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, int64(outCap)+1))
+	if err != nil {
+		return -5
+	}
+	if uint32(len(data)) > outCap || !m.Memory().Write(outPtr, data) {
+		return -5
+	}
+	return int32(len(data))
+}
+
+// hostAllowed 支持精确主机和 *.example.com 通配；空列表一律拒绝。
+func hostAllowed(host string, patterns []string) bool {
+	host = strings.ToLower(strings.TrimSpace(host))
+	if host == "" {
+		return false
+	}
+	for _, p := range patterns {
+		p = strings.ToLower(strings.TrimSpace(p))
+		if p == "" {
+			continue
+		}
+		if p == host {
+			return true
+		}
+		if strings.HasPrefix(p, "*.") && strings.HasSuffix(host, p[1:]) {
+			return true
+		}
+	}
+	return false
 }
 
 func readGuestString(m api.Module, ptr, n uint32) (string, bool) {
