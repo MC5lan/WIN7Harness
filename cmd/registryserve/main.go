@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -33,6 +34,14 @@ func main() {
 	scannerArgs := flag.String("scanner-args", "%FILE%", "扫描参数，%FILE% 替换为 ZIP 路径")
 	requiredApprovals := flag.Int("required-approvals", 1, "发布前需要的最少维护者批准数")
 	flag.Parse()
+
+	// 优先用环境变量，避免 client secret 出现在命令行历史和进程列表里。
+	if strings.TrimSpace(*githubID) == "" {
+		*githubID = strings.TrimSpace(os.Getenv("GITHUB_CLIENT_ID"))
+	}
+	if strings.TrimSpace(*githubSecret) == "" {
+		*githubSecret = strings.TrimSpace(os.Getenv("GITHUB_CLIENT_SECRET"))
+	}
 
 	if *backup != "" {
 		if err := registryservice.Backup(*dataDir, *publicDir, *backup); err != nil {

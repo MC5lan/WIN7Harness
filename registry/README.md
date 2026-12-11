@@ -134,7 +134,7 @@ go run ./cmd/registryserve `
 - 审核：`POST /api/v1/submissions/{id}/review`，JSON `{"decision":"approve","reason":"..."}`
 - 审计：`GET /api/v1/audit`
 - 审核通过只把包放进 `plugins/` 并写 `pending.json`；之后用 `registryadmin add` 更新并签名索引。
-- GitHub OAuth 需配置 `-github-client-id` / `-github-client-secret` / `-base-url`；当前 MVP 优先用 Bearer token 做本地与自动化。
+- GitHub OAuth 需配置 `-github-client-id` / `-github-client-secret` / `-base-url`，或设置 `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`（推荐，避免密钥进命令行历史）；当前 MVP 也支持 Bearer token 做本地与自动化。
 - 已带每 IP 限流、上传大小限制、可配置扫描钩子（`-scanner-exe` / `-scanner-args`）和备份/恢复：
 
   ```powershell
