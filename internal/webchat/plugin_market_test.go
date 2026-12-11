@@ -400,6 +400,52 @@ func TestPluginMarketInstallDepsNoSteps(t *testing.T) {
 	}
 }
 
+func TestPluginMarketFallsBackToMirror(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	t.Setenv("NO_PROXY", "127.0.0.1,localhost")
+	zipBytes, authorPub := testMarketPackage(t)
+
+	var mirrorIndex, mirrorSig []byte
+	var mirrorKeys map[string]string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/plugin.zip", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(zipBytes) })
+	mux.HandleFunc("/index.json", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(mirrorIndex) })
+	mux.HandleFunc("/index.sig.json", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(mirrorSig) })
+	mirror := httptest.NewServer(mux)
+	defer mirror.Close()
+	mirrorIndex, mirrorSig, mirrorKeys = testMarketIndex(t, mirror.URL+"/plugin.zip", zipBytes, authorPub)
+
+	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	}))
+	defer primary.Close()
+
+	oldURL, oldMirror := plugin.DefaultIndexURL, plugin.DefaultIndexMirrorURL
+	plugin.DefaultIndexURL = primary.URL + "/index.json"
+	plugin.DefaultIndexMirrorURL = mirror.URL + "/index.json"
+	defer func() { plugin.DefaultIndexURL, plugin.DefaultIndexMirrorURL = oldURL, oldMirror }()
+
+	cfg := &core.Config{
+		PluginIndexURL:  primary.URL + "/index.json",
+		PluginIndexKeys: []core.PluginIndexKey{{KeyID: "market", Pubkey: mirrorKeys["market"]}},
+	}
+	b := &Backend{cfg: cfg, runtimes: map[string]*sessionRuntime{}}
+	if _, err := b.pluginMarketRefresh(); err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		c, _ := plugin.LoadVerifiedCachedIndex(plugin.TrustedIndexKeys(cfg), false)
+		if c != nil && c.Meta.URL == mirror.URL+"/index.json" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("mirror was not used; cache=%+v", c)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 func TestPluginIndexSaveAndReset(t *testing.T) {
 	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
 	_, authorPub := testMarketPackage(t)
