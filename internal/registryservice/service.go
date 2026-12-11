@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"mime/multipart"
 	"net"
 	"net/http"
@@ -642,6 +643,7 @@ func (s *Service) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 	_ = s.putJSON(bucketUsers, strings.ToLower(login), map[string]string{
 		"login": login, "last_seen": time.Now().UTC().Format(time.RFC3339),
 	})
+	log.Printf("github oauth login: %s", login)
 	s.setSession(w, login)
 	http.Redirect(w, r, "/", http.StatusFound)
 }
