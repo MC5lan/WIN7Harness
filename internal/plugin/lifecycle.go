@@ -53,6 +53,24 @@ func MCPSpec(rec core.PluginConfig) (core.MCPServer, error) {
 	if cmd != "" && !filepath.IsAbs(cmd) && (isRelativeCommand(cmd) || strings.ContainsAny(cmd, `/\`)) {
 		spec.Command = filepath.Join(base, filepath.FromSlash(cmd))
 	}
+	if strings.HasSuffix(strings.ToLower(spec.Command), ".wasm") {
+		if len(spec.Args) > 0 {
+			return core.MCPServer{}, fmt.Errorf("插件 %s：WASM 插件暂不支持 mcp.args", m.ID)
+		}
+		if len(spec.Env) > 0 {
+			return core.MCPServer{}, fmt.Errorf("插件 %s：WASM 插件不暴露 mcp.env（能力需由宿主显式注入）", m.ID)
+		}
+		exe, err := os.Executable()
+		if err != nil {
+			return core.MCPServer{}, fmt.Errorf("插件 %s：定位宿主程序失败：%w", m.ID, err)
+		}
+		wasmPath := spec.Command
+		if !filepath.IsAbs(wasmPath) {
+			wasmPath = filepath.Join(base, filepath.FromSlash(wasmPath))
+		}
+		spec.Command = exe
+		spec.Args = []string{"--wasm-host", wasmPath}
+	}
 	return spec, nil
 }
 

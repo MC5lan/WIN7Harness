@@ -32,6 +32,11 @@ func main() {
 	if len(os.Args) >= 2 && os.Args[1] == "--browser-host" {
 		os.Exit(browser.RunHostCLI(os.Args[2:]))
 	}
+	// --wasm-host 是 WASM 插件的 stdio 宿主：在受限 wazero 沙箱里运行模块，
+	// 由主进程的 MCP 客户端像普通子进程一样驱动。
+	if len(os.Args) >= 2 && os.Args[1] == "--wasm-host" {
+		os.Exit(runWasmHost(os.Args[2:]))
+	}
 
 	// 自定义绘制的窗口要响应 WM_GETOBJECT，oleacc 的 LresultFromObject
 	// 依赖当前线程初始化 COM（STA）；ShellExecute 也走同一套。

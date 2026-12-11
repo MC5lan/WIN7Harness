@@ -185,6 +185,44 @@ func TestPlanDependencyInstallCycleAndVersionConflict(t *testing.T) {
 	}
 }
 
+func TestMCPSpecWasmUsesStdioHost(t *testing.T) {
+	_ = newTestConfig(t)
+	dir := VersionDir("wasm-plugin", "1.0.0")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := map[string]interface{}{
+		"schema_version": 1, "id": "wasm-plugin", "name": "WASM", "version": "1.0.0",
+		"description": "test", "author": "tester", "api_version": 1,
+		"min_app_version": "3.7.0", "permissions": []string{"process.exec"},
+		"mcp": map[string]interface{}{"command": ".\\plugin.wasm", "args": []string{}, "env": []string{}, "cwd": "."},
+	}
+	raw, _ := json.Marshal(manifest)
+	if err := os.WriteFile(filepath.Join(dir, ManifestFile), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "plugin.wasm"), []byte{0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	spec, err := MCPSpec(core.PluginConfig{ID: "wasm-plugin", Version: "1.0.0"})
+	if err != nil {
+		t.Fatalf("MCPSpec: %v", err)
+	}
+	exe, _ := os.Executable()
+	wantModule := filepath.Join(dir, "plugin.wasm")
+	if spec.Command != exe || len(spec.Args) != 2 || spec.Args[0] != "--wasm-host" || spec.Args[1] != wantModule {
+		t.Fatalf("spec=%+v exe=%q module=%q", spec, exe, wantModule)
+	}
+
+	// WASM 插件不暴露 mcp.args / mcp.env。
+	manifest["mcp"].(map[string]interface{})["args"] = []string{"x"}
+	raw, _ = json.Marshal(manifest)
+	_ = os.WriteFile(filepath.Join(dir, ManifestFile), raw, 0o644)
+	if _, err := MCPSpec(core.PluginConfig{ID: "wasm-plugin", Version: "1.0.0"}); err == nil || !strings.Contains(err.Error(), "mcp.args") {
+		t.Fatalf("args error=%v", err)
+	}
+}
+
 func TestCheckDependenciesCycle(t *testing.T) {
 	cfg := newTestConfig(t)
 	installTestPlugin(t, cfg, "a-plugin", "1.0.0", true, []Dependency{{ID: "b-plugin", Version: "^1.0"}})
