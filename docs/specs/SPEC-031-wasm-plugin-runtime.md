@@ -62,12 +62,13 @@ WASM 插件仍通过 stdin/stdout 交换 MCP JSON-RPC，但默认**没有 WASI**
 - 主仓库已加入依赖，并新增 `internal/pluginwasm`：
   - WASI preview1，仅 stdin/stdout/stderr；没有文件系统、环境变量或网络
   - 支持线性内存上限、context 取消与超时
-  - 目前没有宿主能力函数，也没有接入 MCP/插件清单
+  - 显式能力宿主函数 `harness.log` / `harness.read_file` / `harness.write_file`；默认全部拒绝，读写必须显式开启并限定在工作区内
 - 依赖已按 ADR-014 批准。
 - 已接入 `--wasm-host` 宿主模式：清单 `mcp.command` 以 `.wasm` 结尾时，`MCPSpec` 改为启动宿主自身并传入 `--wasm-host <绝对路径>`；WASM 插件暂不接受 `mcp.args` / `mcp.env`。
 - Win7 SP1 x64 VM 上，amd64/386 宿主运行 hello WASI 模块均输出 `hello`，`WASM_EXIT=0`。
 - 新增真正的 WASI MCP 测试模块（`internal/pluginwasm/testdata/mcp-echo/`，Rust std-only echo 服务）与自动回归 `TestMCPServerOverWASM`：`initialize` / `tools/list` / `tools/call` JSON-RPC 往返通过；同一模块在 Win7 SP1 VM 的 amd64/386 上也通过 stdio 交互。
-- **仍未实现**：能力宿主函数、清单专用字段和 UI；WASM 插件目前默认无文件/网络/环境能力。
+- 新增能力测试模块（`internal/pluginwasm/testdata/capabilities/`，Rust std-only）与 `TestCapabilityHostFunctions`：读取工作区文件、写入结果、路径穿越拒绝、未授权能力返回拒绝码；Win7 SP1 VM 的 amd64/386 也实际完成读写。
+- **仍未实现**：HTTP 能力、燃料/指令计数、清单权限到宿主能力的映射、权限确认/快照和 UI；WASM 插件默认仍无文件/网络/环境能力。
 
 ## 验收标准（草案）
 
