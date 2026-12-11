@@ -70,6 +70,8 @@ type Options struct {
 	Scan func(path string) error
 	// RequiredApprovals 是发布前需要的不同维护者批准数；0 按 1 处理。
 	RequiredApprovals int
+	// ReviewSLA 是首次审核的目标时长；0 表示不计算到期时间。
+	ReviewSLA time.Duration
 }
 
 // Review 是一条审核记录。
@@ -82,23 +84,30 @@ type Review struct {
 
 // Submission is one uploaded plugin version awaiting review.
 type Submission struct {
-	ID           string   `json:"id"`
-	PluginID     string   `json:"plugin_id"`
-	Version      string   `json:"version"`
-	Name         string   `json:"name"`
-	Author       string   `json:"author"`
-	SHA256       string   `json:"sha256"`
-	Size         int64    `json:"size"`
-	Verified     bool     `json:"verified"`
-	Permissions  []string `json:"permissions,omitempty"`
-	Dependencies []string `json:"dependencies,omitempty"`
-	Notes        string   `json:"notes,omitempty"`
-	Status       string   `json:"status"` // pending | approved | rejected
-	AuthorLogin  string   `json:"author_login"`
-	CreatedAt    string   `json:"created_at"`
-	Reviews      []Review `json:"reviews,omitempty"`
-	ZipPath      string   `json:"-"`
-	PublicPath   string   `json:"public_path,omitempty"`
+	ID              string   `json:"id"`
+	PluginID        string   `json:"plugin_id"`
+	Version         string   `json:"version"`
+	Name            string   `json:"name"`
+	Author          string   `json:"author"`
+	SHA256          string   `json:"sha256"`
+	Size            int64    `json:"size"`
+	Verified        bool     `json:"verified"`
+	Permissions     []string `json:"permissions,omitempty"`
+	Dependencies    []string `json:"dependencies,omitempty"`
+	Notes           string   `json:"notes,omitempty"`
+	Status          string   `json:"status"` // pending | approved | rejected
+	AuthorLogin     string   `json:"author_login"`
+	CreatedAt       string   `json:"created_at"`
+	DueAt           string   `json:"due_at,omitempty"`
+	FirstReviewedAt string   `json:"first_reviewed_at,omitempty"`
+	Reviews         []Review `json:"reviews,omitempty"`
+	ZipPath         string   `json:"-"`
+	PublicPath      string   `json:"public_path,omitempty"`
+	// Replace 表示这是维护者对已发布版本的显式替换。
+	Replace         bool   `json:"replace,omitempty"`
+	ReplaceReason   string `json:"replace_reason,omitempty"`
+	PreviousSHA256  string `json:"previous_sha256,omitempty"`
+	ReplacedArchive string `json:"replaced_archive,omitempty"`
 }
 
 // AuditEntry is an append-only record of a privileged action.
@@ -235,6 +244,8 @@ func (s *Service) routes() http.Handler {
 	mux.HandleFunc("/api/v1/submissions", s.handleSubmissions)
 	mux.HandleFunc("/api/v1/submissions/", s.handleSubmission)
 	mux.HandleFunc("/api/v1/audit", s.handleAudit)
+	mux.HandleFunc("/api/v1/queue", s.handleQueue)
+	mux.HandleFunc("/api/v1/metrics", s.handleMetrics)
 	return mux
 }
 
@@ -243,9 +254,11 @@ func (s *Service) handleRoot(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	fmt.Fprintln(w, "WIN7 Harness plugin registry")
-	fmt.Fprintln(w, "index: /index.json")
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	s.renderRoot(w, r)
 }
 
 func (s *Service) handlePublicFile(name string) http.HandlerFunc {
@@ -282,13 +295,13 @@ func (s *Service) handleSubmissions(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, list)
 	case http.MethodPost:
-		s.handleUpload(w, r, login)
+		s.handleUpload(w, r, login, reviewer)
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
 }
 
-func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request, login string) {
+func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request, login string, reviewer bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes+1<<20)
 	if err := r.ParseMultipartForm(16 << 20); err != nil {
 		http.Error(w, "上传格式错误或超过大小限制："+err.Error(), http.StatusBadRequest)
@@ -345,10 +358,30 @@ func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request, login str
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	replace, replaceReason, previousSHA := false, "", ""
 	if idx != nil {
-		if _, _, exists := plugin.FindIndexVersion(idx, pv.ID, pv.Version); exists {
-			http.Error(w, fmt.Sprintf("%s %s 已在官方索引中", pv.ID, pv.Version), http.StatusConflict)
-			return
+		if _, existing, exists := plugin.FindIndexVersion(idx, pv.ID, pv.Version); exists {
+			if !reviewer || r.FormValue("replace") != "1" {
+				http.Error(w, fmt.Sprintf("%s %s 已在官方索引中（替换需维护者）", pv.ID, pv.Version), http.StatusConflict)
+				return
+			}
+			replaceReason = strings.TrimSpace(r.FormValue("replace_reason"))
+			expected := strings.TrimSpace(r.FormValue("expected_sha256"))
+			switch {
+			case replaceReason == "":
+				http.Error(w, "替换必须填写 replace_reason", http.StatusBadRequest)
+				return
+			case expected == "":
+				http.Error(w, "替换必须提供 expected_sha256", http.StatusBadRequest)
+				return
+			case !strings.EqualFold(expected, existing.SHA256):
+				http.Error(w, "expected_sha256 与当前索引版本不一致", http.StatusConflict)
+				return
+			case strings.EqualFold(sum, existing.SHA256):
+				http.Error(w, "替换包与当前版本相同", http.StatusBadRequest)
+				return
+			}
+			replace, previousSHA = true, existing.SHA256
 		}
 		for _, dep := range pv.Dependencies {
 			depID, constraint, _ := strings.Cut(dep, " ")
@@ -362,12 +395,21 @@ func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request, login str
 	for _, p := range pv.Permissions {
 		permCodes = append(permCodes, p.Code)
 	}
+	created := time.Now().UTC()
 	sub := Submission{
 		ID: id, PluginID: pv.ID, Version: pv.Version, Name: pv.Name, Author: pv.Author,
 		SHA256: sum, Size: size, Verified: pv.Verified,
 		Permissions: permCodes, Dependencies: append([]string(nil), pv.Dependencies...),
 		Notes: notes, Status: "pending", AuthorLogin: login,
-		CreatedAt: time.Now().UTC().Format(time.RFC3339), ZipPath: zipPath,
+		CreatedAt: created.Format(time.RFC3339), ZipPath: zipPath,
+	}
+	if s.opts.ReviewSLA > 0 {
+		sub.DueAt = created.Add(s.opts.ReviewSLA).Format(time.RFC3339)
+	}
+	if replace {
+		sub.Replace = true
+		sub.ReplaceReason = replaceReason
+		sub.PreviousSHA256 = previousSHA
 	}
 	if header != nil && header.Filename != "" {
 		sub.Notes = strings.TrimSpace(sub.Notes + " [" + filepath.Base(header.Filename) + "]")
@@ -441,6 +483,9 @@ func (s *Service) handleReview(w http.ResponseWriter, r *http.Request, id, login
 		return
 	}
 	reason := strings.TrimSpace(body.Reason)
+	if sub.FirstReviewedAt == "" {
+		sub.FirstReviewedAt = time.Now().UTC().Format(time.RFC3339)
+	}
 	for _, rv := range sub.Reviews {
 		if rv.Reviewer == login && rv.Decision == decision {
 			http.Error(w, "你已经对此提交做过相同决定", http.StatusConflict)
@@ -459,6 +504,28 @@ func (s *Service) handleReview(w http.ResponseWriter, r *http.Request, id, login
 		if src == "" {
 			// ZipPath 不进 JSON/数据库；按提交 ID 从隔离区恢复。
 			src = filepath.Join(s.opts.DataDir, "quarantine", id+".zip")
+		}
+		if sub.Replace {
+			// 先归档当前公开包，替换失败也能恢复。
+			if _, err := os.Stat(dst); err != nil {
+				http.Error(w, "当前公开包不存在，拒绝替换："+err.Error(), http.StatusConflict)
+				return
+			}
+			archiveDir := filepath.Join(s.opts.PublicDir, "replaced")
+			if err := os.MkdirAll(archiveDir, 0o755); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			suffix := sub.PreviousSHA256
+			if len(suffix) > 12 {
+				suffix = suffix[:12]
+			}
+			archive := filepath.Join(archiveDir, sub.PluginID+"-"+sub.Version+"-"+suffix+".zip")
+			if err := copyFile(dst, archive); err != nil {
+				http.Error(w, "归档旧插件包失败："+err.Error(), http.StatusInternalServerError)
+				return
+			}
+			sub.ReplacedArchive = archive
 		}
 		if err := copyFile(src, dst); err != nil {
 			http.Error(w, "复制插件包失败："+err.Error(), http.StatusInternalServerError)
@@ -500,6 +567,86 @@ func (s *Service) handleAudit(w http.ResponseWriter, r *http.Request) {
 		})
 	})
 	writeJSON(w, http.StatusOK, entries)
+}
+
+func (s *Service) handleQueue(w http.ResponseWriter, r *http.Request) {
+	_, reviewer, ok := s.currentUser(r)
+	if !ok || !reviewer {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	list, err := s.listSubmissions("", true)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	now := time.Now()
+	out := make([]map[string]interface{}, 0)
+	for _, sub := range list {
+		if sub.Status != "pending" {
+			continue
+		}
+		created, _ := time.Parse(time.RFC3339, sub.CreatedAt)
+		due, _ := time.Parse(time.RFC3339, sub.DueAt)
+		out = append(out, map[string]interface{}{
+			"id": sub.ID, "plugin_id": sub.PluginID, "version": sub.Version,
+			"author_login": sub.AuthorLogin, "created_at": sub.CreatedAt, "due_at": sub.DueAt,
+			"age_seconds": int(now.Sub(created).Seconds()),
+			"overdue":     !due.IsZero() && now.After(due),
+			"approvals":   distinctApprovals(sub.Reviews),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i]["created_at"].(string) < out[j]["created_at"].(string)
+	})
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Service) handleMetrics(w http.ResponseWriter, r *http.Request) {
+	_, reviewer, ok := s.currentUser(r)
+	if !ok || !reviewer {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	list, err := s.listSubmissions("", true)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	now := time.Now()
+	pending, overdue, reviewed := 0, 0, 0
+	var oldest time.Duration
+	var totalReview time.Duration
+	for _, sub := range list {
+		created, _ := time.Parse(time.RFC3339, sub.CreatedAt)
+		if sub.Status == "pending" {
+			pending++
+			if age := now.Sub(created); age > oldest {
+				oldest = age
+			}
+			if due, _ := time.Parse(time.RFC3339, sub.DueAt); !due.IsZero() && now.After(due) {
+				overdue++
+			}
+		}
+		if sub.FirstReviewedAt != "" {
+			first, _ := time.Parse(time.RFC3339, sub.FirstReviewedAt)
+			if !created.IsZero() && !first.IsZero() {
+				reviewed++
+				totalReview += first.Sub(created)
+			}
+		}
+	}
+	avg := time.Duration(0)
+	if reviewed > 0 {
+		avg = totalReview / time.Duration(reviewed)
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"pending": pending, "overdue": overdue,
+		"oldest_seconds":     int(oldest.Seconds()),
+		"reviewed":           reviewed,
+		"avg_review_seconds": int(avg.Seconds()),
+		"sla_seconds":        int(s.opts.ReviewSLA.Seconds()),
+	})
 }
 
 // ---- auth ----
@@ -767,9 +914,15 @@ func (s *Service) appendPending(sub Submission) error {
 		_ = json.Unmarshal(raw, &list)
 	}
 	download := strings.TrimRight(s.opts.PublicURL, "/") + "/plugins/" + sub.PluginID + "-" + sub.Version + ".zip"
-	list = append(list, map[string]string{
+	entry := map[string]string{
 		"id": sub.PluginID, "version": sub.Version, "sha256": sub.SHA256, "download": download,
-	})
+	}
+	if sub.Replace {
+		entry["replace"] = "true"
+		entry["previous_sha256"] = sub.PreviousSHA256
+		entry["reason"] = sub.ReplaceReason
+	}
+	list = append(list, entry)
 	data, _ := json.MarshalIndent(list, "", "  ")
 	data = append(data, '\n')
 	return os.WriteFile(path, data, 0o644)
