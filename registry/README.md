@@ -36,7 +36,13 @@ keys/
 https://raw.githubusercontent.com/MC5lan/WIN7Harness/main/registry/index.json
 ```
 
-国内镜像可手动改成：
+国内镜像（默认源网络失败时客户端会自动尝试）：
+
+```text
+https://raw.giteeusercontent.com/mc5lan/WIN7Harness/raw/main/registry/index.json
+```
+
+也可以在设置里手动填 Gitee 地址：
 
 ```text
 https://gitee.com/mc5lan/WIN7Harness/raw/main/registry/index.json

@@ -159,3 +159,4 @@
 | 2026-12-11 | WASM 显式能力函数 `harness.log/read_file/write_file/http_get` 落地：默认拒绝，读写限工作区并解析链接，HTTP 需域名白名单；清单 `fs.read`/`fs.write` 已映射。Rust 能力模块 + `TestCapabilityHostFunctions`（含路径穿越/白名单拒绝），Win7 amd64/386 实测 |
 | 2026-12-12 | WASM 权限收口：清单新增 `mcp.http_hosts`，`net.http` 只在白名单存在时开放；安装预览要求能力确认勾选，启用确认弹窗重复展示能力和 HTTP 白名单。燃料上限和独立能力管理 UI 仍未完成 |
 | 2026-12-12 | Registry 服务补 SLA 与替换：`-review-sla`、`/api/v1/queue`、`/api/v1/metrics`；维护者用 `replace=1` + 原因 + 旧 SHA256 显式替换同版本，旧包归档、pending 记录新旧哈希，替换走多审核者批准 |
+| 2026-12-12 | 官方索引增加 Gitee 镜像自动回退：默认源网络失败时尝试镜像，签名仍用官方公钥；私有源不自动外发。VM 本身仍受 DNS 限制 |

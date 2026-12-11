@@ -71,7 +71,7 @@ WASM 插件仍通过 stdin/stdout 交换 MCP JSON-RPC，但默认**没有 WASI**
 - `harness.http_get` 必须显式开启 `AllowHTTP` 并提供 `HTTPHosts` 域名白名单；空白名单一律拒绝。
 - 清单的 `fs.read` / `fs.write` 已映射为宿主文件能力；`net.http` 配合 `mcp.http_hosts` 映射为白名单 HTTP。
 - 安装预览会列出 WASM 能力并要求勾选确认；启用确认弹窗也会重复展示能力和 HTTP 白名单。
-- **仍未实现**：燃料/指令计数、HTTP 域名白名单清单字段、权限确认/快照和 UI；WASM 插件默认仍无文件/网络/环境能力。
+- **仍未实现**：燃料/指令计数（wazero v1.6 没有燃料 API，目前只有内存上限 + 墙钟超时）、权限快照和独立能力管理 UI；WASM 插件默认仍无文件/网络/环境能力。
 
 ## 验收标准（草案）
 
