@@ -1,7 +1,7 @@
 ---
 id: SPEC-030
 title: 官方 registry 托管服务与审核后台
-status: draft
+status: in-progress
 priority: P1
 depends-on: [SPEC-029]
 source:
@@ -97,6 +97,19 @@ GET  /plugins/{file}.zip                  公开、已发布
 - 风险：审核人力（Q7 单人 7 天）可能成为瓶颈。
 - 风险：恶意插件被审核通过；需要病毒扫描、人工检查与快速下架流程。
 - 风险：索引私钥管理；必须与 Web 服务隔离。
+
+## MVP 实现记录（2026-12-11）
+
+已新增 `internal/registryservice` 与 `cmd/registryserve`：
+
+- bbolt 存储提交、用户与审计；插件包进 `quarantine/`，审核通过后复制到公开下载目录。
+- `POST /api/v1/submissions`（multipart ZIP）调用 `plugin.PreviewArchive`，要求作者签名，校验 ZIP 并拒绝索引里已有的 ID+版本。
+- 维护者 `POST /api/v1/submissions/{id}/review` 通过/拒绝；通过时更新 `pending.json`，不持有索引私钥。
+- 公开 `GET /index.json`、`/index.sig.json`、`/plugins/*`。
+- 开发/维护者可用 Bearer token；生产可配 GitHub OAuth（`/auth/github`）。
+- 回归：上传→列表→审核→公开包→审计；公开索引导出；重复版本 409；未授权 401。
+
+尚未实现：限流、病毒扫描、备份/恢复演练、OAuth 真机联调、审核 SLA 与多审核者。
 
 ## 未决问题
 

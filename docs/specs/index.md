@@ -26,7 +26,7 @@
 | SPEC-013 | 产出索引规范校验工具与示例插件 | done | P2 | 007 | M4；FR-4/7/8 | [SPEC-013](SPEC-013-registry-tooling-examples.md) |
 | SPEC-014 | 完成插件功能 Win7 双架构验证 | done | P3 | 全部 | NFR-1/2；M5 | [SPEC-014](SPEC-014-win7-validation.md) |
 | SPEC-029 | 官方签名索引与默认市场源 | done | P1 | 007, 008, 013 | FR-4；ADR-009 | [SPEC-029](SPEC-029-official-index.md) |
-| SPEC-030 | 官方 registry 托管服务与审核后台 | draft | P1 | 029 | FR-4/5/6；ADR-009 | [SPEC-030](SPEC-030-registry-service.md) |
+| SPEC-030 | 官方 registry 托管服务与审核后台 | in-progress | P1 | 029 | FR-4/5/6；ADR-009 | [SPEC-030](SPEC-030-registry-service.md) |
 | SPEC-031 | WASM 插件运行时与能力沙箱 | draft | P2 | 003 | ADR-001/006 | [SPEC-031](SPEC-031-wasm-plugin-runtime.md) |
 
 ## 2. 需求覆盖表
