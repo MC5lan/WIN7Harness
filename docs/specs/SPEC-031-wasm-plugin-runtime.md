@@ -69,18 +69,19 @@ WASM 插件仍通过 stdin/stdout 交换 MCP JSON-RPC，但默认**没有 WASI**
 - 新增真正的 WASI MCP 测试模块（`internal/pluginwasm/testdata/mcp-echo/`，Rust std-only echo 服务）与自动回归 `TestMCPServerOverWASM`：`initialize` / `tools/list` / `tools/call` JSON-RPC 往返通过；同一模块在 Win7 SP1 VM 的 amd64/386 上也通过 stdio 交互。
 - 新增能力测试模块（`internal/pluginwasm/testdata/capabilities/`，Rust std-only）与 `TestCapabilityHostFunctions`：读取工作区文件、写入结果、HTTP GET、路径穿越拒绝、未授权能力返回拒绝码；Win7 SP1 VM 的 amd64/386 也实际完成读写与 HTTP 调用。
 - `harness.http_get` 必须显式开启 `AllowHTTP` 并提供 `HTTPHosts` 域名白名单；空白名单一律拒绝。
-- 清单的 `fs.read` / `fs.write` 已映射为宿主文件能力；`net.http` 因缺少域名白名单清单字段暂不自动开放。
+- 清单的 `fs.read` / `fs.write` 已映射为宿主文件能力；`net.http` 配合 `mcp.http_hosts` 映射为白名单 HTTP。
+- 安装预览会列出 WASM 能力并要求勾选确认；启用确认弹窗也会重复展示能力和 HTTP 白名单。
 - **仍未实现**：燃料/指令计数、HTTP 域名白名单清单字段、权限确认/快照和 UI；WASM 插件默认仍无文件/网络/环境能力。
 
 ## 验收标准（草案）
 
 - [ ] AC-1：模块校验失败、导入未允许的函数、超过内存/燃料/时间上限时被拒绝，主程序不崩溃。
-- [ ] AC-2：默认模块不能读文件、联网、读环境变量；只有显式能力函数可用。
+- [x] AC-2：默认模块不能读文件、联网、读环境变量；只有显式能力函数可用。
 - [ ] AC-3：`read_file`/`write_file` 能力复用现有路径守卫、权限确认和快照。
 - [ ] AC-4：amd64/386 Win7 SP1 上启动、调用、超时终止、退出清理均通过。
 - [ ] AC-5：同一套安装/签名/索引/启停/卸载流程可管理 WASM 插件与 MCP 插件。
 - [ ] AC-6：二进制体积、启动时间、内存有基线，并写进验证文档。
-- [ ] AC-7：不新增 CGO；新增依赖通过 depguard 与 ADR。
+- [x] AC-7：不新增 CGO；新增依赖通过 depguard 与 ADR。
 
 ## 安全边界
 

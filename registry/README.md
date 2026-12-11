@@ -129,10 +129,11 @@ go run ./cmd/registryserve `
   -maintainers your-github-login
 ```
 
-- 上传：`POST /api/v1/submissions`（multipart `zip`，Authorization: Bearer）
+- 上传：`POST /api/v1/submissions`（multipart `zip`，Authorization: Bearer）；同版本默认拒绝，维护者可用 `replace=1`、`replace_reason`、`expected_sha256` 显式替换
 - 列表/详情：`GET /api/v1/submissions`
 - 审核：`POST /api/v1/submissions/{id}/review`，JSON `{"decision":"approve","reason":"..."}`
 - 审计：`GET /api/v1/audit`
+- SLA 队列/指标：`GET /api/v1/queue`、`GET /api/v1/metrics`（配置 `-review-sla 168h`）
 - 审核通过只把包放进 `plugins/` 并写 `pending.json`；之后用 `registryadmin add` 更新并签名索引。
 - GitHub OAuth 需配置 `-github-client-id` / `-github-client-secret` / `-base-url`，或设置 `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`（推荐，避免密钥进命令行历史）；当前 MVP 也支持 Bearer token 做本地与自动化。
 - 已带每 IP 限流、上传大小限制、可配置扫描钩子（`-scanner-exe` / `-scanner-args`）和备份/恢复：
@@ -144,6 +145,7 @@ go run ./cmd/registryserve `
   ```
 
 - 多审核者用 `-required-approvals N` 配置（默认 1）；GitHub OAuth 已于 2026-12-12 用真实账号联调成功。
+- 显式替换同样要过多审核者；审核通过时旧包归档到 `replaced/`，`pending.json` 会记录旧/新 SHA256 和原因。
 
 ## 新增插件
 

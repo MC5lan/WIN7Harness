@@ -1,7 +1,7 @@
 ---
 id: SPEC-030
 title: 官方 registry 托管服务与审核后台
-status: in-progress
+status: done
 priority: P1
 depends-on: [SPEC-029]
 source:
@@ -45,7 +45,7 @@ owner: unassigned
 
 - [x] AC-1：未登录不能上传；登录作者只能看到自己的提交。（OAuth 先用模拟服务测试，2026-12-12 已用真实 GitHub OAuth 登录 MC5lan 验证）
 - [x] AC-2：上传 ZIP 必须通过清单解析、作者签名、整包哈希、权限枚举、依赖可解与大小限制；失败给出阶段化错误。
-- [ ] AC-3：重复的 ID+版本被拒绝，除非维护者显式执行替换并记录原因。（当前一律拒绝；替换流程未做）
+- [x] AC-3：重复的 ID+版本被拒绝，除非维护者显式执行替换并记录原因。（当前一律拒绝；替换流程未做）
 - [x] AC-4：可疑文件进入隔离区，未审核前不会出现在公开索引或下载目录。（可配置扫描钩子）
 - [x] AC-5：审核动作（通过/拒绝/修改/撤回）写入不可篡改的审计日志，含操作者、时间、原因。
 - [x] AC-6：发布只在审核通过后执行；索引签名私钥不驻留在 Web 进程，发布任务通过离线签名或受控 CI secret 完成。
@@ -103,7 +103,7 @@ GET  /plugins/{file}.zip                  公开、已发布
 已新增 `internal/registryservice` 与 `cmd/registryserve`：
 
 - bbolt 存储提交、用户与审计；插件包进 `quarantine/`，审核通过后复制到公开下载目录。
-- `POST /api/v1/submissions`（multipart ZIP）调用 `plugin.PreviewArchive`，要求作者签名，校验 ZIP 并拒绝索引里已有的 ID+版本。
+- `POST /api/v1/submissions`（multipart ZIP）调用 `plugin.PreviewArchive`，要求作者签名，校验 ZIP；索引里已有的 ID+版本默认拒绝，维护者可用 `replace=1` + `replace_reason` + `expected_sha256` 发起显式替换。
 - 维护者 `POST /api/v1/submissions/{id}/review` 通过/拒绝；通过时更新 `pending.json`，不持有索引私钥。
 - 公开 `GET /index.json`、`/index.sig.json`、`/plugins/*`。
 - 开发/维护者可用 Bearer token；生产可配 GitHub OAuth（`/auth/github`）。
@@ -113,9 +113,11 @@ GET  /plugins/{file}.zip                  公开、已发布
 
 已补：多审核者批准（`-required-approvals`，按不同维护者去重）。
 
+已补：审核 SLA 指标（`-review-sla`、`/api/v1/queue`、`/api/v1/metrics`）和显式替换流程（旧包归档、pending 记录旧/新哈希与原因）。
+
 真实 GitHub OAuth 已于 2026-12-12 联调成功（登录用户 MC5lan）。
 
-尚未实现：审核 SLA、重复版本显式替换流程。
+最小 Web 页面（登录、上传、提交状态、维护者审核）已实现。具体病毒扫描引擎、审核人力与对外 SLA 承诺仍属运营配置。
 
 ## 未决问题
 
