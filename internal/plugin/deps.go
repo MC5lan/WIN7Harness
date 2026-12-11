@@ -19,15 +19,22 @@ func CheckDependencies(cfg *core.Config, id string) []string {
 	if err != nil {
 		return []string{"清单读取失败：" + err.Error()}
 	}
-	return CheckManifestDependencies(cfg, m)
+	return CheckManifestDependenciesFrom(cfg, m, rec.IndexURL)
 }
 
 // CheckManifestDependencies 检查一个清单（可能尚未安装）的直接与传递依赖。
 // 规则：依赖必须已安装、版本满足范围、已启用、无环。
 func CheckManifestDependencies(cfg *core.Config, m *Manifest) []string {
+	return CheckManifestDependenciesFrom(cfg, m, "")
+}
+
+// CheckManifestDependenciesFrom 额外校验依赖与来源索引一致：
+// sourceURL 非空时，已安装依赖若记录了不同的索引来源则拒绝，避免跨源信任链。
+func CheckManifestDependenciesFrom(cfg *core.Config, m *Manifest, sourceURL string) []string {
 	if cfg == nil || m == nil {
 		return []string{"配置或清单为空"}
 	}
+	sourceURL = normalizeIndexSource(sourceURL)
 	graph := make(map[string]*Manifest, len(cfg.Plugins)+1)
 	for _, p := range cfg.Plugins {
 		if p.ID == m.ID {
@@ -52,8 +59,8 @@ func CheckManifestDependencies(cfg *core.Config, m *Manifest) []string {
 	// 0 未访问 / 1 访问中 / 2 已完成；DFS 访问栈用于输出环路径。
 	state := make(map[string]int, len(graph))
 	stack := make([]string, 0, len(graph))
-	var visit func(id string)
-	visit = func(id string) {
+	var visit func(id, fromSource string)
+	visit = func(id, fromSource string) {
 		switch state[id] {
 		case 1:
 			idx := -1
@@ -94,18 +101,27 @@ func CheckManifestDependencies(cfg *core.Config, m *Manifest) []string {
 				} else if !depRec.Enabled {
 					add(fmt.Sprintf("%s 依赖 %s %s，但依赖未启用", id, d.ID, d.Version))
 				}
+				depSource := normalizeIndexSource(depRec.IndexURL)
+				if fromSource != "" && depSource != "" && fromSource != depSource {
+					add(fmt.Sprintf("%s 依赖 %s，但来源索引不同（%s ≠ %s）", id, d.ID, fromSource, depSource))
+				}
 				if hasManifest {
-					visit(d.ID)
+					visit(d.ID, depSource)
 				}
 			}
 		}
 		state[id] = 2
 		stack = stack[:len(stack)-1]
 	}
-	visit(m.ID)
+	visit(m.ID, sourceURL)
 
 	sort.Strings(issues)
 	return issues
+}
+
+// normalizeIndexSource 统一来源索引地址的空白与末尾斜杠，便于比较。
+func normalizeIndexSource(s string) string {
+	return strings.TrimRight(strings.TrimSpace(s), "/")
 }
 
 // CheckDependentsForVersion 检查把 id 换成 version 后，所有已安装依赖者的范围是否仍满足。

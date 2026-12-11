@@ -90,7 +90,7 @@ func UpgradeLocalWithOptions(zipPath string, opts InstallOptions, cfg *core.Conf
 		return nil, NewError(StageVerify, pluginID, version, "publisher",
 			fmt.Errorf("发布者变更（原公钥 %s，新公钥 %s），需显式确认", cur.PubkeyFingerprint, fingerprint))
 	}
-	if issues := CheckManifestDependencies(cfg, m); len(issues) > 0 {
+	if issues := CheckManifestDependenciesFrom(cfg, m, opts.IndexURL); len(issues) > 0 {
 		return nil, NewError(StageDeps, pluginID, version, "deps", fmt.Errorf("%s", strings.Join(issues, "；")))
 	}
 	if issues := CheckDependentsForVersion(cfg, m.ID, m.Version); len(issues) > 0 {
@@ -147,10 +147,14 @@ func UpgradeLocalWithOptions(zipPath string, opts InstallOptions, cfg *core.Conf
 	newRec.Previous = cur.Version
 	newRec.PreviousVerified = cur.Verified
 	newRec.PreviousPubkeyFingerprint = cur.PubkeyFingerprint
+	newRec.PreviousIndexURL = cur.IndexURL
 	newRec.Verified = verified
 	newRec.PubkeyFingerprint = fingerprint
 	if source := strings.TrimSpace(opts.Source); source != "" {
 		newRec.Source = source
+	}
+	if indexURL := strings.TrimSpace(opts.IndexURL); indexURL != "" {
+		newRec.IndexURL = indexURL
 	}
 	cfg.Plugins[idx] = newRec
 	if err := save(cfg); err != nil {
@@ -213,7 +217,7 @@ func Rollback(cfg *core.Config, id string, save func(*core.Config) error) (inst 
 	if cur.Verified && !prevVerified {
 		return nil, NewError(StageVerify, id, prev, "rollback", fmt.Errorf("上一版本缺少可验证签名，拒绝降级信任"))
 	}
-	if issues := CheckManifestDependencies(cfg, m); len(issues) > 0 {
+	if issues := CheckManifestDependenciesFrom(cfg, m, cur.PreviousIndexURL); len(issues) > 0 {
 		return nil, NewError(StageDeps, id, prev, "deps", fmt.Errorf("%s", strings.Join(issues, "；")))
 	}
 	if issues := CheckDependentsForVersion(cfg, id, prev); len(issues) > 0 {
@@ -225,6 +229,8 @@ func Rollback(cfg *core.Config, id string, save func(*core.Config) error) (inst 
 	newRec.Previous = cur.Version
 	newRec.PreviousVerified = cur.Verified
 	newRec.PreviousPubkeyFingerprint = cur.PubkeyFingerprint
+	newRec.PreviousIndexURL = cur.IndexURL
+	newRec.IndexURL = cur.PreviousIndexURL
 	newRec.Verified = prevVerified
 	newRec.PubkeyFingerprint = prevFP
 	cfg.Plugins[idx] = newRec

@@ -342,7 +342,7 @@ func TestPluginRecentErrorViews(t *testing.T) {
 			Download: "https://example.com/p.zip", SHA256: strings.Repeat("a", 64), AuthorPubkey: "x",
 		}},
 	}}}
-	market := b.pluginMarketView(idx, plugin.IndexStatus{Verified: true, Count: 1}, nil)
+	market := b.pluginMarketView(idx, plugin.IndexStatus{Verified: true, Count: 1}, nil, "")
 	mitems, _ := market["plugins"].([]map[string]interface{})
 	if len(mitems) != 1 || mitems[0]["last_error_stage"] != "deps" {
 		t.Fatalf("market view=%+v", market)

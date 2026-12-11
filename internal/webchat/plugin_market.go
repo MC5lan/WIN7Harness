@@ -29,7 +29,7 @@ const (
 // pluginMarketCached 返回缓存索引的只读视图，不发起网络请求。
 func (b *Backend) pluginMarketCached() map[string]interface{} {
 	if b == nil || b.cfg == nil {
-		return b.pluginMarketView(nil, plugin.IndexStatus{}, nil)
+		return b.pluginMarketView(nil, plugin.IndexStatus{}, nil, "")
 	}
 	keys := plugin.TrustedIndexKeys(b.cfg)
 	c, err := plugin.LoadVerifiedCachedIndex(keys, false)
@@ -38,16 +38,16 @@ func (b *Backend) pluginMarketCached() map[string]interface{} {
 		if c != nil {
 			st = plugin.IndexStatusFromCached(c)
 		}
-		return b.pluginMarketView(nil, st, []string{err.Error()})
+		return b.pluginMarketView(nil, st, []string{err.Error()}, "")
 	}
 	if c == nil {
-		return b.pluginMarketView(nil, plugin.IndexStatus{}, nil)
+		return b.pluginMarketView(nil, plugin.IndexStatus{}, nil, "")
 	}
-	return b.pluginMarketView(c.Index, plugin.IndexStatusFromCached(c), c.Warnings)
+	return b.pluginMarketView(c.Index, plugin.IndexStatusFromCached(c), c.Warnings, c.Meta.URL)
 }
 
 // pluginMarketView 把索引条目与已安装状态合并成前端视图。
-func (b *Backend) pluginMarketView(idx *plugin.Index, st plugin.IndexStatus, warnings []string) map[string]interface{} {
+func (b *Backend) pluginMarketView(idx *plugin.Index, st plugin.IndexStatus, warnings []string, sourceURL string) map[string]interface{} {
 	var installed []core.PluginConfig
 	var rawURL, keysText string
 	if b != nil && b.cfg != nil {
@@ -100,7 +100,7 @@ func (b *Backend) pluginMarketView(idx *plugin.Index, st plugin.IndexStatus, war
 			if selected.Version != "" {
 				root := &plugin.Manifest{ID: p.ID, Version: selected.Version, Dependencies: selected.Dependencies}
 				cfgSnapshot := &core.Config{Plugins: installed}
-				depIssues := plugin.CheckManifestDependencies(cfgSnapshot, root)
+				depIssues := plugin.CheckManifestDependenciesFrom(cfgSnapshot, root, sourceURL)
 				if _, isInstalled := findInstalledPlugin(installed, p.ID); isInstalled {
 					depIssues = append(depIssues, plugin.CheckDependentsForVersion(cfgSnapshot, p.ID, selected.Version)...)
 				}
@@ -185,7 +185,7 @@ func (b *Backend) pluginMarketRefresh() (map[string]interface{}, error) {
 			return
 		}
 		b.dispatch("pluginMarketChanged", map[string]interface{}{
-			"ok": true, "market": b.pluginMarketView(idx, st, nil),
+			"ok": true, "market": b.pluginMarketView(idx, st, nil, st.URL),
 		})
 	})
 	return map[string]interface{}{"started": true}, nil
@@ -259,7 +259,7 @@ func (b *Backend) pluginMarketPreview(id, version string) (map[string]interface{
 	root := &plugin.Manifest{ID: p.ID, Version: v.Version, Dependencies: v.Dependencies}
 	b.pluginMu.RLock()
 	rec, installed := findInstalledPlugin(b.cfg.Plugins, id)
-	depIssues := plugin.CheckManifestDependencies(b.cfg, root)
+	depIssues := plugin.CheckManifestDependenciesFrom(b.cfg, root, c.Meta.URL)
 	update := false
 	currentVersion := ""
 	var versionErr error
@@ -335,7 +335,7 @@ func (b *Backend) pluginMarketInstall(id, version string) (out map[string]interf
 	upgrade := false
 	b.pluginMu.RLock()
 	rec, installed := findInstalledPlugin(b.cfg.Plugins, id)
-	depIssues := plugin.CheckManifestDependencies(b.cfg, root)
+	depIssues := plugin.CheckManifestDependenciesFrom(b.cfg, root, c.Meta.URL)
 	var versionErr error
 	if installed {
 		switch cmp := plugin.CompareVersions(v.Version, rec.Version); {
@@ -382,7 +382,7 @@ func (b *Backend) pluginMarketInstall(id, version string) (out map[string]interf
 		b.dispatch("pluginInstallProgress", map[string]interface{}{
 			"phase": "download", "id": p.ID, "version": v.Version, "received": 0, "total": v.Size,
 		})
-		inst, err := b.installMarketPackage(cfg, p, v, upgrade)
+		inst, err := b.installMarketPackage(cfg, p, v, upgrade, c.Meta.URL)
 		if err != nil {
 			b.recordPluginError(p.ID, err)
 			b.dispatch("pluginInstallDone", map[string]interface{}{
@@ -447,7 +447,7 @@ func findInstalledPlugin(list []core.PluginConfig, id string) (core.PluginConfig
 	return core.PluginConfig{}, false
 }
 
-func (b *Backend) installMarketPackage(cfg *core.Config, p plugin.IndexPlugin, v plugin.IndexVersion, upgrade bool) (*plugin.Installed, error) {
+func (b *Backend) installMarketPackage(cfg *core.Config, p plugin.IndexPlugin, v plugin.IndexVersion, upgrade bool, sourceURL string) (*plugin.Installed, error) {
 	if cfg != nil && cfg.OfflineMode {
 		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download", errors.New("离线模式：不下载插件"))
 	}
@@ -530,6 +530,7 @@ func (b *Backend) installMarketPackage(cfg *core.Config, p plugin.IndexPlugin, v
 	opts := plugin.InstallOptions{
 		Source: "registry", ExpectedSHA256: v.SHA256,
 		ExpectedPubkey: v.AuthorPubkey, RequireSignature: true,
+		IndexURL: sourceURL,
 	}
 	b.pluginMu.Lock()
 	defer b.pluginMu.Unlock()

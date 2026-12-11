@@ -34,9 +34,10 @@ func TestUpgradeAndRollback(t *testing.T) {
 	v1 := upgradeZip(t, "demo-plugin", "1.0.0", nil, priv)
 	installUpgradeDemo(t, cfg, v1)
 	cfg.Plugins[0].Enabled = true
+	cfg.Plugins[0].IndexURL = "https://old.example/index.json"
 
 	v2 := upgradeZip(t, "demo-plugin", "2.0.0", nil, priv)
-	inst, err := UpgradeLocalWithOptions(v2, InstallOptions{Source: "registry", RequireSignature: true}, cfg, func(*core.Config) error { return nil })
+	inst, err := UpgradeLocalWithOptions(v2, InstallOptions{Source: "registry", RequireSignature: true, IndexURL: "https://new.example/index.json"}, cfg, func(*core.Config) error { return nil })
 	if err != nil {
 		t.Fatalf("Upgrade: %v", err)
 	}
@@ -46,6 +47,9 @@ func TestUpgradeAndRollback(t *testing.T) {
 	rec := cfg.Plugins[0]
 	if rec.Version != "2.0.0" || rec.Previous != "1.0.0" || !rec.PreviousVerified || !rec.Enabled || !rec.Verified || rec.Source != "registry" {
 		t.Fatalf("record=%+v", rec)
+	}
+	if rec.IndexURL != "https://new.example/index.json" || rec.PreviousIndexURL != "https://old.example/index.json" {
+		t.Fatalf("index source not tracked: %+v", rec)
 	}
 	if _, err := os.Stat(VersionDir("demo-plugin", "1.0.0")); err != nil {
 		t.Fatalf("旧版本目录应保留：%v", err)
@@ -61,6 +65,9 @@ func TestUpgradeAndRollback(t *testing.T) {
 	rec = cfg.Plugins[0]
 	if rec.Version != "1.0.0" || rec.Previous != "2.0.0" || !rec.Enabled || !rec.Verified {
 		t.Fatalf("rolled record=%+v", rec)
+	}
+	if rec.IndexURL != "https://old.example/index.json" || rec.PreviousIndexURL != "https://new.example/index.json" {
+		t.Fatalf("index source not restored: %+v", rec)
 	}
 	if _, err := ManifestFor(rec); err != nil {
 		t.Fatalf("rolled manifest: %v", err)

@@ -54,6 +54,10 @@ type PluginConfig struct {
 	Enabled  bool   `json:"enabled"`
 	Previous string `json:"previous,omitempty"` // 回滚目标版本
 	Source   string `json:"source,omitempty"`   // registry | local
+	// IndexURL 是安装来源索引地址（市场安装时记录），用于跨索引源依赖检查。
+	IndexURL string `json:"index_url,omitempty"`
+	// PreviousIndexURL 保存上一版的来源索引，回滚时恢复。
+	PreviousIndexURL string `json:"previous_index_url,omitempty"`
 	// PreviousVerified / PreviousPubkeyFingerprint 保存上一版的信任信息，
 	// 回滚时恢复，避免只凭磁盘签名文件重新推断。
 	PreviousVerified          bool   `json:"previous_verified,omitempty"`

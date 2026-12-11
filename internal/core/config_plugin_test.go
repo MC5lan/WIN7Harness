@@ -24,7 +24,7 @@ func TestNormalizePlugins(t *testing.T) {
 			{ID: "Bad ID", Version: "1.0.0"},
 			{ID: "", Version: "1.0.0"},
 			{ID: "no-version", Version: ""},
-			{ID: " spaced ", Version: " 1.2.3 ", Source: " local "},
+			{ID: " spaced ", Version: " 1.2.3 ", Source: " local ", IndexURL: " https://example.com/index.json ", PreviousIndexURL: " https://old.example.com/index.json "},
 		},
 	}
 	c.Normalize()
@@ -36,6 +36,9 @@ func TestNormalizePlugins(t *testing.T) {
 	}
 	if c.Plugins[1].Version != "1.2.3" || c.Plugins[1].Source != "local" {
 		t.Fatalf("应清理空白：%+v", c.Plugins[1])
+	}
+	if c.Plugins[1].IndexURL != "https://example.com/index.json" || c.Plugins[1].PreviousIndexURL != "https://old.example.com/index.json" {
+		t.Fatalf("应清理索引来源空白：%+v", c.Plugins[1])
 	}
 }
 
