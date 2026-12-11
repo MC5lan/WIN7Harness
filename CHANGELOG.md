@@ -28,7 +28,7 @@
 - **wazero 接入**：按 ADR-014 新增纯 Go `wazero` v1.6.0 依赖，新增 `internal/pluginwasm`：WASI 仅 stdin/stdout/stderr，无文件系统/环境变量/网络，支持内存上限与超时。已通过 Go 1.20、宿主 amd64/386 与 Win7 amd64/386 spike。
 - **WASM 宿主模式**：新增 `--wasm-host`；清单 `mcp.command` 以 `.wasm` 结尾时自动由宿主沙箱启动，暂不接受 `mcp.args`/`mcp.env`。
 - **WASM MCP 回归**：新增 Rust WASI echo MCP 测试模块（源码与预编译 wasm 入库），`TestMCPServerOverWASM` 覆盖 `initialize`/`tools/list`/`tools/call`；Win7 amd64/386 已跑通 hello WASI 与 MCP 模块。
-- **显式能力函数**：`harness.log` / `harness.read_file` / `harness.write_file` / `harness.http_get`；默认拒绝，读写需显式开启且限制在工作区内（解析符号链接/junction），HTTP 需开启并配置域名白名单。新增 Rust 能力测试模块与 `TestCapabilityHostFunctions`（含路径穿越与域名白名单拒绝），Win7 amd64/386 实测。燃料上限和权限 UI 仍未做。
+- **显式能力函数**：`harness.log` / `harness.read_file` / `harness.write_file` / `harness.http_get`；默认拒绝，读写需显式开启且限制在工作区内（解析符号链接/junction），HTTP 需开启并配置域名白名单。清单 `fs.read`/`fs.write` 映射到文件能力，`net.http` 暂不自动开放。新增 Rust 能力测试模块与 `TestCapabilityHostFunctions`（含路径穿越与域名白名单拒绝），Win7 amd64/386 实测。燃料上限和权限 UI 仍未做。
 
 ### 模型与端点兼容
 
