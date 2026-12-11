@@ -97,7 +97,7 @@ type Engine struct {
 	depth    int
 	maxRound int
 	// MaxToolRounds 主 Agent 单次请求的工具轮数上限；0 表示使用默认值
-	// DefaultToolRounds（120），正数按用户设置。
+	// DefaultToolRounds（40），正数按用户设置。
 	MaxToolRounds int
 	// ContextWindow 模型上下文窗口（token），用于算自动压缩阈值；0 用 128k 兜底。
 	ContextWindow int
@@ -269,7 +269,7 @@ func (e *Engine) emit(ev Event) {
 // DefaultToolRounds 是主 Agent 单次请求的默认工具轮数上限。
 // 它只是“防跑飞”的最后一道硬网；实际轮次上限还会按 BudgetTokens 计算，
 // 预算越小，允许的轮次越少。撞顶直接停止，不再弹窗要求用户翻倍。
-const DefaultToolRounds = 120
+const DefaultToolRounds = 40
 
 // roundLimit 返回本引擎的单次请求工具轮数上限。
 //

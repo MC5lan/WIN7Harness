@@ -293,6 +293,7 @@ function setReasonLabel(a,text){
 }
 function settleReasoning(a){
   if(!a||!a.reason)return;
+  a.reasoningActive=false;
   const secs=a.reasonStart?((Date.now()-a.reasonStart)/1000).toFixed(1):'0.0';
   setReasonLabel(a,'思考 '+secs+'s · '+fmtNum(a.reasonChars||0)+' 字')
 }
@@ -3379,7 +3380,7 @@ function onEvent(ev){
   }
   switch(ev.kind){
     case 'content':{const a=ensureAssistant();clearThinking(a);if(a.reason)settleReasoning(a);noteStreamChunk(ev.text);appendMarkdownText(a,ev.text||'');scroll();break}
-    case 'reasoning':{const a=ensureAssistant();clearThinking(a);const r=ensureReasoning(a);noteStreamChunk(ev.text);appendText(a.reasonText,ev.text||'');a.reasonChars=(a.reasonChars||0)+String(ev.text||'').length;setReasonLabel(a,'思考中…');setStatus('思考中…');scroll();break}
+    case 'reasoning':{const a=ensureAssistant();clearThinking(a);ensureReasoning(a);noteStreamChunk(ev.text);appendText(a.reasonText,ev.text||'');a.reasonChars=(a.reasonChars||0)+String(ev.text||'').length;if(!a.reasoningActive){a.reasoningActive=true;setReasonLabel(a,'思考中…');setStatus('思考中…')}scroll();break}
     case 'tool_start':{const id=ev.id||('t'+Math.random());startToolRound(ev,id);setStatus('正在运行 '+(ev.name||'工具'));scroll();break}
     case 'tool_end':{
       const card=currentTool[ev.id];

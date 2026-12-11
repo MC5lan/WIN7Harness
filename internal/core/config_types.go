@@ -258,7 +258,7 @@ type Config struct {
 	BudgetTokens int     `json:"budget_tokens"` // 单会话累计 token 上限
 	BudgetWarn   bool    `json:"budget_warn"`   // 达到 80% 时是否提示
 	// MaxToolRounds 单次请求内的工具循环轮数上限。0（默认）表示使用
-	// DefaultToolRounds（120）；正数按用户设置。撞顶不会失败，而是暂停
+	// DefaultToolRounds（40）；正数按用户设置。撞顶不会失败，而是暂停
 	// 问用户要不要继续（同意则翻倍）。
 	MaxToolRounds int `json:"max_tool_rounds,omitempty"`
 	// ContextWindow 模型的上下文窗口（token）。自动压缩阈值按它算：

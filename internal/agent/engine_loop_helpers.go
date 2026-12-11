@@ -12,6 +12,9 @@ import (
 func (e *Engine) enforceRoundLimit(round int) bool {
 	limit := e.roundLimit()
 	if limit <= 0 || round < limit {
+		if limit >= 20 && round == limit/2 {
+			e.emit(Event{Kind: "notice", Text: fmt.Sprintf("本次任务已连续执行 %d/%d 轮工具调用，如已偏离预期可随时点停止。", round, limit)})
+		}
 		return true
 	}
 	e.emit(Event{Kind: "budget", Text: fmt.Sprintf("已暂停：本次请求达到轮次/预算上限（%d 轮）。结果都保留，发「继续」可开始新一轮。", limit)})

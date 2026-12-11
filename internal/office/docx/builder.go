@@ -446,8 +446,9 @@ func writeCalloutBox(b *strings.Builder, t themeConfig, blk BlockSpec, availW in
 		barColor, bgColor = t.PrimaryColor, t.CalloutBg
 	}
 	b.WriteString(fmt.Sprintf(`<w:tbl><w:tblPr><w:tblW w:w="%d" w:type="dxa"/><w:tblBorders>`, availW))
+	b.WriteString(`<w:top w:val="none"/>`)
 	b.WriteString(fmt.Sprintf(`<w:left w:val="single" w:sz="24" w:space="0" w:color="%s"/>`, barColor))
-	b.WriteString(`<w:top w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/>`)
+	b.WriteString(`<w:bottom w:val="none"/><w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/>`)
 	b.WriteString(`</w:tblBorders><w:tblCellMar><w:top w:w="120" w:type="dxa"/><w:left w:w="180" w:type="dxa"/><w:bottom w:w="120" w:type="dxa"/><w:right w:w="160" w:type="dxa"/></w:tblCellMar></w:tblPr>`)
 	b.WriteString(fmt.Sprintf(`<w:tblGrid><w:gridCol w:w="%d"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="%s"/></w:tcPr>`, availW, availW, bgColor))
 	if strings.TrimSpace(blk.Title) != "" {
