@@ -90,6 +90,7 @@ Win7 上分别用 amd64/386 的 `plugine2e.exe` 跑一遍；示例包内的 `run
 - 2026-12-10：`plugincheck` 对 `index.json` + `index.sig.json` + ZIP 通过（`key_id=official`）。
 - 2026-12-10：`plugine2e` 在 Windows 11 宿主机上分别用 amd64 和 386（WOW64）跑通 `install → enable → echo:hi → disable → uninstall`；386 路径由 `run.cmd` 选择 `example-echo-386.exe`。
 - 2026-12-10：推送到 `main` 后，客户端在 Windows 11 宿主机通过默认 raw URL 成功拉取索引并验签，缓存 `meta.json` 为 `verified=true / key_id=official`；UI 探针 270/270。
+- 2026-12-11：客户端 `FetchIndex` 用仓库内真实 `index.json` / `index.sig.json` 在本地 HTTP 服务上完成拉取、官方公钥验签与缓存单测；`DefaultIndexURL` 现在也是核心层的默认值，`registry/trust/index.pub` 与内置公钥由单测强制一致。
 - 2026-12-11：在 Win7 SP1 x64 VM 上尝试默认源：GitHub 域名被该 VM 的 DNS 解析到 `127.0.0.1`，Gitee CDN 在 Win7 上 HTTPS 超时（同一 VM 访问百度正常）。因此没有拿到默认源的首次拉取/安装/断网缓存证据；这是 VM 网络环境限制，不是索引验签失败。
 - 尚未完成：在可正常访问 GitHub 或 Gitee 的 Win7 SP1 VM 上补默认 URL 首次拉取、安装和断网缓存回归。应按 `docs/win7-plugin-validation-20261210.md` 的方式补一次。
 
