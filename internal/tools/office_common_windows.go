@@ -10,14 +10,20 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
+
+	"win7harness/internal/win32"
 )
 
 func runOfficeScript(ctx *Context, scriptBody string, payload interface{}, timeout time.Duration) (string, error) {
 	if ctx != nil && strings.EqualFold(strings.TrimSpace(ctx.SandboxMode), "low") {
 		return "", fmt.Errorf("当前子进程沙箱为 low（Low IL），无法调用本机 Word/Visio COM 自动化；请在「设置 → 权限与安全」切换为 restricted 或 off")
+	}
+	if sid, ok := win32.CurrentSessionID(); ok && sid == 0 {
+		return "", fmt.Errorf("当前进程运行在 Windows Session 0（非交互服务会话），MS Office/WPS COM 无法在 Session 0 安全弹窗或渲染；请在交互式桌面会话运行，或直接使用纯 Go 生成能力")
 	}
 	if timeout <= 0 {
 		timeout = 90 * time.Second
@@ -35,6 +41,7 @@ func runOfficeScript(ctx *Context, scriptBody string, payload interface{}, timeo
 	xmlPath := filepath.Join(tmpDir, "job.xml")
 	psPath := filepath.Join(tmpDir, "run.ps1")
 	outPath := filepath.Join(tmpDir, "out.txt")
+	pidPath := filepath.Join(tmpDir, "com_pid.txt")
 
 	xmlBytes, err := xml.MarshalIndent(payload, "", "  ")
 	if err != nil {
@@ -59,8 +66,9 @@ func runOfficeScript(ctx *Context, scriptBody string, payload interface{}, timeo
 
 	cmd := exec.CommandContext(runCtx, "powershell.exe",
 		"-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass",
-		"-File", psPath, xmlPath, outPath,
+		"-File", psPath, xmlPath, outPath, pidPath,
 	)
+	cmd.Env = childEnv()
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow:    true,
 		CreationFlags: createNoWindow,
@@ -73,12 +81,14 @@ func runOfficeScript(ctx *Context, scriptBody string, payload interface{}, timeo
 	outData, _ := os.ReadFile(outPath)
 	outText := strings.TrimSpace(strings.TrimPrefix(string(outData), "\xEF\xBB\xBF"))
 
-	if runCtx.Err() == context.DeadlineExceeded {
-		// 超时也要带上已捕获的诊断：Word 首次启动/激活向导出错时，
-		// 真正原因往往就在 out.txt/stderr 里，丢掉它只会得到一句「超时」。
+	if runCtx.Err() != nil {
 		if cmd.Process != nil {
 			killProcessTree(cmd.Process.Pid)
 		}
+		killRecordedCOMPids(pidPath)
+	}
+
+	if runCtx.Err() == context.DeadlineExceeded {
 		detail := outText
 		if detail == "" {
 			detail = strings.TrimSpace(decodeConsoleText(stderrBuf.String()))
@@ -105,4 +115,22 @@ func runOfficeScript(ctx *Context, scriptBody string, payload interface{}, timeo
 		return "", fmt.Errorf("Office COM 执行失败: %s", errMsg)
 	}
 	return outText, nil
+}
+
+// killRecordedCOMPids terminates only the newly spawned Office/WPS COM PIDs
+// recorded by the PowerShell helper, never touching unrelated user documents.
+func killRecordedCOMPids(pidPath string) {
+	raw, err := os.ReadFile(pidPath)
+	if err != nil {
+		return
+	}
+	for _, ln := range strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {
+		ln = strings.TrimSpace(strings.TrimPrefix(ln, "\xEF\xBB\xBF"))
+		if ln == "" {
+			continue
+		}
+		if pid, perr := strconv.Atoi(ln); perr == nil && pid > 0 {
+			killProcessTree(pid)
+		}
+	}
 }

@@ -187,6 +187,7 @@ func Run(cfg *core.Config, opt Options) int {
 		})
 	}
 	defer func() {
+		b.stopStreamCoalescer()
 		b.stopScheduler()
 		browser.Shutdown()
 		if b.eng != nil {
@@ -344,6 +345,15 @@ type Backend struct {
 	// 任务运行中保存的设置先暂存，下一次发消息/新建会话时再落地并重建引擎。
 	settingsMu      sync.Mutex
 	pendingSettings *settingsForm
+
+	// 流式 reasoning/content 合并缓冲：避免逐 token 往 WebView2 发 Eval 拖垮 Win7 软渲染。
+	streamMu      sync.Mutex
+	streamSID     string
+	streamKind    string
+	streamBuf     strings.Builder
+	streamTimer   *time.Timer
+	streamStopped bool
+	dispatchFn    func(fn string, v interface{})
 }
 
 func (b *Backend) bind() {
@@ -1336,12 +1346,116 @@ func (b *Backend) onSessionRunDone(sid string) {
 	b.dispatch("sessionsChanged", b.sessionsView())
 }
 
+const (
+	streamCoalesceInterval = 60 * time.Millisecond
+	streamCoalesceMaxBytes = 4096
+)
+
+func (b *Backend) enqueueStreamDelta(sid, kind, text string) {
+	if text == "" {
+		return
+	}
+	var flushSID, flushKind, flushText string
+	b.streamMu.Lock()
+	if (b.streamSID != "" && (b.streamSID != sid || b.streamKind != kind)) && b.streamBuf.Len() > 0 {
+		flushSID = b.streamSID
+		flushKind = b.streamKind
+		flushText = b.streamBuf.String()
+		b.streamBuf.Reset()
+	}
+	b.streamSID = sid
+	b.streamKind = kind
+	b.streamBuf.WriteString(text)
+	if b.streamBuf.Len() >= streamCoalesceMaxBytes {
+		if b.streamTimer != nil {
+			b.streamTimer.Stop()
+			b.streamTimer = nil
+		}
+		curSID := b.streamSID
+		curKind := b.streamKind
+		curText := b.streamBuf.String()
+		b.streamBuf.Reset()
+		b.streamSID = ""
+		b.streamKind = ""
+		b.streamMu.Unlock()
+		if flushText != "" {
+			b.dispatchStreamDelta(flushSID, flushKind, flushText)
+		}
+		b.dispatchStreamDelta(curSID, curKind, curText)
+		return
+	}
+	if !b.streamStopped && b.streamTimer == nil {
+		b.streamTimer = time.AfterFunc(streamCoalesceInterval, b.flushStreamDelta)
+	}
+	b.streamMu.Unlock()
+
+	if flushText != "" {
+		b.dispatchStreamDelta(flushSID, flushKind, flushText)
+	}
+}
+
+func (b *Backend) flushStreamDelta() {
+	b.streamMu.Lock()
+	if b.streamTimer != nil {
+		b.streamTimer.Stop()
+		b.streamTimer = nil
+	}
+	sid := b.streamSID
+	kind := b.streamKind
+	text := b.streamBuf.String()
+	b.streamBuf.Reset()
+	b.streamSID = ""
+	b.streamKind = ""
+	b.streamMu.Unlock()
+
+	if text != "" {
+		b.dispatchStreamDelta(sid, kind, text)
+	}
+}
+
+func (b *Backend) stopStreamCoalescer() {
+	b.streamMu.Lock()
+	b.streamStopped = true
+	if b.streamTimer != nil {
+		b.streamTimer.Stop()
+		b.streamTimer = nil
+	}
+	sid := b.streamSID
+	kind := b.streamKind
+	text := b.streamBuf.String()
+	b.streamBuf.Reset()
+	b.streamSID = ""
+	b.streamKind = ""
+	b.streamMu.Unlock()
+
+	if text != "" {
+		b.dispatchStreamDelta(sid, kind, text)
+	}
+}
+
+func (b *Backend) dispatchStreamDelta(sid, kind, text string) {
+	b.dispatch("agentEvent", map[string]interface{}{
+		"kind":       kind,
+		"session_id": sid,
+		"text":       text,
+		"id":         "",
+		"name":       "",
+		"args":       "",
+		"err":        false,
+	})
+}
+
 // emitFor 带会话 ID 的事件路由：后台会话的流式事件也会发到页面，
 // UI 只渲染当前会话，其他会话只更新侧栏运行状态。
 func (b *Backend) emitFor(sid string, ev agent.Event) {
-	core.Logf("webchat: event session=%s kind=%s", sid, ev.Kind)
 	rt := b.runtimeFor(sid)
 	rt.recordEvent(ev)
+	if ev.Kind == "reasoning" || ev.Kind == "content" {
+		b.enqueueStreamDelta(sid, ev.Kind, ev.Text)
+		return
+	}
+	b.flushStreamDelta()
+	core.Logf("webchat: event session=%s kind=%s", sid, ev.Kind)
 	msg := map[string]interface{}{
 		"kind":       ev.Kind,
 		"session_id": sid,
@@ -1390,6 +1504,10 @@ func (b *Backend) emitFor(sid string, ev agent.Event) {
 }
 
 func (b *Backend) dispatch(fn string, v interface{}) {
+	if b.dispatchFn != nil {
+		b.dispatchFn(fn, v)
+		return
+	}
 	if b.w == nil {
 		return
 	}

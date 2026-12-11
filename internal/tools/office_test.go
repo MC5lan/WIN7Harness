@@ -166,3 +166,132 @@ func TestOfficeToolsLowILGuardAndSearch(t *testing.T) {
 		t.Fatal("word_doc and visio_draw must not be read-only")
 	}
 }
+
+func TestHighStandardOfficeToolsEndToEnd(t *testing.T) {
+	dir := t.TempDir()
+	ctx := &Context{WorkDir: dir, PreApproved: true}
+
+	// 1. Excel create with formulas & chart
+	xRes, err := runExcelSheet(ctx, map[string]interface{}{
+		"action":      "create",
+		"output_path": "report.xlsx",
+		"theme":       "corporate_blue",
+		"title":       "季度汇总",
+		"headers":     []interface{}{"项目", "金额"},
+		"rows": []interface{}{
+			[]interface{}{"A", 100},
+			[]interface{}{"B", 200},
+		},
+		"summary_row": []interface{}{"合计", "=SUM(B3:B4)"},
+	})
+	if err != nil || !strings.Contains(xRes.Output, "report.xlsx") {
+		t.Fatalf("excel_sheet create failed: err=%v out=%q", err, xRes.Output)
+	}
+
+	// 2. Word create with theme & TOC
+	wRes, err := runWordDoc(ctx, map[string]interface{}{
+		"action":      "create",
+		"output_path": "spec.docx",
+		"theme":       "gov_gb9704",
+		"title":       "技术规范",
+		"toc":         true,
+		"markdown":    "# 一、总则\n\n包含 **加粗** 正文。\n\n| 列1 | 列2 |\n| --- | --- |\n| 值1 | 100 |",
+	})
+	if err != nil || !strings.Contains(wRes.Output, "spec.docx") {
+		t.Fatalf("word_doc create failed: err=%v out=%q", err, wRes.Output)
+	}
+
+	// 3. PPT create with kpi_cards & bullets
+	pRes, err := runPPTDeck(ctx, map[string]interface{}{
+		"action":      "create",
+		"output_path": "deck.pptx",
+		"theme":       "executive_navy",
+		"title":       "汇报材料",
+		"slides": []interface{}{
+			map[string]interface{}{"layout": "cover", "title": "汇报材料", "subtitle": "2026"},
+			map[string]interface{}{
+				"layout": "kpi_cards",
+				"title":  "核心指标",
+				"cards":  []interface{}{map[string]interface{}{"label": "营收", "value": "¥1,000万", "delta": "+15%", "trend": "up"}},
+			},
+		},
+	})
+	if err != nil || !strings.Contains(pRes.Output, "deck.pptx") {
+		t.Fatalf("ppt_deck create failed: err=%v out=%q", err, pRes.Output)
+	}
+
+	// 4. Visio create with swimlane + SVG preview
+	vRes, err := runVisioDraw(ctx, map[string]interface{}{
+		"action":       "create",
+		"output_path":  "arch.vsdx",
+		"diagram_type": "swimlane",
+		"direction":    "LR",
+		"groups":       []interface{}{map[string]interface{}{"id": "g1", "label": "前端"}, map[string]interface{}{"id": "g2", "label": "后端"}},
+		"nodes": []interface{}{
+			map[string]interface{}{"id": "n1", "label": "页面", "shape": "start", "group": "g1"},
+			map[string]interface{}{"id": "n2", "label": "接口", "shape": "service", "group": "g2"},
+		},
+		"edges": []interface{}{map[string]interface{}{"from": "n1", "to": "n2", "label": "请求"}},
+	})
+	if err != nil || !strings.Contains(vRes.Output, "arch.vsdx") || !strings.Contains(vRes.Output, "arch.svg") {
+		t.Fatalf("visio_draw create failed: err=%v out=%q", err, vRes.Output)
+	}
+}
+
+func TestWordDocCreateA1MergesFloatWidthsAndValidation(t *testing.T) {
+	dir := t.TempDir()
+	ctx := &Context{WorkDir: dir, PreApproved: true}
+
+	res, err := runWordDoc(ctx, map[string]interface{}{
+		"action":      "create",
+		"output_path": "plan.docx",
+		"blocks": []interface{}{
+			map[string]interface{}{
+				"type":       "table",
+				"headers":    []interface{}{"阶段", "周期", "任务"},
+				"col_widths": []interface{}{1.8, 1.8, 5.2},
+				"rows": []interface{}{
+					[]interface{}{"第一阶段", "1-4周", "接入"},
+					[]interface{}{"整体", "", "总结"},
+				},
+				"merges": []interface{}{"A3:B3"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("runWordDoc create with A1 merges & float widths failed: %v", err)
+	}
+	if !strings.Contains(res.Output, "plan.docx") {
+		t.Fatalf("unexpected output: %q", res.Output)
+	}
+
+	if _, err := runWordDoc(ctx, map[string]interface{}{
+		"action":      "create",
+		"output_path": "bad.docx",
+		"blocks": []interface{}{
+			map[string]interface{}{
+				"type":    "table",
+				"headers": []interface{}{"A", "B"},
+				"rows":    []interface{}{[]interface{}{"1", "2"}},
+				"merges":  []interface{}{"BAD"},
+			},
+		},
+	}); err == nil {
+		t.Fatal("expected parseDocxSpec error for invalid merges, got nil")
+	}
+}
+
+func TestOfficePowerShellScriptsDoNotAssignReadOnlyPID(t *testing.T) {
+	scripts := map[string]string{
+		"wordPSScript":  wordPSScript,
+		"excelPSScript": excelPSScript,
+		"pptPSScript":   pptPSScript,
+		"visioPSScript": visioPSScript,
+	}
+	for name, body := range scripts {
+		lower := strings.ToLower(body)
+		if strings.Contains(lower, "foreach ($pid") || strings.Contains(lower, "$pid =") || strings.Contains(lower, "$pid=") {
+			t.Fatalf("%s assigns to PowerShell read-only automatic variable $PID", name)
+		}
+	}
+}

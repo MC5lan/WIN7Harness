@@ -281,7 +281,7 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
 - **工具定义 profile**：`auto` / `core` / `full` / `plan`；`auto` 会在窗口小于 64K 时自动切换为精简 `core`（可通过 `tool_search` 按需加载扩展工具）。
 - **提示缓存**：`auto` / `off` / `anthropic cache_control`。
 - **思考强度**：自动/低/中/高。
-- **工具调用轮数上限**：0 表示自动；复杂任务可调高。
+- **工具调用轮数上限**：0 表示自动（默认最多 40 轮，撞顶后会保留进度并暂停，发「继续」可接着做）；复杂任务可调高。
 - **用户全局指令**：追加到系统提示的长期要求（例如“回答用中文，先给结论”）。
 
 ---
@@ -457,7 +457,12 @@ rounds: 8
 - 点“导入文档”，选择多个文件；或把文件拖到输入框（不会自动进资料库，需在资料库页导入）。
 - 支持 UTF-8 / GBK 纯文本、Markdown、代码文件，以及 `.xlsx`（最多前 5 个工作表）、`.docx`（Word 正文与表格）、`.pptx`（幻灯片文本）与 `.vsdx`（Visio 页面节点与连接关系）；PDF 与旧版 `.doc`/`.xls`/`.vsd` 暂不直接解析（装有本机 Word/Visio 时可用 `word_doc` / `visio_draw` 工具读取与生成）。
 - 统计工具 `datatable` 支持 CSV / TSV / JSON / JSONL / `.xlsx`（自动识别 GBK 编码 CSV 与多工作表 `sheet` 参数）。
-- 若本机已安装 Microsoft Word / Visio（推荐 2013/2016，兼容 2010），可直接让 AI 使用内置工具 `word_doc`（新建文档、Markdown 自动排版、套模板替换/追加表格行、读取 `.docx`/`.doc`、导出 PDF）与 `visio_draw`（读取 `.vsdx`/`.vsd`、绘制流程图/架构图/泳道图并同时导出 PNG/PDF），并配套内置技能 `word-authoring` 与 `visio-diagramming`；注意不要将沙箱模式设为 `low`（Low IL 会拦截 COM 自动化）。
+- 四件套高标准办公工具（纯 Go 零依赖主写 + 本机 MS Office / WPS 轻量后处理联动，配套 `word-authoring` / `excel-authoring` / `ppt-authoring` / `visio-diagramming` 内置技能）：
+  - `word_doc`：支持 4 套主题（含 GB/T 9704 公文红头）、独立封面、自动目录、页眉页脚页码、行内富文本/Callout、横竖页混排与合并表格、本地插图、纯 Go XML Run 归并模板填充；装有 Word/WPS 时可刷新目录域、读写旧版 `.doc` 与导出 PDF。
+  - `excel_sheet`：支持多工作表、动态公式与强类型数字、3 套商务配色、CJK 自适应列宽、冻结筛选、条件格式、原生图表、模板填充，以及 >5,000 行低内存流式写入（32 位 Win7 安全）；装有 Excel/WPS 时可重算公式缓存并导出 PDF。
+  - `ppt_deck`：支持 16:9 5 套主题与 11 种专业版式（封面/章节/要点/双栏/KPI 卡片/原生表格/原生图表/时间轴/矩阵/图文/致谢）、演讲者备注、CJK 密度溢出质检与模板填充；装有 PowerPoint/WPS 时可导出 PDF 与逐页 PNG 供 `read_image` 视觉复核。
+  - `visio_draw`：支持 10 类标准矢量图元、1D 正交曼哈顿连接线、跨部门泳道与分层架构布局、多页图纸，并同步生成纯 Go `.svg` 预览；装有 Visio 时可导出高清 PNG/PDF 与读写旧版 `.vsd`。
+  - 注意不要将沙箱模式设为 `low`（Low IL 下禁止写入 Office 文件及调用 COM 自动化）。
 - 单文件 ≤ 4 MB；一次最多 20 个/24 MB；最多 200 个文档。
 - 按内容 SHA256 去重，重复内容不会重复入库。
 - 导入后显示名称、大小、字数、导入时间和预览。
