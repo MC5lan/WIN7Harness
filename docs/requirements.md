@@ -232,7 +232,7 @@
 | 后台静默更新 | 与离线/无遥测原则冲突；必须显式确认 |
 | 官方 registry 运营后台与自助上传 | 静态签名索引已随仓库交付；审核后台/自助上传后续另建 |
 | 插件评分/下载量/付费 | 不在首版范围 |
-| CLI `plugin list/install` | Q6 未确认，首版通过设置页操作 |
+| CLI `plugin list/install` | 已提供 `pluginctl` 与主程序 `plugin` 子命令；后续可再扩展 |
 
 ## 4. 非功能需求
 
@@ -336,7 +336,7 @@
 | Q3 | `api_version` 兼容窗口 | 001/011 | N 与 N-1 |
 | Q4 | 私有源自定义公钥 | 007 | **已确认：允许显式导入，命名 `key_id`** |
 | Q5 | 卸载是否保留插件数据 | 002/011 | 默认删除；需要时再讨论数据目录 |
-| Q6 | 是否提供 CLI | 008 | 首版不做；市场稳定后再评估 `plugin add/list/install` |
+| Q6 | 是否提供 CLI | 008 | **已提供**：`pluginctl list/install/enable/disable/uninstall/rollback/check`；主程序另有 `plugin` 子命令 |
 | Q7 | 市场审核 SLA / 审核者 | 013 | 单人 7 天；先 PR 制 |
 | Q8 | 插件包最大体积 | 002 | 64 MB |
 

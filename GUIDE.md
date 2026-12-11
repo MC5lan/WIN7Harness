@@ -717,7 +717,29 @@ WIN7Harness-amd64.exe -script .\tasks.txt --workdir D:\proj --keep-going
 
 `-eval` 运行离线工具链/索引/技能底座评测，不调用模型；适合发版前后对比，不建议普通用户日常使用。
 
-### 18.5 图形界面参数与环境变量
+### 18.5 插件管理 CLI
+
+交互式可用主程序：
+
+```powershell
+WIN7Harness-amd64.exe plugin list
+```
+
+脚本请用控制台版 `pluginctl.exe`（GUI 子系统的 exe 在部分 shell 里不会被等待）：
+
+```powershell
+pluginctl list
+pluginctl install D:\plugins\my-plugin.zip
+pluginctl enable my-plugin
+pluginctl check my-plugin
+pluginctl disable my-plugin
+pluginctl uninstall my-plugin
+pluginctl rollback my-plugin
+```
+
+运行插件命令前先退出正在运行的界面，避免配置和插件目录被同时占用。
+
+### 18.6 图形界面参数与环境变量
 
 - `-ui=webview2`：兼容接受；GDI 已移除。
 - `WIN7H_WEBVIEW2_RUNTIME`：指定 Fixed 109 运行时目录。

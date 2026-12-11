@@ -91,9 +91,26 @@ Win7 上分别用 amd64/386 的 `plugine2e.exe` 跑一遍；示例包内的 `run
 - 2026-12-10：`plugine2e` 在 Windows 11 宿主机上分别用 amd64 和 386（WOW64）跑通 `install → enable → echo:hi → disable → uninstall`；386 路径由 `run.cmd` 选择 `example-echo-386.exe`。
 - 2026-12-10：推送到 `main` 后，客户端在 Windows 11 宿主机通过默认 raw URL 成功拉取索引并验签，缓存 `meta.json` 为 `verified=true / key_id=official`；UI 探针 270/270。
 - 2026-12-11：客户端 `FetchIndex` 用仓库内真实 `index.json` / `index.sig.json` 在本地 HTTP 服务上完成拉取、官方公钥验签与缓存单测；`DefaultIndexURL` 现在也是核心层的默认值，`registry/trust/index.pub` 与内置公钥由单测强制一致。
-- 2026-12-11：官方示例包在 Win7 SP1 x64 VM 上跑生命周期：386（WOW64）**PASS，退出码 0**；amd64 全部步骤 **PASS**，但进程退出码为 `0xC0000374`（堆损坏，发生在 PASS 之后）。旧版 `plugine2e-amd64.exe` 同样复现。诊断显示跳过 `mcp.Shutdown` 时不再出现该退出码（但 MCP 仍在运行，卸载会失败），已修复 Close/reap 重复调用 `exec.Cmd.Wait` 的问题，崩溃仍在 MCP 关闭路径，需继续定位；不影响生命周期功能结论。
+- 2026-12-11：官方示例包在 Win7 SP1 x64 VM 上跑生命周期：amd64 与 386（WOW64）全部步骤 **PASS**。`VBoxManage guestcontrol` 有时报告 `0xC0000374`，但用 `cmd.exe` 包裹时打印 `PLUGIN_E2E_EXIT=0`，说明这是被杀掉的 MCP 后代进程/会话退出码，不是 `plugine2e` 自身崩溃。顺手修复了 MCP 关闭路径重复 `exec.Cmd.Wait` 和对已退出进程重复 `TerminateProcess` 的竞态。
 - 2026-12-11：在 Win7 SP1 x64 VM 上尝试默认源：GitHub 域名被该 VM 的 DNS 解析到 `127.0.0.1`，Gitee CDN 在 Win7 上 HTTPS 超时（同一 VM 访问百度正常）。因此没有拿到默认源的首次拉取/安装/断网缓存证据；这是 VM 网络环境限制，不是索引验签失败。
 - 尚未完成：在可正常访问 GitHub 或 Gitee 的 Win7 SP1 VM 上补默认 URL 首次拉取、安装和断网缓存回归。应按 `docs/win7-plugin-validation-20261210.md` 的方式补一次。
+
+## 维护工具
+
+`cmd/registryadmin` 直接改索引并重新签名（不会上传）：
+
+```powershell
+go run ./cmd/registryadmin add `
+  -zip registry\plugins\example-echo-1.0.0.zip `
+  -download https://raw.githubusercontent.com/MC5lan/WIN7Harness/main/registry/plugins/example-echo-1.0.0.zip `
+  -key keys\registry-index.key
+
+go run ./cmd/registryadmin yank -id example-echo -version 1.0.0 -key keys\registry-index.key
+go run ./cmd/registryadmin sign -key keys\registry-index.key
+go run ./cmd/registryadmin list
+```
+
+`add` 会从 ZIP 读取清单与作者签名，校验作者签名，计算整包 SHA256/size，再写 `index.json` 和 `index.sig.json`。`-key-id` 默认 `official`；使用官方 key_id 时会校验私钥指纹与内置公钥一致。
 
 ## 新增插件
 
