@@ -23,6 +23,7 @@ func main() {
 	githubID := flag.String("github-client-id", "", "GitHub OAuth Client ID")
 	githubSecret := flag.String("github-client-secret", "", "GitHub OAuth Client Secret")
 	baseURL := flag.String("base-url", "http://127.0.0.1:8092", "对外访问根地址（OAuth 回调）")
+	rateLimit := flag.Int("rate-limit", 120, "每个 IP 每分钟请求上限；0 关闭")
 	flag.Parse()
 
 	var list []string
@@ -35,6 +36,7 @@ func main() {
 		DataDir: *dataDir, PublicDir: *publicDir, PublicURL: *publicURL,
 		AdminToken: *adminToken, Maintainers: list,
 		GitHubID: *githubID, GitHubSecret: *githubSecret, BaseURL: *baseURL,
+		RateLimit: *rateLimit,
 	})
 	if err != nil {
 		log.Fatal(err)
