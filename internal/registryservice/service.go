@@ -46,6 +46,13 @@ const (
 // registryHTTPClient 给 GitHub OAuth/API 调用设置总超时。
 var registryHTTPClient = &http.Client{Timeout: 20 * time.Second}
 
+// 这些地址在测试里可替换；生产固定为 GitHub。
+var (
+	githubOAuthAuthorizeURL = "https://github.com/login/oauth/authorize"
+	githubOAuthTokenURL     = "https://github.com/login/oauth/access_token"
+	githubAPIUserURL        = "https://api.github.com/user"
+)
+
 // Options configures the service.
 type Options struct {
 	DataDir      string
@@ -58,6 +65,8 @@ type Options struct {
 	BaseURL      string
 	// RateLimit 是每个来源 IP 每分钟的请求上限；0 表示不限制（测试用）。
 	RateLimit int
+	// Scan 是可选的病毒/内容扫描钩子；返回非 nil 时拒绝该上传。
+	Scan func(path string) error
 }
 
 // Submission is one uploaded plugin version awaiting review.
@@ -302,6 +311,12 @@ func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request, login str
 		}
 	}()
 
+	if s.opts.Scan != nil {
+		if err := s.opts.Scan(zipPath); err != nil {
+			http.Error(w, "扫描未通过："+err.Error(), http.StatusUnprocessableEntity)
+			return
+		}
+	}
 	sum, size, err := hashFile(zipPath)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -316,12 +331,23 @@ func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request, login str
 		http.Error(w, "官方 registry 要求作者签名", http.StatusBadRequest)
 		return
 	}
-	if dup, err := s.duplicateInIndex(pv.ID, pv.Version); err != nil {
+	idx, err := s.loadPublicIndex()
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
-	} else if dup {
-		http.Error(w, fmt.Sprintf("%s %s 已在官方索引中", pv.ID, pv.Version), http.StatusConflict)
-		return
+	}
+	if idx != nil {
+		if _, _, exists := plugin.FindIndexVersion(idx, pv.ID, pv.Version); exists {
+			http.Error(w, fmt.Sprintf("%s %s 已在官方索引中", pv.ID, pv.Version), http.StatusConflict)
+			return
+		}
+		for _, dep := range pv.Dependencies {
+			depID, constraint, _ := strings.Cut(dep, " ")
+			if _, ok := plugin.SelectVersion(idx, depID, constraint); !ok {
+				http.Error(w, fmt.Sprintf("依赖不可解：%s", dep), http.StatusBadRequest)
+				return
+			}
+		}
 	}
 	permCodes := make([]string, 0, len(pv.Permissions))
 	for _, p := range pv.Permissions {
@@ -551,7 +577,7 @@ func (s *Service) handleGitHubStart(w http.ResponseWriter, r *http.Request) {
 	q.Set("redirect_uri", redirect)
 	q.Set("scope", "read:user")
 	q.Set("state", state)
-	http.Redirect(w, r, "https://github.com/login/oauth/authorize?"+q.Encode(), http.StatusFound)
+	http.Redirect(w, r, githubOAuthAuthorizeURL+"?"+q.Encode(), http.StatusFound)
 }
 
 func (s *Service) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
@@ -593,7 +619,7 @@ func exchangeGitHubCode(ctx context.Context, id, secret, code, redirect string) 
 	form.Set("client_secret", secret)
 	form.Set("code", code)
 	form.Set("redirect_uri", redirect)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://github.com/login/oauth/access_token", strings.NewReader(form.Encode()))
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, githubOAuthTokenURL, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	resp, err := registryHTTPClient.Do(req)
@@ -615,7 +641,7 @@ func exchangeGitHubCode(ctx context.Context, id, secret, code, redirect string) 
 }
 
 func githubLogin(ctx context.Context, token string) (string, error) {
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/user", nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, githubAPIUserURL, nil)
 	req.Header.Set("Authorization", "token "+token)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	resp, err := registryHTTPClient.Do(req)
@@ -684,20 +710,19 @@ func (s *Service) audit(actor, action, target, detail string) error {
 	return s.putJSON(bucketAudit, key, e)
 }
 
-func (s *Service) duplicateInIndex(id, version string) (bool, error) {
+func (s *Service) loadPublicIndex() (*plugin.Index, error) {
 	raw, err := os.ReadFile(filepath.Join(s.opts.PublicDir, "index.json"))
 	if os.IsNotExist(err) {
-		return false, nil
+		return nil, nil
 	}
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	idx, _, err := plugin.ParseIndex(raw)
 	if err != nil {
-		return false, fmt.Errorf("官方索引解析失败：%w", err)
+		return nil, fmt.Errorf("官方索引解析失败：%w", err)
 	}
-	_, _, ok := plugin.FindIndexVersion(idx, id, version)
-	return ok, nil
+	return idx, nil
 }
 
 func (s *Service) appendPending(sub Submission) error {
