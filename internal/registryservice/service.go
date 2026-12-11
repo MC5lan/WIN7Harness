@@ -67,6 +67,16 @@ type Options struct {
 	RateLimit int
 	// Scan 是可选的病毒/内容扫描钩子；返回非 nil 时拒绝该上传。
 	Scan func(path string) error
+	// RequiredApprovals 是发布前需要的不同维护者批准数；0 按 1 处理。
+	RequiredApprovals int
+}
+
+// Review 是一条审核记录。
+type Review struct {
+	Reviewer string `json:"reviewer"`
+	Decision string `json:"decision"` // approve | reject
+	Reason   string `json:"reason,omitempty"`
+	At       string `json:"at"`
 }
 
 // Submission is one uploaded plugin version awaiting review.
@@ -85,9 +95,7 @@ type Submission struct {
 	Status       string   `json:"status"` // pending | approved | rejected
 	AuthorLogin  string   `json:"author_login"`
 	CreatedAt    string   `json:"created_at"`
-	ReviewedBy   string   `json:"reviewed_by,omitempty"`
-	ReviewReason string   `json:"review_reason,omitempty"`
-	ReviewedAt   string   `json:"reviewed_at,omitempty"`
+	Reviews      []Review `json:"reviews,omitempty"`
 	ZipPath      string   `json:"-"`
 	PublicPath   string   `json:"public_path,omitempty"`
 }
@@ -431,10 +439,20 @@ func (s *Service) handleReview(w http.ResponseWriter, r *http.Request, id, login
 		http.Error(w, "该提交已处理", http.StatusConflict)
 		return
 	}
-	sub.ReviewedBy = login
-	sub.ReviewReason = strings.TrimSpace(body.Reason)
-	sub.ReviewedAt = time.Now().UTC().Format(time.RFC3339)
-	if decision == "approve" {
+	reason := strings.TrimSpace(body.Reason)
+	for _, rv := range sub.Reviews {
+		if rv.Reviewer == login && rv.Decision == decision {
+			http.Error(w, "你已经对此提交做过相同决定", http.StatusConflict)
+			return
+		}
+	}
+	sub.Reviews = append(sub.Reviews, Review{
+		Reviewer: login, Decision: decision, Reason: reason,
+		At: time.Now().UTC().Format(time.RFC3339),
+	})
+	if decision == "reject" {
+		sub.Status = "rejected"
+	} else if approvals := distinctApprovals(sub.Reviews); approvals >= s.requiredApprovals() {
 		dst := filepath.Join(s.opts.PublicDir, "plugins", sub.PluginID+"-"+sub.Version+".zip")
 		src := sub.ZipPath
 		if src == "" {
@@ -451,14 +469,12 @@ func (s *Service) handleReview(w http.ResponseWriter, r *http.Request, id, login
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-	} else {
-		sub.Status = "rejected"
 	}
 	if err := s.putJSON(bucketSubmissions, id, sub); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	_ = s.audit(login, "review:"+decision, id, sub.ReviewReason)
+	_ = s.audit(login, "review:"+decision, id, reason)
 	writeJSON(w, http.StatusOK, sub)
 }
 
@@ -497,6 +513,23 @@ func (s *Service) currentUser(r *http.Request) (login string, reviewer bool, ok 
 		return "", false, false
 	}
 	return login, s.isMaintainer(login), true
+}
+
+func (s *Service) requiredApprovals() int {
+	if s.opts.RequiredApprovals > 0 {
+		return s.opts.RequiredApprovals
+	}
+	return 1
+}
+
+func distinctApprovals(reviews []Review) int {
+	seen := map[string]bool{}
+	for _, rv := range reviews {
+		if rv.Decision == "approve" {
+			seen[rv.Reviewer] = true
+		}
+	}
+	return len(seen)
 }
 
 func (s *Service) isMaintainer(login string) bool {
