@@ -1,0 +1,719 @@
+// Package registryservice is the minimal official plugin registry backend:
+// submission upload, maintainer review and an audit trail.
+//
+// It deliberately does not hold the index signing key. Approval copies the
+// package into the public download directory and records a publish handoff;
+// the signed index is produced separately by cmd/registryadmin.
+package registryservice
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	bolt "go.etcd.io/bbolt"
+
+	"win7harness/internal/plugin"
+)
+
+const (
+	bucketSubmissions = "submissions"
+	bucketAudit       = "audit"
+	bucketUsers       = "users"
+
+	maxUploadBytes = plugin.MaxZipTotalBytes + 8<<20
+	sessionTTL     = 24 * time.Hour
+)
+
+// registryHTTPClient 给 GitHub OAuth/API 调用设置总超时。
+var registryHTTPClient = &http.Client{Timeout: 20 * time.Second}
+
+// Options configures the service.
+type Options struct {
+	DataDir      string
+	PublicDir    string
+	PublicURL    string
+	AdminToken   string
+	Maintainers  []string
+	GitHubID     string
+	GitHubSecret string
+	BaseURL      string
+}
+
+// Submission is one uploaded plugin version awaiting review.
+type Submission struct {
+	ID           string   `json:"id"`
+	PluginID     string   `json:"plugin_id"`
+	Version      string   `json:"version"`
+	Name         string   `json:"name"`
+	Author       string   `json:"author"`
+	SHA256       string   `json:"sha256"`
+	Size         int64    `json:"size"`
+	Verified     bool     `json:"verified"`
+	Permissions  []string `json:"permissions,omitempty"`
+	Dependencies []string `json:"dependencies,omitempty"`
+	Notes        string   `json:"notes,omitempty"`
+	Status       string   `json:"status"` // pending | approved | rejected
+	AuthorLogin  string   `json:"author_login"`
+	CreatedAt    string   `json:"created_at"`
+	ReviewedBy   string   `json:"reviewed_by,omitempty"`
+	ReviewReason string   `json:"review_reason,omitempty"`
+	ReviewedAt   string   `json:"reviewed_at,omitempty"`
+	ZipPath      string   `json:"-"`
+	PublicPath   string   `json:"public_path,omitempty"`
+}
+
+// AuditEntry is an append-only record of a privileged action.
+type AuditEntry struct {
+	At     string `json:"at"`
+	Actor  string `json:"actor"`
+	Action string `json:"action"`
+	Target string `json:"target"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// Service is the registry HTTP backend.
+type Service struct {
+	opts    Options
+	db      *bolt.DB
+	secret  []byte
+	handler http.Handler
+}
+
+// New opens the database and prepares the HTTP handler.
+func New(opts Options) (*Service, error) {
+	if strings.TrimSpace(opts.DataDir) == "" {
+		return nil, errors.New("DataDir 不能为空")
+	}
+	if strings.TrimSpace(opts.PublicDir) == "" {
+		return nil, errors.New("PublicDir 不能为空")
+	}
+	if err := os.MkdirAll(opts.DataDir, 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Join(opts.PublicDir, "plugins"), 0o755); err != nil {
+		return nil, err
+	}
+	db, err := bolt.Open(filepath.Join(opts.DataDir, "registry.db"), 0o600, &bolt.Options{Timeout: 3 * time.Second})
+	if err != nil {
+		return nil, err
+	}
+	if err := db.Update(func(tx *bolt.Tx) error {
+		for _, name := range []string{bucketSubmissions, bucketAudit, bucketUsers} {
+			if _, err := tx.CreateBucketIfNotExists([]byte(name)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		db.Close()
+		return nil, err
+	}
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		db.Close()
+		return nil, err
+	}
+	s := &Service{opts: opts, db: db, secret: secret}
+	s.handler = s.routes()
+	return s, nil
+}
+
+// Close releases the database.
+func (s *Service) Close() error { return s.db.Close() }
+
+// Handler returns the HTTP handler.
+func (s *Service) Handler() http.Handler { return s.handler }
+
+func (s *Service) routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", s.handleRoot)
+	mux.HandleFunc("/index.json", s.handlePublicFile("index.json"))
+	mux.HandleFunc("/index.sig.json", s.handlePublicFile("index.sig.json"))
+	mux.Handle("/plugins/", http.StripPrefix("/plugins/", http.FileServer(http.Dir(filepath.Join(s.opts.PublicDir, "plugins")))))
+	mux.HandleFunc("/auth/github", s.handleGitHubStart)
+	mux.HandleFunc("/auth/github/callback", s.handleGitHubCallback)
+	mux.HandleFunc("/api/v1/me", s.handleMe)
+	mux.HandleFunc("/api/v1/submissions", s.handleSubmissions)
+	mux.HandleFunc("/api/v1/submissions/", s.handleSubmission)
+	mux.HandleFunc("/api/v1/audit", s.handleAudit)
+	return mux
+}
+
+func (s *Service) handleRoot(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	fmt.Fprintln(w, "WIN7 Harness plugin registry")
+	fmt.Fprintln(w, "index: /index.json")
+}
+
+func (s *Service) handlePublicFile(name string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		http.ServeFile(w, r, filepath.Join(s.opts.PublicDir, name))
+	}
+}
+
+func (s *Service) handleMe(w http.ResponseWriter, r *http.Request) {
+	login, reviewer, ok := s.currentUser(r)
+	if !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"login": login, "reviewer": reviewer})
+}
+
+func (s *Service) handleSubmissions(w http.ResponseWriter, r *http.Request) {
+	login, reviewer, ok := s.currentUser(r)
+	if !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		list, err := s.listSubmissions(login, reviewer)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, list)
+	case http.MethodPost:
+		s.handleUpload(w, r, login)
+	default:
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request, login string) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes+1<<20)
+	if err := r.ParseMultipartForm(16 << 20); err != nil {
+		http.Error(w, "上传格式错误或超过大小限制："+err.Error(), http.StatusBadRequest)
+		return
+	}
+	file, header, err := r.FormFile("zip")
+	if err != nil {
+		http.Error(w, "缺少 zip 文件字段", http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
+	notes := strings.TrimSpace(r.FormValue("notes"))
+
+	id := newID()
+	qdir := filepath.Join(s.opts.DataDir, "quarantine")
+	if err := os.MkdirAll(qdir, 0o755); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	zipPath := filepath.Join(qdir, id+".zip")
+	if err := saveUpload(file, zipPath, maxUploadBytes); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(zipPath)
+		}
+	}()
+
+	sum, size, err := hashFile(zipPath)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	pv, err := plugin.PreviewArchive(zipPath)
+	if err != nil {
+		http.Error(w, "插件包校验失败："+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if !pv.Verified {
+		http.Error(w, "官方 registry 要求作者签名", http.StatusBadRequest)
+		return
+	}
+	if dup, err := s.duplicateInIndex(pv.ID, pv.Version); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	} else if dup {
+		http.Error(w, fmt.Sprintf("%s %s 已在官方索引中", pv.ID, pv.Version), http.StatusConflict)
+		return
+	}
+	permCodes := make([]string, 0, len(pv.Permissions))
+	for _, p := range pv.Permissions {
+		permCodes = append(permCodes, p.Code)
+	}
+	sub := Submission{
+		ID: id, PluginID: pv.ID, Version: pv.Version, Name: pv.Name, Author: pv.Author,
+		SHA256: sum, Size: size, Verified: pv.Verified,
+		Permissions: permCodes, Dependencies: append([]string(nil), pv.Dependencies...),
+		Notes: notes, Status: "pending", AuthorLogin: login,
+		CreatedAt: time.Now().UTC().Format(time.RFC3339), ZipPath: zipPath,
+	}
+	if header != nil && header.Filename != "" {
+		sub.Notes = strings.TrimSpace(sub.Notes + " [" + filepath.Base(header.Filename) + "]")
+	}
+	if err := s.putJSON(bucketSubmissions, id, sub); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	cleanup = false
+	_ = s.audit(login, "submit", id, pv.ID+" "+pv.Version)
+	writeJSON(w, http.StatusCreated, sub)
+}
+
+func (s *Service) handleSubmission(w http.ResponseWriter, r *http.Request) {
+	login, reviewer, ok := s.currentUser(r)
+	if !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	rest := strings.TrimPrefix(r.URL.Path, "/api/v1/submissions/")
+	if strings.HasSuffix(rest, "/review") {
+		id := strings.TrimSuffix(rest, "/review")
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if !reviewer {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		s.handleReview(w, r, id, login)
+		return
+	}
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var sub Submission
+	if err := s.getJSON(bucketSubmissions, rest, &sub); err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if sub.AuthorLogin != login && !reviewer {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	writeJSON(w, http.StatusOK, sub)
+}
+
+func (s *Service) handleReview(w http.ResponseWriter, r *http.Request, id, login string) {
+	var body struct {
+		Decision string `json:"decision"`
+		Reason   string `json:"reason"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&body); err != nil {
+		http.Error(w, "JSON 无效："+err.Error(), http.StatusBadRequest)
+		return
+	}
+	decision := strings.ToLower(strings.TrimSpace(body.Decision))
+	if decision != "approve" && decision != "reject" {
+		http.Error(w, "decision 必须是 approve 或 reject", http.StatusBadRequest)
+		return
+	}
+	var sub Submission
+	if err := s.getJSON(bucketSubmissions, id, &sub); err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if sub.Status != "pending" {
+		http.Error(w, "该提交已处理", http.StatusConflict)
+		return
+	}
+	sub.ReviewedBy = login
+	sub.ReviewReason = strings.TrimSpace(body.Reason)
+	sub.ReviewedAt = time.Now().UTC().Format(time.RFC3339)
+	if decision == "approve" {
+		dst := filepath.Join(s.opts.PublicDir, "plugins", sub.PluginID+"-"+sub.Version+".zip")
+		src := sub.ZipPath
+		if src == "" {
+			// ZipPath 不进 JSON/数据库；按提交 ID 从隔离区恢复。
+			src = filepath.Join(s.opts.DataDir, "quarantine", id+".zip")
+		}
+		if err := copyFile(src, dst); err != nil {
+			http.Error(w, "复制插件包失败："+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		sub.Status = "approved"
+		sub.PublicPath = dst
+		if err := s.appendPending(sub); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	} else {
+		sub.Status = "rejected"
+	}
+	if err := s.putJSON(bucketSubmissions, id, sub); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	_ = s.audit(login, "review:"+decision, id, sub.ReviewReason)
+	writeJSON(w, http.StatusOK, sub)
+}
+
+func (s *Service) handleAudit(w http.ResponseWriter, r *http.Request) {
+	_, reviewer, ok := s.currentUser(r)
+	if !ok || !reviewer {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	entries := make([]AuditEntry, 0)
+	_ = s.db.View(func(tx *bolt.Tx) error {
+		b := tx.Bucket([]byte(bucketAudit))
+		if b == nil {
+			return nil
+		}
+		return b.ForEach(func(k, v []byte) error {
+			var e AuditEntry
+			if json.Unmarshal(v, &e) == nil {
+				entries = append(entries, e)
+			}
+			return nil
+		})
+	})
+	writeJSON(w, http.StatusOK, entries)
+}
+
+// ---- auth ----
+
+func (s *Service) currentUser(r *http.Request) (login string, reviewer bool, ok bool) {
+	if tok := bearerToken(r); tok != "" && s.opts.AdminToken != "" &&
+		subtle.ConstantTimeCompare([]byte(tok), []byte(s.opts.AdminToken)) == 1 {
+		return "admin", true, true
+	}
+	login = s.sessionLogin(r)
+	if login == "" {
+		return "", false, false
+	}
+	return login, s.isMaintainer(login), true
+}
+
+func (s *Service) isMaintainer(login string) bool {
+	for _, m := range s.opts.Maintainers {
+		if strings.EqualFold(strings.TrimSpace(m), login) {
+			return true
+		}
+	}
+	return false
+}
+
+func bearerToken(r *http.Request) string {
+	h := strings.TrimSpace(r.Header.Get("Authorization"))
+	if len(h) > 7 && strings.EqualFold(h[:7], "Bearer ") {
+		return strings.TrimSpace(h[7:])
+	}
+	return ""
+}
+
+func (s *Service) setSession(w http.ResponseWriter, login string) {
+	exp := time.Now().Add(sessionTTL).Unix()
+	payload := fmt.Sprintf("%s|%d", login, exp)
+	mac := hmac.New(sha256.New, s.secret)
+	mac.Write([]byte(payload))
+	value := base64.RawURLEncoding.EncodeToString([]byte(payload)) + "." +
+		base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	http.SetCookie(w, &http.Cookie{
+		Name: "w7h_session", Value: value, Path: "/", HttpOnly: true,
+		Secure:   strings.HasPrefix(s.opts.BaseURL, "https://"),
+		SameSite: http.SameSiteLaxMode, MaxAge: int(sessionTTL.Seconds()),
+	})
+}
+
+func (s *Service) sessionLogin(r *http.Request) string {
+	c, err := r.Cookie("w7h_session")
+	if err != nil {
+		return ""
+	}
+	parts := strings.Split(c.Value, ".")
+	if len(parts) != 2 {
+		return ""
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return ""
+	}
+	sig, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return ""
+	}
+	mac := hmac.New(sha256.New, s.secret)
+	mac.Write(payload)
+	if !hmac.Equal(sig, mac.Sum(nil)) {
+		return ""
+	}
+	fields := strings.Split(string(payload), "|")
+	if len(fields) != 2 {
+		return ""
+	}
+	var exp int64
+	fmt.Sscan(fields[1], &exp)
+	if time.Now().Unix() > exp {
+		return ""
+	}
+	return fields[0]
+}
+
+func (s *Service) handleGitHubStart(w http.ResponseWriter, r *http.Request) {
+	if s.opts.GitHubID == "" || s.opts.GitHubSecret == "" {
+		http.Error(w, "未配置 GitHub OAuth", http.StatusNotFound)
+		return
+	}
+	state := randomHex(16)
+	http.SetCookie(w, &http.Cookie{Name: "w7h_oauth_state", Value: state, Path: "/auth/github", HttpOnly: true, MaxAge: 600})
+	redirect := strings.TrimRight(s.opts.BaseURL, "/") + "/auth/github/callback"
+	q := url.Values{}
+	q.Set("client_id", s.opts.GitHubID)
+	q.Set("redirect_uri", redirect)
+	q.Set("scope", "read:user")
+	q.Set("state", state)
+	http.Redirect(w, r, "https://github.com/login/oauth/authorize?"+q.Encode(), http.StatusFound)
+}
+
+func (s *Service) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
+	if s.opts.GitHubID == "" || s.opts.GitHubSecret == "" {
+		http.Error(w, "未配置 GitHub OAuth", http.StatusNotFound)
+		return
+	}
+	c, err := r.Cookie("w7h_oauth_state")
+	if err != nil || c.Value == "" || c.Value != r.URL.Query().Get("state") {
+		http.Error(w, "state 校验失败", http.StatusBadRequest)
+		return
+	}
+	code := strings.TrimSpace(r.URL.Query().Get("code"))
+	if code == "" {
+		http.Error(w, "缺少 code", http.StatusBadRequest)
+		return
+	}
+	redirect := strings.TrimRight(s.opts.BaseURL, "/") + "/auth/github/callback"
+	token, err := exchangeGitHubCode(r.Context(), s.opts.GitHubID, s.opts.GitHubSecret, code, redirect)
+	if err != nil {
+		http.Error(w, "GitHub 登录失败："+err.Error(), http.StatusBadGateway)
+		return
+	}
+	login, err := githubLogin(r.Context(), token)
+	if err != nil {
+		http.Error(w, "GitHub 用户读取失败："+err.Error(), http.StatusBadGateway)
+		return
+	}
+	_ = s.putJSON(bucketUsers, strings.ToLower(login), map[string]string{
+		"login": login, "last_seen": time.Now().UTC().Format(time.RFC3339),
+	})
+	s.setSession(w, login)
+	http.Redirect(w, r, "/", http.StatusFound)
+}
+
+func exchangeGitHubCode(ctx context.Context, id, secret, code, redirect string) (string, error) {
+	form := url.Values{}
+	form.Set("client_id", id)
+	form.Set("client_secret", secret)
+	form.Set("code", code)
+	form.Set("redirect_uri", redirect)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://github.com/login/oauth/access_token", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	resp, err := registryHTTPClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	var out struct {
+		AccessToken string `json:"access_token"`
+		Error       string `json:"error"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&out); err != nil {
+		return "", err
+	}
+	if out.AccessToken == "" {
+		return "", fmt.Errorf("GitHub 未返回 token：%s", out.Error)
+	}
+	return out.AccessToken, nil
+}
+
+func githubLogin(ctx context.Context, token string) (string, error) {
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/user", nil)
+	req.Header.Set("Authorization", "token "+token)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	resp, err := registryHTTPClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	var u struct {
+		Login string `json:"login"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&u); err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(u.Login) == "" {
+		return "", errors.New("GitHub 返回空 login")
+	}
+	return u.Login, nil
+}
+
+// ---- storage helpers ----
+
+func (s *Service) putJSON(bucket, key string, v interface{}) error {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return s.db.Update(func(tx *bolt.Tx) error {
+		return tx.Bucket([]byte(bucket)).Put([]byte(key), data)
+	})
+}
+
+func (s *Service) getJSON(bucket, key string, v interface{}) error {
+	return s.db.View(func(tx *bolt.Tx) error {
+		data := tx.Bucket([]byte(bucket)).Get([]byte(key))
+		if data == nil {
+			return bolt.ErrBucketNotFound
+		}
+		return json.Unmarshal(data, v)
+	})
+}
+
+func (s *Service) listSubmissions(login string, reviewer bool) ([]Submission, error) {
+	out := make([]Submission, 0)
+	err := s.db.View(func(tx *bolt.Tx) error {
+		return tx.Bucket([]byte(bucketSubmissions)).ForEach(func(k, v []byte) error {
+			var sub Submission
+			if json.Unmarshal(v, &sub) != nil {
+				return nil
+			}
+			if reviewer || sub.AuthorLogin == login {
+				out = append(out, sub)
+			}
+			return nil
+		})
+	})
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt > out[j].CreatedAt })
+	return out, err
+}
+
+func (s *Service) audit(actor, action, target, detail string) error {
+	e := AuditEntry{At: time.Now().UTC().Format(time.RFC3339), Actor: actor, Action: action, Target: target, Detail: detail}
+	key := fmt.Sprintf("%d-%s", time.Now().UnixNano(), randomHex(4))
+	return s.putJSON(bucketAudit, key, e)
+}
+
+func (s *Service) duplicateInIndex(id, version string) (bool, error) {
+	raw, err := os.ReadFile(filepath.Join(s.opts.PublicDir, "index.json"))
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	idx, _, err := plugin.ParseIndex(raw)
+	if err != nil {
+		return false, fmt.Errorf("官方索引解析失败：%w", err)
+	}
+	_, _, ok := plugin.FindIndexVersion(idx, id, version)
+	return ok, nil
+}
+
+func (s *Service) appendPending(sub Submission) error {
+	path := filepath.Join(s.opts.PublicDir, "pending.json")
+	var list []map[string]string
+	if raw, err := os.ReadFile(path); err == nil {
+		_ = json.Unmarshal(raw, &list)
+	}
+	download := strings.TrimRight(s.opts.PublicURL, "/") + "/plugins/" + sub.PluginID + "-" + sub.Version + ".zip"
+	list = append(list, map[string]string{
+		"id": sub.PluginID, "version": sub.Version, "sha256": sub.SHA256, "download": download,
+	})
+	data, _ := json.MarshalIndent(list, "", "  ")
+	data = append(data, '\n')
+	return os.WriteFile(path, data, 0o644)
+}
+
+func newID() string {
+	return time.Now().UTC().Format("20060102-150405") + "-" + randomHex(4)
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func saveUpload(src multipart.File, dst string, limit int64) error {
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	n, copyErr := io.Copy(out, io.LimitReader(src, limit+1))
+	closeErr := out.Close()
+	if copyErr != nil {
+		return copyErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if n > limit {
+		return fmt.Errorf("上传超过 %d MB 上限", limit>>20)
+	}
+	return nil
+}
+
+func hashFile(path string) (string, int64, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	if err != nil {
+		return "", 0, err
+	}
+	return hex.EncodeToString(h.Sum(nil)), n, nil
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(out, in)
+	closeErr := out.Close()
+	if copyErr != nil {
+		return copyErr
+	}
+	return closeErr
+}
+
+func writeJSON(w http.ResponseWriter, code int, v interface{}) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
