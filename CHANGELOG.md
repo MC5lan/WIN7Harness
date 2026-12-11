@@ -32,6 +32,10 @@
 
 - **多条 system 消息自动合并**：部分 OpenAI 兼容端点只接受一条、且必须位于开头的 system 消息（400 `system message must be at the beginning`）。稳定段/动态段两条 system 消息被拒绝时，自动合并为一条重发一次，并在本次会话记住该端点，后续请求直接合并；正常端点仍保持两段，以命中提示缓存。
 
+### 模型与端点兼容
+
+- **多条 system 消息自动合并**：部分 OpenAI 兼容端点只接受一条、且必须位于开头的 system 消息（400 `system message must be at the beginning`）。稳定段/动态段两条 system 消息被拒绝时，自动合并为一条重发一次，并在本次会话记住该端点，后续请求直接合并；正常端点仍保持两段，以命中提示缓存。
+
 ### MCP 与子进程
 
 - **关闭路径去重**：MCP 客户端的 `Close`/`reap` 共享同一个 `exec.Cmd.Wait` 完成信号，并且只在 `taskkill`/Job 终止都失败时才兜底 `Process.Kill`，避免对已退出进程重复 `TerminateProcess`。
