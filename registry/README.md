@@ -92,8 +92,11 @@ Win7 上分别用 amd64/386 的 `plugine2e.exe` 跑一遍；示例包内的 `run
 - 2026-12-10：推送到 `main` 后，客户端在 Windows 11 宿主机通过默认 raw URL 成功拉取索引并验签，缓存 `meta.json` 为 `verified=true / key_id=official`；UI 探针 270/270。
 - 2026-12-11：客户端 `FetchIndex` 用仓库内真实 `index.json` / `index.sig.json` 在本地 HTTP 服务上完成拉取、官方公钥验签与缓存单测；`DefaultIndexURL` 现在也是核心层的默认值，`registry/trust/index.pub` 与内置公钥由单测强制一致。
 - 2026-12-11：官方示例包在 Win7 SP1 x64 VM 上跑生命周期：amd64 与 386（WOW64）全部步骤 **PASS**。`VBoxManage guestcontrol` 有时报告 `0xC0000374`，但用 `cmd.exe` 包裹时打印 `PLUGIN_E2E_EXIT=0`，说明这是被杀掉的 MCP 后代进程/会话退出码，不是 `plugine2e` 自身崩溃。顺手修复了 MCP 关闭路径重复 `exec.Cmd.Wait` 和对已退出进程重复 `TerminateProcess` 的竞态。
-- 2026-12-11：在 Win7 SP1 x64 VM 上尝试默认源：GitHub 域名被该 VM 的 DNS 解析到 `127.0.0.1`，Gitee CDN 在 Win7 上 HTTPS 超时（同一 VM 访问百度正常）。因此没有拿到默认源的首次拉取/安装/断网缓存证据；这是 VM 网络环境限制，不是索引验签失败。
-- 尚未完成：在可正常访问 GitHub 或 Gitee 的 Win7 SP1 VM 上补默认 URL 首次拉取、安装和断网缓存回归。应按 `docs/win7-plugin-validation-20261210.md` 的方式补一次。
+- 2026-12-11：该 Win7 VM 的公网 DNS 把 GitHub 解析到 `127.0.0.1`，Gitee CDN 的 HTTPS 也超时（同一 VM 访问百度正常）。改用 VirtualBox NAT 宿主地址 `10.0.2.2` 的本地 HTTP 镜像验证客户端路径：
+  - amd64 / 386 在线拉取：`verified=true key_id=official count=1 from_cache=false`
+  - amd64 断网缓存：`verified=true from_cache=true offline=true`
+  - 证据：`docs/evidence-v3.7.0-plugin-win7/marketprobe-win7.txt`
+- 尚未完成：默认公网 URL 在该 VM 的可达性（受 VM DNS/网络限制，不是客户端验签失败）。在可正常访问 GitHub 或 Gitee 的 Win7 VM 上仍可直接复测。
 
 ## 维护工具
 

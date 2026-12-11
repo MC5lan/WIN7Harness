@@ -1,0 +1,22 @@
+Win7 官方索引客户端验证（2026-12-11）
+=====================================
+
+环境
+- VirtualBox win7agent：Windows 7 Ultimate SP1 x64（6.1.7601）
+- 宿主机本地镜像：http://10.0.2.2:8642/index.json（由 registry/ 目录直接提供）
+- 官方索引公钥：registry/trust/index.keys（key_id=official）
+
+结果
+- amd64 在线拉取：OK verified=true key_id=official count=1 from_cache=false offline=false plugins=1
+- 386（WOW64）在线拉取：OK verified=true key_id=official count=1 from_cache=false offline=false plugins=1
+- amd64 断网缓存（-offline）：OK verified=true key_id=official count=1 from_cache=true offline=true plugins=1
+- 官方示例包生命周期（plugine2e）：
+  - amd64：install → enable → echo:hi → disable → uninstall  PASS
+  - 386（WOW64）：同上 PASS
+
+说明
+- 本 VM 的公网 DNS 把 GitHub 解析到 127.0.0.1，Gitee CDN 的 HTTPS 也超时；
+  因此用 VirtualBox NAT 宿主地址 10.0.2.2 的本地 HTTP 镜像验证客户端拉取、
+  官方公钥验签和缓存路径。公网默认 URL 的可达性没有在该 VM 上完成。
+- VBoxManage guestcontrol 偶尔返回 0xC0000374；用 cmd.exe 包裹时
+  MARKET_EXIT=0，且上述 OK 行正常输出，说明是会话退出码而不是探针进程失败。

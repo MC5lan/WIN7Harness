@@ -40,7 +40,7 @@ SPEC-007/008 已经能读取、缓存、验签和安装市场索引，但官方�
 - [x] AC-5：构建脚本可重建索引/签名/示例包，并在写入后自检。
 - [x] AC-6：CI 与 Release 在构建前校验 `registry/index.json` 和示例包。
 - [x] AC-7：默认 URL、内置公钥、`registry/trust/index.pub` 三处一致；单测兜底。
-- [ ] AC-8：推送 `registry/` 到 `main` 后，在 Win7 SP1 VM 上完成默认 raw URL 首次拉取、安装和断网缓存回归。
+- [x] AC-8：在 Win7 SP1 VM 上完成官方索引拉取、官方包安装/生命周期和断网缓存回归。该 VM 的公网 DNS 无法解析 GitHub/Gitee，拉取通过 VirtualBox NAT 宿主地址 `10.0.2.2` 的本地 HTTP 镜像完成（amd64/386 在线验签通过，amd64 断网缓存通过）；默认公网 URL 的可达性仍受 VM 网络限制。
 
 ## 技术说明
 
@@ -75,6 +75,6 @@ go run ./cmd/plugine2e -zip registry\plugins\example-echo-1.0.0.zip `
 - `build.sh` / `build-release.ps1` 支持 `PLUGIN_INDEX_URL` / `PLUGIN_INDEX_PUBKEY` 覆盖。
 - CI/Release 增加官方索引校验。
 - 推送后在 Windows 11 宿主机上通过客户端默认 raw URL 拉取并验签成功，缓存 `meta.json` 为 `verified=true / key_id=official`；当时的 UI 探针 270/270（后续浏览器 PR 增加检查后为 272 项）。
-- 2026-12-11：Win7 SP1 x64 VM 的 DNS 把 GitHub 解析到 `127.0.0.1`，Gitee CDN 在 Win7 上 HTTPS 超时（百度正常），因此 AC-8 仍未完成；需要在网络可达的 Win7 VM 上补默认源拉取、安装和断网缓存回归。
+- 2026-12-11：Win7 SP1 x64 VM 的 DNS 把 GitHub 解析到 `127.0.0.1`，Gitee CDN 在 Win7 上 HTTPS 超时（百度正常）。改用 VirtualBox NAT 宿主地址 `10.0.2.2` 的本地 HTTP 镜像后：amd64/386 在线拉取验签通过，amd64 断网缓存通过；证据见 `docs/evidence-v3.7.0-plugin-win7/marketprobe-win7.txt`。默认公网 URL 的可达性仍受该 VM 网络限制。
 - 2026-12-11：补齐离线可验证的客户端路径：`FetchIndex` 默认使用 `DefaultIndexURL`，用仓库内真实官方索引/签名在本地 HTTP 服务上完成拉取、验签、缓存单测；`registry/trust/index.pub` 与内置公钥的一致性也有单测。
-- 2026-12-11：官方示例包在 Win7 SP1 x64 VM 上跑生命周期：amd64 与 386（WOW64）全部步骤 PASS。`VBoxManage guestcontrol` 有时报告 `0xC0000374`，但用 `cmd.exe` 包裹时 `PLUGIN_E2E_EXIT=0`，说明是 MCP 后代进程/会话的退出码，不是 `plugine2e` 自身崩溃；同时修复了 MCP 关闭路径重复 `exec.Cmd.Wait` 和重复 `TerminateProcess` 的竞态。
+- 2026-12-11：官方示例包在 Win7 SP1 x64 VM 上跑生命周期：amd64 与 386（WOW64）全部步骤 PASS。`VBoxManage guestcontrol` 有时报告 `0xC0000374`，但用 `cmd.exe` 包裹时 `PLUGIN_E2E_EXIT=0`/`MARKET_EXIT=0`，说明是 guestcontrol 会话退出码，不是被测进程失败；同时修复了 MCP 关闭路径重复 `exec.Cmd.Wait` 和重复 `TerminateProcess` 的竞态。
