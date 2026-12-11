@@ -11,12 +11,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/tetratelabs/wazero"
+	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 	"github.com/tetratelabs/wazero/sys"
+
+	"win7harness/internal/core"
 )
 
 // Options controls one sandbox run.
@@ -30,6 +35,11 @@ type Options struct {
 	MemoryLimitPages uint32
 	// Timeout 为 0 时不额外限时，仍受 ctx 取消控制。
 	Timeout time.Duration
+	// WorkDir 是文件能力的工作区根；为空时 read_file/write_file 一律拒绝。
+	WorkDir string
+	// AllowRead / AllowWrite 显式开放 harness.read_file / harness.write_file。
+	AllowRead  bool
+	AllowWrite bool
 }
 
 // Result 是一次沙箱执行的退出结果。
@@ -75,6 +85,33 @@ func Run(ctx context.Context, wasm []byte, opts Options) (*Result, error) {
 	if stderr == nil {
 		stderr = io.Discard
 	}
+
+	// 显式能力宿主函数。没有开启的能力返回负错误码，而不是让模块拿到 OS 权限。
+	harness := r.NewHostModuleBuilder("harness")
+	harness.NewFunctionBuilder().WithGoModuleFunction(api.GoModuleFunc(func(_ context.Context, m api.Module, stack []uint64) {
+		level := api.DecodeU32(stack[0])
+		ptr, n := api.DecodeU32(stack[1]), api.DecodeU32(stack[2])
+		msg, ok := readGuestString(m, ptr, n)
+		if !ok {
+			fmt.Fprintln(stderr, "[wasm] 非法字符串指针")
+			return
+		}
+		fmt.Fprintf(stderr, "[wasm:%d] %s\n", level, msg)
+	}), []api.ValueType{api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32}, nil).Export("log")
+	harness.NewFunctionBuilder().WithGoModuleFunction(api.GoModuleFunc(func(_ context.Context, m api.Module, stack []uint64) {
+		pathPtr, pathLen := api.DecodeU32(stack[0]), api.DecodeU32(stack[1])
+		outPtr, outCap := api.DecodeU32(stack[2]), api.DecodeU32(stack[3])
+		stack[0] = api.EncodeI32(readFileCapability(m, opts, pathPtr, pathLen, outPtr, outCap))
+	}), []api.ValueType{api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32}, []api.ValueType{api.ValueTypeI32}).Export("read_file")
+	harness.NewFunctionBuilder().WithGoModuleFunction(api.GoModuleFunc(func(_ context.Context, m api.Module, stack []uint64) {
+		pathPtr, pathLen := api.DecodeU32(stack[0]), api.DecodeU32(stack[1])
+		dataPtr, dataLen := api.DecodeU32(stack[2]), api.DecodeU32(stack[3])
+		stack[0] = api.EncodeI32(writeFileCapability(m, opts, pathPtr, pathLen, dataPtr, dataLen))
+	}), []api.ValueType{api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32}, []api.ValueType{api.ValueTypeI32}).Export("write_file")
+	if _, err := harness.Instantiate(ctx); err != nil {
+		return nil, fmt.Errorf("初始化能力宿主失败：%w", err)
+	}
+
 	mc := wazero.NewModuleConfig().
 		WithStdin(stdin).
 		WithStdout(stdout).
@@ -103,6 +140,115 @@ func Run(ctx context.Context, wasm []byte, opts Options) (*Result, error) {
 		return nil, cerr
 	}
 	return &Result{}, nil
+}
+
+func readFileCapability(m api.Module, opts Options, pathPtr, pathLen, outPtr, outCap uint32) int32 {
+	if !opts.AllowRead {
+		return -1
+	}
+	path, ok := readGuestString(m, pathPtr, pathLen)
+	if !ok {
+		return -2
+	}
+	p, err := sandboxPath(opts.WorkDir, path)
+	if err != nil {
+		return -3
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return -4
+	}
+	if uint32(len(data)) > outCap || !m.Memory().Write(outPtr, data) {
+		return -5
+	}
+	return int32(len(data))
+}
+
+func writeFileCapability(m api.Module, opts Options, pathPtr, pathLen, dataPtr, dataLen uint32) int32 {
+	if !opts.AllowWrite {
+		return -1
+	}
+	path, ok := readGuestString(m, pathPtr, pathLen)
+	if !ok {
+		return -2
+	}
+	data, ok := m.Memory().Read(dataPtr, dataLen)
+	if !ok {
+		return -2
+	}
+	p, err := sandboxPath(opts.WorkDir, path)
+	if err != nil {
+		return -3
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return -4
+	}
+	if err := core.WriteFileAtomic(p, data, 0o644); err != nil {
+		return -4
+	}
+	return 0
+}
+
+func readGuestString(m api.Module, ptr, n uint32) (string, bool) {
+	if n == 0 {
+		return "", true
+	}
+	if m == nil || m.Memory() == nil {
+		return "", false
+	}
+	buf, ok := m.Memory().Read(ptr, n)
+	if !ok {
+		return "", false
+	}
+	return string(buf), true
+}
+
+// sandboxPath 把相对路径限制在 root 内，并解析已存在的符号链接/junction。
+func sandboxPath(root, rel string) (string, error) {
+	root = strings.TrimSpace(root)
+	rel = strings.TrimSpace(rel)
+	if root == "" {
+		return "", fmt.Errorf("未配置工作区")
+	}
+	if rel == "" || filepath.IsAbs(rel) || filepath.VolumeName(rel) != "" {
+		return "", fmt.Errorf("必须是工作区内的相对路径")
+	}
+	clean := filepath.Clean(rel)
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("路径越界")
+	}
+	rootAbs, err := filepath.Abs(root)
+	if err != nil {
+		return "", err
+	}
+	target := filepath.Join(rootAbs, clean)
+	if !pathWithin(rootAbs, target) {
+		return "", fmt.Errorf("路径越界")
+	}
+	rootResolved := rootAbs
+	if rr, err := filepath.EvalSymlinks(rootAbs); err == nil {
+		rootResolved = rr
+	}
+	// 找到最近的存在祖先再解析，覆盖“目标不存在但其父目录是 junction”的情况。
+	for p := target; ; p = filepath.Dir(p) {
+		if rp, err := filepath.EvalSymlinks(p); err == nil {
+			if !pathWithin(rootResolved, rp) {
+				return "", fmt.Errorf("路径经链接越界")
+			}
+			return target, nil
+		}
+		if parent := filepath.Dir(p); parent == p {
+			return "", fmt.Errorf("无法解析路径")
+		}
+	}
+}
+
+func pathWithin(root, p string) bool {
+	rel, err := filepath.Rel(strings.ToLower(root), strings.ToLower(p))
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func cutEnv(kv string) (string, string, bool) {
