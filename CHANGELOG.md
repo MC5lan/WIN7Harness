@@ -27,6 +27,10 @@
 
 - **wazero 接入**：按 ADR-014 新增纯 Go `wazero` v1.6.0 依赖，新增 `internal/pluginwasm`：WASI 仅 stdin/stdout/stderr，无文件系统/环境变量/网络，支持内存上限与超时。已通过 Go 1.20、宿主 amd64/386 与 Win7 amd64/386 spike；MCP 集成尚未完成。
 
+### 模型与端点兼容
+
+- **多条 system 消息自动合并**：部分 OpenAI 兼容端点只接受一条、且必须位于开头的 system 消息（400 `system message must be at the beginning`）。稳定段/动态段两条 system 消息被拒绝时，自动合并为一条重发一次，并在本次会话记住该端点，后续请求直接合并；正常端点仍保持两段，以命中提示缓存。
+
 ### MCP 与子进程
 
 - **关闭路径去重**：MCP 客户端的 `Close`/`reap` 共享同一个 `exec.Cmd.Wait` 完成信号，并且只在 `taskkill`/Job 终止都失败时才兜底 `Process.Kill`，避免对已退出进程重复 `TerminateProcess`。
