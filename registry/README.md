@@ -143,7 +143,7 @@ go run ./cmd/registryserve `
   go run ./cmd/registryserve -restore D:\backup\registry-20261211.zip
   ```
 
-- 真实 GitHub OAuth 联调和多审核者仍未实现。
+- 多审核者用 `-required-approvals N` 配置（默认 1）；真实 GitHub OAuth 联调仍未实现。
 
 ## 新增插件
 

@@ -111,7 +111,9 @@ GET  /plugins/{file}.zip                  公开、已发布
 
 已补：可配置扫描钩子、备份/恢复（`registryserve -backup/-restore`，有往返测试）、OAuth 模拟登录测试、每 IP 限流。
 
-尚未实现：真实 GitHub OAuth 联调、审核 SLA 与多审核者、重复版本显式替换流程。
+已补：多审核者批准（`-required-approvals`，按不同维护者去重）。
+
+尚未实现：真实 GitHub OAuth 联调、审核 SLA、重复版本显式替换流程。
 
 ## 未决问题
 
