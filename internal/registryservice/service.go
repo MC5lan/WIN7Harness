@@ -19,12 +19,14 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
@@ -54,6 +56,8 @@ type Options struct {
 	GitHubID     string
 	GitHubSecret string
 	BaseURL      string
+	// RateLimit 是每个来源 IP 每分钟的请求上限；0 表示不限制（测试用）。
+	RateLimit int
 }
 
 // Submission is one uploaded plugin version awaiting review.
@@ -93,6 +97,7 @@ type Service struct {
 	opts    Options
 	db      *bolt.DB
 	secret  []byte
+	limiter *rateLimiter
 	handler http.Handler
 }
 
@@ -131,8 +136,67 @@ func New(opts Options) (*Service, error) {
 		return nil, err
 	}
 	s := &Service{opts: opts, db: db, secret: secret}
-	s.handler = s.routes()
+	if opts.RateLimit > 0 {
+		s.limiter = newRateLimiter(opts.RateLimit, time.Minute)
+	}
+	var h http.Handler = s.routes()
+	if s.limiter != nil {
+		h = s.limiter.middleware(h)
+	}
+	s.handler = h
 	return s, nil
+}
+
+// rateLimiter 是固定窗口的每 IP 限流，足够挡住误刷与最简单的暴力请求。
+type rateLimiter struct {
+	mu     sync.Mutex
+	limit  int
+	window time.Duration
+	seen   map[string]*rateWindow
+}
+
+type rateWindow struct {
+	start time.Time
+	count int
+}
+
+func newRateLimiter(limit int, window time.Duration) *rateLimiter {
+	return &rateLimiter{limit: limit, window: window, seen: map[string]*rateWindow{}}
+}
+
+func (l *rateLimiter) allow(ip string) (bool, time.Duration) {
+	now := time.Now()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	b := l.seen[ip]
+	if b == nil || now.Sub(b.start) >= l.window {
+		l.seen[ip] = &rateWindow{start: now, count: 1}
+		return true, 0
+	}
+	if b.count >= l.limit {
+		return false, l.window - now.Sub(b.start)
+	}
+	b.count++
+	return true, 0
+}
+
+func (l *rateLimiter) middleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil || ip == "" {
+			ip = r.RemoteAddr
+		}
+		if ok, retry := l.allow(ip); !ok {
+			secs := int(retry.Seconds() + 0.5)
+			if secs < 1 {
+				secs = 1
+			}
+			w.Header().Set("Retry-After", fmt.Sprint(secs))
+			http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Close releases the database.

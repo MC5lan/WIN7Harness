@@ -121,6 +121,26 @@ func TestUploadReviewAudit(t *testing.T) {
 	}
 }
 
+func TestRateLimit(t *testing.T) {
+	svc, err := New(Options{DataDir: t.TempDir(), PublicDir: t.TempDir(), RateLimit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	h := svc.Handler()
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("first status=%d", rr.Code)
+	}
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rr.Code != http.StatusTooManyRequests || rr.Header().Get("Retry-After") == "" {
+		t.Fatalf("second status=%d retry=%q", rr.Code, rr.Header().Get("Retry-After"))
+	}
+}
+
 func TestDuplicateAndPublicIndex(t *testing.T) {
 	publicDir := t.TempDir()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "registry", "index.json"))
