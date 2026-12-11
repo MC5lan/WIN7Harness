@@ -294,6 +294,8 @@ func (c *Config) normalizePlugins() {
 		p.Version = version
 		p.Previous = strings.TrimSpace(p.Previous)
 		p.Source = strings.TrimSpace(p.Source)
+		p.IndexURL = strings.TrimSpace(p.IndexURL)
+		p.PreviousIndexURL = strings.TrimSpace(p.PreviousIndexURL)
 		p.PubkeyFingerprint = strings.TrimSpace(p.PubkeyFingerprint)
 		p.PreviousPubkeyFingerprint = strings.TrimSpace(p.PreviousPubkeyFingerprint)
 		out = append(out, p)

@@ -48,7 +48,7 @@ func TestPluginErrorAppearsInMarketAndInstalledViews(t *testing.T) {
 			Download: "https://example.com/demo.zip", SHA256: strings.Repeat("a", 64),
 		}},
 	}}}
-	market := b.pluginMarketView(idx, plugin.IndexStatus{}, nil)
+	market := b.pluginMarketView(idx, plugin.IndexStatus{}, nil, "")
 	mItems := market["plugins"].([]map[string]interface{})
 	if len(mItems) != 1 {
 		t.Fatalf("market=%+v", market)

@@ -74,6 +74,30 @@ func TestCheckDependenciesMissingVersionDisabled(t *testing.T) {
 	}
 }
 
+func TestCheckManifestDependenciesCrossSource(t *testing.T) {
+	cfg := newTestConfig(t)
+	installTestPlugin(t, cfg, "b-plugin", "1.0.0", true, nil)
+	cfg.Plugins[0].IndexURL = "https://one.example/index.json"
+
+	m, err := ParseManifest(testManifestJSON("a-plugin", "1.0.0", []Dependency{{ID: "b-plugin", Version: "^1.0"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	issues := CheckManifestDependenciesFrom(cfg, m, "https://two.example/index.json")
+	if !strings.Contains(strings.Join(issues, "；"), "来源索引不同") {
+		t.Fatalf("cross-source issues=%v", issues)
+	}
+	issues = CheckManifestDependenciesFrom(cfg, m, "https://one.example/index.json/")
+	if len(issues) != 0 {
+		t.Fatalf("same source (trailing slash) should pass: %v", issues)
+	}
+	// 没有来源记录（本地/旧配置）时不误报。
+	cfg.Plugins[0].IndexURL = ""
+	if issues := CheckManifestDependenciesFrom(cfg, m, "https://two.example/index.json"); len(issues) != 0 {
+		t.Fatalf("unknown dep source should not fail: %v", issues)
+	}
+}
+
 func TestCheckDependenciesCycle(t *testing.T) {
 	cfg := newTestConfig(t)
 	installTestPlugin(t, cfg, "a-plugin", "1.0.0", true, []Dependency{{ID: "b-plugin", Version: "^1.0"}})

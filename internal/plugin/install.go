@@ -42,6 +42,8 @@ type InstallOptions struct {
 	RequireSignature bool
 	// AllowPublisherChange 允许同 ID 但作者公钥变化的安装（仍需上层显式确认）。
 	AllowPublisherChange bool
+	// IndexURL 是插件来源索引地址；用于记录与跨索引源依赖检查。
+	IndexURL string
 }
 
 // InstallLocal 安装本地 ZIP：不要求签名；有签名则验证并记录，未签名标记为未验证来源。
@@ -121,7 +123,7 @@ func InstallLocalWithOptions(zipPath string, opts InstallOptions, cfg *core.Conf
 				fmt.Errorf("插件 %s 已安装（版本 %s）；升级请使用升级流程", m.ID, p.Version))
 		}
 	}
-	if issues := CheckManifestDependencies(cfg, m); len(issues) > 0 {
+	if issues := CheckManifestDependenciesFrom(cfg, m, opts.IndexURL); len(issues) > 0 {
 		return nil, NewError(StageDeps, id, version, "deps", fmt.Errorf("%s", strings.Join(issues, "；")))
 	}
 	target := VersionDir(m.ID, m.Version)
@@ -179,6 +181,7 @@ func InstallLocalWithOptions(zipPath string, opts InstallOptions, cfg *core.Conf
 	}
 	rec := core.PluginConfig{
 		ID: m2.ID, Version: m2.Version, Enabled: false, Source: source,
+		IndexURL: strings.TrimSpace(opts.IndexURL),
 		Verified: verified, PubkeyFingerprint: fingerprint,
 	}
 	cfg.Plugins = append(cfg.Plugins, rec)
