@@ -176,6 +176,10 @@ func (c *Client) chatOnce(ctx context.Context, msgs []Message, tools []ToolDef,
 		return Usage{}, "", false, errors.New("消息为空")
 	}
 	wireMsgs := sanitize(msgs)
+	if c.systemMerged() {
+		// 端点已确认只接受单条 system 消息：直接合并，省掉一次必然 400 的请求。
+		wireMsgs, _ = mergeSystemMessages(wireMsgs)
+	}
 	c.markPromptCache(wireMsgs)
 	req := chatRequest{
 		Model:           c.Model,
@@ -204,6 +208,23 @@ func (c *Client) chatOnce(ctx context.Context, msgs []Message, tools []ToolDef,
 	defer cancelStream()
 
 	resp, err := c.do(streamCtx, body)
+	if err != nil && systemMessageOrderErr(err) {
+		// 端点只接受一条、且位于开头的 system 消息（典型报错：
+		// "system message must be at the beginning"）。把稳定段/动态段
+		// 合并成一条后重发一次；成功后记住，后续请求直接合并。
+		if merged, changed := mergeSystemMessages(msgs); changed {
+			wireMsgs = sanitize(merged)
+			c.markPromptCache(wireMsgs)
+			req.Messages = wireMsgs
+			if retryBody, mErr := json.Marshal(req); mErr == nil {
+				core.Logf("llm: 端点拒绝多条 system 消息，已合并为一条后重发")
+				resp, err = c.do(streamCtx, retryBody)
+				if err == nil {
+					c.noteSystemMerged()
+				}
+			}
+		}
+	}
 	if err != nil {
 		return Usage{}, "", false, err
 	}

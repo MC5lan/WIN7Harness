@@ -96,9 +96,14 @@ type Client struct {
 	// PromptCache 控制是否给 system 消息附加 Anthropic 风格 cache_control：
 	// off / auto / anthropic。auto 只在已知支持的网关上启用，避免普通端点 400。
 	PromptCache string
+	// mergeSystem 记录端点是否只接受一条位于开头的 system 消息（1 = 是）。
+	// 一些 OpenAI 兼容端点会以 400 "system message must be at the beginning"
+	// 拒绝「稳定段 + 动态段」两条 system 消息；首次撞上时自动合并重发，
+	// 成功后记住，后续请求直接合并，不再多打一次必失败的请求。
+	mergeSystem int32
 	// ReasoningEffort 是 OpenAI 兼容的思考强度扩展：auto/空表示不发送，
 	// low / medium / high 会写入请求体；不支持该字段的端点由 degrade 自动去掉。
-	ReasoningEffort string
+	ReasoningEffort  string
 	Timeout          time.Duration
 	IdleTimeout      time.Duration
 	WatchdogInterval time.Duration
@@ -430,6 +435,73 @@ func (c *Client) markPromptCache(msgs []Message) {
 		return
 	}
 	msgs[0].Cache = true
+}
+
+// systemMerged 报告本客户端是否已确认端点只接受单条 system 消息。
+func (c *Client) systemMerged() bool { return atomic.LoadInt32(&c.mergeSystem) != 0 }
+
+// noteSystemMerged 记住端点要求单条、且位于开头的 system 消息。
+func (c *Client) noteSystemMerged() { atomic.StoreInt32(&c.mergeSystem, 1) }
+
+// mergeSystemMessages 把列表里的 system 消息合并成开头的一条，其余消息保持原顺序。
+// buildContext 有意把系统提示拆成「稳定段 + 动态段」两条，以便缓存稳定前缀；
+// 但部分 OpenAI 兼容端点只接受一条、且必须位于首位的 system 消息
+// （400 "system message must be at the beginning"），合并是兼容这类端点的标准做法。
+// 返回新切片与是否发生变化；不修改入参。
+func mergeSystemMessages(msgs []Message) ([]Message, bool) {
+	first, count := -1, 0
+	for i := range msgs {
+		if msgs[i].Role == "system" {
+			if first < 0 {
+				first = i
+			}
+			count++
+		}
+	}
+	if count == 0 || (count == 1 && first == 0) {
+		return msgs, false
+	}
+
+	merged := Message{Role: "system"}
+	var text []string
+	for _, m := range msgs {
+		if m.Role != "system" {
+			continue
+		}
+		if t := strings.TrimSpace(m.Content); t != "" {
+			text = append(text, t)
+		}
+		merged.Parts = append(merged.Parts, m.Parts...)
+		merged.Cache = merged.Cache || m.Cache
+	}
+	merged.Content = strings.Join(text, "\n\n")
+
+	out := make([]Message, 0, len(msgs)-count+1)
+	out = append(out, merged)
+	for _, m := range msgs {
+		if m.Role != "system" {
+			out = append(out, m)
+		}
+	}
+	return out, true
+}
+
+// systemMessageOrderErr 判断 400 是否在说 system 消息的位置/数量不合法
+// （例如 "system message must be at the beginning"）。只认明确的措辞，
+// 避免把其它 system 相关错误（如提示过长）也当成可合并修复的问题。
+func systemMessageOrderErr(err error) bool {
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		return false
+	}
+	low := strings.ToLower(apiErr.Message)
+	if !strings.Contains(low, "system") {
+		return false
+	}
+	return strings.Contains(low, "beginning") ||
+		strings.Contains(low, "first message") ||
+		strings.Contains(low, "must be first") ||
+		strings.Contains(low, "only one")
 }
 
 // setHeaders 统一请求头。OpenCode Go 要求稳定会话 ID；
