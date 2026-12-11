@@ -37,6 +37,15 @@ func ManifestFor(rec core.PluginConfig) (*Manifest, error) {
 // MCPSpec 把已安装且启用的插件转换为 MCP 启动配置。
 // 相对命令会解析为插件目录内的绝对路径，并把 Dir 设为版本目录。
 func MCPSpec(rec core.PluginConfig) (core.MCPServer, error) {
+	workspace := ""
+	if cfg := core.Get(); cfg != nil {
+		workspace = strings.TrimSpace(cfg.WorkDir)
+	}
+	return MCPSpecWithWorkspace(rec, workspace)
+}
+
+// MCPSpecWithWorkspace 与 MCPSpec 相同，但显式指定 WASM 文件能力的工作区根。
+func MCPSpecWithWorkspace(rec core.PluginConfig, workspace string) (core.MCPServer, error) {
 	m, err := ManifestFor(rec)
 	if err != nil {
 		return core.MCPServer{}, err
@@ -69,9 +78,29 @@ func MCPSpec(rec core.PluginConfig) (core.MCPServer, error) {
 			wasmPath = filepath.Join(base, filepath.FromSlash(wasmPath))
 		}
 		spec.Command = exe
-		spec.Args = []string{"--wasm-host", wasmPath}
+		args := []string{"--wasm-host", wasmPath}
+		if strings.TrimSpace(workspace) != "" && (hasPermission(m.Permissions, "fs.read") || hasPermission(m.Permissions, "fs.write")) {
+			args = append(args, "--workdir", strings.TrimSpace(workspace))
+		}
+		if hasPermission(m.Permissions, "fs.read") {
+			args = append(args, "--allow-read")
+		}
+		if hasPermission(m.Permissions, "fs.write") {
+			args = append(args, "--allow-write")
+		}
+		// net.http 需要域名白名单；在清单字段定下来之前不自动开放。
+		spec.Args = args
 	}
 	return spec, nil
+}
+
+func hasPermission(list []string, code string) bool {
+	for _, p := range list {
+		if strings.EqualFold(strings.TrimSpace(p), code) {
+			return true
+		}
+	}
+	return false
 }
 
 // SetEnabled 修改插件启用状态并保存；启用前校验清单可用。

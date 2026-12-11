@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"win7harness/internal/pluginwasm"
@@ -16,6 +17,11 @@ func runWasmHost(args []string) int {
 	fs.SetOutput(os.Stderr)
 	timeout := fs.Duration("timeout", 10*time.Minute, "单次运行超时")
 	memoryPages := fs.Uint("memory-pages", 4096, "线性内存上限（64 KiB/页）")
+	workDir := fs.String("workdir", "", "文件能力工作区根")
+	allowRead := fs.Bool("allow-read", false, "允许 harness.read_file")
+	allowWrite := fs.Bool("allow-write", false, "允许 harness.write_file")
+	allowHTTP := fs.Bool("allow-http", false, "允许 harness.http_get")
+	httpHosts := fs.String("http-hosts", "", "逗号分隔的 HTTP 域名白名单")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -34,10 +40,25 @@ func runWasmHost(args []string) int {
 		Stderr:           os.Stderr,
 		Timeout:          *timeout,
 		MemoryLimitPages: uint32(*memoryPages),
+		WorkDir:          *workDir,
+		AllowRead:        *allowRead,
+		AllowWrite:       *allowWrite,
+		AllowHTTP:        *allowHTTP,
+		HTTPHosts:        splitComma(*httpHosts),
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "WASM 运行失败：", err)
 		return 1
 	}
 	return int(res.ExitCode)
+}
+
+func splitComma(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
