@@ -408,6 +408,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("pluginIndexReset", b.pluginIndexReset)
 	_ = b.w.Bind("pluginMarketPreview", b.pluginMarketPreview)
 	_ = b.w.Bind("pluginMarketInstall", b.pluginMarketInstall)
+	_ = b.w.Bind("pluginMarketInstallDeps", b.pluginMarketInstallDeps)
 	_ = b.w.Bind("automation", b.automation)
 	_ = b.w.Bind("addSchedule", b.addSchedule)
 	_ = b.w.Bind("addWatch", b.addWatch)

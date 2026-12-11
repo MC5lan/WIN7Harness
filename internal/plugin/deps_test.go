@@ -98,6 +98,93 @@ func TestCheckManifestDependenciesCrossSource(t *testing.T) {
 	}
 }
 
+func testDepIndex(plugins ...IndexPlugin) *Index {
+	return &Index{SchemaVersion: 1, Plugins: plugins}
+}
+
+func testDepPlugin(id, version string, deps ...Dependency) IndexPlugin {
+	return IndexPlugin{ID: id, Name: id, Versions: []IndexVersion{{
+		Version: version, MinAppVersion: "3.7.0", Dependencies: deps,
+	}}}
+}
+
+func TestPlanDependencyInstallOrder(t *testing.T) {
+	cfg := newTestConfig(t)
+	idx := testDepIndex(
+		testDepPlugin("app", "1.0.0", Dependency{ID: "a-plugin", Version: "^1.0"}),
+		testDepPlugin("a-plugin", "1.0.0", Dependency{ID: "b-plugin", Version: "^1.0"}),
+		testDepPlugin("b-plugin", "1.0.0"),
+	)
+	plan := PlanDependencyInstall(cfg, idx, "app", "1.0.0", "https://one.example/index.json")
+	if len(plan.Issues) != 0 {
+		t.Fatalf("issues=%v", plan.Issues)
+	}
+	got := make([]string, 0, len(plan.Steps))
+	for _, s := range plan.Steps {
+		got = append(got, s.Action+":"+s.ID+"@"+s.Version)
+	}
+	want := []string{
+		"install:b-plugin@1.0.0", "enable:b-plugin@1.0.0",
+		"install:a-plugin@1.0.0", "enable:a-plugin@1.0.0",
+	}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("steps=%v want %v", got, want)
+	}
+}
+
+func TestPlanDependencyInstallInstalledDisabledAndCrossSource(t *testing.T) {
+	cfg := newTestConfig(t)
+	installTestPlugin(t, cfg, "b-plugin", "1.0.0", false, nil)
+	cfg.Plugins[0].IndexURL = "https://one.example/index.json"
+	idx := testDepIndex(
+		testDepPlugin("app", "1.0.0", Dependency{ID: "b-plugin", Version: "^1.0"}),
+	)
+
+	plan := PlanDependencyInstall(cfg, idx, "app", "1.0.0", "https://one.example/index.json")
+	if len(plan.Issues) != 0 || len(plan.Steps) != 1 || plan.Steps[0].Action != DependencyEnableAction {
+		t.Fatalf("plan=%+v", plan)
+	}
+
+	plan = PlanDependencyInstall(cfg, idx, "app", "1.0.0", "https://two.example/index.json")
+	if !strings.Contains(strings.Join(plan.Issues, "；"), "来源索引不同") {
+		t.Fatalf("cross-source issues=%v", plan.Issues)
+	}
+}
+
+func TestPlanDependencyInstallCycleAndVersionConflict(t *testing.T) {
+	cfg := newTestConfig(t)
+	idx := testDepIndex(
+		testDepPlugin("app", "1.0.0", Dependency{ID: "a-plugin", Version: "^1.0"}),
+		testDepPlugin("a-plugin", "1.0.0", Dependency{ID: "b-plugin", Version: "^1.0"}),
+		testDepPlugin("b-plugin", "1.0.0", Dependency{ID: "a-plugin", Version: "^1.0"}),
+	)
+	plan := PlanDependencyInstall(cfg, idx, "app", "1.0.0", "")
+	if !strings.Contains(strings.Join(plan.Issues, "；"), "依赖循环") {
+		t.Fatalf("cycle issues=%v", plan.Issues)
+	}
+
+	installTestPlugin(t, cfg, "b-plugin", "2.0.0", true, nil)
+	idx = testDepIndex(
+		testDepPlugin("app", "1.0.0", Dependency{ID: "b-plugin", Version: "^1.0"}),
+	)
+	plan = PlanDependencyInstall(cfg, idx, "app", "1.0.0", "")
+	if !strings.Contains(strings.Join(plan.Issues, "；"), "不满足") {
+		t.Fatalf("version issues=%v", plan.Issues)
+	}
+
+	cfg = newTestConfig(t)
+	idx = testDepIndex(
+		testDepPlugin("app", "1.0.0", Dependency{ID: "a-plugin", Version: "^1.0"}, Dependency{ID: "b-plugin", Version: "^1.0"}),
+		testDepPlugin("a-plugin", "1.0.0", Dependency{ID: "c-plugin", Version: "^1.0"}),
+		testDepPlugin("b-plugin", "1.0.0", Dependency{ID: "c-plugin", Version: "^2.0"}),
+		IndexPlugin{ID: "c-plugin", Versions: []IndexVersion{{Version: "1.0.0"}, {Version: "2.0.0"}}},
+	)
+	plan = PlanDependencyInstall(cfg, idx, "app", "1.0.0", "")
+	if !strings.Contains(strings.Join(plan.Issues, "；"), "约束冲突") {
+		t.Fatalf("constraint conflict issues=%v", plan.Issues)
+	}
+}
+
 func TestCheckDependenciesCycle(t *testing.T) {
 	cfg := newTestConfig(t)
 	installTestPlugin(t, cfg, "a-plugin", "1.0.0", true, []Dependency{{ID: "b-plugin", Version: "^1.0"}})

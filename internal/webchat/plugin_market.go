@@ -397,6 +397,102 @@ func (b *Backend) pluginMarketInstall(id, version string) (out map[string]interf
 	return map[string]interface{}{"started": true}, nil
 }
 
+// pluginMarketInstallDeps 依次安装/启用目标插件缺失的依赖。
+// 只做规划好的 install/enable；版本冲突、跨源、环会在规划阶段拒绝。
+func (b *Backend) pluginMarketInstallDeps(id, version string) (out map[string]interface{}, err error) {
+	if b == nil || b.cfg == nil {
+		return nil, errors.New("配置未加载")
+	}
+	c, err := b.loadMarketIndex()
+	if err != nil {
+		return nil, err
+	}
+	plan := plugin.PlanDependencyInstall(b.cfg, c.Index, id, version, c.Meta.URL)
+	if len(plan.Issues) > 0 {
+		return nil, fmt.Errorf("依赖无法自动安装：%s", strings.Join(plan.Issues, "；"))
+	}
+	if len(plan.Steps) == 0 {
+		return map[string]interface{}{"started": false, "message": "依赖已满足"}, nil
+	}
+	if ok, reason := b.pluginLifecycleAllowed(); !ok {
+		return nil, errors.New(reason)
+	}
+	if !b.pluginInstallBusy.CompareAndSwap(false, true) {
+		return nil, errors.New("已有插件正在安装")
+	}
+	core.SafeGo("webchat:plugin-market-install-deps", func() {
+		defer b.pluginInstallBusy.Store(false)
+		installed := make([]string, 0, len(plan.Steps))
+		enabled := make([]string, 0, len(plan.Steps))
+		save := func(c *core.Config) error { return c.Save() }
+		rollback := func(cause error) {
+			for i := len(enabled) - 1; i >= 0; i-- {
+				b.pluginMu.Lock()
+				e := plugin.SetEnabled(b.cfg, enabled[i], false, save)
+				b.pluginMu.Unlock()
+				if e != nil {
+					core.Logf("webchat: 依赖回滚禁用 %s 失败：%v", enabled[i], e)
+				}
+			}
+			for i := len(installed) - 1; i >= 0; i-- {
+				b.pluginMu.Lock()
+				e := plugin.Uninstall(b.cfg, installed[i], save)
+				b.pluginMu.Unlock()
+				if e != nil {
+					core.Logf("webchat: 依赖回滚卸载 %s 失败：%v", installed[i], e)
+				}
+			}
+			core.PublishConfig(b.cfg)
+			b.bootMCP(false)
+			b.restartActiveEngine()
+			b.dispatch("pluginInstallDone", map[string]interface{}{
+				"ok": false, "deps": true, "id": id, "version": version, "error": cause.Error(),
+			})
+		}
+		for _, step := range plan.Steps {
+			switch step.Action {
+			case plugin.DependencyInstallAction:
+				p, v, ok := findIndexVersion(c.Index, step.ID, step.Version)
+				if !ok {
+					rollback(fmt.Errorf("索引中没有 %s %s", step.ID, step.Version))
+					return
+				}
+				b.dispatch("pluginInstallProgress", map[string]interface{}{
+					"phase": "deps", "id": p.ID, "version": v.Version, "received": 0, "total": v.Size,
+				})
+				if _, e := b.installMarketPackage(b.cfg, p, v, false, c.Meta.URL); e != nil {
+					rollback(e)
+					return
+				}
+				installed = append(installed, step.ID)
+			case plugin.DependencyEnableAction:
+				b.pluginMu.Lock()
+				rec, ok := plugin.Find(b.cfg, step.ID)
+				wasEnabled := ok && rec.Enabled
+				var e error
+				if ok && !wasEnabled {
+					e = plugin.SetEnabled(b.cfg, step.ID, true, save)
+				}
+				b.pluginMu.Unlock()
+				if e != nil {
+					rollback(e)
+					return
+				}
+				if ok && !wasEnabled {
+					enabled = append(enabled, step.ID)
+				}
+			}
+		}
+		core.PublishConfig(b.cfg)
+		b.bootMCP(true)
+		b.restartActiveEngine()
+		b.dispatch("pluginInstallDone", map[string]interface{}{
+			"ok": true, "deps": true, "id": id, "version": version,
+		})
+	})
+	return map[string]interface{}{"started": true}, nil
+}
+
 func (b *Backend) loadMarketIndex() (*plugin.CachedIndex, error) {
 	if b == nil || b.cfg == nil {
 		return nil, errors.New("配置未加载")

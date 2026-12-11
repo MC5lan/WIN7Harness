@@ -361,6 +361,45 @@ func TestPluginMarketDefaultsToOfficialIndex(t *testing.T) {
 	}
 }
 
+func TestPluginMarketInstallDepsNoSteps(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	t.Setenv("NO_PROXY", "127.0.0.1,localhost")
+	zipBytes, authorPub := testMarketPackage(t)
+
+	var indexRaw, indexSig []byte
+	var keys map[string]string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/plugin.zip", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(zipBytes) })
+	mux.HandleFunc("/index.json", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(indexRaw) })
+	mux.HandleFunc("/index.sig.json", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(indexSig) })
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	indexRaw, indexSig, keys = testMarketIndex(t, srv.URL+"/plugin.zip", zipBytes, authorPub)
+
+	cfg := &core.Config{
+		PluginIndexURL:  srv.URL + "/index.json",
+		PluginIndexKeys: []core.PluginIndexKey{{KeyID: "market", Pubkey: keys["market"]}},
+	}
+	opts := plugin.DefaultIndexOptions()
+	opts.HTTPClient = srv.Client()
+	opts.Keys = keys
+	if _, _, err := plugin.FetchIndex(context.Background(), cfg, opts); err != nil {
+		t.Fatalf("seed index: %v", err)
+	}
+
+	b := &Backend{cfg: cfg, workDir: t.TempDir(), runtimes: map[string]*sessionRuntime{}}
+	out, err := b.pluginMarketInstallDeps("example-weather", "1.0.0")
+	if err != nil {
+		t.Fatalf("install deps: %v", err)
+	}
+	if out["started"] != false {
+		t.Fatalf("no dependencies should not start a task: %+v", out)
+	}
+	if b.pluginInstallBusy.Load() {
+		t.Fatal("busy flag should remain clear")
+	}
+}
+
 func TestPluginIndexSaveAndReset(t *testing.T) {
 	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
 	_, authorPub := testMarketPackage(t)
