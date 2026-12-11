@@ -221,6 +221,69 @@ func pathWithin(dir, id string) bool {
 	return false
 }
 
+func sessionFor(t *testing.T, svc *Service, login string) *http.Cookie {
+	t.Helper()
+	rr := httptest.NewRecorder()
+	svc.setSession(rr, login)
+	for _, c := range rr.Result().Cookies() {
+		if c.Name == "w7h_session" {
+			return c
+		}
+	}
+	t.Fatalf("no session cookie for %s", login)
+	return nil
+}
+
+func TestMultiReviewerApproval(t *testing.T) {
+	svc, err := New(Options{
+		DataDir: t.TempDir(), PublicDir: t.TempDir(), AdminToken: "secret",
+		Maintainers: []string{"alice", "bob"}, RequiredApprovals: 2,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	h := svc.Handler()
+	zipPath := filepath.Join("..", "..", "registry", "plugins", "example-echo-1.0.0.zip")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, uploadRequest(t, "/api/v1/submissions", "secret", zipPath))
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("upload=%d %s", rr.Code, rr.Body.String())
+	}
+	var sub Submission
+	if err := json.Unmarshal(rr.Body.Bytes(), &sub); err != nil {
+		t.Fatal(err)
+	}
+	review := func(login string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/submissions/"+sub.ID+"/review", strings.NewReader(`{"decision":"approve","reason":"ok"}`))
+		req.AddCookie(sessionFor(t, svc, login))
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		return rr
+	}
+	rr = review("alice")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("alice review=%d %s", rr.Code, rr.Body.String())
+	}
+	var first Submission
+	_ = json.Unmarshal(rr.Body.Bytes(), &first)
+	if first.Status != "pending" || len(first.Reviews) != 1 {
+		t.Fatalf("after one approval=%+v", first)
+	}
+	rr = review("bob")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("bob review=%d %s", rr.Code, rr.Body.String())
+	}
+	var second Submission
+	_ = json.Unmarshal(rr.Body.Bytes(), &second)
+	if second.Status != "approved" || second.PublicPath == "" || len(second.Reviews) != 2 {
+		t.Fatalf("after two approvals=%+v", second)
+	}
+	if rr = review("alice"); rr.Code != http.StatusConflict {
+		t.Fatalf("duplicate approval=%d", rr.Code)
+	}
+}
+
 func TestGitHubOAuthSession(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

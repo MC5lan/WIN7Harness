@@ -31,6 +31,7 @@ func main() {
 	restore := flag.String("restore", "", "只做恢复：从该 ZIP 恢复到 -data/-public 后退出")
 	scannerExe := flag.String("scanner-exe", "", "可选扫描程序；非零退出码拒绝上传")
 	scannerArgs := flag.String("scanner-args", "%FILE%", "扫描参数，%FILE% 替换为 ZIP 路径")
+	requiredApprovals := flag.Int("required-approvals", 1, "发布前需要的最少维护者批准数")
 	flag.Parse()
 
 	if *backup != "" {
@@ -84,7 +85,7 @@ func main() {
 		DataDir: *dataDir, PublicDir: *publicDir, PublicURL: *publicURL,
 		AdminToken: *adminToken, Maintainers: list,
 		GitHubID: *githubID, GitHubSecret: *githubSecret, BaseURL: *baseURL,
-		RateLimit: *rateLimit, Scan: scan,
+		RateLimit: *rateLimit, Scan: scan, RequiredApprovals: *requiredApprovals,
 	})
 	if err != nil {
 		log.Fatal(err)
