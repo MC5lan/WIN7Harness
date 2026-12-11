@@ -46,6 +46,10 @@ const (
 // 用户可显式配置私有源地址；空值不会触发联网。
 var DefaultIndexURL = "https://raw.githubusercontent.com/MC5lan/WIN7Harness/main/registry/index.json"
 
+// DefaultIndexMirrorURL 是官方索引的国内镜像；只在默认源网络失败时尝试。
+// 内容仍必须通过同一把官方 Ed25519 公钥验签。
+var DefaultIndexMirrorURL = "https://raw.giteeusercontent.com/mc5lan/WIN7Harness/raw/main/registry/index.json"
+
 // OfficialIndexPubkey 是官方索引公钥（base64 原始 32 字节）。
 // 对应私钥只保存在本机 keys/ 或发布密钥库中，不提交到仓库。
 // 校验失败或为空时，官方索引不会被信任；私有源公钥仍可显式导入。

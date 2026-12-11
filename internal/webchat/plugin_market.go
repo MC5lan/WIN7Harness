@@ -174,9 +174,23 @@ func (b *Backend) pluginMarketRefresh() (map[string]interface{}, error) {
 	core.SafeGo("webchat:plugin-market-refresh", func() {
 		defer b.marketBusy.Store(false)
 		opts := plugin.DefaultIndexOptions()
-		opts.URL = target
 		opts.Keys = keys
-		idx, st, err := plugin.FetchIndex(context.Background(), cfg, opts)
+		targets := []string{target}
+		// 只有官方默认源才自动尝试国内镜像；私有源不把地址发给第三方。
+		if mirror := strings.TrimSpace(plugin.DefaultIndexMirrorURL); mirror != "" &&
+			target == strings.TrimSpace(plugin.DefaultIndexURL) && mirror != target {
+			targets = append(targets, mirror)
+		}
+		var idx *plugin.Index
+		var st plugin.IndexStatus
+		var err error
+		for _, u := range targets {
+			opts.URL = u
+			idx, st, err = plugin.FetchIndex(context.Background(), cfg, opts)
+			if err == nil {
+				break
+			}
+		}
 		if err != nil {
 			err = plugin.NewError(plugin.StageDownload, "", "", "index", err)
 			b.dispatch("pluginMarketChanged", map[string]interface{}{
