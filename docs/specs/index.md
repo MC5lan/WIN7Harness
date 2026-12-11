@@ -26,6 +26,8 @@
 | SPEC-013 | 产出索引规范校验工具与示例插件 | done | P2 | 007 | M4；FR-4/7/8 | [SPEC-013](SPEC-013-registry-tooling-examples.md) |
 | SPEC-014 | 完成插件功能 Win7 双架构验证 | done | P3 | 全部 | NFR-1/2；M5 | [SPEC-014](SPEC-014-win7-validation.md) |
 | SPEC-029 | 官方签名索引与默认市场源 | done | P1 | 007, 008, 013 | FR-4；ADR-009 | [SPEC-029](SPEC-029-official-index.md) |
+| SPEC-030 | 官方 registry 托管服务与审核后台 | draft | P1 | 029 | FR-4/5/6；ADR-009 | [SPEC-030](SPEC-030-registry-service.md) |
+| SPEC-031 | WASM 插件运行时与能力沙箱 | draft | P2 | 003 | ADR-001/006 | [SPEC-031](SPEC-031-wasm-plugin-runtime.md) |
 
 ## 2. 需求覆盖表
 
@@ -150,3 +152,4 @@
 | 2026-12-10 | 新增官方签名索引票据（初编 SPEC-015，合并浏览器核心票据时重编号为 SPEC-029）：官方签名索引 `registry/`、默认 URL/公钥、双架构示例插件、`build-registry.ps1`、CI/Release 校验落地；本机 `plugincheck` 与 amd64/386 WOW64 生命周期通过，标为 done（Win7 raw URL 网络回归待推送后补） |
 | 2026-12-11 | SPEC-009 AC-9 跨索引源检查落地：`PluginConfig.IndexURL` / `PreviousIndexURL` 记录来源，安装/启用/预览/升级/回滚统一校验 |
 | 2026-12-11 | SPEC-009 AC-3 缺失依赖一键安装落地：`PlanDependencyInstall` 规划拓扑顺序，市场预览按钮执行安装/启用，失败回滚；版本冲突/跨源/环仍拒绝 |
+| 2026-12-11 | 新增 SPEC-030（registry 托管服务/审核后台）与 SPEC-031（WASM 插件运行时）设计草案；两者 status=draft，未实现 |
