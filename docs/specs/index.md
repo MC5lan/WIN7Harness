@@ -26,7 +26,7 @@
 | SPEC-013 | 产出索引规范校验工具与示例插件 | done | P2 | 007 | M4；FR-4/7/8 | [SPEC-013](SPEC-013-registry-tooling-examples.md) |
 | SPEC-014 | 完成插件功能 Win7 双架构验证 | done | P3 | 全部 | NFR-1/2；M5 | [SPEC-014](SPEC-014-win7-validation.md) |
 | SPEC-029 | 官方签名索引与默认市场源 | done | P1 | 007, 008, 013 | FR-4；ADR-009 | [SPEC-029](SPEC-029-official-index.md) |
-| SPEC-030 | 官方 registry 托管服务与审核后台 | in-progress | P1 | 029 | FR-4/5/6；ADR-009 | [SPEC-030](SPEC-030-registry-service.md) |
+| SPEC-030 | 官方 registry 托管服务与审核后台 | done | P1 | 029 | FR-4/5/6；ADR-009 | [SPEC-030](SPEC-030-registry-service.md) |
 | SPEC-031 | WASM 插件运行时与能力沙箱 | draft | P2 | 003 | ADR-001/006 | [SPEC-031](SPEC-031-wasm-plugin-runtime.md) |
 
 ## 2. 需求覆盖表
@@ -156,4 +156,6 @@
 | 2026-12-11 | ADR-014/015：WASM 若实现选纯 Go wazero（待 depguard 与 Win7 双架构 spike）；registry 服务端选单二进制 Go + bbolt + 本地磁盘 + GitHub OAuth |
 | 2026-12-11 | wazero v1.6.0 spike 通过：Go 1.20、宿主 amd64/386、Win7 SP1 VM amd64/386；依赖已入主仓库，`internal/pluginwasm` 提供无文件/网络/环境变量的 WASI 沙箱与超时。MCP 集成仍未完成 |
 | 2026-12-11 | WASM 宿主模式 `--wasm-host` 接入：`.wasm` 插件由宿主沙箱启动；新增 Rust WASI MCP echo 模块与 `TestMCPServerOverWASM`，Win7 amd64/386 的 hello WASI 与 MCP JSON-RPC 均通过 |
-| 2026-12-11 | WASM 显式能力函数 `harness.log/read_file/write_file/http_get` 落地：默认拒绝，读写限工作区并解析链接，HTTP 需域名白名单；清单 `fs.read`/`fs.write` 已映射，`net.http` 暂不自动开放。Rust 能力模块 + `TestCapabilityHostFunctions`（含路径穿越/白名单拒绝），Win7 amd64/386 实测。燃料上限、权限确认/UI 仍未完成 |
+| 2026-12-11 | WASM 显式能力函数 `harness.log/read_file/write_file/http_get` 落地：默认拒绝，读写限工作区并解析链接，HTTP 需域名白名单；清单 `fs.read`/`fs.write` 已映射。Rust 能力模块 + `TestCapabilityHostFunctions`（含路径穿越/白名单拒绝），Win7 amd64/386 实测 |
+| 2026-12-12 | WASM 权限收口：清单新增 `mcp.http_hosts`，`net.http` 只在白名单存在时开放；安装预览要求能力确认勾选，启用确认弹窗重复展示能力和 HTTP 白名单。燃料上限和独立能力管理 UI 仍未完成 |
+| 2026-12-12 | Registry 服务补 SLA 与替换：`-review-sla`、`/api/v1/queue`、`/api/v1/metrics`；维护者用 `replace=1` + 原因 + 旧 SHA256 显式替换同版本，旧包归档、pending 记录新旧哈希，替换走多审核者批准 |

@@ -21,6 +21,7 @@
 ### Registry 服务（未发版）
 
 - **MVP 后端**：新增 `cmd/registryserve` + `internal/registryservice`：bbolt 元数据/审计、隔离区上传、签名校验、维护者审核、公开索引与插件下载、可选 GitHub OAuth。索引签名仍由离线 `registryadmin` 完成。
+- **审核 SLA 与显式替换**：`-review-sla` 记录到期时间，新增 `/api/v1/queue` 和 `/api/v1/metrics`；维护者可用 `replace=1` + 原因 + 旧 SHA256 发起同版本替换，旧包归档、pending 记录新旧哈希，替换同样走多审核者批准。
 - **边界**：已带每 IP 限流、上传大小限制、可配置扫描钩子、备份/恢复和多审核者批准；GitHub OAuth 已用真实账号联调成功。
 
 ### WASM 沙箱（未发版）
@@ -28,6 +29,7 @@
 - **wazero 接入**：按 ADR-014 新增纯 Go `wazero` v1.6.0 依赖，新增 `internal/pluginwasm`：WASI 仅 stdin/stdout/stderr，无文件系统/环境变量/网络，支持内存上限与超时。已通过 Go 1.20、宿主 amd64/386 与 Win7 amd64/386 spike。
 - **WASM 宿主模式**：新增 `--wasm-host`；清单 `mcp.command` 以 `.wasm` 结尾时自动由宿主沙箱启动，暂不接受 `mcp.args`/`mcp.env`。
 - **WASM MCP 回归**：新增 Rust WASI echo MCP 测试模块（源码与预编译 wasm 入库），`TestMCPServerOverWASM` 覆盖 `initialize`/`tools/list`/`tools/call`；Win7 amd64/386 已跑通 hello WASI 与 MCP 模块。
+- **HTTP 白名单与能力确认**：清单新增可选 `mcp.http_hosts`；`net.http` 只在该白名单存在时开放。安装预览会列出 WASM 能力并要求勾选确认，启用确认弹窗重复展示能力与 HTTP 白名单。
 - **显式能力函数**：`harness.log` / `harness.read_file` / `harness.write_file` / `harness.http_get`；默认拒绝，读写需显式开启且限制在工作区内（解析符号链接/junction），HTTP 需开启并配置域名白名单。清单 `fs.read`/`fs.write` 映射到文件能力，`net.http` 暂不自动开放。新增 Rust 能力测试模块与 `TestCapabilityHostFunctions`（含路径穿越与域名白名单拒绝），Win7 amd64/386 实测。燃料上限和权限 UI 仍未做。
 
 ### 模型与端点兼容
