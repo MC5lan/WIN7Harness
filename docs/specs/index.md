@@ -148,4 +148,5 @@
 | 2026-12-10 | SPEC-013 plugincheck/pluginsign/示例插件与作者文档完成；SPEC-014 解除依赖阻塞为 ready |
 | 2026-12-10 | SPEC-014 Win7 SP1 x64 VM 实测完成：双架构自检 75/0/2、UI 269/269、插件生命周期/升级回滚/离线通过；补 DeepSeek 真实模型 `tool_call` 与断网错误横幅 270/270 截图；`win7_verified=true`，标为 done |
 | 2026-12-10 | 新增官方签名索引票据（初编 SPEC-015，合并浏览器核心票据时重编号为 SPEC-029）：官方签名索引 `registry/`、默认 URL/公钥、双架构示例插件、`build-registry.ps1`、CI/Release 校验落地；本机 `plugincheck` 与 amd64/386 WOW64 生命周期通过，标为 done（Win7 raw URL 网络回归待推送后补） |
-| 2026-12-11 | SPEC-009 AC-9 跨索引源检查落地：`PluginConfig.IndexURL` / `PreviousIndexURL` 记录来源，安装/启用/预览/升级/回滚统一校验；缺失依赖一键安装仍待后续 |
+| 2026-12-11 | SPEC-009 AC-9 跨索引源检查落地：`PluginConfig.IndexURL` / `PreviousIndexURL` 记录来源，安装/启用/预览/升级/回滚统一校验 |
+| 2026-12-11 | SPEC-009 AC-3 缺失依赖一键安装落地：`PlanDependencyInstall` 规划拓扑顺序，市场预览按钮执行安装/启用，失败回滚；版本冲突/跨源/环仍拒绝 |
