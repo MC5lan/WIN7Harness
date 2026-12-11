@@ -16,10 +16,11 @@ import (
 )
 
 // killProcessTreePS 按 PID 树收割（MCP 的 npx/uvx 经常派生孙进程）。
-func killProcessTreePS(pid int) {
+// 返回 taskkill 是否成功；调用方据此决定是否还需要 Process.Kill 兜底。
+func killProcessTreePS(pid int) bool {
 	c := exec.CommandContext(context.Background(), "taskkill", "/F", "/T", "/PID", strconv.Itoa(pid))
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
-	_ = c.Run()
+	return c.Run() == nil
 }
 
 func assignJob(pid int) (uintptr, bool) {

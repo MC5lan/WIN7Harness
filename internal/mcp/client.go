@@ -466,12 +466,20 @@ func (c *Client) killTree() {
 	if c.cmd == nil || c.cmd.Process == nil {
 		return
 	}
-	killProcessTreePS(c.cmd.Process.Pid)
+	okTask := killProcessTreePS(c.cmd.Process.Pid)
+	okJob := false
 	if c.jobOK && c.job != 0 {
-		terminateJob(c.job)
+		okJob = terminateJob(c.job)
 	}
-	if c.cmd.Process != nil {
-		_ = c.cmd.Process.Kill()
+	// taskkill / Job 已经收掉进程时不要再 Kill：
+	// Win7 amd64 上对已退出进程重复 TerminateProcess 会在退出时触发堆损坏。
+	// taskkill 可能刚好在进程退出时返回非零，先给 Wait 一个短暂窗口再兜底。
+	if !okTask && !okJob {
+		select {
+		case <-c.waitProcess():
+		case <-time.After(500 * time.Millisecond):
+			_ = c.cmd.Process.Kill()
+		}
 	}
 }
 
