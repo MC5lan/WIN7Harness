@@ -4,9 +4,12 @@
 package main
 
 import (
+	"context"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -24,7 +27,26 @@ func main() {
 	githubSecret := flag.String("github-client-secret", "", "GitHub OAuth Client Secret")
 	baseURL := flag.String("base-url", "http://127.0.0.1:8092", "对外访问根地址（OAuth 回调）")
 	rateLimit := flag.Int("rate-limit", 120, "每个 IP 每分钟请求上限；0 关闭")
+	backup := flag.String("backup", "", "只做备份：把数据库与公开目录写到该 ZIP 后退出")
+	restore := flag.String("restore", "", "只做恢复：从该 ZIP 恢复到 -data/-public 后退出")
+	scannerExe := flag.String("scanner-exe", "", "可选扫描程序；非零退出码拒绝上传")
+	scannerArgs := flag.String("scanner-args", "%FILE%", "扫描参数，%FILE% 替换为 ZIP 路径")
 	flag.Parse()
+
+	if *backup != "" {
+		if err := registryservice.Backup(*dataDir, *publicDir, *backup); err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("backup written: %s", *backup)
+		return
+	}
+	if *restore != "" {
+		if err := registryservice.Restore(*restore, *dataDir, *publicDir); err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("restored: %s", *restore)
+		return
+	}
 
 	var list []string
 	for _, m := range strings.Split(*maintainers, ",") {
@@ -32,11 +54,37 @@ func main() {
 			list = append(list, m)
 		}
 	}
+	var scan func(string) error
+	if strings.TrimSpace(*scannerExe) != "" {
+		exe := *scannerExe
+		argList := strings.Fields(*scannerArgs)
+		scan = func(path string) error {
+			args := make([]string, 0, len(argList)+1)
+			replaced := false
+			for _, a := range argList {
+				if strings.Contains(a, "%FILE%") {
+					a = strings.ReplaceAll(a, "%FILE%", path)
+					replaced = true
+				}
+				args = append(args, a)
+			}
+			if !replaced {
+				args = append(args, path)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			out, err := exec.CommandContext(ctx, exe, args...).CombinedOutput()
+			if err != nil {
+				return fmt.Errorf("%v：%s", err, strings.TrimSpace(string(out)))
+			}
+			return nil
+		}
+	}
 	svc, err := registryservice.New(registryservice.Options{
 		DataDir: *dataDir, PublicDir: *publicDir, PublicURL: *publicURL,
 		AdminToken: *adminToken, Maintainers: list,
 		GitHubID: *githubID, GitHubSecret: *githubSecret, BaseURL: *baseURL,
-		RateLimit: *rateLimit,
+		RateLimit: *rateLimit, Scan: scan,
 	})
 	if err != nil {
 		log.Fatal(err)
