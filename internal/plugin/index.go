@@ -188,6 +188,10 @@ func FetchIndex(ctx context.Context, cfg *core.Config, opts IndexOptions) (*Inde
 		target = strings.TrimSpace(cfg.PluginIndexURL)
 	}
 	if target == "" {
+		// 核心层也遵循默认官方源；调用方仍可用 opts.URL 覆盖私有源。
+		target = strings.TrimSpace(DefaultIndexURL)
+	}
+	if target == "" {
 		return nil, IndexStatus{}, errors.New("未配置插件索引地址")
 	}
 	u, err := url.Parse(target)
