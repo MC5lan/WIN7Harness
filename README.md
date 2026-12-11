@@ -116,7 +116,7 @@ HTTP 自动上传仍然**刻意不做**：当前没有接收端、保留期和�
 | 差异化 | 怎么验证（不靠口号） |
 | :--- | :--- |
 | 真 Win7 SP1 可跑，不只是“交叉编译通过” | Win7 SP1 x64 VM：amd64/386 自检 **75 PASS / 0 FAIL / 2 SKIP**；见 [2026-12-04 验证汇总](docs/win7-validation-20261204.md)（v3.2.0–v3.5.0） |
-| 自带 WebView2 Fixed 109，不装 Evergreen | v3.6.0 时 amd64/386 UI 探针 **215/215、0 failures**；当前标准探针 **270 项**（断网错误横幅场景 271）。插件验证当时在 Win7 SP1 x64 VM 实测 **269/269 ×2**，见 [Win7 插件验证](docs/win7-plugin-validation-20261210.md)；完整包内含 `WebView2\109.0.1518.78\{x64|x86}` |
+| 自带 WebView2 Fixed 109，不装 Evergreen | v3.6.0 时 amd64/386 UI 探针 **215/215、0 failures**；当前标准探针 **272 项**（断网错误横幅场景再加 1 项）。插件验证当时在 Win7 SP1 x64 VM 实测 **269/269 ×2**，见 [Win7 插件验证](docs/win7-plugin-validation-20261210.md)；完整包内含 `WebView2\109.0.1518.78\{x64|x86}` |
 | 32/64 位分架构交付 | amd64 与 386 分别有独立 Setup/ZIP；386 在 Win7 x64 的 WOW64 实测 |
 | 命令默认询问，不拿 `auto` 当安全模式 | `go test ./internal/policy` + `TestRunCommandUnknownRequiresConfirm` |
 | 崩溃/断点可恢复 | `/resume` 重建 turnlog；`go test ./internal/agent -run TestRecover` |
@@ -124,7 +124,7 @@ HTTP 自动上传仍然**刻意不做**：当前没有接收端、保留期和�
 | 评测可复现，不是“感觉变好了” | `go run ./cmd/evalrun`：离线 41 base + 2 脚本化 agent = 43 个用例、base/agent pass@1 均 100%、约 21s；真实模型 A03 单独用 `-model`，不计入 |
 | 更新链路不降级 | `latest.json` 只接受 `signature_v2`；v1-only 清单拒绝 |
 
-> 当前标准 UI 探针为 **270** 项（断网错误横幅场景再加 1 项；v3.6.0 时为 215）；Win7 插件验证当时实测 **269/269 ×2**，并包含插件市场入口、离线空态与断网错误横幅。下一版发布前仍应按最终产物重跑一次并归档哈希。
+> 当前标准 UI 探针为 **272** 项（断网错误横幅场景再加 1 项；v3.6.0 时为 215）；Win7 插件验证当时实测 **269/269 ×2**，并包含插件市场入口、离线空态与断网错误横幅。下一版发布前仍应按最终产物重跑一次并归档哈希。
 
 ---
 

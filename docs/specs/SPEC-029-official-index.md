@@ -74,4 +74,5 @@ go run ./cmd/plugine2e -zip registry\plugins\example-echo-1.0.0.zip `
 - 扩展页首次打开自动检查官方索引；恢复默认后重新检查。
 - `build.sh` / `build-release.ps1` 支持 `PLUGIN_INDEX_URL` / `PLUGIN_INDEX_PUBKEY` 覆盖。
 - CI/Release 增加官方索引校验。
-- 推送后在 Windows 11 宿主机上通过客户端默认 raw URL 拉取并验签成功，缓存 `meta.json` 为 `verified=true / key_id=official`；UI 探针 270/270。Win7 VM 网络回归（AC-8）仍待补。
+- 推送后在 Windows 11 宿主机上通过客户端默认 raw URL 拉取并验签成功，缓存 `meta.json` 为 `verified=true / key_id=official`；当时的 UI 探针 270/270（后续浏览器 PR 增加检查后为 272 项）。
+- 2026-12-11：Win7 SP1 x64 VM 的 DNS 把 GitHub 解析到 `127.0.0.1`，Gitee CDN 在 Win7 上 HTTPS 超时（百度正常），因此 AC-8 仍未完成；需要在网络可达的 Win7 VM 上补默认源拉取、安装和断网缓存回归。
