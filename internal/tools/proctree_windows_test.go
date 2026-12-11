@@ -4,6 +4,7 @@ package tools
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,21 +37,54 @@ func treeCommand() string {
 	return `powershell -NoProfile -ExecutionPolicy Bypass -File spawn.ps1`
 }
 
-// waitPIDs 等脚本写出两个 PID。PowerShell 启动慢，Win7 上给 15 秒。
+// readPIDs 读取脚本写出的两个 PID；文件未就绪或内容不完整时返回 false。
+func readPIDs(path string) ([]int, bool) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, false
+	}
+	fields := strings.Fields(string(raw))
+	if len(fields) < 2 {
+		return nil, false
+	}
+	a, e1 := strconv.Atoi(fields[0])
+	b, e2 := strconv.Atoi(fields[1])
+	if e1 != nil || e2 != nil || a <= 0 || b <= 0 {
+		return nil, false
+	}
+	return []int{a, b}, true
+}
+
+// waitPIDs 等脚本写出两个 PID。PowerShell 启动慢，慢速 runner 上可能超过 30 秒。
 func waitPIDs(t *testing.T, path string, timeout time.Duration) []int {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
-		raw, err := os.ReadFile(path)
-		if err == nil {
-			fields := strings.Fields(string(raw))
-			if len(fields) >= 2 {
-				a, e1 := strconv.Atoi(fields[0])
-				b, e2 := strconv.Atoi(fields[1])
-				if e1 == nil && e2 == nil && a > 0 && b > 0 {
-					return []int{a, b}
-				}
+		if pids, ok := readPIDs(path); ok {
+			return pids
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("等待 %s 超时（PowerShell 未启动或脚本失败）", filepath.Base(path))
+	return nil
+}
+
+// waitPIDsOrDone 和 waitPIDs 一样等 PID 文件，但命令提前结束时立即失败：
+// onDone 只在 done 已关闭后调用，可以安全读取命令的返回值。
+func waitPIDsOrDone(t *testing.T, path string, timeout time.Duration, done <-chan struct{}, onDone func() string) []int {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if pids, ok := readPIDs(path); ok {
+			return pids
+		}
+		select {
+		case <-done:
+			if pids, ok := readPIDs(path); ok {
+				return pids
 			}
+			t.Fatalf("命令在写出 %s 之前结束：%s", filepath.Base(path), onDone())
+		default:
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -101,15 +135,19 @@ func TestRunCommandCancelKillsProcessTree(t *testing.T) {
 	tctx := &Context{WorkDir: dir, Ctx: runCtx, PreApproved: true}
 
 	done := make(chan struct{})
+	var runRes Result
+	var runErr error
 	go func() {
 		defer close(done)
-		_, _ = runCommand(tctx, map[string]interface{}{
+		runRes, runErr = runCommand(tctx, map[string]interface{}{
 			"command": treeCommand(),
-			"timeout": 60,
+			"timeout": 120,
 		})
 	}()
 
-	pids := waitPIDs(t, filepath.Join(dir, "pids.txt"), 30*time.Second)
+	pids := waitPIDsOrDone(t, filepath.Join(dir, "pids.txt"), 60*time.Second, done, func() string {
+		return fmt.Sprintf("err=%v output=%q", runErr, runRes.Output)
+	})
 	defer killTestPIDs(pids)
 
 	cancel()
@@ -132,7 +170,7 @@ func TestBackgroundTaskKillKillsProcessTree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pids := waitPIDs(t, filepath.Join(dir, "pids.txt"), 30*time.Second)
+	pids := waitPIDs(t, filepath.Join(dir, "pids.txt"), 60*time.Second)
 	defer killTestPIDs(pids)
 
 	res, err := runTaskKill(&Context{WorkDir: dir, PreApproved: true}, map[string]interface{}{"id": task.ID})
@@ -164,16 +202,20 @@ func TestRunTestsCancelKillsProcessTree(t *testing.T) {
 	tctx := &Context{WorkDir: dir, Ctx: runCtx, PreApproved: true}
 
 	done := make(chan struct{})
+	var runRes Result
+	var runErr error
 	go func() {
 		defer close(done)
-		_, _ = runTests(tctx, map[string]interface{}{
+		runRes, runErr = runTests(tctx, map[string]interface{}{
 			"cwd":       dir,
 			"framework": "cargo",
-			"timeout":   60,
+			"timeout":   120,
 		})
 	}()
 
-	pids := waitPIDs(t, filepath.Join(dir, "pids.txt"), 30*time.Second)
+	pids := waitPIDsOrDone(t, filepath.Join(dir, "pids.txt"), 60*time.Second, done, func() string {
+		return fmt.Sprintf("err=%v output=%q", runErr, runRes.Output)
+	})
 	defer killTestPIDs(pids)
 
 	cancel()
