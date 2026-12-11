@@ -89,7 +89,7 @@ GET  /plugins/{file}.zip                  公开、已发布
 
 ## 部署形态
 
-单二进制 Go 服务（Go 1.20，`CGO_ENABLED=0`）+ 反向代理 HTTPS + 本地磁盘或 S3 兼容存储。数据量小，首版不需要 Kubernetes；但必须有备份和审计保留策略。
+已定方向（ADR-015）：单二进制 Go 服务（Go 1.20，`CGO_ENABLED=0`）+ bbolt + 本地磁盘 + GitHub OAuth，HTTPS 由反向代理终止。首版不需要 Kubernetes；但必须有备份和审计保留策略。后续需要多节点时再迁移到对象存储和独立数据库。
 
 ## 依赖与风险
 
