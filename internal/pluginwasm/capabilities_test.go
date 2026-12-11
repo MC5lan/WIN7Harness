@@ -3,6 +3,8 @@ package pluginwasm
 import (
 	"bytes"
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,13 +17,20 @@ func TestCapabilityHostFunctions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run := func(work string, allowRead, allowWrite bool, input, output string) string {
+	type runOpts struct {
+		read, write, http bool
+		hosts             []string
+		input, output     string
+		httpOut, url      string
+	}
+	run := func(work string, o runOpts) string {
 		t.Helper()
 		var errOut bytes.Buffer
 		_, err := Run(context.Background(), wasm, Options{
 			Stderr: &errOut, Timeout: 10 * time.Second,
-			Args:    []string{"plugin", input, output},
-			WorkDir: work, AllowRead: allowRead, AllowWrite: allowWrite,
+			Args:    []string{"plugin", o.input, o.output, o.httpOut, o.url},
+			WorkDir: work, AllowRead: o.read, AllowWrite: o.write,
+			AllowHTTP: o.http, HTTPHosts: o.hosts,
 		})
 		if err != nil {
 			t.Fatalf("Run: %v stderr=%s", err, errOut.String())
@@ -29,23 +38,37 @@ func TestCapabilityHostFunctions(t *testing.T) {
 		return errOut.String()
 	}
 
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("from http"))
+	}))
+	defer srv.Close()
+
 	work := t.TempDir()
 	if err := os.WriteFile(filepath.Join(work, "input.txt"), []byte("hello capability"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	logText := run(work, true, true, "input.txt", "output.txt")
+	logText := run(work, runOpts{
+		read: true, write: true, http: true, hosts: []string{"127.0.0.1"},
+		input: "input.txt", output: "output.txt", httpOut: "http.txt", url: srv.URL,
+	})
 	got, err := os.ReadFile(filepath.Join(work, "output.txt"))
 	if err != nil || string(got) != "hello capability" {
 		t.Fatalf("output=%q err=%v log=%s", got, err, logText)
 	}
-	if !strings.Contains(logText, "read=16") || !strings.Contains(logText, "write=0") {
-		t.Fatalf("log=%s", logText)
+	httpGot, err := os.ReadFile(filepath.Join(work, "http.txt"))
+	if err != nil || string(httpGot) != "from http" {
+		t.Fatalf("http=%q err=%v log=%s", httpGot, err, logText)
+	}
+	for _, want := range []string{"read=16", "write=0", "http=9", "write_http=0"} {
+		if !strings.Contains(logText, want) {
+			t.Fatalf("log missing %s: %s", want, logText)
+		}
 	}
 
 	// 路径穿越必须被宿主拒绝，不能写到工作区外。
 	outside := filepath.Join(filepath.Dir(work), "escape.txt")
 	_ = os.Remove(outside)
-	logText = run(work, true, true, "input.txt", "../escape.txt")
+	logText = run(work, runOpts{read: true, write: true, input: "input.txt", output: "../escape.txt"})
 	if _, err := os.Stat(outside); err == nil {
 		t.Fatalf("escape file was written: %s", outside)
 	}
@@ -58,11 +81,23 @@ func TestCapabilityHostFunctions(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(work2, "input.txt"), []byte("secret"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	logText = run(work2, false, false, "input.txt", "output.txt")
+	logText = run(work2, runOpts{input: "input.txt", output: "output.txt"})
 	if _, err := os.Stat(filepath.Join(work2, "output.txt")); err == nil {
 		t.Fatal("denied write created a file")
 	}
 	if !strings.Contains(logText, "read=-1") {
 		t.Fatalf("denied log=%s", logText)
+	}
+
+	// HTTP 域名不在白名单时拒绝。
+	logText = run(work, runOpts{
+		read: true, write: true, http: true, hosts: []string{"example.com"},
+		input: "input.txt", output: "output2.txt", httpOut: "http2.txt", url: srv.URL,
+	})
+	if !strings.Contains(logText, "http=-2") {
+		t.Fatalf("host allowlist log=%s", logText)
+	}
+	if _, err := os.Stat(filepath.Join(work, "http2.txt")); err == nil {
+		t.Fatal("disallowed host wrote a file")
 	}
 }

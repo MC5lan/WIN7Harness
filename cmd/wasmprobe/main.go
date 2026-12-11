@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"win7harness/internal/pluginwasm"
@@ -20,6 +21,8 @@ func main() {
 	workDir := flag.String("workdir", "", "capability workspace root")
 	allowRead := flag.Bool("allow-read", false, "allow harness.read_file")
 	allowWrite := flag.Bool("allow-write", false, "allow harness.write_file")
+	allowHTTP := flag.Bool("allow-http", false, "allow harness.http_get")
+	httpHosts := flag.String("http-hosts", "", "comma-separated HTTP host allowlist")
 	timeout := flag.Duration("timeout", 30*time.Second, "run timeout")
 	memPages := flag.Uint("memory-pages", 4096, "memory limit pages")
 	flag.Parse()
@@ -46,6 +49,7 @@ func main() {
 		Stdin: stdin, Stdout: os.Stdout, Stderr: os.Stderr,
 		Args: flag.Args(), WorkDir: *workDir,
 		AllowRead: *allowRead, AllowWrite: *allowWrite,
+		AllowHTTP: *allowHTTP, HTTPHosts: splitList(*httpHosts),
 		Timeout: *timeout, MemoryLimitPages: uint32(*memPages),
 	})
 	if err != nil {
@@ -53,4 +57,14 @@ func main() {
 		os.Exit(1)
 	}
 	os.Exit(int(res.ExitCode))
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
