@@ -194,7 +194,7 @@ func TestMCPSpecWasmUsesStdioHost(t *testing.T) {
 	manifest := map[string]interface{}{
 		"schema_version": 1, "id": "wasm-plugin", "name": "WASM", "version": "1.0.0",
 		"description": "test", "author": "tester", "api_version": 1,
-		"min_app_version": "3.7.0", "permissions": []string{"process.exec"},
+		"min_app_version": "3.7.0", "permissions": []string{"fs.read", "fs.write", "net.http"},
 		"mcp": map[string]interface{}{"command": ".\\plugin.wasm", "args": []string{}, "env": []string{}, "cwd": "."},
 	}
 	raw, _ := json.Marshal(manifest)
@@ -204,14 +204,21 @@ func TestMCPSpecWasmUsesStdioHost(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "plugin.wasm"), []byte{0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00}, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	spec, err := MCPSpec(core.PluginConfig{ID: "wasm-plugin", Version: "1.0.0"})
+	workspace := t.TempDir()
+	spec, err := MCPSpecWithWorkspace(core.PluginConfig{ID: "wasm-plugin", Version: "1.0.0"}, workspace)
 	if err != nil {
 		t.Fatalf("MCPSpec: %v", err)
 	}
 	exe, _ := os.Executable()
 	wantModule := filepath.Join(dir, "plugin.wasm")
-	if spec.Command != exe || len(spec.Args) != 2 || spec.Args[0] != "--wasm-host" || spec.Args[1] != wantModule {
+	wantArgs := []string{"--wasm-host", wantModule, "--workdir", workspace, "--allow-read", "--allow-write"}
+	if spec.Command != exe || strings.Join(spec.Args, "\x00") != strings.Join(wantArgs, "\x00") {
 		t.Fatalf("spec=%+v exe=%q module=%q", spec, exe, wantModule)
+	}
+	for _, a := range spec.Args {
+		if a == "--allow-http" {
+			t.Fatal("net.http 不应在缺少域名白名单时自动开放")
+		}
 	}
 
 	// WASM 插件不暴露 mcp.args / mcp.env。
