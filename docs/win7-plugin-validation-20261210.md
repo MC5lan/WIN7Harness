@@ -163,3 +163,21 @@ Z:\pluginval\evalrun-amd64.exe -out Z:\pluginval\eval-amd64 -tmp C:\Users\agent\
 - 测试：`plugin-tests-*-win7.log`、`webchat-tests-*-win7.log`
 - 评测：`evalrun-amd64-win7.md/json`、`evalrun-386-win7.md/json`
 - 环境：`vm-os.txt`、`offline-ping.txt`、`win7-app-v3.7.0.png`
+
+## 7. 官方索引补充验证（2026-12-11）
+
+该 VM 的公网 DNS 把 GitHub 解析到 `127.0.0.1`，Gitee CDN 的 HTTPS 也超时（百度正常），因此通过 VirtualBox NAT 宿主地址 `10.0.2.2:8642` 提供 `registry/` 的本地 HTTP 镜像，验证客户端真实拉取、官方公钥验签和缓存路径：
+
+```text
+# 在线（amd64 / 386 WOW64）
+marketprobe -url http://10.0.2.2:8642/index.json -keys index.keys -home <tmp>
+OK verified=true key_id=official count=1 from_cache=false offline=false plugins=1
+
+# 断网缓存（amd64，同 home）
+marketprobe ... -offline
+OK verified=true key_id=official count=1 from_cache=true offline=true plugins=1
+```
+
+- 官方示例包在同一 VM 上的生命周期：amd64 / 386（WOW64）均 PASS。
+- 证据：`docs/evidence-v3.7.0-plugin-win7/marketprobe-win7.txt`。
+- 未完成：默认公网 URL 在该 VM 的可达性；这是 VM 网络限制，不是索引验签失败。
