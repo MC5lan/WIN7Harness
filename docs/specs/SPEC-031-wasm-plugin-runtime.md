@@ -66,7 +66,8 @@ WASM 插件仍通过 stdin/stdout 交换 MCP JSON-RPC，但默认**没有 WASI**
 - 依赖已按 ADR-014 批准。
 - 已接入 `--wasm-host` 宿主模式：清单 `mcp.command` 以 `.wasm` 结尾时，`MCPSpec` 改为启动宿主自身并传入 `--wasm-host <绝对路径>`；WASM 插件暂不接受 `mcp.args` / `mcp.env`。
 - Win7 SP1 x64 VM 上，amd64/386 宿主运行 hello WASI 模块均输出 `hello`，`WASM_EXIT=0`。
-- **仍未实现**：真正的 WASM MCP JSON-RPC 集成测试（当前没有 WASM MCP 测试模块）、能力宿主函数、清单专用字段和 UI。
+- 新增真正的 WASI MCP 测试模块（`internal/pluginwasm/testdata/mcp-echo/`，Rust std-only echo 服务）与自动回归 `TestMCPServerOverWASM`：`initialize` / `tools/list` / `tools/call` JSON-RPC 往返通过；同一模块在 Win7 SP1 VM 的 amd64/386 上也通过 stdio 交互。
+- **仍未实现**：能力宿主函数、清单专用字段和 UI；WASM 插件目前默认无文件/网络/环境能力。
 
 ## 验收标准（草案）
 

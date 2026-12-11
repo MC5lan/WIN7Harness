@@ -26,7 +26,8 @@
 ### WASM 沙箱（未发版）
 
 - **wazero 接入**：按 ADR-014 新增纯 Go `wazero` v1.6.0 依赖，新增 `internal/pluginwasm`：WASI 仅 stdin/stdout/stderr，无文件系统/环境变量/网络，支持内存上限与超时。已通过 Go 1.20、宿主 amd64/386 与 Win7 amd64/386 spike。
-- **WASM 宿主模式**：新增 `--wasm-host`；清单 `mcp.command` 以 `.wasm` 结尾时自动由宿主沙箱启动，暂不接受 `mcp.args`/`mcp.env`。Win7 amd64/386 已跑通 hello WASI 模块；真正的 WASM MCP 集成测试尚未完成。
+- **WASM 宿主模式**：新增 `--wasm-host`；清单 `mcp.command` 以 `.wasm` 结尾时自动由宿主沙箱启动，暂不接受 `mcp.args`/`mcp.env`。
+- **WASM MCP 回归**：新增 Rust WASI echo MCP 测试模块（源码与预编译 wasm 入库），`TestMCPServerOverWASM` 覆盖 `initialize`/`tools/list`/`tools/call`；Win7 amd64/386 已跑通 hello WASI 与 MCP 模块。
 
 ### 模型与端点兼容
 
