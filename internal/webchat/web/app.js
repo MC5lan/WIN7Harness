@@ -4023,10 +4023,28 @@ function applyHeroCollapsed(){
   if(btn){btn.textContent=on?'展开':'收起';btn.title=on?'展开全年热力图':'收起全年热力图'}
 }
 function toggleHeroActivity(){
+  const wasCollapsed=heroActCollapsed;
   heroActCollapsed=!heroActCollapsed;
   lsSet('win7h.hero.act.collapsed',heroActCollapsed?'1':'0');
+  anchorHeroOnExpand(wasCollapsed);
   applyHeroCollapsed();
   renderHeroActivity();
+}
+// 展开热力图时把欢迎组锚定在当前位置（记录为顶部外边距），让它向下生长而不是整体上移。
+// 收起时清除锚点，恢复垂直居中。
+function anchorHeroOnExpand(wasCollapsed){
+  const hero=$('emptyHero'),wrap=$('chatWrap');
+  if(!hero||!wrap)return;
+  if(wasCollapsed&&!heroActCollapsed&&!hero.dataset.anchorTop){
+    const wr=wrap.getBoundingClientRect(),hr=hero.getBoundingClientRect();
+    hero.dataset.anchorTop='1';
+    hero.style.marginTop=Math.max(0,Math.round(hr.top-wr.top+wrap.scrollTop))+'px';
+    hero.style.marginBottom='auto';
+  }else if(heroActCollapsed&&hero.dataset.anchorTop){
+    delete hero.dataset.anchorTop;
+    hero.style.marginTop='';
+    hero.style.marginBottom='';
+  }
 }
 async function refreshHeroActivity(force){
   const card=$('heroActivity');if(!card)return;
