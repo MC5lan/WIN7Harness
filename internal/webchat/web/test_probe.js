@@ -198,6 +198,10 @@
   check('settings-brand', !!document.querySelector('.snav-brand'), !!document.querySelector('.snav-brand'));
   const tabs = Array.from(document.querySelectorAll('.snavitem'));
   check('settings-tabs-count', tabs.length >= 10, tabs.length);
+  const quick = document.querySelector('#settingsNav .snav-quick');
+  const quickPrev = quick ? quick.previousElementSibling : null;
+  check('settings-quick-in-ops-domain', !!quick && !!quickPrev && quickPrev.classList.contains('snav-domain') && quickPrev.textContent.includes('工作台与运维') && quick.textContent.includes('定时任务与自动化'),
+    quick ? (quickPrev ? quickPrev.textContent.trim() + ' → ' + quick.textContent.trim() : 'no prev') : 'missing');
   for (const tab of tabs) {
     const name = tab.dataset.tab || 'unknown';
     tab.click();
@@ -212,6 +216,13 @@
     const controlCount = content ? content.querySelectorAll('input, select, textarea, button').length : 0;
     const readOnlyPage = name === 'workspace' || name === 'usage';
     check('settings-controls-' + name, controlCount > 0 || readOnlyPage, controlCount);
+    const toolPages = ['workspace','knowledge','research','extensions','usage','sessions','diagnostics','notices','compare','remote','browser'];
+    if (toolPages.includes(name)) {
+      const sub = String((($('settingsSub') || {}).textContent) || '');
+      check('settings-sub-' + name, !!sub && !sub.includes('读取当前状态'), sub);
+    }
+    const usageTables = content ? Array.from(content.querySelectorAll('table.usage-table')) : [];
+    check('settings-table-wrap-' + name, usageTables.every(t => !!t.closest('.table-wrap')), usageTables.length);
     if (name === 'notices') {
       const exportBtn = content && content.querySelector('[data-onclick="exportDiagnosticsUI()"]');
       check('settings-notices-diagnostic-export', !!(exportBtn && $('diagDump') && $('noticesMsg')), content ? content.textContent.trim().slice(0, 120) : 'missing');
@@ -338,6 +349,9 @@
   check('settings-look-split-cards', document.querySelectorAll('#settingsContent .settings-card').length === 2 && !!$('s_theme') && !!$('s_lowmem') && !!$('s_vmmode') && !!$('s_disablegpu'),
     document.querySelectorAll('#settingsContent .settings-card').length);
   check('settings-theme-grid', document.querySelectorAll('#settingsContent .theme-card[data-theme-id]').length === 2, document.querySelectorAll('#settingsContent .theme-card[data-theme-id]').length);
+  const activeThemeCards = document.querySelectorAll('#settingsContent .theme-card.is-active');
+  check('settings-theme-active-initial', activeThemeCards.length === 1 && activeThemeCards[0].getAttribute('data-theme-id') === (document.body.dataset.theme === 'dark' ? 'dark' : 'light'),
+    activeThemeCards.length + '/' + (activeThemeCards[0] ? activeThemeCards[0].getAttribute('data-theme-id') : 'none'));
   if (document.querySelector('.theme-card[data-theme-id="dark"]')) {
     document.querySelector('.theme-card[data-theme-id="dark"]').click();
     check('settings-theme-card-switch', document.body.dataset.theme === 'dark' && $('s_theme').value === 'dark', document.body.dataset.theme + '/' + $('s_theme').value);
@@ -373,6 +387,30 @@
     railChatBtn ? String(getComputedStyle(railChatBtn, '::after').content) : 'missing');
   check('rail-bottom-no-divider', !!document.querySelector('.rail-bottom') && getComputedStyle(document.querySelector('.rail-bottom')).borderTopWidth === '0px',
     document.querySelector('.rail-bottom') ? getComputedStyle(document.querySelector('.rail-bottom')).borderTopWidth : 'missing');
+  const newChatBtn = document.querySelector('.drawer-head .newchat.primary');
+  const newChatIcon = newChatBtn ? newChatBtn.querySelector('.ico') : null;
+  check('newchat-icon-contrast', !!newChatBtn && !!newChatIcon && getComputedStyle(newChatIcon).color === getComputedStyle(newChatBtn).color,
+    newChatIcon ? getComputedStyle(newChatIcon).color + '/' + getComputedStyle(newChatBtn).color : 'missing');
+  check('confirm-text-preline', getComputedStyle($('confirmText')).whiteSpace === 'pre-line', getComputedStyle($('confirmText')).whiteSpace);
+  const drawerCloseBtn = document.querySelector('.drawer-head .side-close-btn');
+  const drawerOpenBtn = $('drawerOpenBtn');
+  check('session-drawer-toggle', !!drawerCloseBtn && drawerCloseBtn.getAttribute('data-onclick') === 'toggleSessionDrawer()' && drawerCloseBtn.getAttribute('title') === '收起会话' && !!drawerOpenBtn,
+    drawerCloseBtn ? drawerCloseBtn.getAttribute('title') : 'missing');
+  if (drawerCloseBtn) {
+    drawerCloseBtn.click();
+    await sleep(150);
+    check('session-drawer-collapse',
+      getComputedStyle(document.querySelector('.side-drawer')).display === 'none' &&
+      getComputedStyle(document.querySelector('.side-rail')).display !== 'none' &&
+      !!drawerOpenBtn && getComputedStyle(drawerOpenBtn).display !== 'none',
+      'drawer=' + getComputedStyle(document.querySelector('.side-drawer')).display + ' rail=' + getComputedStyle(document.querySelector('.side-rail')).display);
+    if (drawerOpenBtn) {
+      drawerOpenBtn.click();
+      await sleep(150);
+      check('session-drawer-expand', getComputedStyle(document.querySelector('.side-drawer')).display !== 'none',
+        getComputedStyle(document.querySelector('.side-drawer')).display);
+    }
+  }
   check('side-foot-clickable', !!document.querySelector('button.side-foot[data-onclick="openSettingsTab(\'model\')"]'));
   window.openPalette();
   check('palette-open', $('palette') && !$('palette').hidden);
@@ -497,6 +535,12 @@
     theme.value = 'light';
     theme.dispatchEvent(new Event('change', { bubbles: true }));
     check('theme-light-preview', document.body.dataset.theme === 'light', document.body.dataset.theme);
+    theme.value = 'hc';
+    theme.dispatchEvent(new Event('change', { bubbles: true }));
+    check('theme-hc-no-card-active', document.body.dataset.theme === 'hc' && document.querySelectorAll('#settingsContent .theme-card.is-active').length === 0,
+      document.body.dataset.theme + '/' + document.querySelectorAll('#settingsContent .theme-card.is-active').length);
+    theme.value = 'light';
+    theme.dispatchEvent(new Event('change', { bubbles: true }));
   } else {
     check('theme-control', false, 'missing s_theme');
   }

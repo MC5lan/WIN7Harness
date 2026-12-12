@@ -150,7 +150,7 @@ Useful commands: `/help`, `/doctor`, `/status`, `/context`, `/model`, `/dir`, `/
 | **Agent** | Read/write/search files, run commands and tests, Git operations, patch review, long-term memory, bundled skills, MCP, subagents, parallel tasks. |
 | **Plugins** | Local ZIP / signed-index install, permission consent, enable/disable/upgrade/rollback, MCP tool injection; not a sandbox (on `main`, unreleased). |
 | **Browser automation** | Dedicated WebView2 host, intranet allowlist, isolated login state, same-origin iframe/split tables, table export, controlled downloads and offline error banner. |
-| **UI** | Bundled WebView2 Fixed 109; drag/drop/paste attachments, image thumbnails, warm-paper/dark/high-contrast themes, safe Markdown, emoji tool states, collapsible tool rounds, virtualized long sessions, full-window settings. |
+| **UI** | Bundled WebView2 Fixed 109; 52px icon rail + session drawer, drag/drop/paste attachments, image thumbnails, Studio Light / Studio Dark themes (high-contrast kept for compatibility), safe Markdown, SVG tool states, collapsible tool rounds, virtualized long sessions, full-window settings. |
 | **Safety** | Permission modes, ask-by-default, high-risk confirmations, per-hunk diff review, DPAPI/password-encrypted API keys, SHA256 + Ed25519 update verification. |
 | **Deployment** | Per-user/all-users install, portable USB mode, USB password, tray recent-task menu, single-instance activation. |
 | **Operations** | 77-item selftest, `/doctor`, crash/hang dumps, one-click redacted diagnostics, usage/cost tracking, budget limits, auto verification, LSP/MCP isolation. |

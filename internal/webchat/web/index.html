@@ -76,7 +76,7 @@
     <div class="side-drawer">
       <div class="drawer-head">
         <div class="drawer-head-left">
-          <button class="iconbtn side-close-btn" type="button" data-onclick="toggleSide(false)" title="收起侧栏 (Ctrl+B)" aria-label="收起侧栏"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
+          <button class="iconbtn side-close-btn" type="button" data-onclick="toggleSessionDrawer()" title="收起会话" aria-label="收起会话"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
           <b>会话</b>
         </div>
         <div class="drawer-head-right">
@@ -109,6 +109,7 @@
   <header class="top">
     <div class="top-left">
       <button class="iconbtn side-open-btn" data-onclick="toggleSide(true)" title="展开侧栏 (Ctrl+B)" aria-label="展开侧栏"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
+      <button class="iconbtn drawer-open-btn" id="drawerOpenBtn" data-onclick="toggleSessionDrawer()" title="展开会话" aria-label="展开会话"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
       <button class="iconbtn top-newchat-btn" data-onclick="newSession()" title="新会话" aria-label="新会话"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button>
       <b id="title" class="top-title">会话</b>
       <button class="ws-chip" title="当前工作区" data-onclick="openSettingsTab('workspace')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg><span id="sideWork">加载中…</span></button>
@@ -240,11 +241,6 @@
             <svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>
             <input id="settingsNavFilter" type="search" placeholder="过滤设置项…" autocomplete="off" data-oninput="filterSettingsNav()">
           </div>
-          <div class="snav-quick" role="group" aria-label="工作台直达">
-            <span class="snav-quick-label">工作台直达</span>
-            <button type="button" data-onclick="showView('assistants')">助理与专家</button>
-            <button type="button" data-onclick="showView('automation')">定时任务</button>
-          </div>
           <div class="snav-domain"><span>系统偏好</span><i aria-hidden="true"></i></div>
           <div class="snav-group">
             <div class="snav-title">连接与模型</div>
@@ -262,6 +258,11 @@
             <button class="snavitem" data-tab="look" data-onclick="setSettingsTab('look')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-theme"/></svg>界面与体验</button>
           </div>
           <div class="snav-domain"><span>工作台与运维</span><i aria-hidden="true"></i></div>
+          <div class="snav-quick" role="group" aria-label="工作台直达">
+            <span class="snav-quick-label">工作台直达</span>
+            <button type="button" data-onclick="showView('assistants')">助理与专家</button>
+            <button type="button" data-onclick="showView('automation')">定时任务与自动化</button>
+          </div>
           <div class="snav-group">
             <div class="snav-title">知识与项目</div>
             <button class="snavitem" data-tab="workspace" data-onclick="setSettingsTab('workspace')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>工作区</button>

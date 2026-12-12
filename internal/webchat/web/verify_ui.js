@@ -104,6 +104,14 @@ ok('图标轨不含额外图标', !/rail-group[\s\S]{0,600}?(data-view="assistan
 ok('双域设置导航', /class="snav-domain"/.test(html) && (html.match(/class="snav-domain"/g) || []).length === 2);
 ok('图标轨悬停气泡', /data-label="会话"/.test(html) && /data-label="设置"/.test(html) && /\[data-label\]:hover::after/.test(css));
 ok('图标轨底部无分隔线', !/\.rail-bottom\s*\{[^}]*border-top/.test(css));
+ok('收起会话只收会话列', /data-onclick="toggleSessionDrawer\(\)"[^>]*title="收起会话"/.test(html) && /body\.drawer-collapsed \.side-drawer \{ display: none; \}/.test(css) && /win7h\.drawer\.collapsed/.test(js) && /id="drawerOpenBtn"/.test(html));
+ok('工作台直达位于运维域顶部', html.indexOf('class="snav-quick"') > html.indexOf('工作台与运维') && /定时任务与自动化/.test(html));
+ok('每个工具分区都有 sub', (js.match(/sub:'[^']+'/g) || []).length >= 11);
+ok('研究/市场/后台任务状态用徽标', /\$\{autoStatusPill\(r\.status\)\}/.test(js) && /\$\{statusPillText\(state\)\}/.test(js) && /\$\{statusPillText\(t\.status\)\}/.test(js));
+ok('表格全部包 table-wrap', (js.match(/<table class="usage-table"/g) || []).length === (js.match(/table-wrap[^"]*"><table class="usage-table"/g) || []).length);
+ok('主题卡打开即同步选中态', /syncThemeCards\(\);break/.test(js));
+ok('主色新建按钮图标用前景色', /\.drawer-head \.newchat\.primary \.ico \{ color: var\(--text-on-accent\); \}/.test(css));
+ok('确认框保留换行', /#confirmText \{ white-space: pre-line; \}/.test(css));
 ok('顶栏无重复分段页签', !/class="ctab/.test(html) && !/setChatTab/.test(js));
 ok('状态栏未被隐藏', !/\.statusbar\s*\{[^}]*display:\s*none/.test(css));
 ok('.toolmsg .tool 仍是 details', /document\.createElement\('details'\);\s*card\.className='tool'/.test(js));

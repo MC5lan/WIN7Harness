@@ -367,6 +367,8 @@
     body.side-collapsed .side { display: none; }
     body.side-collapsed .top,
     body.side-collapsed .main { grid-column: 1; }
+    /* 只收起会话列：保留 52px 图标轨，主区域向左扩展 */
+    body.drawer-collapsed .app { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
   }
 
   /* ── 响应式：三个明确断点 ── */
@@ -482,10 +484,14 @@
      必须写在 components 层并带上 button 元素选择器，才能压过前面的
      button.iconbtn { display: inline-flex }（同层、同特异性、后声明优先）。 */
   button.side-open-btn,
+  button.drawer-open-btn,
   button.top-newchat-btn { display: none; }
   @media (min-width: 761px) {
     body.side-collapsed button.side-open-btn,
     body.side-collapsed button.top-newchat-btn { display: inline-flex; }
+    body.drawer-collapsed button.drawer-open-btn { display: inline-flex; }
+    body.side-collapsed button.drawer-open-btn,
+    body[data-view="settings"] button.drawer-open-btn { display: none; }
   }
   @media (max-width: 760px) {
     button.side-open-btn,
@@ -618,6 +624,9 @@
     min-height: 0;
     padding: 0 var(--sp-2) var(--sp-2);
   }
+  @media (min-width: 761px) {
+    body.drawer-collapsed .side-drawer { display: none; }
+  }
   .drawer-head {
     display: flex;
     align-items: center;
@@ -641,6 +650,8 @@
     padding: 0 var(--sp-3);
     font-size: var(--fs-micro);
   }
+  /* 主色新建按钮：图标必须跟随按钮前景色，否则强调色图标会消失在强调色底上 */
+  .drawer-head .newchat.primary .ico { color: var(--text-on-accent); }
 
   /* ── 新会话 ── */
   .newchat {
@@ -2653,6 +2664,8 @@
   .rename-dialog input { width: 100%; }
   .rename-error { min-height: 18px; padding-top: var(--sp-2); color: var(--status-bad); font-size: var(--fs-micro); }
   .delete-text { margin: 0; color: var(--text-primary); font-size: var(--fs-sm); line-height: 1.7; }
+  /* 插件启用确认等文本含换行：保留分段，避免权限/能力/警告挤成一段 */
+  #confirmText { white-space: pre-line; }
 
   .pwd-dialog { width: min(460px, 100%); }
   .pwd-dialog .modalbody { padding: var(--sp-4) var(--sp-5); }
