@@ -754,7 +754,7 @@
   check('statusbar-usage-tokens', String(($('usage') || {}).textContent || '').indexOf('tok') >= 0, ($('usage') || {}).textContent);
   const liveTool = document.querySelector('.toolmsg .tool');
   check('phase-tool-collapsible', !!liveTool && liveTool.tagName === 'DETAILS', liveTool ? liveTool.tagName : 'missing');
-  check('phase-tool-open', !!liveTool && liveTool.open, liveTool ? liveTool.open : false);
+  check('phase-tool-collapsed', !!liveTool && !liveTool.open, liveTool ? liveTool.open : false);
   window.renderHistory([{ role: 'assistant', text: '历史', tools: [{ name: 'grep', args: '{}' }] }]);
   const historyTool = document.querySelector('.toolmsg .tool');
   check('phase-history-tool-collapsed', !!historyTool && historyTool.open === false, historyTool ? historyTool.open : 'missing');
