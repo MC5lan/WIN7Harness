@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,9 @@ import (
 // 用独立 Manager + 临时 profile：不碰用户真实登录态，也不与运行中的主程序抢 profile 锁。
 func TestRealChromium109Open(t *testing.T) {
 	if _, err := chromium.Resolve(chromium109Options("")); err != nil {
+		if os.Getenv("W7H_REQUIRE_BROWSER") == "1" {
+			t.Fatalf("W7H_REQUIRE_BROWSER=1 但 Chromium 109 运行时不可用（先运行 scripts\\fetch_chromium109.ps1）：%v", err)
+		}
 		t.Skipf("Chromium 109 运行时不可用（先运行 scripts\\fetch_chromium109.ps1）：%v", err)
 	}
 

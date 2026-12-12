@@ -13,7 +13,7 @@
 <script>
 (function () {
   document.getElementById('open-popup').addEventListener('click', function () {
-    var w = window.open('/form.html?from=popup', 'fixture-popup');
+    var w = window.open('/form.html?from=popup');
     window.__popupOpened = !!w;
     document.getElementById('popup-status').textContent = w ? 'opened' : 'blocked';
   });

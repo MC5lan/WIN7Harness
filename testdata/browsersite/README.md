@@ -15,7 +15,7 @@ go run ./cmd/browsersite -addr 127.0.0.1:18080 -alt 127.0.0.1:18081
 | `multipart.html` | 上传 | `#one`（单）`#many`（multiple）`#hidden-file`（display:none）`#upload-result`；`window.__uploadResult` |
 | `download.html` | 下载 | `#dl-link`（20MB）`#dl-small`（1KB）`#dl-js`；`window.__triggerDownload(size,name)` |
 | `pdf.html` | printToPDF / 全页截图 | 12 个 300px 区块，`#pdf-block-1..12` |
-| `shadow.html` | Shadow DOM | `#open-widget`（open root，`#shadow-open-btn`）、`#closed-widget`（closed root，`#shadow-closed-btn`，页面侧保留 `window.__closedRootRef()`） |
+| `shadow.html` | Shadow DOM | `#open-widget`（open root，`#shadow-open-btn`，`data-testid=shadow-open-btn`）、`#closed-widget`（closed root，`#shadow-closed-btn`，页面侧保留 `window.__closedRootRef()`） |
 | `oopif.html` | 跨域 iframe / OOPIF | `#cross-frame` 指向 `{{ALT_ORIGIN}}/oopif-child.html`；`#same-frame` 同源对照 |
 | `oopif-child.html` | 子页面（子资源） | `#child-text` `#child-input` `#child-btn`；`window.__childSubmitted` |
 | `slow.html` | 慢加载 | `#late-btn` 在 1500ms 后插入；`window.__lateButtonReady` |
@@ -26,6 +26,7 @@ go run ./cmd/browsersite -addr 127.0.0.1:18080 -alt 127.0.0.1:18081
 | `canvas.html` | 画布像素 | `#board`；`window.__canvasPixel(x,y)` |
 | `popup.html` | 新标签 | `#open-popup` → `window.open('/form.html?from=popup')` |
 | `dialog.html` | alert/confirm/prompt | `#btn-alert` `#btn-confirm` `#btn-prompt`；`window.__confirmResult` `window.__promptResult` |
+| `longpoll.html` | networkidle 反例（SPEC-025 AC-2） | 每 300ms XHR，500ms 静默窗口永不满足；`window.__longpollTicks` |
 | `table.html` | 表格导出回归 | `#bugs`（4 列 5 行）+ `#pagination`（含"下一页"） |
 
 ## 服务端端点

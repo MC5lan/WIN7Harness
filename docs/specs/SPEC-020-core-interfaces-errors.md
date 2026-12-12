@@ -149,3 +149,7 @@ go vet ./internal/browser/core/...
 
 - [ ] `Locator` 是否对 `internal/tools` 暴露为独立工具（Q3）— 本票按"不暴露"设计
 - [ ] `Wait` 的语义（等待条件枚举）是否在 M1 就需要 `networkidle` — 现只定义 `attached/visible/hidden/detached` 四态
+## 修订（2026-12-12 复查）
+
+- `ActionOptions.Timeout` 语义收紧：非零值表示**本次动作总预算**（定位 + actionability + 重试共享），零值才按 `LocatorTimeout`/`ActionTimeout` 分阶段计时。
+- 新增 `core.ScopeStep` 与 `Selector.Scope`：编号元素的作用域链（frame/shadow 交替）。属附加类型，未改既有接口签名。

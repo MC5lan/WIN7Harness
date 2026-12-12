@@ -15,10 +15,17 @@ type Rect struct {
 
 // ElementInfo 描述一个已编号的可交互页面元素。
 type ElementInfo struct {
-	ID           int      `json:"id"`
-	Tag          string   `json:"tag"`
-	Type         string   `json:"type,omitempty"`
-	Role         string   `json:"role,omitempty"`
+	ID     int    `json:"id"`
+	Tag    string `json:"tag"`
+	Type   string `json:"type,omitempty"`
+	Role   string `json:"role,omitempty"`
+	Name   string `json:"name,omitempty"`
+	TestID string `json:"testid,omitempty"`
+	Stable string `json:"stable,omitempty"`
+	// IsFrame/HasShadow 表示该元素只是 iframe/嵌入对象或 shadow host（含 closed root）。
+	// 对这类元素的 click，坐标命中会落入内部控件，只读守卫据此 fail closed。
+	IsFrame      bool     `json:"is_frame,omitempty"`
+	HasShadow    bool     `json:"has_shadow,omitempty"`
 	Label        string   `json:"label,omitempty"`
 	Value        string   `json:"value,omitempty"`
 	Options      []string `json:"options,omitempty"`
@@ -87,7 +94,8 @@ func IsMutatingElement(el ElementInfo) bool {
 	if typ == "file" || typ == "reset" {
 		return true
 	}
-	if typ == "submit" && !el.InSearchForm {
+	// type=image 与 submit 一样会提交表单；空 label/alt 时不能靠关键词兜底。
+	if (typ == "submit" || typ == "image") && !el.InSearchForm {
 		return true
 	}
 
@@ -230,6 +238,16 @@ func formatElementLine(el ElementInfo) string {
 	if el.Href != "" && len(el.Href) < 120 {
 		parts = append(parts, "href="+el.Href)
 	}
+	// SPEC-026：有值才输出，避免 observe 输出无谓变长。
+	if el.Role != "" {
+		parts = append(parts, "role="+el.Role)
+	}
+	if el.Name != "" {
+		parts = append(parts, "name="+clipRunes(el.Name, 40))
+	}
+	if el.TestID != "" {
+		parts = append(parts, "testid="+el.TestID)
+	}
 	if el.FramePath != "" {
 		parts = append(parts, "[iframe:"+el.FramePath+"]")
 	}
@@ -353,6 +371,31 @@ const snapshotJS = `(function(){
     if(!el||!el.closest)return false;
     return !!el.closest('dialog,[role="dialog"],.modal,.el-dialog,.ant-modal,.ivu-modal,.layui-layer,.el-picker-panel,.ant-picker-dropdown,.datepicker');
   }
+  function roleOf(el){
+    // 隐式角色以注入引擎为准（单一实现）；旧页面没有该 helper 时退回本地规则。
+    if(window.__w7h_sel&&__w7h_sel.roleOf)return __w7h_sel.roleOf(el);
+    var r=el.getAttribute('role');
+    if(r)return String(r).toLowerCase();
+    var tag=(el.tagName||'').toLowerCase();
+    var tp=String(el.getAttribute('type')||'').toLowerCase();
+    if(tag==='button')return 'button';
+    if(tag==='a')return el.getAttribute('href')!==null?'link':'';
+    if(tag==='img')return 'img';
+    if(tag==='li')return 'listitem';
+    if(tag==='table')return 'table';
+    if(tag==='select')return 'combobox';
+    if(tag==='textarea')return 'textbox';
+    if(/^h[1-6]$/.test(tag))return 'heading';
+    if(tag==='input'){
+      if(tp==='checkbox')return 'checkbox';
+      if(tp==='radio')return 'radio';
+      if(tp==='button'||tp==='submit'||tp==='reset'||tp==='image')return 'button';
+      if(tp==='search')return 'searchbox';
+      if(tp==='range')return 'slider';
+      return 'textbox';
+    }
+    return '';
+  }
   function isPagOrFilter(lbl, el){
     var s=(lbl||'').toLowerCase();
     if(/上一页|下一页|首页|末页|查询|搜索|筛选|过滤|重置|导出|prev|next|search|query|filter|export/.test(s))return true;
@@ -368,7 +411,19 @@ const snapshotJS = `(function(){
   var framesCount=0;
   var hasPasswordInput=false;
 
-  function scanDoc(doc, win, framePath, offX, offY, depth){
+  // selectorFor 生成"在父文档内能重新定位该元素"的选择器（稳定 id > name > 结构路径）。
+  function selectorFor(el){
+    var id=el.getAttribute&&el.getAttribute('id');
+    if(id)return '#'+(window.CSS&&CSS.escape?CSS.escape(id):id.replace(/([^\w-])/g,'\\$1'));
+    var tag=(el.tagName||'iframe').toLowerCase();
+    var name=el.getAttribute&&el.getAttribute('name');
+    if(name)return tag+'[name="'+String(name).replace(/"/g,'\\"')+'"]';
+    var p=el.parentElement;var idx=0;
+    if(p){for(var i=0;i<p.children.length;i++){if(p.children[i].tagName===el.tagName){idx++;if(p.children[i]===el)break;}}}
+    return tag+':nth-of-type('+idx+')';
+  }
+
+  function scanDoc(doc, win, framePath, offX, offY, depth, scope){
     if(!doc||!win||depth>3)return;
     try{
       var pw=doc.querySelectorAll('input[type="password"]');
@@ -387,7 +442,7 @@ const snapshotJS = `(function(){
       var inView=(absY+r.height>=0&&absY<=vh&&absX+r.width>=0&&absX<=vw);
       var lbl=labelOf(el,doc);
       var prio=isPagOrFilter(lbl,el);
-      cand.push({el:el,doc:doc,r:r,absX:absX,absY:absY,offX:offX,offY:offY,inView:inView,prio:prio,framePath:framePath,lbl:lbl,idx:cand.length});
+      cand.push({el:el,doc:doc,r:r,absX:absX,absY:absY,offX:offX,offY:offY,inView:inView,prio:prio,framePath:framePath,scope:scope,lbl:lbl,idx:cand.length});
     }
 
     // 原生 table 提取
@@ -477,13 +532,14 @@ const snapshotJS = `(function(){
           var frRect=fr.getBoundingClientRect();
           var fName=clip(fr.name||fr.id||('#'+framesCount),24);
           var nextPath=framePath?(framePath+'>'+fName):fName;
-          scanDoc(fDoc,fWin,nextPath,offX+frRect.left,offY+frRect.top,depth+1);
+          var nextScope=(scope||[]).concat([{kind:'frame',selector:selectorFor(fr)}]);
+          scanDoc(fDoc,fWin,nextPath,offX+frRect.left,offY+frRect.top,depth+1,nextScope);
         }catch(e){}
       }
     }catch(e){}
   }
 
-  scanDoc(document,window,'',0,0,0);
+  scanDoc(document,window,'',0,0,0,[]);
 
   // 合并固定表头分体表格（前表仅有 headers，后表仅有同列数 rows）
   var tables=[];
@@ -517,13 +573,16 @@ const snapshotJS = `(function(){
     var item=kept[j];
     var el=item.el;
     refMap[id]=el;
-    refMeta[id]={el:el,offX:item.offX,offY:item.offY,framePath:item.framePath};
+    refMeta[id]={el:el,offX:item.offX,offY:item.offY,framePath:item.framePath,scope:item.scope||[]};
     var tag=(el.tagName||'').toLowerCase();
     var info={
       id:id,
       tag:tag,
       type:(tag==='input'||tag==='button')?(el.type||''):'',
-      role:el.getAttribute('role')||'',
+      role:roleOf(el),
+      name:item.lbl,
+      testid:(el.getAttribute('data-testid')||''),
+      stable:(window.__w7h_sel&&__w7h_sel.stableSelector)?__w7h_sel.stableSelector(el):'',
       label:item.lbl,
       frame_path:item.framePath,
       in_search_form:isSearchForm(el),
