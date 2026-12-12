@@ -1617,6 +1617,10 @@
     background: transparent;
     font-size: var(--fs-sm);
   }
+  .runtimemenu-top:focus-within,
+  .groupmenu-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .runtimemenu-top input:focus-visible,
+  .groupmenu-search input:focus-visible { border-color: transparent; box-shadow: none; }
   .runtimemenu-top .iconbtn { width: 26px; min-height: 26px; }
   .runtimemenu-list { max-height: 220px; overflow: auto; padding: var(--sp-2) 0; }
   .runtimemenu-item {
@@ -1746,7 +1750,8 @@
   .permmenu .groupmenu-item.current .pcheck { visibility: visible; color: var(--accent); }
 
   /* 附件入口菜单：合并“图片/文件”和“本机原图路径”两个入口 */
-  .attachmenu { width: 326px; }
+  .attachmenu { width: 326px; left: var(--sp-3); }
+  .runtimemenu { right: var(--sp-3); }
   .attachmenu-list { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-1) 0; }
   .attachmenu-item {
     display: flex;
@@ -2336,6 +2341,81 @@
   .settings-foot { min-height: 20px; padding: 0 var(--sp-5); color: var(--text-tertiary); font-size: var(--fs-sm); }
   .settings-foot.ok { color: var(--status-ok); }
   .settings-foot.bad { color: var(--status-bad); }
+
+  /* ── 设置页 iOS 风格精修：分组圆角卡、填充式控件、开关 ── */
+  .settings-nav { border-right: 0; background: var(--surface-page); }
+  .snav-logo { cursor: default; box-shadow: var(--shadow-1); }
+  .snav-logo:hover { background: var(--accent); }
+  .snav-back {
+    min-height: 30px;
+    padding: 0 var(--sp-2);
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+  }
+  .snav-back:hover { border: 0; background: transparent; color: var(--accent-hover); }
+  .snav-back .ico, .snav-back:hover .ico { color: var(--accent); }
+  .snav-group { margin-bottom: var(--sp-3); }
+  .snavitem { min-height: 36px; border-radius: 9px; }
+  .snavitem.active { background: var(--accent-soft); color: var(--accent); }
+  .snavitem.active .ico { color: var(--accent); }
+  .snav-domain { margin: var(--sp-4) 0 var(--sp-1); padding: 0 var(--sp-3); letter-spacing: .08em; }
+  .snav-domain i { display: none; }
+  .snav-filter { border-color: transparent; border-radius: 9px; background: var(--surface-sunken); }
+  .settings-content { max-width: 760px; }
+  .settings-card {
+    margin-bottom: var(--sp-3);
+    padding: var(--sp-4) var(--sp-4) var(--sp-5);
+    border: 0;
+    border-radius: 14px;
+    box-shadow: var(--shadow-1);
+  }
+  .settings-card h2 { font-size: var(--fs-base); font-weight: 600; }
+  /* iOS 风格填充式输入控件 */
+  #settingsContent input:not([type="checkbox"]):not([type="radio"]),
+  #settingsContent select,
+  #settingsContent textarea,
+  .dialog input:not([type="checkbox"]):not([type="radio"]),
+  .dialog select {
+    min-height: 34px;
+    padding: 0 var(--sp-3);
+    border-color: transparent;
+    border-radius: 9px;
+    background: var(--surface-sunken);
+  }
+  #settingsContent textarea { padding: var(--sp-2) var(--sp-3); }
+  #settingsContent input:focus-visible,
+  #settingsContent select:focus-visible,
+  #settingsContent textarea:focus-visible { background: var(--surface-page); }
+  /* 复选项 → iOS 开关（input 仍是 checkbox，行为与探针不变） */
+  #settingsContent input[type="checkbox"],
+  .dialog input[type="checkbox"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 36px;
+    height: 21px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background-color: var(--border-strong);
+    background-image: radial-gradient(circle, #fff 0 8px, transparent 8.5px);
+    background-repeat: no-repeat;
+    background-position: 2.5px center;
+    transition: background-color var(--dur-fast) var(--ease), background-position var(--dur-fast) var(--ease);
+    cursor: pointer;
+    flex: none;
+  }
+  #settingsContent input[type="checkbox"]:checked,
+  .dialog input[type="checkbox"]:checked {
+    background-color: var(--accent);
+    background-position: 17.5px center;
+  }
+  #settingsContent input[type="checkbox"]:focus-visible,
+  .dialog input[type="checkbox"]:focus-visible { box-shadow: var(--focus-ring); }
+  #settingsContent button:not(.primary):not(.danger):not(.iconbtn),
+  .dialog .actions-right button:not(.primary):not(.danger) { border-radius: 9px; }
+  /* 远程卡片高亮：从远程指挥台跳转时定位（outline 不引起布局抖动） */
+  .settings-card.is-flash { box-shadow: var(--shadow-1), 0 0 0 3px var(--accent-soft); }
   /* 保存反馈放在顶部操作区，避免悬浮遮挡表单 */
   .settings-headmsg {
     max-width: 360px;
@@ -2728,7 +2808,8 @@
   .report-body { max-height: 58vh; overflow: auto; padding: var(--sp-2) 0; }
   .run-dialog .modalbody { max-height: 62vh; overflow: auto; }
   .rename-dialog .modalbody { padding: var(--sp-4) var(--sp-5); }
-  .rename-dialog input { width: 100%; }
+  .rename-dialog input:not([type="checkbox"]):not([type="radio"]) { width: 100%; }
+  .rename-dialog select { width: 100%; max-width: 100%; }
   .rename-error { min-height: 18px; padding-top: var(--sp-2); color: var(--status-bad); font-size: var(--fs-micro); }
   .delete-text { margin: 0; color: var(--text-primary); font-size: var(--fs-sm); line-height: 1.7; }
   /* 插件启用确认等文本含换行：保留分段，避免权限/能力/警告挤成一段 */
