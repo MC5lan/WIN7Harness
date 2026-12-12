@@ -890,7 +890,7 @@
   window.clearSettingsDirty();
   check('settings-dirty-clear', !!$('dirtyBadge') && $('dirtyBadge').hidden);
 
-  // 全屏切换：默认普通窗口启动，按钮能切进全屏、再切回窗口，且状态可读。
+  // 全屏切换：默认普通窗口启动，F11/命令面板能切进全屏、再切回窗口，且状态可读。
   if (typeof window.toggleWindowFullscreen === 'function' && typeof window.windowFullscreenState === 'function') {
     const before = await window.windowFullscreenState();
     check('fullscreen-start', !!before && typeof before.fullscreen === 'boolean', JSON.stringify(before));

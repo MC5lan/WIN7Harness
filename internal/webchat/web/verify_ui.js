@@ -172,7 +172,7 @@ ok('设置脏值清除', /function clearSettingsDirty/.test(js) && /id="dirtyBad
 // ── 9. 商用级界面重构（SPEC-032）──
 section('商用级界面重构');
 ok('双主力主题注册表', /const THEME_CATALOG=\[/.test(js) && /id:'light'/.test(js) && /id:'dark'/.test(js));
-ok('顶栏主题图标随主题切换', /theme-ico-moon/.test(html) && /theme-ico-sun/.test(html) && /body\[data-theme="dark"\] \.themebtn/.test(css));
+ok('主题切换入口无顶栏图标', !/theme-ico-moon|theme-ico-sun/.test(html) && !/\.themebtn/.test(css) && /label:'切换主题'/.test(js) && /function cycleTheme/.test(js));
 ok('设置页 2 张外观卡', /settings-look-split-cards|theme-grid/.test(js) && (js.match(/主题令牌集中在 app\.css/g) || []).length === 1);
 ok('分段 Tab / 状态徽标 / 表格容器', /\.seg-tabs \{/.test(css) && /\.status-pill \{/.test(css) && /\.table-wrap \{/.test(css) && /\.settings-advanced \{/.test(css));
 ok('扩展 4 段 Tab 保留 DOM', /data-ext-panel="market"/.test(js) && /data-ext-panel="installed"/.test(js) && /data-ext-panel="skills"/.test(js) && /data-ext-panel="mcp"/.test(js));
