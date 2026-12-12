@@ -404,6 +404,21 @@
       getComputedStyle(document.querySelector('.side-rail')).display !== 'none' &&
       !!drawerOpenBtn && getComputedStyle(drawerOpenBtn).display !== 'none',
       'drawer=' + getComputedStyle(document.querySelector('.side-drawer')).display + ' rail=' + getComputedStyle(document.querySelector('.side-rail')).display);
+    // P0 回归：会话列收起时进设置页 / 整栏收起，主区域不得被锁进 52px 轨道列。
+    window.showView('settings');
+    await sleep(150);
+    const settingsWhileDrawer = $('settingspane').getBoundingClientRect();
+    check('drawer-collapsed-settings-full', settingsWhileDrawer.width >= innerWidth - 2,
+      settingsWhileDrawer.width + '/' + innerWidth);
+    window.showView('chat');
+    await sleep(120);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true }));
+    await sleep(150);
+    const chatWhileBoth = $('chatpane').getBoundingClientRect();
+    check('drawer-collapsed-side-full', chatWhileBoth.width >= innerWidth - 2,
+      chatWhileBoth.width + '/' + innerWidth);
+    window.setSideCollapsed(false);
+    await sleep(120);
     if (drawerOpenBtn) {
       drawerOpenBtn.click();
       await sleep(150);
@@ -861,6 +876,14 @@
   check('hero-metric-tokens', !!document.querySelector('.hero-metric-btn[data-metric="tokens"].active'));
   window.setHeroMetric('sessions');
   check('hero-metric-sessions', !!document.querySelector('.hero-metric-btn[data-metric="sessions"].active'));
+  if ($('heroActToggle') && $('heroActivity')) {
+    const wasCollapsed = $('heroActivity').classList.contains('is-collapsed');
+    $('heroActToggle').click();
+    check('hero-collapse-toggle', $('heroActivity').classList.contains('is-collapsed') !== wasCollapsed,
+      wasCollapsed + ' -> ' + $('heroActivity').classList.contains('is-collapsed'));
+    $('heroActToggle').click();
+    check('hero-collapse-restore', $('heroActivity').classList.contains('is-collapsed') === wasCollapsed);
+  }
   check('hero-group-filter', !!$('heroGroupFilter') && $('heroGroupFilter').options.length >= 1,
     $('heroGroupFilter') ? $('heroGroupFilter').options.length : 0);
   if ($('heroGroupFilter')) {
