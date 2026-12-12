@@ -27,7 +27,7 @@ func TestUpdateRuntimePersistsModelAndEffort(t *testing.T) {
 	cfg.ReasoningEffort = "auto"
 
 	b := &Backend{cfg: cfg, workDir: dir, store: newSessionStore()}
-	st, err := b.updateRuntime("new-model", "high")
+	st, err := b.updateRuntime("test", "new-model", "high")
 	if err != nil {
 		t.Fatalf("updateRuntime: %v", err)
 	}
