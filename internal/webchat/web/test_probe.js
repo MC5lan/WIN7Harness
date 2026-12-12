@@ -392,18 +392,23 @@
   check('newchat-icon-contrast', !!newChatBtn && !!newChatIcon && getComputedStyle(newChatIcon).color === getComputedStyle(newChatBtn).color,
     newChatIcon ? getComputedStyle(newChatIcon).color + '/' + getComputedStyle(newChatBtn).color : 'missing');
   check('confirm-text-preline', getComputedStyle($('confirmText')).whiteSpace === 'pre-line', getComputedStyle($('confirmText')).whiteSpace);
+  const sessionToggleBtn = $('sessionToggleBtn');
   const drawerCloseBtn = document.querySelector('.drawer-head .side-close-btn');
-  const drawerOpenBtn = $('drawerOpenBtn');
-  check('session-drawer-toggle', !!drawerCloseBtn && drawerCloseBtn.getAttribute('data-onclick') === 'toggleSessionDrawer()' && drawerCloseBtn.getAttribute('title') === '收起会话' && !!drawerOpenBtn,
-    drawerCloseBtn ? drawerCloseBtn.getAttribute('title') : 'missing');
-  if (drawerCloseBtn) {
-    drawerCloseBtn.click();
+  check('session-drawer-toggle', !!sessionToggleBtn && sessionToggleBtn.getAttribute('data-onclick') === 'toggleSessionDrawer()' && sessionToggleBtn.getAttribute('title') === '收起会话' && !!drawerCloseBtn,
+    sessionToggleBtn ? sessionToggleBtn.getAttribute('title') : 'missing');
+  if (sessionToggleBtn) {
+    const anchorBefore = sessionToggleBtn.getBoundingClientRect();
+    sessionToggleBtn.click();
     await sleep(150);
+    const anchorAfter = sessionToggleBtn.getBoundingClientRect();
     check('session-drawer-collapse',
       getComputedStyle(document.querySelector('.side-drawer')).display === 'none' &&
       getComputedStyle(document.querySelector('.side-rail')).display !== 'none' &&
-      !!drawerOpenBtn && getComputedStyle(drawerOpenBtn).display !== 'none',
+      getComputedStyle(sessionToggleBtn).display !== 'none',
       'drawer=' + getComputedStyle(document.querySelector('.side-drawer')).display + ' rail=' + getComputedStyle(document.querySelector('.side-rail')).display);
+    check('session-toggle-stays-put',
+      Math.abs(anchorBefore.left - anchorAfter.left) <= 1 && Math.abs(anchorBefore.top - anchorAfter.top) <= 1,
+      anchorBefore.left + ',' + anchorBefore.top + ' -> ' + anchorAfter.left + ',' + anchorAfter.top);
     // P0 回归：会话列收起时进设置页 / 整栏收起，主区域不得被锁进 52px 轨道列。
     window.showView('settings');
     await sleep(150);
@@ -419,12 +424,14 @@
       chatWhileBoth.width + '/' + innerWidth);
     window.setSideCollapsed(false);
     await sleep(120);
-    if (drawerOpenBtn) {
-      drawerOpenBtn.click();
-      await sleep(150);
-      check('session-drawer-expand', getComputedStyle(document.querySelector('.side-drawer')).display !== 'none',
-        getComputedStyle(document.querySelector('.side-drawer')).display);
-    }
+    sessionToggleBtn.click();
+    await sleep(150);
+    check('session-drawer-expand', getComputedStyle(document.querySelector('.side-drawer')).display !== 'none',
+      getComputedStyle(document.querySelector('.side-drawer')).display);
+    const anchorRestored = sessionToggleBtn.getBoundingClientRect();
+    check('session-toggle-anchor-fixed',
+      Math.abs(anchorRestored.left - anchorBefore.left) <= 1 && Math.abs(anchorRestored.top - anchorBefore.top) <= 1,
+      anchorRestored.left + ',' + anchorRestored.top);
   }
   check('side-foot-clickable', !!document.querySelector('button.side-foot[data-onclick="openSettingsTab(\'model\')"]'));
   window.openPalette();

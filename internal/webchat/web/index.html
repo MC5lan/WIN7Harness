@@ -58,6 +58,8 @@
 </svg>
 
 <div class="app">
+  <!-- 会话栏收起/展开：绝对定位在图标轨右侧固定锚点，收起与展开位置完全一致。 -->
+  <button class="iconbtn session-toggle-btn" id="sessionToggleBtn" type="button" data-onclick="toggleSessionDrawer()" title="收起会话" aria-label="收起会话"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
   <aside class="side" id="side">
     <!-- 极窄图标轨（52px）：本次只放品牌 Logo、会话与设置，不擅自增加其他图标。 -->
     <div class="side-rail">
@@ -109,7 +111,6 @@
   <header class="top">
     <div class="top-left">
       <button class="iconbtn side-open-btn" data-onclick="toggleSide(true)" title="展开侧栏 (Ctrl+B)" aria-label="展开侧栏"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
-      <button class="iconbtn drawer-open-btn" id="drawerOpenBtn" data-onclick="toggleSessionDrawer()" title="展开会话" aria-label="展开会话"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
       <button class="iconbtn top-newchat-btn" data-onclick="newSession()" title="新会话" aria-label="新会话"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button>
       <b id="title" class="top-title">会话</b>
       <button class="ws-chip" title="当前工作区" data-onclick="openSettingsTab('workspace')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg><span id="sideWork">加载中…</span></button>
