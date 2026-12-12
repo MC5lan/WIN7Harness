@@ -203,7 +203,7 @@ jobs:
       - name: 下载 Chromium 109（仅未精确命中缓存时）
         if: steps.cx109.outputs.cache-hit != 'true'
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File scripts/fetch_chromium109.ps1
+        run: ./scripts/fetch_chromium109.ps1
 
       - name: 校验运行时版本
         shell: pwsh

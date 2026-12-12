@@ -1,4 +1,4 @@
-# 下载并校验独立 Chromium 109（Win7 SP1 最后可用里程碑）的官方快照构建。
+﻿# 下载并校验独立 Chromium 109（Win7 SP1 最后可用里程碑）的官方快照构建。
 #
 # 为什么是这个 revision：
 #   - Chromium 官方快照桶（chromium-browser-snapshots）只发布连续构建；
