@@ -303,14 +303,53 @@ func (c *Config) normalizePlugins() {
 	c.Plugins = out
 }
 
+// BrowserEngines 是 BrowserConfig.Engine 的合法取值（顺序即错误提示顺序，见 ADR-005）。
+// chromium109 只能显式选择；auto 的探测顺序保持现状（优先随包 WebView2）。
+var BrowserEngines = []string{"auto", "webview2", "chromium109", "chrome", "edge", "cdp_url"}
+
+// IsValidBrowserEngine 判断 engine 取值是否合法；空值等价 auto（配置里可省略）。
+func IsValidBrowserEngine(engine string) bool {
+	e := strings.ToLower(strings.TrimSpace(engine))
+	if e == "" {
+		return true
+	}
+	for _, v := range BrowserEngines {
+		if e == v {
+			return true
+		}
+	}
+	return false
+}
+
+// NormalizeBrowserEngine 返回规范化后的 engine：非法或空值回落到 auto。
+func NormalizeBrowserEngine(engine string) string {
+	e := strings.ToLower(strings.TrimSpace(engine))
+	if e == "" {
+		return "auto"
+	}
+	for _, v := range BrowserEngines {
+		if e == v {
+			return e
+		}
+	}
+	return "auto"
+}
+
+// ValidateEngine 校验 engine 取值，非法时返回列出全部合法取值的错误。
+//
+// Normalize 为了兼容旧配置会静默回落 auto；需要"拒绝而不是修正"的入口
+// （设置页保存、外部调用方）用这个方法。空值视为合法（等价 auto）。
+func (b *BrowserConfig) ValidateEngine() error {
+	if IsValidBrowserEngine(b.Engine) {
+		return nil
+	}
+	return fmt.Errorf("browser.engine=%q 不合法，可选值：%s",
+		strings.TrimSpace(b.Engine), strings.Join(BrowserEngines, " | "))
+}
+
 // Normalize 规范化浏览器自动化配置，保证零值与非法输入安全回落。
 func (b *BrowserConfig) Normalize() {
-	switch strings.ToLower(strings.TrimSpace(b.Engine)) {
-	case "webview2", "chrome", "edge", "cdp_url":
-		b.Engine = strings.ToLower(strings.TrimSpace(b.Engine))
-	default:
-		b.Engine = "auto"
-	}
+	b.Engine = NormalizeBrowserEngine(b.Engine)
 	b.ExecutablePath = strings.TrimSpace(b.ExecutablePath)
 	b.CDPURL = strings.TrimSpace(b.CDPURL)
 	switch strings.ToLower(strings.TrimSpace(b.Mode)) {
