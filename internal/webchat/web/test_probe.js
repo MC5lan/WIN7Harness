@@ -174,9 +174,14 @@
   await sleep(150);
   check('nav-chat', !!$('chatpane') && !$('chatpane').hidden);
   check('nav-chat-single-item', document.querySelectorAll('.navitem[data-view="chat"]').length === 1, document.querySelectorAll('.navitem[data-view="chat"]').length);
-  const railAuto = document.querySelector('#railExtraGroup button[data-view="automation"]');
-  check('rail-automation-icon', !!railAuto && !!railAuto.querySelector('svg use') && String(railAuto.getAttribute('data-onclick') || '').indexOf("showView('automation')") >= 0,
-    railAuto ? 'ok' : 'missing');
+  const railGroupBtns = Array.from(document.querySelectorAll('#railExtraGroup button'));
+  check('rail-extra-icons', railGroupBtns.length === 4
+    && !!document.querySelector('#railExtraGroup button[data-view="automation"]')
+    && !!document.querySelector('#railExtraGroup button[data-view="assistants"]')
+    && railGroupBtns.some(b => b.getAttribute('data-onclick') === 'openResearchModal()')
+    && railGroupBtns.some(b => b.getAttribute('data-onclick') === "openSettingsTab('knowledge')")
+    && railGroupBtns.every(b => !!b.querySelector('svg use')),
+    railGroupBtns.length + ' icons');
   window.showView('automation');
   await sleep(250);
   check('automation-schedule-form', !!$('schedSpec') && !!$('schedPrompt'));
@@ -415,7 +420,7 @@
   check('chat-sidebar-restored', getComputedStyle(document.querySelector('.side')).display !== 'none',
     getComputedStyle(document.querySelector('.side')).display);
   check('side-rail-layout', !!document.querySelector('.side-rail') && !!document.querySelector('.side-drawer') && !!document.querySelector('.rail-logo .brand-logo'));
-  check('side-rail-scope', document.querySelectorAll('.side-rail .navitem').length === 2 && !!document.querySelector('.side-rail .navitem[data-view="settings"]'),
+  check('side-rail-scope', document.querySelectorAll('.side-rail .navitem').length === 4 && ['chat','automation','assistants','settings'].every(v => !!document.querySelector('.side-rail .navitem[data-view="' + v + '"]')),
     document.querySelectorAll('.side-rail .navitem').length);
   check('drawer-head-actions', !!document.querySelector('.drawer-head [data-onclick="openWorkspaceManager()"]') && !!document.querySelector('.drawer-head .newchat.primary'));
   const railChatBtn = document.querySelector('.side-rail .navitem[data-view="chat"]');
