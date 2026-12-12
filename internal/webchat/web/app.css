@@ -951,6 +951,7 @@
   body[data-theme="hc"] .themebtn .theme-ico-moon { display: none; }
   body[data-theme="dark"] .themebtn .theme-ico-sun,
   body[data-theme="hc"] .themebtn .theme-ico-sun { display: block; }
+  .cmdbtn .cmdlabel { color: var(--text-secondary); }
   .cmdbtn kbd {
     padding: 1px 5px;
     border: 1px solid var(--border-subtle);
@@ -958,6 +959,10 @@
     background: var(--surface-sunken);
     font-size: var(--fs-micro);
     line-height: 1.4;
+  }
+  /* 窄窗优先保留图标 + 键帽，避免顶栏右侧挤占会话标题 */
+  @media (max-width: 760px) {
+    .cmdbtn .cmdlabel { display: none; }
   }
 
   /* ── 对话区 ── */

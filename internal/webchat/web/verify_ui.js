@@ -137,7 +137,7 @@ ok('空态活跃度热力图', /id="heroActivity"/.test(html) && /function rende
 ok('热力图绿色色阶令牌', ['--act-heat-0', '--act-heat-4'].every(t => css.includes(t)));
 ok('分组树结构', /groupblock/.test(js) && /group-items/.test(css) && /win7h\.side\.collapsedgroups/.test(js));
 ok('主题切换按钮', /cycleTheme\(\)/.test(html) && /function cycleTheme/.test(js));
-ok('命令面板键帽提示', /<kbd>Ctrl K<\/kbd>/.test(html));
+ok('命令/跳转键帽提示', /<kbd>Ctrl\+K<\/kbd>/.test(html) && /<span class="cmdlabel">命令\/跳转<\/span>/.test(html));
 ok('空态起手建议', /class="emptychips"/.test(html) && /function fillPrompt/.test(js));
 ok('API Key 显示切换', /function toggleKeyVisible/.test(js) && /id="s_keyToggle"/.test(js));
 ok('设置脏值指示', /id="dirtyBadge"/.test(html) && /markSettingsDirty/.test(js));
