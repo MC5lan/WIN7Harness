@@ -36,12 +36,13 @@
   check('initial-not-ready', initial && initial.ready === false, initial && initial.note);
   check('side-conn-initial', !!$('sideConn') && $('sideConn').textContent === '未连接' && !!$('sideFoot') && $('sideFoot').classList.contains('is-off'),
     $('sideConn') ? $('sideConn').textContent : 'missing');
-  // 副标题只讲功能；隐私说明移到输入框下方的状态栏（仅空会话显示）。
+  // 副标题只讲功能；状态栏不再放置隐私说明与状态点。
   const heroP = $('emptyHero') ? $('emptyHero').querySelector('p') : null;
-  const privacyEl = $('statusPrivacy');
+  const statusBar = $('statusbar');
   check('hero-subtitle-function-only', !!heroP && heroP.textContent.indexOf('这台电脑') < 0, heroP ? heroP.textContent : 'missing');
-  check('status-privacy-in-statusbar', !!privacyEl && privacyEl.textContent === '配置只存在这台电脑上' && !!privacyEl.closest('#statusbar') && getComputedStyle(privacyEl).display !== 'none',
-    privacyEl ? getComputedStyle(privacyEl).display : 'missing');
+  check('statusbar-no-privacy-or-dot', !!statusBar && !$('statusPrivacy') && !statusBar.querySelector('.status-privacy')
+    && !statusBar.querySelector('.statusdot') && !/配置只存在这台电脑上/.test(statusBar.textContent),
+    statusBar ? statusBar.textContent.trim() : 'missing');
   if ($('onboardModal') && $('onboardModal').classList.contains('on')) {
     window.closeOnboard(false);
     check('onboarding-close', !$('onboardModal').classList.contains('on'));

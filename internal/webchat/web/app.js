@@ -165,7 +165,6 @@ function setBusy(v){
   input.placeholder=appState.ready?'有什么要我做的？直接说就行（@ 引用文件 · / 调指令 · Enter 发送）':'还没配置模型——先在设置里填好端点和 API Key，就能开始';
   const chip=$('runtimeChip');if(chip)chip.disabled=!!v;
   const pane=$('chatpane');if(pane)pane.classList.toggle('working',!!v);
-  const bar=$('statusbar');if(bar)bar.classList.toggle('is-busy',!!v);
   if(v){elapsedStart=Date.now();genStartAt=Date.now();firstTokenAt=0;genChars=0;genTok=0;renderBusyTelemetry();if(!elapsedTimer)elapsedTimer=setInterval(tickElapsed,1000);startTaskPolling()}
   else{if(elapsedTimer){clearInterval(elapsedTimer);elapsedStart=0;elapsedTimer=null}genStartAt=0;stopTaskPolling();refreshTaskBoard();focusComposer()}
 }
@@ -207,13 +206,11 @@ function renderBusyTelemetry(){
 }
 function setStatus(s){
   const el=$('status');if(!el)return;
+  // 空闲态左下角不留文案，右侧遥测条继续显示用量信息。
   let t=s||'';
-  // 空闲时别留一条空白状态栏：给一句人话。
-  if(!t&&appState&&appState.ready&&!busy)t='就绪 · 随时可以开工';
   el.dataset.base=t;
   el.textContent=t;
-  const bar=$('statusbar');
-  if(bar){bar.classList.toggle('is-error',/失败|出错|超限|错误/.test(t));if(busy&&elapsedStart)tickElapsed()}
+  if(busy&&elapsedStart)tickElapsed()
 }
 function syncTop(){
   const tb=$('taskBtn');if(tb)tb.hidden=currentView!=='chat';
