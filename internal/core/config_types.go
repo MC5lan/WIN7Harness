@@ -301,8 +301,8 @@ type Config struct {
 // BrowserConfig 控制内置浏览器级 Computer Use 与内网网页抓取。
 type BrowserConfig struct {
 	Enabled             bool     `json:"enabled,omitempty"`
-	Engine              string   `json:"engine,omitempty"`                 // auto | webview2 | chrome | edge | cdp_url
-	ExecutablePath      string   `json:"executable_path,omitempty"`        // 可选：手动指定 chrome/msedge 路径
+	Engine              string   `json:"engine,omitempty"`                 // auto | webview2 | chromium109 | chrome | edge | cdp_url
+	ExecutablePath      string   `json:"executable_path,omitempty"`        // 可选：手动指定 chrome/msedge/Chromium 109 路径（优先于内置路径）
 	CDPURL              string   `json:"cdp_url,omitempty"`                // engine=cdp_url 时的地址，如 http://127.0.0.1:9222
 	Mode                string   `json:"mode,omitempty"`                   // readonly（默认）| interactive
 	BlockPostInReadOnly bool     `json:"block_post_in_readonly,omitempty"` // 只读模式下是否额外拦截 HTTP POST

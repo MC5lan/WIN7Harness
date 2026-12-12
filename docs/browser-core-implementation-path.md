@@ -163,8 +163,9 @@ internal/tools  ->  internal/browser/core  <-  internal/browser/{cdp,chromium,we
 | --- | --- |
 | 落点 | `internal/core/config_types.go`（Engine 注释）、`internal/core/config_validate.go:307`（case 增加）、`internal/browser/manager_windows.go`（`pickEngine`/`resolveBrowserExe` 增加分支）、`internal/browser/manager_other.go`（非 Windows 返回 `ErrUnsupportedPlatform`） |
 | 步骤 | 1) 枚举加 `chromium109` → 2) 解析顺序：`BrowserConfig.ExecutablePath` > 内置 `third_party/chromium109` > 空（报 `ErrChromium109NotFound`） → 3) 启动分支暂时复用 `startHeadlessBrowser` 的参数拼装 → 4) 若 CDP 引擎尚未接通，`Open` 返回 `ErrEngineNotReady`（明确文案，不 panic） |
-| 验证 | `go test ./internal/core/... ./internal/browser/...`；配置校验单测新增 1 例（`chromium109` 通过、`chromium108` 拒绝）；`browser_open` 在未实现时返回可读错误 |
+| 验证 | `go test ./internal/core/... ./internal/browser/...`；配置校验单测 3 例（`chromium109` 通过、`chromium108` 拒绝并列出取值、空值默认 auto）；`browser_open` 未安装时返回带期望路径与 fetch 命令的错误 |
 | 依赖 | M0-01 |
+| 状态 | 已落地（SPEC-018）：`ErrEngineNotReady` 与 `ErrChromium109NotFound` 合并（109 启动链路已接通，无"已安装未接驱动"中间态）；`auto` 不包含 109；386 进程按 ADR-008 在解析阶段返回 `ErrUnsupportedArch` |
 
 ### M0 收尾检查
 
