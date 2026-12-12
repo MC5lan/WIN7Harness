@@ -1634,12 +1634,8 @@ function copyLastAnswer(){
   if(!t||!t.textContent.trim()){showToast('还没有回答可以复制',true);return}
   copyText(t.textContent).then(ok=>showToast(ok?'已复制最后一条回答':'复制失败，请手动选中',!ok)).catch(()=>showToast('复制失败，请手动选中',true));
 }
-// 全屏 / 窗口：启动默认全屏，按钮或 F11 切回进入全屏前的窗口状态。
+// 全屏 / 窗口：启动默认全屏，F11 或命令面板切回进入全屏前的窗口状态。
 function applyFullscreenState(full){
-  const b=$('fsBtn');if(!b)return;
-  b.innerHTML=ico(full?'i-contract':'i-expand');
-  b.title=full?'退出全屏，回到原来的窗口状态（F11）':'全屏（F11）';
-  b.setAttribute('aria-label',full?'退出全屏':'全屏');
   document.body.classList.toggle('is-fullscreen',!!full);
 }
 async function toggleFullscreen(){
