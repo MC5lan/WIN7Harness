@@ -317,25 +317,6 @@ func parseDocxSpec(ctx *Context, args map[string]interface{}) (docx.DocumentSpec
 	return spec, nil
 }
 
-// wordDocxBlocks 把 Word 任务块转成纯 Go DOCX 生成器的内容块。
-func wordDocxBlocks(blocks []wordBlockXML) []coreutil.DocxBlock {
-	out := make([]coreutil.DocxBlock, 0, len(blocks))
-	for _, b := range blocks {
-		rows := make([][]string, 0, len(b.Rows))
-		for _, r := range b.Rows {
-			rows = append(rows, append([]string(nil), r.Cells...))
-		}
-		out = append(out, coreutil.DocxBlock{
-			Type:  b.Type,
-			Level: b.Level,
-			Text:  b.Text,
-			Items: append([]string(nil), b.Items...),
-			Rows:  rows,
-		})
-	}
-	return out
-}
-
 func wordSaveFormat(p string) int {
 	if strings.EqualFold(filepath.Ext(p), ".doc") {
 		return 0 // wdFormatDocument
