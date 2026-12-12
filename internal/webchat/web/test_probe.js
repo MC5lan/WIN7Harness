@@ -422,6 +422,44 @@
     (railChatBtn ? railChatBtn.getAttribute('data-label') : 'missing') + '/' + (railGearBtn ? railGearBtn.getAttribute('data-label') : 'missing'));
   check('rail-tooltip-css', !!railChatBtn && String(getComputedStyle(railChatBtn, '::after').content || '').indexOf('会话') >= 0,
     railChatBtn ? String(getComputedStyle(railChatBtn, '::after').content) : 'missing');
+  // 图标轨展开态：顶部 Logo 即开关（无独立箭头按钮），位置固定，轨道加宽并常显「会话」「设置」文字
+  const railToggleBtn = $('railToggleBtn');
+  if (window.setRailExpanded) window.setRailExpanded(false);
+  const railWidthBefore = document.querySelector('.side-rail').getBoundingClientRect().width;
+  const logoBefore = railToggleBtn ? railToggleBtn.getBoundingClientRect() : null;
+  check('rail-expand-control', !!railToggleBtn && railToggleBtn.classList.contains('rail-logo')
+    && railToggleBtn.getAttribute('data-onclick') === 'toggleRailExpanded()'
+    && railToggleBtn.getAttribute('aria-expanded') === 'false'
+    && railToggleBtn === document.querySelector('.side-rail .rail-logo')
+    && railToggleBtn.nextElementSibling === document.querySelector('.side-rail .rail-nav')
+    && !document.querySelector('.rail-expand-btn')
+    && typeof window.toggleRailExpanded === 'function',
+    railToggleBtn ? railToggleBtn.getAttribute('aria-expanded') : 'missing');
+  if (railToggleBtn) {
+    railToggleBtn.click();
+    const railAfter = document.querySelector('.side-rail').getBoundingClientRect();
+    const logoAfter = railToggleBtn.getBoundingClientRect();
+    const chatAfter = getComputedStyle(railChatBtn, '::after');
+    const gearAfter = getComputedStyle(railGearBtn, '::after');
+    check('rail-toggle-anchor', Math.abs(logoAfter.left - logoBefore.left) < 1 && Math.abs(logoAfter.top - logoBefore.top) < 1
+      && Math.abs(logoAfter.width - logoBefore.width) < 1 && Math.abs(logoAfter.height - logoBefore.height) < 1,
+      Math.round(logoBefore.left) + ',' + Math.round(logoBefore.top) + ' -> ' + Math.round(logoAfter.left) + ',' + Math.round(logoAfter.top));
+    check('rail-expanded-labels', document.body.classList.contains('rail-expanded')
+      && railAfter.width > railWidthBefore + 40
+      && chatAfter.position === 'static' && chatAfter.visibility === 'visible' && String(chatAfter.content).indexOf('会话') >= 0
+      && gearAfter.position === 'static' && gearAfter.visibility === 'visible' && String(gearAfter.content).indexOf('设置') >= 0
+      && railToggleBtn.getAttribute('aria-expanded') === 'true'
+      && railChatBtn.getBoundingClientRect().width > 40,
+      Math.round(railWidthBefore) + ' -> ' + Math.round(railAfter.width) + 'px / btn ' + Math.round(railChatBtn.getBoundingClientRect().width) + 'px');
+    railToggleBtn.click();
+    const logoRestored = railToggleBtn.getBoundingClientRect();
+    check('rail-expand-restore', !document.body.classList.contains('rail-expanded')
+      && Math.abs(document.querySelector('.side-rail').getBoundingClientRect().width - railWidthBefore) < 1
+      && railToggleBtn.getAttribute('aria-expanded') === 'false'
+      && Math.abs(logoRestored.left - logoBefore.left) < 1 && Math.abs(logoRestored.top - logoBefore.top) < 1
+      && getComputedStyle(railChatBtn, '::after').position === 'absolute',
+      Math.round(document.querySelector('.side-rail').getBoundingClientRect().width) + 'px / logo ' + Math.round(logoRestored.left) + ',' + Math.round(logoRestored.top));
+  }
   check('rail-bottom-no-divider', !!document.querySelector('.rail-bottom') && getComputedStyle(document.querySelector('.rail-bottom')).borderTopWidth === '0px',
     document.querySelector('.rail-bottom') ? getComputedStyle(document.querySelector('.rail-bottom')).borderTopWidth : 'missing');
   const newChatBtn = document.querySelector('.drawer-head .newchat.primary');

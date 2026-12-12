@@ -64,7 +64,8 @@
   <aside class="side" id="side">
     <!-- 极窄图标轨（52px）：本次只放品牌 Logo、会话与设置，不擅自增加其他图标。 -->
     <div class="side-rail">
-      <button class="rail-logo" type="button" data-onclick="showView('chat')" data-label="WIN7 Harness" aria-label="WIN7 Harness 会话"><img class="brand-logo" src="{{APP_LOGO}}" alt=""></button>
+      <!-- 顶部 Logo 即图标轨开关（会话图标上方），位置固定，不随轨道展开/收起变化 -->
+      <button class="rail-logo" id="railToggleBtn" type="button" data-onclick="toggleRailExpanded()" data-label="展开导航文字" aria-label="WIN7 Harness · 展开导航文字" aria-expanded="false"><img class="brand-logo" src="{{APP_LOGO}}" alt=""></button>
       <nav class="rail-nav" aria-label="主导航">
         <button class="rail-btn navitem" type="button" data-view="chat" data-onclick="showView('chat')" data-label="会话" aria-label="会话"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg></button>
       </nav>
