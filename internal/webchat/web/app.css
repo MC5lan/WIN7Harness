@@ -568,7 +568,10 @@
     position: relative;
     z-index: 2;
   }
+  /* 顶部 Logo 兼作图标轨开关：左对齐固定 6px，展开/收起时几何位置完全不变 */
   .rail-logo {
+    align-self: flex-start;
+    margin-left: 6px;
     width: 40px;
     height: 40px;
     min-height: 40px;
@@ -635,6 +638,42 @@
   }
   .side-rail [data-label]:hover::after,
   .side-rail [data-label]:focus-visible::after { opacity: 1; visibility: visible; }
+  /* 展开态：图标轨加宽，复用 data-label 伪元素常显「会话」「设置」文字（不新增 DOM 节点）。
+     同时重算 --side-w，保证网格第一列与轨道宽度一致；窄窗抽屉里收窄一点避免挤掉会话列。 */
+  body.rail-expanded { --rail-w: 132px; --side-w: calc(var(--rail-w) + var(--drawer-w)); }
+  body.rail-expanded .rail-nav,
+  body.rail-expanded .rail-group,
+  body.rail-expanded .rail-bottom { align-items: stretch; }
+  body.rail-expanded .rail-btn.navitem {
+    width: calc(100% - 12px);
+    margin: 0 auto;
+    padding: 0 var(--sp-2);
+    justify-content: flex-start;
+    gap: var(--sp-2);
+  }
+  body.rail-expanded .side-rail .rail-btn[data-label]::after {
+    position: static;
+    left: auto;
+    top: auto;
+    transform: none;
+    z-index: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    box-shadow: none;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    line-height: 1.4;
+    opacity: 1;
+    visibility: visible;
+  }
+  /* 展开态给作为开关的 Logo 一个静态选中态，只改背景/边框，不动几何位置 */
+  body.rail-expanded .rail-logo { background: var(--surface-raised); border-color: var(--border-subtle); }
+  @media (max-width: 760px) {
+    body.rail-expanded { --rail-w: 104px; }
+  }
   .side-drawer { position: relative; z-index: 1; }
 
   /* ── 独立会话栏 ── */

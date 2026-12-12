@@ -92,6 +92,8 @@ let sideCollapsed=lsGet('win7h.side.collapsed')==='1';
 if(sideCollapsed)document.body.classList.add('side-collapsed');
 let drawerCollapsed=lsGet('win7h.drawer.collapsed')==='1';
 if(drawerCollapsed)document.body.classList.add('drawer-collapsed');
+let railExpanded=lsGet('win7h.rail.expanded')==='1';
+if(railExpanded)document.body.classList.add('rail-expanded');
 // SetHtml 环境下 localStorage 可能不可用/不持久：折叠状态以内存对象为准，lsSet 只是尽力持久化。
 let collapsedGroups=groupCollapsedMap();
 let pwdMode='unlock', pwdAfterSave=false, pwdVisible=false, paletteOpen=false, paletteItems=[], paletteIndex=0;
@@ -1496,6 +1498,23 @@ function setSideCollapsed(v){
   lsSet('win7h.side.collapsed',sideCollapsed?'1':'');
 }
 function toggleSideCollapsed(){setSideCollapsed(!sideCollapsed)}
+// 图标轨展开/收起：顶部 Logo 即开关（位置固定），只切换轨道宽度与「会话」「设置」文字标签，不改变图标的视图导航行为。
+function setRailExpanded(v){
+  railExpanded=!!v;
+  document.body.classList.toggle('rail-expanded',railExpanded);
+  lsSet('win7h.rail.expanded',railExpanded?'1':'0');
+  syncRailToggle();
+}
+function toggleRailExpanded(){setRailExpanded(!railExpanded)}
+function syncRailToggle(){
+  const b=$('railToggleBtn');
+  if(b){
+    const label=railExpanded?'收起导航文字':'展开导航文字';
+    b.setAttribute('data-label',label);
+    b.setAttribute('aria-label','WIN7 Harness · '+label);
+    b.setAttribute('aria-expanded',railExpanded?'true':'false');
+  }
+}
 // 会话栏收起：只隐藏 248px 会话列，52px 图标轨保留；窄窗仍走整栏抽屉。
 function setDrawerCollapsed(v){
   drawerCollapsed=!!v;
@@ -1521,6 +1540,7 @@ function toggleSide(open){
   const sc=$('sideScrim');if(sc)sc.hidden=!sideOpen
 }
 syncDrawerButtons();
+syncRailToggle();
 function fillPrompt(text){if(!input)return;input.value=text;input.focus();try{input.setSelectionRange(text.length,text.length)}catch(e){}autoGrowInput()}
 // 懒人路径：双击起手建议 = 填入并立刻发送；未配置模型时 sendMsg 会自己把人带去设置页。
 function sendPrompt(text){if(!text)return;if(!input)return;input.value=text;autoGrowInput();sendMsg()}
