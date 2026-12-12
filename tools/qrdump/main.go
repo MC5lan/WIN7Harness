@@ -1,4 +1,4 @@
-// qrdump 打印二维码矩阵，供 tools/qr_crosscheck.py 与标准实现逐位对拍。
+// qrdump 打印二维码矩阵，供 tools/qr_decode_check.py 用真实扫码器验证。
 //
 // 用法：qrdump <text> [mask]     mask 省略或负数表示按罚分自动选。
 package main
@@ -8,7 +8,7 @@ import (
 	"os"
 	"strconv"
 
-	"win7harness/internal/qr"
+	"win7harness/internal/core"
 )
 
 func main() {
@@ -23,7 +23,7 @@ func main() {
 			force = v
 		}
 	}
-	m, err := qr.EncodeMask(text, qr.LevelM, force)
+	m, err := core.EncodeQRMask(text, force)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "编码失败:", err)
 		os.Exit(1)
@@ -31,7 +31,7 @@ func main() {
 	fmt.Printf("version=%d mask=%d size=%d\n", m.Version, m.Mask, m.Size)
 	for y := 0; y < m.Size; y++ {
 		for x := 0; x < m.Size; x++ {
-			if m.At(x, y) {
+			if m.Modules[y][x] {
 				fmt.Print("1")
 			} else {
 				fmt.Print("0")
