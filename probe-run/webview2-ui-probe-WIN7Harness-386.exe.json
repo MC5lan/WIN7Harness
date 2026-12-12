@@ -1,8 +1,8 @@
 {
   "ok": true,
-  "started": "2026-12-12T17:04:03.052Z",
-  "duration_ms": 45615,
-  "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36 Edg/109.0.1518.78",
+  "started": "2026-12-12T17:05:02.580Z",
+  "duration_ms": 46506,
+  "user_agent": "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36 Edg/109.0.1518.78",
   "checks": [
     {
       "name": "page-loaded",
@@ -22,7 +22,7 @@
     {
       "name": "backend.state",
       "ok": true,
-      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"\",\"note\":\"尚未配置模型端点和 API Key。请先在设置里配置并保存，保存后会自动生效。\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go "
+      "detail": "{\"go\":\"windows/386\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"\",\"note\":\"尚未配置模型端点和 API Key。请先在设置里配置并保存，保存后会自动生效。\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Pl"
     },
     {
       "name": "initial-not-ready",
@@ -732,7 +732,7 @@
     {
       "name": "backend.knowledge-import",
       "ok": true,
-      "detail": "{\"added\":1,\"dir\":\"D:\\\\win7 350\\\\WIN7Harness\\\\probe-run\\\\data-WIN7Harness-amd64.exe\\\\knowledge\",\"docs\":[{\"added\":\"12-13 01:04\",\"chars\":26,\"id\":\"kb-1\",\"name\":\"probe-kb.txt\",\"preview\":\"probe knowledge searchable\",\"size\":26}"
+      "detail": "{\"added\":1,\"dir\":\"D:\\\\win7 350\\\\WIN7Harness\\\\probe-run\\\\data-WIN7Harness-386.exe\\\\knowledge\",\"docs\":[{\"added\":\"12-13 01:05\",\"chars\":26,\"id\":\"kb-1\",\"name\":\"probe-kb.txt\",\"preview\":\"probe knowledge searchable\",\"size\":26}],"
     },
     {
       "name": "knowledge-import-count",
@@ -787,7 +787,7 @@
     {
       "name": "backend.research-list",
       "ok": true,
-      "detail": "{\"busy\":false,\"dir\":\"D:\\\\win7 350\\\\WIN7Harness\\\\probe-run\\\\data-WIN7Harness-amd64.exe\\\\research\",\"reports\":[]}"
+      "detail": "{\"busy\":false,\"dir\":\"D:\\\\win7 350\\\\WIN7Harness\\\\probe-run\\\\data-WIN7Harness-386.exe\\\\research\",\"reports\":[]}"
     },
     {
       "name": "research-list-shape",
@@ -1317,7 +1317,7 @@
     {
       "name": "backend.workspace",
       "ok": true,
-      "detail": "{\"config\":\"D:\\\\win7 350\\\\WIN7Harness\\\\probe-run\\\\data-WIN7Harness-amd64.exe\\\\config.json\",\"entries\":[{\"dir\":true,\"mod\":\"12-13 01:04\",\"name\":\".git\",\"size\":0},{\"dir\":true,\"mod\":\"12-06 05:18\",\"name\":\".harness\",\"size\":0},{\"d"
+      "detail": "{\"config\":\"D:\\\\win7 350\\\\WIN7Harness\\\\probe-run\\\\data-WIN7Harness-386.exe\\\\config.json\",\"entries\":[{\"dir\":true,\"mod\":\"12-13 01:05\",\"name\":\".git\",\"size\":0},{\"dir\":true,\"mod\":\"12-06 05:18\",\"name\":\".harness\",\"size\":0},{\"dir"
     },
     {
       "name": "backend.extensions",
@@ -1337,7 +1337,7 @@
     {
       "name": "backend.compare",
       "ok": true,
-      "detail": "{\"active\":\"web-1797095049495988500-2\",\"left\":{\"id\":\"web-1797095049495988500-2\",\"messages\":[],\"title\":\"新会话\"},\"right\":{\"id\":\"web-1797095040055636700-1\",\"messages\":[],\"title\":\"新会话\"},\"sessions\":[{\"id\":\"web-179709504949598850"
+      "detail": "{\"active\":\"web-1797095109057741300-2\",\"left\":{\"id\":\"web-1797095109057741300-2\",\"messages\":[],\"title\":\"新会话\"},\"right\":{\"id\":\"web-1797095099589375100-1\",\"messages\":[],\"title\":\"新会话\"},\"sessions\":[{\"id\":\"web-179709510905774130"
     },
     {
       "name": "backend.remote-state",
@@ -1357,17 +1357,17 @@
     {
       "name": "backend.diagnostics",
       "ok": true,
-      "detail": "{\"fail\":1,\"ok\":false,\"pass\":75,\"skip\":1,\"text\":\"WIN7 Harness 自检 v3.7.0\\n系统：Windows/amd64   时间：2026-12-13 01:04:11\\n沙箱：D:\\\\win7 350\\\\WIN7Harness\\\\probe-run\\\\data-WIN7Harness-amd64.exe\\\\webui-diagnostics\\n-----------------"
+      "detail": "{\"fail\":1,\"ok\":false,\"pass\":75,\"skip\":1,\"text\":\"WIN7 Harness 自检 v3.7.0\\n系统：Windows/386   时间：2026-12-13 01:05:11\\n沙箱：D:\\\\win7 350\\\\WIN7Harness\\\\probe-run\\\\data-WIN7Harness-386.exe\\\\webui-diagnostics\\n---------------------"
     },
     {
       "name": "backend.session-new",
       "ok": true,
-      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasonin"
+      "detail": "{\"go\":\"windows/386\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasoning_"
     },
     {
       "name": "backend.session-group",
       "ok": true,
-      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasonin"
+      "detail": "{\"go\":\"windows/386\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasoning_"
     },
     {
       "name": "session-group-assign",
@@ -1382,27 +1382,27 @@
     {
       "name": "backend.workgroup-remove",
       "ok": true,
-      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasonin"
+      "detail": "{\"go\":\"windows/386\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasoning_"
     },
     {
       "name": "backend.session-rename",
       "ok": true,
-      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasonin"
+      "detail": "{\"go\":\"windows/386\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasoning_"
     },
     {
       "name": "backend.session-archive",
       "ok": true,
-      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasonin"
+      "detail": "{\"go\":\"windows/386\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasoning_"
     },
     {
       "name": "backend.session-restore",
       "ok": true,
-      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasonin"
+      "detail": "{\"go\":\"windows/386\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasoning_"
     },
     {
       "name": "backend.session-delete",
       "ok": true,
-      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasonin"
+      "detail": "{\"go\":\"windows/386\",\"history\":[],\"last_error\":\"\",\"live_content\":\"\",\"live_reasoning\":\"\",\"live_status\":\"\",\"model\":\"probe-model\",\"note\":\"\",\"pending_settings\":false,\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasoning_"
     },
     {
       "name": "phase-rounds",
@@ -1632,7 +1632,7 @@
     {
       "name": "session-drag-enabled",
       "ok": true,
-      "detail": "web-1797095040055636700-1"
+      "detail": "web-1797095099589375100-1"
     },
     {
       "name": "sidebar-desktop-collapse",
@@ -1727,17 +1727,17 @@
     {
       "name": "new-session-reuse-empty",
       "ok": true,
-      "detail": "web-1797095088437423400-3 -> web-1797095088437423400-3"
+      "detail": "web-1797095148849408300-3 -> web-1797095148849408300-3"
     },
     {
       "name": "new-session-per-group-isolated",
       "ok": true,
-      "detail": "A=web-1797095088437423400-3 B=web-1797095088516585800-4 cur=web-1797095088516585800-4"
+      "detail": "A=web-1797095148849408300-3 B=web-1797095148933053600-4 cur=web-1797095148933053600-4"
     },
     {
       "name": "workgroup-switch-keeps-session-group",
       "ok": true,
-      "detail": "sessA.group=probe-grp-a active=web-1797095088516585800-4"
+      "detail": "sessA.group=probe-grp-a active=web-1797095148933053600-4"
     },
     {
       "name": "button-probe-count",

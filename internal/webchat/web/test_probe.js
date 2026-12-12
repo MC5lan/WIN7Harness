@@ -994,8 +994,10 @@
     const stableEl = $('emptyHero');
     const wasCollapsed = $('heroActivity').classList.contains('is-collapsed');
     const collapsedHeight = $('heroActivity').getBoundingClientRect().height;
+    const heroTopBefore = stableEl ? stableEl.getBoundingClientRect().top : null;
     $('heroActToggle').click();
     const heroExpanded = $('heroActivity').getBoundingClientRect();
+    const heroTopAfter = stableEl ? stableEl.getBoundingClientRect().top : null;
     check('hero-collapse-toggle', $('heroActivity').classList.contains('is-collapsed') !== wasCollapsed && $('heroGrid').querySelectorAll('.hero-cell').length > 300,
       wasCollapsed + ' -> ' + $('heroActivity').classList.contains('is-collapsed') + ' / ' + $('heroGrid').querySelectorAll('.hero-cell').length + ' cells');
     check('hero-month-axis', !!$('heroMonths') && $('heroMonths').children.length >= 12 && /\d+ 个会话 · [\d.]+[kMB]? tokens/.test(($('heroGrid').querySelector('.hero-cell[title]') || {}).title || ''), $('heroMonths') ? $('heroMonths').children.length : 0);
@@ -1004,9 +1006,9 @@
     $('heroActToggle').click();
     const restoredHeight = $('heroActivity').getBoundingClientRect().height;
     check('hero-collapse-restore', $('heroActivity').classList.contains('is-collapsed') === wasCollapsed && $('heroGrid').children.length === 0);
-    // 热力图在欢迎组内随内容回流：展开态显著变高，收起后恢复原高度
-    check('hero-expand-reflows', heroExpanded.height > collapsedHeight + 20 && Math.abs(restoredHeight - collapsedHeight) < 2 && !!stableEl && stableEl.contains($('heroActivity')),
-      Math.round(collapsedHeight) + 'px -> ' + Math.round(heroExpanded.height) + 'px -> ' + Math.round(restoredHeight) + 'px');
+    // 展开时欢迎组锚定原位、只向下生长；收起后高度还原
+    check('hero-expand-anchored', heroTopBefore !== null && heroTopAfter !== null && Math.abs(heroTopAfter - heroTopBefore) < 2 && heroExpanded.height > collapsedHeight + 20 && Math.abs(restoredHeight - collapsedHeight) < 2 && !!stableEl && stableEl.contains($('heroActivity')),
+      Math.round(collapsedHeight) + 'px -> ' + Math.round(heroExpanded.height) + 'px / top Δ' + Math.round((heroTopAfter || 0) - (heroTopBefore || 0)) + 'px');
     // 迷你格不冒泡触发跳转：必须仍停留在对话视图
     $('heroMini').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await sleep(150);
