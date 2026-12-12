@@ -1508,18 +1508,8 @@
   .composerleft, .composerright { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 
   /* 底栏 chip：幽灵态降噪——默认无边框透明底，hover / 展开时才显形 */
-  .permchip {
-    min-height: 28px;
-    max-width: 220px;
-    padding: 0 var(--sp-3);
-    border: 1px solid transparent;
-    border-radius: var(--r-pill);
-    background: transparent;
-    color: var(--text-tertiary);
-    font-size: var(--fs-micro);
-  }
-  .permchip:hover { border-color: var(--border-subtle); background: var(--surface-sunken); color: var(--text-primary); }
-  .groupchip {
+  /* 分组 / 审批模式 / 模型三个选择器共用同一套「图标 + 文字 + 下拉箭头」胶囊 */
+  .groupchip, .permchip {
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -1532,11 +1522,11 @@
     color: var(--text-tertiary);
     font-size: var(--fs-micro);
   }
-  .groupchip:hover { border-color: var(--border-subtle); background: var(--surface-sunken); color: var(--text-primary); }
-  .groupchip.open { border-color: var(--border-strong); background: var(--surface-sunken); color: var(--text-primary); }
-  .groupchip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .groupchip .chev { width: 11px; height: 11px; color: var(--text-tertiary); transition: transform var(--dur-fast) var(--ease); transform: rotate(90deg); }
-  .groupchip.open .chev { transform: rotate(-90deg); }
+  .groupchip:hover, .permchip:hover { border-color: var(--border-subtle); background: var(--surface-sunken); color: var(--text-primary); }
+  .groupchip.open, .permchip.open { border-color: var(--border-strong); background: var(--surface-sunken); color: var(--text-primary); }
+  .groupchip span, .permchip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .groupchip .chev, .permchip .chev { flex: none; width: 11px; height: 11px; color: var(--text-tertiary); transition: transform var(--dur-fast) var(--ease); transform: rotate(90deg); }
+  .groupchip.open .chev, .permchip.open .chev { transform: rotate(-90deg); }
 
   /* 模型 + 思考强度合并胶囊 */
   .runtimechip {
@@ -1713,6 +1703,11 @@
     font-size: var(--fs-sm);
   }
   .groupmenu-foot button:hover { background: var(--surface-sunken); color: var(--accent); }
+
+  /* 审批模式下拉：复用分组浮层样式，仅收窄宽度并给当前项加勾选 */
+  .permmenu { width: 248px; }
+  .permmenu .pcheck { visibility: hidden; }
+  .permmenu .groupmenu-item.current .pcheck { visibility: visible; color: var(--accent); }
 
   /* 附件入口菜单：合并“图片/文件”和“本机原图路径”两个入口 */
   .attachmenu { width: 326px; }

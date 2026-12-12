@@ -82,6 +82,7 @@ const ids = ['input', 'send', 'stop', 'chat', 'chatpane', 'settingspane', 'autom
   'modal', 'mTitle', 'mDetail', 'mCancel', 'mOk', 'mSessionTool', 'mAlwaysTool', 'sessionMenu',
   'renameModal', 'renameInput', 'renameError', 'deleteModal', 'deleteText', 'pwdModal', 'pwd1', 'pwd2', 'pwdError',
   'onboardModal', 'runtimeChip', 'runtimeMenu', 'runtimeModelList', 'runtimeEffortSeg', 'heroActivity', 'heroGrid', 'heroMini', 'heroSummary',
+  'permChip', 'permChipLabel', 'permMenu', 'permMenuList',
   'ctxPill', 'statusbar', 'title', 'status', 'usage', 'sessions'];
 const missId = ids.filter(id => !new RegExp('id="' + id + '"').test(html));
 ok('静态 ID 齐全', missId.length === 0, missId.join(','));
