@@ -1521,7 +1521,7 @@ skill_list / 工作区路径，不会再扫描整个 C:\Users。
    - 实际改动 13 个文件；e.WorkDir/eng.WorkDir 残留 0；go build 与 go test ./... 全部通过。
    - 过程中模型试图往工作区外 %USERPROFILE%\.local\bin 写 go/gofmt 包装脚本；
      已把 --yes 收紧为“只批准工作区内操作”，工作区外一律拒绝。
-   - 详细报告：docs/realrepo-refactor-v1.35.0.md
+   - 详细报告：docs/archive/iteration-notes/realrepo-refactor-v1.35.0.md
    - 已用 gopls v0.14.2 + Go 1.20 实机验证：诊断能返回类型错误；Windows 8.3 短路径
      会先还原成长路径再发给语言服务器，退出时杀整棵进程树，避免 go list 孤儿占目录。
 
@@ -1552,7 +1552,7 @@ skill_list / 工作区路径，不会再扫描整个 C:\Users。
    - 运行环境提示词按真实系统版本自动切换：Win7 用严格红线版，Win10/11 用现代版。
      修改本程序自身仍守 Go 1.20/Win7 基线；修改用户项目按项目 go.mod 与 toolchain 判断。
    - 新增 Win8+/Win10+ API 必须运行时探测 + 降级，不能直接链接。
-   - 详细路线图：docs/win7-cross-version-roadmap-v1.36.md
+   - 详细路线图：docs/archive/iteration-notes/win7-cross-version-roadmap-v1.36.md
 
 4. Win7 实测（v1.36.0）
    - Windows 7 SP1 x64（4GB/4CPU）：amd64 与 386 的 go test ./... 全部通过；
@@ -1581,7 +1581,7 @@ skill_list / 工作区路径，不会再扫描整个 C:\Users。
        go run ./cmd/updatesign -key keys/update_private.key -in latest.json
        UPDATE_PUBKEY=$(cat keys/update_public.key) ./build.sh
      未注入公钥的开发构建跳过验签，并在日志里警告一次。
-   - 详细步骤：docs/update-signing-v1.36.md
+   - 详细步骤：docs/archive/iteration-notes/update-signing-v1.36.md
 
 7. 渲染与消息循环（v1.36.0）
    - canvas 后端按场景差分区贴屏；WM_PAINT 不再无条件全窗口 BitBlt。
@@ -1604,7 +1604,7 @@ skill_list / 工作区路径，不会再扫描整个 C:\Users。
    - NTLM 代理：自动在 127.0.0.1 启动本机转发桥，用当前 Windows 登录用户的
      SSPI 凭据完成 407 握手；LLM 与 git/go/npm/pip/curl 都可走它。
       Basic 代理和直连也会自动回退；代理提供 Negotiate 时优先 Kerberos（SPN=HTTP/<代理FQDN>），失败回退 NTLM。
-   - 详细排障：docs/win7-enterprise-network-v1.36.md
+   - 详细排障：docs/archive/iteration-notes/win7-enterprise-network-v1.36.md
 
 ================================================================
 第三十二节 v1.37.0：通用安装包与 U 盘密码

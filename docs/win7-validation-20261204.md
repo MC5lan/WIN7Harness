@@ -5,7 +5,7 @@ Windows 7 SP1 VM 上的自检与探针结果。
 
 > 本文合并原 `win7-validation-20261204-v320/v330/v340/v341/v350.md` 五份单版本记录
 > 与 P0–P3 统一验证记录，避免 `docs/` 继续按版本膨胀。原始报告路径保留在文末；
-> 更早的 2026-11-30 证据仍归档在 [win7-validation-20261130.md](win7-validation-20261130.md)。
+> 更早的 2026-11-30 证据仍归档在 [win7-validation-20261130.md](archive/validation/win7-validation-20261130.md)。
 
 ## 环境
 

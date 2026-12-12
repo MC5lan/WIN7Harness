@@ -158,7 +158,7 @@ x86 机器/VM 用 `WIN7Harness-386.exe` 和 `GOARCH=386` 构建的 `selftest_run
 - **2026-12-01，Win7 Ultimate SP1 x64 VM（VirtualBox），3.0.0**：amd64/386 均通过 `-selftest --offline` **76 PASS / 0 FAIL / 1 SKIP**；WebView2-only 完整包在 96/120/144 DPI 完成空态回归，96 DPI 验证设置页、欢迎引导、命令面板、托盘和 U 盘模式入口。
 - **2026-12-02，3.0.2**：修复未配置模型时输入框被 disabled、只填 API Key 后模型未回填导致引擎无法启动；Win7 VM 实测未配置状态可输入，发送会打开设置，配置后输入框保持可编辑。
 - **2026-12-01，3.0.1**：仅 README/banner/截图和打包附带文件更新，运行时无变化；amd64/386 重新通过同一套离线自检。
-- **2026-11-30，Win7 Ultimate SP1 x64 VM（VirtualBox）**：2.2.0 发布前复验 `win7_sp1=true`、`app_ok=true`、selftest **75 PASS / 0 FAIL / 2 SKIP**、bench **22/22（deepseek-flash，295.2s，`-baseline -gate`）**、`win7_verified=true`。2.1.0 首轮/合并脚本复跑也为 22/22（258.2s / 264.4s）。同一 VM 的 WoW64 也跑过 386 产物（2.1.0）的 selftest，结果相同；x86 原生仍未跑。证据见 [win7-validation-20261130.md](win7-validation-20261130.md)。
+- **2026-11-30，Win7 Ultimate SP1 x64 VM（VirtualBox）**：2.2.0 发布前复验 `win7_sp1=true`、`app_ok=true`、selftest **75 PASS / 0 FAIL / 2 SKIP**、bench **22/22（deepseek-flash，295.2s，`-baseline -gate`）**、`win7_verified=true`。2.1.0 首轮/合并脚本复跑也为 22/22（258.2s / 264.4s）。同一 VM 的 WoW64 也跑过 386 产物（2.1.0）的 selftest，结果相同；x86 原生仍未跑。证据见 [win7-validation-20261130.md](archive/validation/win7-validation-20261130.md)。
 - 386 原生 Win7 与 WoW64 上的 bench 仍未覆盖。
 
 ## 不覆盖
