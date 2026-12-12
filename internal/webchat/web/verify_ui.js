@@ -81,7 +81,8 @@ const ids = ['input', 'send', 'stop', 'chat', 'chatpane', 'settingspane', 'autom
   'settingsSave', 'settingsRefresh', 'settingsOpen', 'settingsTitle', 'palette', 'paletteInput', 'paletteList',
   'modal', 'mTitle', 'mDetail', 'mCancel', 'mOk', 'mSessionTool', 'mAlwaysTool', 'sessionMenu',
   'renameModal', 'renameInput', 'renameError', 'deleteModal', 'deleteText', 'pwdModal', 'pwd1', 'pwd2', 'pwdError',
-  'onboardModal', 'runtimeChip', 'runtimeMenu', 'runtimeModelList', 'runtimeEffortSeg', 'heroActivity', 'heroGrid',
+  'onboardModal', 'runtimeChip', 'runtimeMenu', 'runtimeModelList', 'runtimeEffortSeg', 'heroActivity', 'heroGrid', 'heroMini', 'heroSummary',
+  'permChip', 'permChipLabel', 'permMenu', 'permMenuList',
   'ctxPill', 'statusbar', 'title', 'status', 'usage', 'sessions'];
 const missId = ids.filter(id => !new RegExp('id="' + id + '"').test(html));
 ok('静态 ID 齐全', missId.length === 0, missId.join(','));
@@ -98,7 +99,31 @@ ok('设置页隐藏死侧栏按钮', /body\[data-view="settings"\] button\.side-
 ok('桌面端支持收起侧栏', /body\.side-collapsed \.side \{ display: none; \}/.test(css) && /win7h\.side\.collapsed/.test(js));
 ok('Ctrl+B 切换侧栏', /toLowerCase\(\)==='b'/.test(js) && /toggleSideCollapsed/.test(js));
 ok('MCP 重连入口', /reloadMCPUI/.test(js) && /window\.reloadMCP/.test(js));
-ok('.navitem 三个视图', ['assistants', 'automation', 'settings'].every(v => new RegExp('class="navitem[^"]*" data-view="' + v + '"').test(html)));
+ok('.navitem 核心视图（会话 / 设置）', ['chat', 'settings'].every(v => new RegExp('class="[^"]*navitem[^"]*"[^>]*data-view="' + v + '"').test(html)) && !/data-view="assistants"/.test(html) && !/data-view="automation"/.test(html));
+ok('极窄图标轨结构', /class="side-rail"/.test(html) && /class="rail-logo"/.test(html) && /id="railToggleBtn"/.test(html) && /id="railExtraGroup"/.test(html) && /class="rail-bottom"/.test(html) && !/id="railExpandBtn"/.test(html) && /id="side-drawer"|class="side-drawer"/.test(html));
+ok('图标轨不含额外图标', !/rail-group[\s\S]{0,600}?(data-view="assistants"|data-view="automation")/.test(html));
+ok('双域设置导航', /class="snav-domain"/.test(html) && (html.match(/class="snav-domain"/g) || []).length === 2);
+ok('会话栏底部连接状态', /id="sideConn"/.test(html) && /\.side-foot\.is-on \.side-dot \{ background: var\(--status-ok\)/.test(css) && /\.side-foot\.is-off \.side-dot \{ background: var\(--status-bad\)/.test(css) && /已连接/.test(js));
+ok('图标轨悬停气泡', /data-label="会话"/.test(html) && /data-label="设置"/.test(html) && /\[data-label\]:hover::after/.test(css));
+ok('图标轨展开显示文字', /class="rail-logo"[^>]*data-onclick="toggleRailExpanded\(\)"/.test(html) && /body\.rail-expanded \{ --rail-w: 132px/.test(css) && /body\.rail-expanded \.side-rail \.rail-btn\[data-label\]::after/.test(css) && /function toggleRailExpanded/.test(js) && /win7h\.rail\.expanded/.test(js) && /rail-expanded-labels/.test(probe));
+ok('Logo 即开关且位置固定', /id="railToggleBtn"/.test(html) && /\.rail-logo \{[^}]*align-self: flex-start;[^}]*margin-left: 6px/.test(css) && /body\.rail-expanded \.rail-logo \{ background:/.test(css) && /function syncRailToggle/.test(js) && /rail-toggle-anchor/.test(probe));
+ok('图标轨无独立箭头按钮', !/railExpandBtn|rail-expand-btn/.test(html) && !/rail-expand-btn/.test(css) && !/railExpandBtn/.test(js));
+ok('图标轨底部无分隔线', !/\.rail-bottom\s*\{[^}]*border-top/.test(css));
+ok('收起会话只收会话列', /data-onclick="toggleSessionDrawer\(\)"[^>]*title="收起会话"/.test(html) && /body\.drawer-collapsed \.side-drawer \{ display: none; \}/.test(css) && /win7h\.drawer\.collapsed/.test(js) && /id="sessionToggleBtn"/.test(html));
+ok('收起/展开按钮位置固定', /button\.session-toggle-btn \{[^}]*position: absolute;[^}]*left: calc\(var\(--rail-w\) \+ var\(--sp-3\)\)/.test(css) && /id="sessionToggleBtn"/.test(html));
+ok('收起会话不压垮设置/整栏收起', /body\.drawer-collapsed:not\(\.side-collapsed\):not\(\[data-view="settings"\]\) \.app/.test(css));
+ok('主色悬停锁定前景色', /button\.primary:hover \{[^}]*color: var\(--text-on-accent\)/.test(css) && /\.drawer-head \.newchat\.primary:hover/.test(css));
+ok('热力图收起用内存态', /let heroActCollapsed=lsGet/.test(js) && /heroActCollapsed=!heroActCollapsed/.test(js));
+ok('浏览器分区 Ctrl+S 直接保存', /settingsTab==='browser'\)\{saveBrowserCfg\(\)/.test(js));
+const heroBlock = (html.match(/<div class="emptyhero"[\s\S]*?<div class="emptychips"/) || [''])[0];
+ok('工作台直达统一由 Ctrl+K 置顶', !/class="snav-quick"/.test(html) && !/snav-quick/.test(css) && /group:'工作台直达'/.test(js) && js.indexOf("group:'工作台直达'") < js.indexOf("group:'快捷操作'") && /label:'定时任务与自动化'/.test(js));
+ok('副标题已移除，状态栏无隐私说明与状态点', !!heroBlock && !/只存在这台电脑/.test(heroBlock) && !/<p>读代码、改文件/.test(heroBlock) && !/\.emptyhero p \{/.test(css) && /\.emptychips \{[\s\S]*?margin-top: var\(--sp-3\)/.test(css) && !/id="statusPrivacy"/.test(html) && !/class="statusdot"/.test(html) && !/\.status-privacy/.test(css) && !/\.statusdot\s*\{/.test(css));
+ok('每个工具分区都有 sub', (js.match(/sub:'[^']+'/g) || []).length >= 11);
+ok('研究/市场/后台任务状态用徽标', /\$\{autoStatusPill\(r\.status\)\}/.test(js) && /\$\{statusPillText\(state\)\}/.test(js) && /\$\{statusPillText\(t\.status\)\}/.test(js));
+ok('表格全部包 table-wrap', (js.match(/<table class="usage-table"/g) || []).length === (js.match(/table-wrap[^"]*"><table class="usage-table"/g) || []).length);
+ok('主题卡打开即同步选中态', /syncThemeCards\(\);break/.test(js));
+ok('主色新建按钮图标用前景色', /\.drawer-head \.newchat\.primary \.ico \{ color: var\(--text-on-accent\); \}/.test(css));
+ok('确认框保留换行', /#confirmText \{ white-space: pre-line; \}/.test(css));
 ok('顶栏无重复分段页签', !/class="ctab/.test(html) && !/setChatTab/.test(js));
 ok('状态栏未被隐藏', !/\.statusbar\s*\{[^}]*display:\s*none/.test(css));
 ok('.toolmsg .tool 仍是 details', /document\.createElement\('details'\);\s*card\.className='tool'/.test(js));
@@ -111,12 +136,13 @@ section('新增能力');
 ok('侧栏会话搜索', /id="sessionSearch"/.test(html) && /sessionSearch/.test(js));
 ok('运行时合并胶囊', /id="runtimeChip"/.test(html) && /id="runtimeMenu"/.test(html) && /function toggleRuntimeMenu/.test(js) && /function applyRuntime/.test(js));
 ok('工具栏无 @ 按钮（键盘 @ 保留）', !/data-onclick="openAssist\('@'\)"/.test(html) && /function openAssist/.test(js) && /function updateAssist/.test(js));
-ok('输入框遥测条', /id="ctxPill"/.test(html) && /function renderBusyTelemetry/.test(js) && /function refreshIdleTelemetry/.test(js));
-ok('空态活跃度热力图', /id="heroActivity"/.test(html) && /function renderHeroActivity/.test(js) && /usageOverview\('year'/.test(js));
+ok('输入框遥测条与上下文胶囊位置', /id="ctxPill"/.test(html) && /class="composerright"[\s\S]{0,400}id="ctxPill"[\s\S]{0,300}id="runtimeChip"/.test(html) && !/id="statusbar"[\s\S]{0,300}id="ctxPill"/.test(html) && /composerright \.ctxpill \{ display: none/.test(css) && /short\+' · '\+\(EFFORT_LABELS/.test(js) && !/· 思考'\+\(EFFORT_LABELS/.test(js) && /function renderBusyTelemetry/.test(js) && /function refreshIdleTelemetry/.test(js));
+ok('空态活跃度热力图', /id="heroActivity"/.test(html) && /id="heroMini"/.test(html) && /id="heroSummary"/.test(html) && html.indexOf('id="heroActivity"') < html.indexOf('id="emptyHero"') && /\.heroactivity \{[\s\S]*?position: absolute/.test(css) && /\.heroactivity \{[\s\S]*?max-width: var\(--read-w\)/.test(css) && /\.pane\.is-empty \.chatwrap \{[^}]*position: relative/.test(css) && /\.pane\.is-empty \.chatwrap \{[^}]*justify-content: flex-start/.test(css) && /\.emptyhero \{[\s\S]*?top: -24px[\s\S]*?margin-top: auto/.test(css) && /hero-stable-when-toggle/.test(probe) && !/hero-metric-btn/.test(html) && !/hero-group-filter/.test(html) && /function renderHeroActivity/.test(js) && /usageOverview\('year'/.test(js) && /let heroActCollapsed=lsGet\('win7h.hero.act.collapsed'\)!=='0'/.test(js));
 ok('热力图绿色色阶令牌', ['--act-heat-0', '--act-heat-4'].every(t => css.includes(t)));
+ok('空态输入框贴底', /\.pane\.is-empty \.chatwrap \{[^}]*flex: 1 1 auto/.test(css) && !/\.pane\.is-empty \{ justify-content: center/.test(css) && /empty-composer-bottom/.test(probe));
 ok('分组树结构', /groupblock/.test(js) && /group-items/.test(css) && /win7h\.side\.collapsedgroups/.test(js));
 ok('主题切换按钮', /cycleTheme\(\)/.test(html) && /function cycleTheme/.test(js));
-ok('命令面板键帽提示', /<kbd>Ctrl K<\/kbd>/.test(html));
+ok('命令/跳转键帽提示', /<kbd>Ctrl\+K<\/kbd>/.test(html) && /<span class="cmdlabel">命令\/跳转<\/span>/.test(html));
 ok('空态起手建议', /class="emptychips"/.test(html) && /function fillPrompt/.test(js));
 ok('API Key 显示切换', /function toggleKeyVisible/.test(js) && /id="s_keyToggle"/.test(js));
 ok('设置脏值指示', /id="dirtyBadge"/.test(html) && /markSettingsDirty/.test(js));
@@ -141,6 +167,21 @@ ok('Ctrl+, 设置快捷键', /e\.key===','/.test(js) && /showView\('settings'\)/
 ok('Esc 关闭保留', /e\.key==='Escape'/.test(js));
 ok('侧栏抽屉开关', /function toggleSide/.test(js) && /body\.side-open \.side/.test(css));
 ok('设置脏值清除', /function clearSettingsDirty/.test(js) && /id="dirtyBadge"/.test(html));
+
+// ── 9. 商用级界面重构（SPEC-032）──
+section('商用级界面重构');
+ok('双主力主题注册表', /const THEME_CATALOG=\[/.test(js) && /id:'light'/.test(js) && /id:'dark'/.test(js));
+ok('顶栏主题图标随主题切换', /theme-ico-moon/.test(html) && /theme-ico-sun/.test(html) && /body\[data-theme="dark"\] \.themebtn/.test(css));
+ok('设置页 2 张外观卡', /settings-look-split-cards|theme-grid/.test(js) && (js.match(/主题令牌集中在 app\.css/g) || []).length === 1);
+ok('分段 Tab / 状态徽标 / 表格容器', /\.seg-tabs \{/.test(css) && /\.status-pill \{/.test(css) && /\.table-wrap \{/.test(css) && /\.settings-advanced \{/.test(css));
+ok('扩展 4 段 Tab 保留 DOM', /data-ext-panel="market"/.test(js) && /data-ext-panel="installed"/.test(js) && /data-ext-panel="skills"/.test(js) && /data-ext-panel="mcp"/.test(js));
+ok('自动化 3 段 Tab 保留 DOM', /data-auto-panel="sched"/.test(js) && /data-auto-panel="watch"/.test(js) && /data-auto-panel="runs"/.test(js));
+ok('助理分类筛选', /data-assist-tab="all"/.test(js) && /function setAssistFilter/.test(js));
+ok('无原生 window.confirm', !/window\.confirm\(/.test(js));
+ok('空态 Logo 无 drop-shadow 滤镜', !/filter:\s*drop-shadow/.test(css) && /body\.vm-mode \.hero-logo \{ box-shadow: none; \}/.test(css));
+ok('热力图可收起', /function toggleHeroActivity/.test(js) && /win7h\.hero\.act\.collapsed/.test(js));
+ok('命令面板分组', /\.palette-group/.test(css) && /group:'工作台'/.test(js) && /group:'系统设置'/.test(js));
+ok('高对比主题兼容保留', /body\[data-theme="hc"\]/.test(css));
 
 console.log('\n' + '─'.repeat(46));
 console.log(`通过 ${pass} · 失败 ${fail}`);

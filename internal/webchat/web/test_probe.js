@@ -34,6 +34,17 @@
 
   const initial = await call('backend.state', () => window.state());
   check('initial-not-ready', initial && initial.ready === false, initial && initial.note);
+  check('side-conn-initial', !!$('sideConn') && $('sideConn').textContent === '未连接' && !!$('sideFoot') && $('sideFoot').classList.contains('is-off'),
+    $('sideConn') ? $('sideConn').textContent : 'missing');
+  // 副标题已移除，建议按钮上移贴近标题；状态栏不再放置隐私说明与状态点。
+  const emptyHeroEl = $('emptyHero');
+  const statusBar = $('statusbar');
+  check('hero-no-subtitle', !!emptyHeroEl && !emptyHeroEl.querySelector('p') && !/读代码、改文件/.test(emptyHeroEl.textContent)
+    && !!emptyHeroEl.querySelector('.emptychips') && emptyHeroEl.querySelectorAll('.emptychips button').length === 5,
+    emptyHeroEl ? emptyHeroEl.querySelectorAll('.emptychips button').length + ' chips' : 'missing');
+  check('statusbar-no-privacy-or-dot', !!statusBar && !$('statusPrivacy') && !statusBar.querySelector('.status-privacy')
+    && !statusBar.querySelector('.statusdot') && !/配置只存在这台电脑上/.test(statusBar.textContent),
+    statusBar ? statusBar.textContent.trim() : 'missing');
   if ($('onboardModal') && $('onboardModal').classList.contains('on')) {
     window.closeOnboard(false);
     check('onboarding-close', !$('onboardModal').classList.contains('on'));
@@ -76,7 +87,35 @@
   }
   check('composer-at-button-removed', !document.querySelector('[data-onclick="openAssist(\'@\')"]'));
   check('notice-bell', !!$('bellBtn') && !!$('bellBadge'));
-  check('perm-chip-cycle', !!$('permChip') && String($('permChip').getAttribute('data-onclick') || '').indexOf('cyclePermMode') >= 0);
+  const pchip = $('permChip');
+  check('perm-chip-selector', !!pchip && pchip.tagName === 'BUTTON'
+    && !!pchip.querySelector('#permChipLabel') && !!pchip.querySelector('.chev')
+    && !!pchip.querySelector('use[href="#i-shield"]')
+    && pchip.getAttribute('aria-haspopup') === 'menu'
+    && String(pchip.getAttribute('data-onclick') || '').indexOf('togglePermMenu') >= 0
+    && !!$('permMenu'), pchip ? pchip.getAttribute('data-onclick') : 'missing');
+  window.togglePermMenu();
+  check('perm-menu-open', !!$('permMenu') && !$('permMenu').hidden && !!pchip && pchip.classList.contains('open') && pchip.getAttribute('aria-expanded') === 'true');
+  const pitems = document.querySelectorAll('#permMenu [data-mode]');
+  const pcur = document.querySelector('#permMenu [data-mode].current');
+  check('perm-menu-options', pitems.length === 3 && !!pcur && pcur.getAttribute('aria-checked') === 'true'
+    && !!pcur.querySelector('.pcheck') && getComputedStyle(pcur.querySelector('.pcheck')).visibility === 'visible',
+    pitems.length + ' items');
+  if (pcur) pcur.click();
+  await sleep(120);
+  check('perm-menu-pick-current', !!$('permMenu') && $('permMenu').hidden && !!pchip && !pchip.classList.contains('open'));
+  window.closePermMenu();
+  const pchev = document.querySelector('#permChip .chev');
+  if (pchev) {
+    const closedTf = getComputedStyle(pchev).transform;
+    window.togglePermMenu();
+    await sleep(160);
+    const openTf = getComputedStyle(pchev).transform;
+    window.closePermMenu();
+    check('permchip-chevron-direction', !!closedTf && closedTf !== 'none' && openTf !== closedTf, closedTf + ' -> ' + openTf);
+  } else {
+    check('permchip-chevron-direction', false, 'missing #permChip .chev');
+  }
   try {
     const dt = new DataTransfer();
     dt.items.add(new File(['probe attachment'], 'probe-note.txt', { type: 'text/plain' }));
@@ -111,9 +150,14 @@
   check('composer-send-before-config-opens-settings', $('settingspane') && !$('settingspane').hidden);
 
   for (const view of ['assistants', 'automation', 'settings']) {
-    const el = document.querySelector('.navitem[data-view="' + view + '"]');
-    if (!el) { check('nav-' + view, false, 'missing button'); continue; }
-    el.click();
+    if (view === 'settings') {
+      const el = document.querySelector('.navitem[data-view="settings"]');
+      if (!el) { check('nav-settings', false, 'missing button'); continue; }
+      el.click();
+    } else {
+      // SPEC-032：助理 / 自动化已移出极窄图标轨，统一由 Ctrl+K 全局命令面板置顶的「工作台直达」跳转。
+      window.showView(view);
+    }
     await sleep(150);
     const pane = view === 'automation' ? $('automationpane') : view === 'assistants' ? $('assistantspane') : $('settingspane');
     check('nav-' + view, !!pane && !pane.hidden);
@@ -129,12 +173,15 @@
   window.showView('chat');
   await sleep(150);
   check('nav-chat', !!$('chatpane') && !$('chatpane').hidden);
-  check('nav-chat-no-duplicate-item', !document.querySelector('.navitem[data-view="chat"]'));
+  check('nav-chat-single-item', document.querySelectorAll('.navitem[data-view="chat"]').length === 1, document.querySelectorAll('.navitem[data-view="chat"]').length);
+  check('rail-no-extra-icons', document.querySelectorAll('#railExtraGroup button').length === 0, document.querySelectorAll('#railExtraGroup button').length);
   window.showView('automation');
   await sleep(250);
   check('automation-schedule-form', !!$('schedSpec') && !!$('schedPrompt'));
   check('automation-watch-form', !!$('watchPath') && !!$('watchPrompt') && !!$('watchPatterns'));
   check('automation-runs-card', String($('automationContent').textContent || '').indexOf('最近运行') >= 0);
+  check('automation-seg-tabs', document.querySelectorAll('#automationContent .seg-tab[data-auto-tab]').length === 3, document.querySelectorAll('#automationContent .seg-tab[data-auto-tab]').length);
+  check('automation-panels-retained', document.querySelectorAll('#automationContent .auto-panel[data-auto-panel]').length === 3);
   check('automation-taskrun-binding', typeof window.taskRun === 'function' && typeof window.runScheduleNow === 'function');
   if ($('schedSpec') && $('schedPrompt')) {
     $('schedSpec').value = '30m';
@@ -190,6 +237,8 @@
   check('settings-brand', !!document.querySelector('.snav-brand'), !!document.querySelector('.snav-brand'));
   const tabs = Array.from(document.querySelectorAll('.snavitem'));
   check('settings-tabs-count', tabs.length >= 10, tabs.length);
+  // 跳转入口统一在 Ctrl+K（置顶「工作台直达」），设置导航只放设置分区。
+  check('settings-nav-has-no-jump-block', !document.querySelector('#settingsNav .snav-quick') && !document.querySelector('#settingsNav [data-onclick="showView(\'assistants\')"]'));
   for (const tab of tabs) {
     const name = tab.dataset.tab || 'unknown';
     tab.click();
@@ -204,6 +253,13 @@
     const controlCount = content ? content.querySelectorAll('input, select, textarea, button').length : 0;
     const readOnlyPage = name === 'workspace' || name === 'usage';
     check('settings-controls-' + name, controlCount > 0 || readOnlyPage, controlCount);
+    const toolPages = ['workspace','knowledge','research','extensions','usage','sessions','diagnostics','notices','compare','remote','browser'];
+    if (toolPages.includes(name)) {
+      const sub = String((($('settingsSub') || {}).textContent) || '');
+      check('settings-sub-' + name, !!sub && !sub.includes('读取当前状态'), sub);
+    }
+    const usageTables = content ? Array.from(content.querySelectorAll('table.usage-table')) : [];
+    check('settings-table-wrap-' + name, usageTables.every(t => !!t.closest('.table-wrap')), usageTables.length);
     if (name === 'notices') {
       const exportBtn = content && content.querySelector('[data-onclick="exportDiagnosticsUI()"]');
       check('settings-notices-diagnostic-export', !!(exportBtn && $('diagDump') && $('noticesMsg')), content ? content.textContent.trim().slice(0, 120) : 'missing');
@@ -216,6 +272,13 @@
       const defaultMarketUrl = (($('pluginIndexUrl') || {}).value || '');
       check('plugin-market-default-url', /^https:\/\//.test(defaultMarketUrl), defaultMarketUrl.slice(0, 120));
       check('plugin-market-offline-empty', !!$('pluginMarketList') && String($('pluginMarketList').textContent || '').trim().length > 0);
+      check('extensions-seg-tabs', content.querySelectorAll('.seg-tab[data-ext-tab]').length === 4, content.querySelectorAll('.seg-tab[data-ext-tab]').length);
+      check('extensions-panels-retained', content.querySelectorAll('.ext-panel[data-ext-panel]').length === 4, content.querySelectorAll('.ext-panel[data-ext-panel]').length);
+      const mp = content.querySelector('.ext-panel[data-ext-panel="market"]');
+      const sp = content.querySelector('.ext-panel[data-ext-panel="skills"]');
+      const activeTab = content.querySelector('.seg-tab.active[data-ext-tab]');
+      check('extensions-market-active', !!mp && !!sp && !mp.hidden && sp.hidden,
+        'market=' + (mp ? mp.hidden : 'missing') + ' skills=' + (sp ? sp.hidden : 'missing') + ' active=' + (activeTab ? activeTab.getAttribute('data-ext-tab') : 'none'));
     }
     if (name === 'knowledge') {
       check('settings-knowledge-import', !!content.querySelector('[data-onclick="importKnowledgeFiles()"]') && !!$('kbFileInput'));
@@ -228,10 +291,10 @@
   }
 
   window.openSettingsTab('knowledge');
+  // 设置中心里的工具分区由 ensureToolSection 生成（只有 data-section，没有 id），用父容器等待渲染完成。
   await waitFor(() => {
-    const c = $('knowledgeContent');
-    const t = c ? c.textContent : '';
-    return !!c && t.includes('资料库') && !t.includes('正在读取');
+    const t = String(($('settingsContent') || {}).textContent || '');
+    return t.includes('资料库') && !t.includes('正在读取');
   }, 2500);
   const kbData = btoa('probe knowledge searchable');
   const kbRes = await call('backend.knowledge-import', () => window.importKnowledge(JSON.stringify([{ name: 'probe-kb.txt', data: kbData }])));
@@ -241,7 +304,8 @@
   const kbCtx = await call('backend.context-list-kb', () => window.contextList());
   check('context-knowledge-list', !!kbCtx && (kbCtx.knowledge || []).length === 1, kbCtx ? (kbCtx.knowledge || []).length : 'missing');
   await window.renderKnowledge();
-  await sleep(200);
+  // 列表渲染是异步的：等到文件名真正出现再断言，避免高负载下 200ms 固定等待误判。
+  await waitFor(() => String(($('settingsContent') || {}).textContent || '').includes('probe-kb.txt'), 2500);
   check('knowledge-row-render', String(($('settingsContent') || {}).textContent || '').includes('probe-kb.txt'));
   input.value = '@probe-kb';
   input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -321,6 +385,16 @@
   check('settings-fontscale-select', ddl('s_fontscale') >= 5, ddl('s_fontscale'));
   check('settings-look-split-cards', document.querySelectorAll('#settingsContent .settings-card').length === 2 && !!$('s_theme') && !!$('s_lowmem') && !!$('s_vmmode') && !!$('s_disablegpu'),
     document.querySelectorAll('#settingsContent .settings-card').length);
+  check('settings-theme-grid', document.querySelectorAll('#settingsContent .theme-card[data-theme-id]').length === 2, document.querySelectorAll('#settingsContent .theme-card[data-theme-id]').length);
+  const activeThemeCards = document.querySelectorAll('#settingsContent .theme-card.is-active');
+  check('settings-theme-active-initial', activeThemeCards.length === 1 && activeThemeCards[0].getAttribute('data-theme-id') === (document.body.dataset.theme === 'dark' ? 'dark' : 'light'),
+    activeThemeCards.length + '/' + (activeThemeCards[0] ? activeThemeCards[0].getAttribute('data-theme-id') : 'none'));
+  if (document.querySelector('.theme-card[data-theme-id="dark"]')) {
+    document.querySelector('.theme-card[data-theme-id="dark"]').click();
+    check('settings-theme-card-switch', document.body.dataset.theme === 'dark' && $('s_theme').value === 'dark', document.body.dataset.theme + '/' + $('s_theme').value);
+    document.querySelector('.theme-card[data-theme-id="light"]').click();
+    check('settings-theme-card-restore', document.body.dataset.theme === 'light' && $('s_theme').value === 'light', document.body.dataset.theme + '/' + $('s_theme').value);
+  }
   check('settings-nav-back', !!document.querySelector('#settingsNav .snav-back'));
   window.openSettingsTab('budget');
   check('settings-budget-select', ddl('s_budget') >= 5, ddl('s_budget'));
@@ -338,6 +412,103 @@
   window.showView('chat');
   check('chat-sidebar-restored', getComputedStyle(document.querySelector('.side')).display !== 'none',
     getComputedStyle(document.querySelector('.side')).display);
+  check('side-rail-layout', !!document.querySelector('.side-rail') && !!document.querySelector('.side-drawer') && !!document.querySelector('.rail-logo .brand-logo'));
+  check('side-rail-scope', document.querySelectorAll('.side-rail .navitem').length === 2 && !!document.querySelector('.side-rail .navitem[data-view="settings"]'),
+    document.querySelectorAll('.side-rail .navitem').length);
+  check('drawer-head-actions', !!document.querySelector('.drawer-head [data-onclick="openWorkspaceManager()"]') && !!document.querySelector('.drawer-head .newchat.primary'));
+  const railChatBtn = document.querySelector('.side-rail .navitem[data-view="chat"]');
+  const railGearBtn = document.querySelector('.side-rail .navitem[data-view="settings"]');
+  check('rail-tooltip-labels', !!railChatBtn && railChatBtn.getAttribute('data-label') === '会话' && !!railGearBtn && railGearBtn.getAttribute('data-label') === '设置',
+    (railChatBtn ? railChatBtn.getAttribute('data-label') : 'missing') + '/' + (railGearBtn ? railGearBtn.getAttribute('data-label') : 'missing'));
+  check('rail-tooltip-css', !!railChatBtn && String(getComputedStyle(railChatBtn, '::after').content || '').indexOf('会话') >= 0,
+    railChatBtn ? String(getComputedStyle(railChatBtn, '::after').content) : 'missing');
+  // 图标轨展开态：顶部 Logo 即开关（无独立箭头按钮），位置固定，轨道加宽并常显「会话」「设置」文字
+  const railToggleBtn = $('railToggleBtn');
+  if (window.setRailExpanded) window.setRailExpanded(false);
+  const railWidthBefore = document.querySelector('.side-rail').getBoundingClientRect().width;
+  const logoBefore = railToggleBtn ? railToggleBtn.getBoundingClientRect() : null;
+  check('rail-expand-control', !!railToggleBtn && railToggleBtn.classList.contains('rail-logo')
+    && railToggleBtn.getAttribute('data-onclick') === 'toggleRailExpanded()'
+    && railToggleBtn.getAttribute('aria-expanded') === 'false'
+    && railToggleBtn === document.querySelector('.side-rail .rail-logo')
+    && railToggleBtn.nextElementSibling === document.querySelector('.side-rail .rail-nav')
+    && !document.querySelector('.rail-expand-btn')
+    && typeof window.toggleRailExpanded === 'function',
+    railToggleBtn ? railToggleBtn.getAttribute('aria-expanded') : 'missing');
+  if (railToggleBtn) {
+    railToggleBtn.click();
+    const railAfter = document.querySelector('.side-rail').getBoundingClientRect();
+    const logoAfter = railToggleBtn.getBoundingClientRect();
+    const chatAfter = getComputedStyle(railChatBtn, '::after');
+    const gearAfter = getComputedStyle(railGearBtn, '::after');
+    check('rail-toggle-anchor', Math.abs(logoAfter.left - logoBefore.left) < 1 && Math.abs(logoAfter.top - logoBefore.top) < 1
+      && Math.abs(logoAfter.width - logoBefore.width) < 1 && Math.abs(logoAfter.height - logoBefore.height) < 1,
+      Math.round(logoBefore.left) + ',' + Math.round(logoBefore.top) + ' -> ' + Math.round(logoAfter.left) + ',' + Math.round(logoAfter.top));
+    check('rail-expanded-labels', document.body.classList.contains('rail-expanded')
+      && railAfter.width > railWidthBefore + 40
+      && chatAfter.position === 'static' && chatAfter.visibility === 'visible' && String(chatAfter.content).indexOf('会话') >= 0
+      && gearAfter.position === 'static' && gearAfter.visibility === 'visible' && String(gearAfter.content).indexOf('设置') >= 0
+      && railToggleBtn.getAttribute('aria-expanded') === 'true'
+      && railChatBtn.getBoundingClientRect().width > 40,
+      Math.round(railWidthBefore) + ' -> ' + Math.round(railAfter.width) + 'px / btn ' + Math.round(railChatBtn.getBoundingClientRect().width) + 'px');
+    railToggleBtn.click();
+    const logoRestored = railToggleBtn.getBoundingClientRect();
+    check('rail-expand-restore', !document.body.classList.contains('rail-expanded')
+      && Math.abs(document.querySelector('.side-rail').getBoundingClientRect().width - railWidthBefore) < 1
+      && railToggleBtn.getAttribute('aria-expanded') === 'false'
+      && Math.abs(logoRestored.left - logoBefore.left) < 1 && Math.abs(logoRestored.top - logoBefore.top) < 1
+      && getComputedStyle(railChatBtn, '::after').position === 'absolute',
+      Math.round(document.querySelector('.side-rail').getBoundingClientRect().width) + 'px / logo ' + Math.round(logoRestored.left) + ',' + Math.round(logoRestored.top));
+  }
+  check('rail-bottom-no-divider', !!document.querySelector('.rail-bottom') && getComputedStyle(document.querySelector('.rail-bottom')).borderTopWidth === '0px',
+    document.querySelector('.rail-bottom') ? getComputedStyle(document.querySelector('.rail-bottom')).borderTopWidth : 'missing');
+  const newChatBtn = document.querySelector('.drawer-head .newchat.primary');
+  const newChatIcon = newChatBtn ? newChatBtn.querySelector('.ico') : null;
+  check('newchat-icon-contrast', !!newChatBtn && !!newChatIcon && getComputedStyle(newChatIcon).color === getComputedStyle(newChatBtn).color,
+    newChatIcon ? getComputedStyle(newChatIcon).color + '/' + getComputedStyle(newChatBtn).color : 'missing');
+  check('confirm-text-preline', getComputedStyle($('confirmText')).whiteSpace === 'pre-line', getComputedStyle($('confirmText')).whiteSpace);
+  const sessionToggleBtn = $('sessionToggleBtn');
+  const drawerCloseBtn = document.querySelector('.drawer-head .side-close-btn');
+  check('session-drawer-toggle', !!sessionToggleBtn && sessionToggleBtn.getAttribute('data-onclick') === 'toggleSessionDrawer()' && sessionToggleBtn.getAttribute('title') === '收起会话' && !!drawerCloseBtn,
+    sessionToggleBtn ? sessionToggleBtn.getAttribute('title') : 'missing');
+  if (sessionToggleBtn) {
+    const anchorBefore = sessionToggleBtn.getBoundingClientRect();
+    sessionToggleBtn.click();
+    await sleep(150);
+    const anchorAfter = sessionToggleBtn.getBoundingClientRect();
+    check('session-drawer-collapse',
+      getComputedStyle(document.querySelector('.side-drawer')).display === 'none' &&
+      getComputedStyle(document.querySelector('.side-rail')).display !== 'none' &&
+      getComputedStyle(sessionToggleBtn).display !== 'none',
+      'drawer=' + getComputedStyle(document.querySelector('.side-drawer')).display + ' rail=' + getComputedStyle(document.querySelector('.side-rail')).display);
+    check('session-toggle-stays-put',
+      Math.abs(anchorBefore.left - anchorAfter.left) <= 1 && Math.abs(anchorBefore.top - anchorAfter.top) <= 1,
+      anchorBefore.left + ',' + anchorBefore.top + ' -> ' + anchorAfter.left + ',' + anchorAfter.top);
+    // P0 回归：会话列收起时进设置页 / 整栏收起，主区域不得被锁进 52px 轨道列。
+    window.showView('settings');
+    await sleep(150);
+    const settingsWhileDrawer = $('settingspane').getBoundingClientRect();
+    check('drawer-collapsed-settings-full', settingsWhileDrawer.width >= innerWidth - 2,
+      settingsWhileDrawer.width + '/' + innerWidth);
+    window.showView('chat');
+    await sleep(120);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true }));
+    await sleep(150);
+    const chatWhileBoth = $('chatpane').getBoundingClientRect();
+    check('drawer-collapsed-side-full', chatWhileBoth.width >= innerWidth - 2,
+      chatWhileBoth.width + '/' + innerWidth);
+    window.setSideCollapsed(false);
+    await sleep(120);
+    sessionToggleBtn.click();
+    await sleep(150);
+    check('session-drawer-expand', getComputedStyle(document.querySelector('.side-drawer')).display !== 'none',
+      getComputedStyle(document.querySelector('.side-drawer')).display);
+    const anchorRestored = sessionToggleBtn.getBoundingClientRect();
+    check('session-toggle-anchor-fixed',
+      Math.abs(anchorRestored.left - anchorBefore.left) <= 1 && Math.abs(anchorRestored.top - anchorBefore.top) <= 1,
+      anchorRestored.left + ',' + anchorRestored.top);
+  }
+  check('side-foot-clickable', !!document.querySelector('button.side-foot[data-onclick="openSettingsTab(\'model\')"]'));
   window.openPalette();
   check('palette-open', $('palette') && !$('palette').hidden);
   if ($('paletteInput')) {
@@ -349,8 +520,20 @@
   window.renderPalette('');
   const paletteCount = window.paletteCommands ? window.paletteCommands().length : 0;
   check('palette-command-count', paletteCount >= 15, paletteCount);
+  window.openPalette();
+  window.renderPalette('');
+  check('palette-groups', document.querySelectorAll('#paletteList .palette-group').length >= 3, document.querySelectorAll('#paletteList .palette-group').length);
+  // Ctrl+K 是全局命令 / 跳转入口：空搜索时「工作台直达」置顶。
+  const firstGroup = document.querySelector('#paletteList .palette-group');
+  const firstItems = document.querySelectorAll('#paletteList .pitem > span');
+  check('palette-pinned-workbench',
+    !!firstGroup && firstGroup.textContent === '工作台直达' && firstItems.length > 1 && firstItems[0].textContent === '助理与专家' && firstItems[1].textContent === '定时任务与自动化',
+    (firstGroup ? firstGroup.textContent : 'missing') + ' / ' + (firstItems.length > 1 ? firstItems[0].textContent + '|' + firstItems[1].textContent : 'items=' + firstItems.length));
   window.runPalette(0);
   check('palette-run', $('palette').hidden);
+  check('palette-pinned-jump-run', document.body.dataset.view === 'assistants', document.body.dataset.view);
+  window.showView('chat');
+  await sleep(150);
   window.closePalette();
   check('palette-close', $('palette').hidden);
 
@@ -458,6 +641,12 @@
     theme.value = 'light';
     theme.dispatchEvent(new Event('change', { bubbles: true }));
     check('theme-light-preview', document.body.dataset.theme === 'light', document.body.dataset.theme);
+    theme.value = 'hc';
+    theme.dispatchEvent(new Event('change', { bubbles: true }));
+    check('theme-hc-no-card-active', document.body.dataset.theme === 'hc' && document.querySelectorAll('#settingsContent .theme-card.is-active').length === 0,
+      document.body.dataset.theme + '/' + document.querySelectorAll('#settingsContent .theme-card.is-active').length);
+    theme.value = 'light';
+    theme.dispatchEvent(new Event('change', { bubbles: true }));
   } else {
     check('theme-control', false, 'missing s_theme');
   }
@@ -475,12 +664,18 @@
     await sleep(250);
   }
   check('model-configured-ready', configured && configured.ready === true, configured && configured.note);
+  if (configured) {
+    window.applyState(configured);
+    await sleep(120);
+    check('side-conn-on', !!$('sideConn') && $('sideConn').textContent === '已连接' && !!$('sideFoot') && $('sideFoot').classList.contains('is-on') && String($('sideFoot').title).indexOf('probe-model') >= 0,
+      ($('sideConn') ? $('sideConn').textContent : 'missing') + '/' + ($('sideFoot') ? $('sideFoot').title : 'missing'));
+  }
   const configuredSettings = await call('backend.settings-configured', () => window.settings());
   check('api-key-persisted', configuredSettings && configuredSettings.has_key === true);
   check('composer-still-editable', !$('input').disabled);
   await window.applyRuntime('probe-model', 'high');
   await sleep(400);
-  check('effort-control', appState.reasoning_effort === 'high' && String(($('runtimeChipLabel') || {}).textContent || '').indexOf('思考高') >= 0,
+  check('effort-control', appState.reasoning_effort === 'high' && /^probe-model · 高$/.test(String(($('runtimeChipLabel') || {}).textContent || '')),
     appState.reasoning_effort + '/' + (($('runtimeChipLabel') || {}).textContent || ''));
 
   await call('backend.usage', () => window.usage());
@@ -769,27 +964,61 @@
     check('sidebar-desktop-expand', true, 'narrow window: drawer mode');
   }
   window.renderHistory([]);
-  await waitFor(() => { const h = $('heroActivity'); return !!h && !h.hidden && h.querySelectorAll('.hero-cell').length > 300; }, 5000);
+  await waitFor(() => { const h = $('heroActivity'); return !!h && !h.hidden && h.querySelectorAll('#heroMini .hero-cell').length === 7; }, 5000);
   const hero = $('heroActivity');
-  check('hero-activity-grid', !!hero && !hero.hidden && hero.querySelectorAll('.hero-cell').length > 300,
-    hero ? hero.querySelectorAll('.hero-cell').length : 'missing');
-  check('hero-month-axis', !!$('heroMonths') && $('heroMonths').children.length >= 12, $('heroMonths') ? $('heroMonths').children.length : 0);
-  window.setHeroMetric('tokens');
-  check('hero-metric-tokens', !!document.querySelector('.hero-metric-btn[data-metric="tokens"].active'));
-  window.setHeroMetric('sessions');
-  check('hero-metric-sessions', !!document.querySelector('.hero-metric-btn[data-metric="sessions"].active'));
-  check('hero-group-filter', !!$('heroGroupFilter') && $('heroGroupFilter').options.length >= 1,
-    $('heroGroupFilter') ? $('heroGroupFilter').options.length : 0);
-  if ($('heroGroupFilter')) {
-    // 点击分组下拉不得冒泡到卡片跳转：必须仍停留在对话视图
-    $('heroGroupFilter').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  // 热力图绝对定位置顶；欢迎组（图标 + 标题 + 按钮）以整个 chatWrap 为基准居中后相对上移一点，故中心略高于 chatWrap 中心
+  const welcomeEl = $('emptyHero'), wrapRect = $('chatWrap') ? $('chatWrap').getBoundingClientRect() : null;
+  const heroRect = hero ? hero.getBoundingClientRect() : null;
+  const welcomeRect = welcomeEl ? welcomeEl.getBoundingClientRect() : null;
+  const welcomeOffset = welcomeRect && wrapRect ? (welcomeRect.top + welcomeRect.bottom) / 2 - (wrapRect.top + wrapRect.bottom) / 2 : null;
+  check('hero-above-welcome', !!heroRect && !!welcomeRect && !!wrapRect
+    && heroRect.top < welcomeRect.top && heroRect.top - wrapRect.top < 40
+    && welcomeOffset !== null && welcomeOffset < 0 && welcomeOffset > -40,
+    heroRect && welcomeRect && wrapRect ? Math.round(heroRect.top - wrapRect.top) + 'px / welcome' + (welcomeOffset >= 0 ? '+' : '') + Math.round(welcomeOffset) + 'px' : 'missing');
+  check('hero-default-collapsed', !!hero && !hero.hidden && hero.classList.contains('is-collapsed') && hero.querySelectorAll('#heroMini .hero-cell').length === 7 && $('heroGrid').children.length === 0 && /\d+ 个会话 · [\d.]+[kMB]? tokens/.test((hero.querySelector('#heroMini .hero-cell') || {}).title || ''),
+    hero ? hero.querySelectorAll('#heroMini .hero-cell').length + ' mini / ' + ($('heroGrid') ? $('heroGrid').children.length : '?') + ' year' : 'missing');
+  check('hero-summary-line', !!$('heroSummary') && /本周 \d+ 个会话 · [\d.]+[kMB]? tokens/.test($('heroSummary').textContent),
+    $('heroSummary') ? $('heroSummary').textContent : 'missing');
+  check('hero-no-metric-switch', !document.querySelector('.hero-metric-btn') && typeof window.setHeroMetric === 'undefined' && typeof window.setHeroGroup === 'undefined');
+  check('hero-no-group-filter', !$('heroGroupFilter') && !document.querySelector('.hero-group-filter'));
+  if ($('heroActToggle') && $('heroActivity')) {
+    const stableEl = $('emptyHero');
+    const beforeTop = stableEl ? stableEl.getBoundingClientRect().top : null;
+    const wasCollapsed = $('heroActivity').classList.contains('is-collapsed');
+    $('heroActToggle').click();
+    const expandedTop = stableEl ? stableEl.getBoundingClientRect().top : null;
+    const heroExpanded = $('heroActivity').getBoundingClientRect();
+    check('hero-collapse-toggle', $('heroActivity').classList.contains('is-collapsed') !== wasCollapsed && $('heroGrid').querySelectorAll('.hero-cell').length > 300,
+      wasCollapsed + ' -> ' + $('heroActivity').classList.contains('is-collapsed') + ' / ' + $('heroGrid').querySelectorAll('.hero-cell').length + ' cells');
+    check('hero-month-axis', !!$('heroMonths') && $('heroMonths').children.length >= 12 && /\d+ 个会话 · [\d.]+[kMB]? tokens/.test(($('heroGrid').querySelector('.hero-cell[title]') || {}).title || ''), $('heroMonths') ? $('heroMonths').children.length : 0);
+    check('hero-scroll-wrapper', !!document.querySelector('#heroActivity .hero-scroll #heroGrid') && !!document.querySelector('#heroActivity .hero-scroll #heroMonths'));
+    check('hero-grid-click-navigates', String((document.querySelector('#heroActivity .hero-scroll') || {}).getAttribute ? document.querySelector('#heroActivity .hero-scroll').getAttribute('data-onclick') : '').indexOf('openSettingsTab') >= 0);
+    $('heroActToggle').click();
+    const restoredTop = stableEl ? stableEl.getBoundingClientRect().top : null;
+    check('hero-collapse-restore', $('heroActivity').classList.contains('is-collapsed') === wasCollapsed && $('heroGrid').children.length === 0);
+    // 热力图绝对定位置顶：展开/收起不改变欢迎组位置，且展开态不与欢迎组重叠
+    const stableNowTop = stableEl ? stableEl.getBoundingClientRect().top : 0;
+    check('hero-stable-when-toggle', beforeTop !== null && expandedTop !== null && restoredTop !== null
+      && Math.abs(expandedTop - beforeTop) < 2 && Math.abs(restoredTop - beforeTop) < 2
+      && heroExpanded.bottom < stableNowTop,
+      beforeTop !== null ? Math.round(expandedTop - beforeTop) + 'px / ' + Math.round(restoredTop - beforeTop) + 'px / gap ' + Math.round(stableNowTop - heroExpanded.bottom) + 'px' : 'missing');
+    // 迷你格不冒泡触发跳转：必须仍停留在对话视图
+    $('heroMini').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await sleep(150);
-    check('hero-group-filter-no-nav', !!$('chatpane') && !$('chatpane').hidden && !!$('settingspane') && $('settingspane').hidden,
+    check('hero-mini-no-nav', !!$('chatpane') && !$('chatpane').hidden && !!$('settingspane') && $('settingspane').hidden,
       'chatHidden=' + ($('chatpane') ? $('chatpane').hidden : 'missing'));
   }
-  check('hero-scroll-wrapper', !!document.querySelector('#heroActivity .hero-scroll #heroGrid') && !!document.querySelector('#heroActivity .hero-scroll #heroMonths'));
-  check('hero-grid-click-navigates', String((document.querySelector('#heroActivity .hero-scroll') || {}).getAttribute ? document.querySelector('#heroActivity .hero-scroll').getAttribute('data-onclick') : '').indexOf('openSettingsTab') >= 0);
-  check('statusbar-telemetry', !!$('statusbar') && !!$('usage') && !!$('ctxPill') && $('statusbar').getAttribute('role') === 'status' && $('statusbar').getAttribute('aria-live') === 'polite');
+  const ctxEl = $('ctxPill');
+  check('statusbar-telemetry', !!$('statusbar') && !!$('usage') && !!ctxEl && $('statusbar').getAttribute('role') === 'status' && $('statusbar').getAttribute('aria-live') === 'polite' && !!ctxEl.closest('.composerright') && !ctxEl.closest('#statusbar') && ctxEl.nextElementSibling === $('runtimeChip'),
+    ctxEl ? (ctxEl.parentElement ? ctxEl.parentElement.className : '?') : 'missing');
+  // 空态输入框贴底：chatwrap 撑开剩余空间，composer 落在主视口下半区且底部贴近 pane 底部
+  const paneEl = $('chatpane'), compEl = document.querySelector('.composer'), wrapEl = $('chatWrap');
+  const pr = paneEl ? paneEl.getBoundingClientRect() : null;
+  const cr = compEl ? compEl.getBoundingClientRect() : null;
+  check('empty-composer-bottom', !!paneEl && paneEl.classList.contains('is-empty') && !paneEl.hidden && !!pr && !!cr
+    && (pr.bottom - cr.bottom) < 60 && cr.top > pr.top + pr.height * 0.5
+    && !!wrapEl && getComputedStyle(wrapEl).flexGrow === '1',
+    cr && pr ? Math.round(pr.bottom - cr.bottom) + 'px / grow=' + (wrapEl ? getComputedStyle(wrapEl).flexGrow : '?') : 'missing');
 
   // 空会话按分组隔离复用：同分组不产生重复空会话，不同分组各自最多保留一个空白会话
   await window.newSession('probe-grp-a');

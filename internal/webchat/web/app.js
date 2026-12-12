@@ -84,9 +84,16 @@ const chat=$('chat'), input=$('input'), sendBtn=$('send'), stopBtn=$('stop');
 let appState={}, appSettings={}, busy=false, assistantEl=null, currentTool={}, historyLimit=120, toolOpenState={}, currentView='chat', settingsTab='model', mcpCatalog=[], sessionManagerQuery='', autoScroll=true, updateInfo=null, settingsDirty=false, settingsBaseline=null, settingsChanged=[], sideOpen=false, elapsedTimer=null, elapsedStart=0, attachments=[], attachSessionID='';
 let genStartAt=0, firstTokenAt=0, genChars=0, genTok=0, runtimeMenuOpen=false;
 let dragSessionId='', dragSessionGroup='', sessionDragMovedAt=0;
-let heroMetric=lsGet('win7h.hero.metric')==='tokens'?'tokens':'sessions', heroGroup='', heroCache=null, heroCacheAt=0, heroLoading=false;
+let heroCache=null, heroCacheAt=0, heroLoading=false;
+// 热力图收起状态以内存为准，lsSet 只尽力持久化（SetHtml 环境 localStorage 可能不可用）。
+// 默认收起：只有显式存过 '0'（展开）才展示全年网格，避免空态一次性渲染 52×7 个节点。
+let heroActCollapsed=lsGet('win7h.hero.act.collapsed')!=='0';
 let sideCollapsed=lsGet('win7h.side.collapsed')==='1';
 if(sideCollapsed)document.body.classList.add('side-collapsed');
+let drawerCollapsed=lsGet('win7h.drawer.collapsed')==='1';
+if(drawerCollapsed)document.body.classList.add('drawer-collapsed');
+let railExpanded=lsGet('win7h.rail.expanded')==='1';
+if(railExpanded)document.body.classList.add('rail-expanded');
 // SetHtml 环境下 localStorage 可能不可用/不持久：折叠状态以内存对象为准，lsSet 只是尽力持久化。
 let collapsedGroups=groupCollapsedMap();
 let pwdMode='unlock', pwdAfterSave=false, pwdVisible=false, paletteOpen=false, paletteItems=[], paletteIndex=0;
@@ -100,19 +107,19 @@ let confirmResolve=null, currentRunID='', currentRunRaw='', runShowRaw=false;
 let usageMode='session', usageCurrency=lsGet('win7h.usage.currency')||'usd', usageRange='30d', usageCoverage='all', usageHeatMetric='tokens', usageDay='', usageGroup='', usagePick=null, usageQuery='', usageSort='recent', usageOverviewCache=null;
 const sessionsEl=$('sessions'), archivedBox=$('archivedBox'), archivedSessionsEl=$('archivedSessions'), archivedCount=$('archivedCount'), archiveSearch=$('archiveSearch'), sessionMenu=$('sessionMenu'), sessionSearch=$('sessionSearch');
 const TOOL_SETTINGS={
-  workspace:{title:'工作区',content:'workspaceContent',render:()=>renderWorkspace()},
-  knowledge:{title:'资料库',content:'knowledgeContent',render:()=>renderKnowledge()},
-  research:{title:'深度研究',content:'researchContent',render:()=>renderResearch()},
-  extensions:{title:'扩展',content:'extensionsContent',render:()=>renderExtensions()},
-  usage:{title:'用量与成本',content:'usageContent',render:()=>renderUsage()},
-  sessions:{title:'会话归档',content:'sessionManagerContent',render:()=>renderSessionManager()},
-  diagnostics:{title:'自检与诊断',content:'diagnosticsContent',render:()=>renderDiagnosticIntro()},
-  notices:{title:'通知',content:'noticesContent',render:()=>renderNotices()},
-  compare:{title:'并列比较',content:'compareContent',render:()=>renderCompare()},
-  remote:{title:'远程指挥台',content:'remoteContent',render:()=>renderRemote()},
-  browser:{title:'浏览器自动化',content:'browserContent',render:()=>renderBrowser()}
+  workspace:{title:'工作区',content:'workspaceContent',sub:'当前工作目录、顶层文件、修改快照与工作区分组',render:()=>renderWorkspace()},
+  knowledge:{title:'资料库',content:'knowledgeContent',sub:'本机资料库文档的导入、搜索与删除',render:()=>renderKnowledge()},
+  research:{title:'深度研究',content:'researchContent',sub:'后台搜索与抓取来源，生成带引用的报告',render:()=>renderResearch()},
+  extensions:{title:'扩展与插件',content:'extensionsContent',sub:'插件市场、已装插件、技能、子代理与 MCP 连接',render:()=>renderExtensions()},
+  usage:{title:'用量与成本',content:'usageContent',sub:'本会话上下文、Token、成本与跨会话洞察',render:()=>renderUsage()},
+  sessions:{title:'会话归档',content:'sessionManagerContent',sub:'已归档会话的搜索、恢复、导出与删除',render:()=>renderSessionManager()},
+  diagnostics:{title:'自检与诊断',content:'diagnosticsContent',sub:'在当前客户机环境运行离线自检',render:()=>renderDiagnosticIntro()},
+  notices:{title:'通知与更新',content:'noticesContent',sub:'启动恢复、后台失败、更新与异常报告',render:()=>renderNotices()},
+  compare:{title:'并列比较',content:'compareContent',sub:'并排比较两个会话的消息与用量',render:()=>renderCompare()},
+  remote:{title:'远程指挥台',content:'remoteContent',sub:'手机配对、监听范围与远程审批',render:()=>renderRemote()},
+  browser:{title:'浏览器自动化',content:'browserContent',sub:'本页配置独立保存，保存后立即生效',render:()=>renderBrowser()}
 };
-const SETTINGS_TITLES={model:'模型与上下文',look:'界面与体验',perm:'权限与安全',network:'网络与更新',budget:'预算与单价',auto:'自动化执行',tools:'关于与工具'};
+const SETTINGS_TITLES={model:'模型与上下文',look:'界面与体验',perm:'权限与安全',network:'网络与更新',budget:'预算与单价',auto:'执行策略与钩子',tools:'关于与工具'};
 const SETTINGS_SUBS={
   model:'接入端点、API Key、模型与生成参数',
   look:'主题、字号与交互偏好',
@@ -122,6 +129,13 @@ const SETTINGS_SUBS={
   auto:'自动验证、并行度与工具钩子',
   tools:'版本、运行时与配置文件'
 };
+// 主题注册表：主力双主题（Studio Light / Studio Dark）；后续新增主题只需追加条目。
+const THEME_CATALOG=[
+  {id:'light',name:'浅色 · Studio Light',desc:'极净中性灰与钴蓝强调，明朗通透',primary:true,swatch:['#FFFFFF','#F4F5F7','#2563EB']},
+  {id:'dark',name:'深色 · Studio Dark',desc:'纯粹石墨炭黑与电光蓝，低噪护眼',primary:true,swatch:['#121316','#0D0E11','#3B82F6']}
+];
+const THEME_NAMES={light:'浅色 · Studio Light',dark:'深色 · Studio Dark',hc:'高对比'};
+let extSubTab='market', autoSubTab='sched', assistFilter='all';
 // 图标全部走 SVG 精灵：Win7 SP1 没有彩色 emoji 字体，Unicode 符号也会缺字。
 function ico(name,cls){return '<svg class="ico'+(cls?' '+cls:'')+'" aria-hidden="true"><use href="#'+name+'"/></svg>'}
 function toolIcon(name){
@@ -153,7 +167,6 @@ function setBusy(v){
   input.placeholder=appState.ready?'有什么要我做的？直接说就行（@ 引用文件 · / 调指令 · Enter 发送）':'还没配置模型——先在设置里填好端点和 API Key，就能开始';
   const chip=$('runtimeChip');if(chip)chip.disabled=!!v;
   const pane=$('chatpane');if(pane)pane.classList.toggle('working',!!v);
-  const bar=$('statusbar');if(bar)bar.classList.toggle('is-busy',!!v);
   if(v){elapsedStart=Date.now();genStartAt=Date.now();firstTokenAt=0;genChars=0;genTok=0;renderBusyTelemetry();if(!elapsedTimer)elapsedTimer=setInterval(tickElapsed,1000);startTaskPolling()}
   else{if(elapsedTimer){clearInterval(elapsedTimer);elapsedStart=0;elapsedTimer=null}genStartAt=0;stopTaskPolling();refreshTaskBoard();focusComposer()}
 }
@@ -195,13 +208,11 @@ function renderBusyTelemetry(){
 }
 function setStatus(s){
   const el=$('status');if(!el)return;
+  // 空闲态左下角不留文案，右侧遥测条继续显示用量信息。
   let t=s||'';
-  // 空闲时别留一条空白状态栏：给一句人话。
-  if(!t&&appState&&appState.ready&&!busy)t='就绪 · 随时可以开工';
   el.dataset.base=t;
   el.textContent=t;
-  const bar=$('statusbar');
-  if(bar){bar.classList.toggle('is-error',/失败|出错|超限|错误/.test(t));if(busy&&elapsedStart)tickElapsed()}
+  if(busy&&elapsedStart)tickElapsed()
 }
 function syncTop(){
   const tb=$('taskBtn');if(tb)tb.hidden=currentView!=='chat';
@@ -892,7 +903,7 @@ function renderGroupMenu(){
 function toggleGroupMenu(){
   const m=$('groupMenu');if(!m)return;
   if(!m.hidden){closeGroupMenu();return}
-  closeAssist();closeNotices();closeAttachMenu();
+  closePermMenu();closeAssist();closeNotices();closeAttachMenu();
   renderGroupMenu();m.hidden=false;
   if($('groupChip'))$('groupChip').classList.add('open');
   const s=$('groupSearch');if(s){s.value='';s.focus()}
@@ -979,15 +990,44 @@ async function removeGroup(){
     applyState(st);closeGroup();showToast('已删除分组：'+name);
   }catch(e){const err=$('groupError');if(err)err.textContent='删除失败：'+e}
 }
-async function cyclePermMode(){
+// ── 审批模式选择器：与分组 / 模型选择器共用「图标 + 文字 + 下拉箭头」胶囊与浮层 ──
+function applyPermChip(){
+  const m=(appSettings&&appSettings.perm_mode)||'ask',lab=$('permChipLabel'),chip=$('permChip');
+  if(lab)lab.textContent=permLabel(m);
+  if(chip){chip.title='审批模式：'+permLabel(m)+'（右键打开权限设置）';chip.setAttribute('aria-label','审批模式：'+permLabel(m))}
+  const menu=$('permMenu');if(menu&&!menu.hidden)renderPermMenu();
+}
+function renderPermMenu(){
+  const m=(appSettings&&appSettings.perm_mode)||'ask';
+  document.querySelectorAll('#permMenu [data-mode]').forEach(b=>{
+    const on=b.dataset.mode===m;
+    b.classList.toggle('current',on);
+    b.setAttribute('aria-checked',on?'true':'false');
+  });
+}
+function togglePermMenu(){
+  const m=$('permMenu');if(!m)return;
+  if(!m.hidden){closePermMenu();return}
+  closeGroupMenu();closeRuntimeMenu();closeAttachMenu();closeAssist();closeNotices();
+  renderPermMenu();m.hidden=false;
+  const c=$('permChip');if(c){c.classList.add('open');c.setAttribute('aria-expanded','true')}
+}
+function closePermMenu(){
+  const m=$('permMenu');if(m)m.hidden=true;
+  const c=$('permChip');if(c){c.classList.remove('open');c.setAttribute('aria-expanded','false')}
+}
+function selectPermFromMenu(){return choosePermMode(this.dataset.mode)}
+function openPermSettingsFromMenu(){closePermMenu();openSettingsTab('perm')}
+async function choosePermMode(mode){
+  closePermMenu();
   if(busy)return;
-  const order=['ask','auto','plan'];
+  if(['ask','auto','plan'].indexOf(mode)<0)return;
   const cur=(appSettings&&appSettings.perm_mode)||'ask';
-  const next=order[(order.indexOf(cur)+1)%order.length];
+  if(mode===cur)return;
   try{
-    const r=await window.setPermMode(next)||{};
-    appSettings.perm_mode=r.perm_mode||next;
-    if($('permChip'))$('permChip').textContent=permLabel(appSettings.perm_mode);
+    const r=await window.setPermMode(mode)||{};
+    appSettings.perm_mode=r.perm_mode||mode;
+    applyPermChip();
     const sel=$('s_permmode');if(sel)sel.value=appSettings.perm_mode;
     showToast('权限：'+permLabel(appSettings.perm_mode));
   }catch(e){showToast('切换权限失败：'+e,true)}
@@ -1184,9 +1224,12 @@ async function archiveSession(id,archived){hideSessionMenu();const before=appSta
   if(st&&st.session_id&&attachSessionID&&st.session_id!==attachSessionID)clearAttachments();
   if(st&&st.session_id)attachSessionID=st.session_id;
   appState=st||{};
-  if($('sideModel'))$('sideModel').textContent=appState.model||'未配置模型';
+  const sideFoot=$('sideFoot'), sideConn=$('sideConn');
+  if(sideFoot){const on=!!appState.ready;sideFoot.classList.toggle('is-on',on);sideFoot.classList.toggle('is-off',!on)}
+  if(sideConn){const txt=appState.ready?'已连接':'未连接';if(sideConn.textContent!==txt)sideConn.textContent=txt}
+  if(sideFoot)sideFoot.title=(appState.model?('模型：'+appState.model+' · '):'')+(appState.ready?'已连接':'未连接')+' · 点击打开模型设置';
   if($('sideWork')){const p=String(appState.workdir||'').replace(/[\\/]+$/,'');$('sideWork').textContent=p?p.split(/[\\/]/).pop():'未设置工作区';$('sideWork').title=appState.workdir||'点击设置工作区'}
-  if($('permChip'))$('permChip').textContent=permLabel((appSettings&&appSettings.perm_mode)||'ask');
+  applyPermChip();
   if(prevWD&&appState.workdir!==prevWD){contextCache=null;closeAssist()}
   populateRuntime();renderSessions();setBusy(!!appState.running)
 }
@@ -1266,29 +1309,55 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;',
 function selOpts(list,cur){return (list||[]).map(x=>'<option value="'+esc(x[0])+'"'+(x[0]===cur?' selected':'')+'>'+esc(x[1])+'</option>').join('')}
 function presetOpts(list,cur){const vals=(list||[]).map(x=>[String(x[0]),x[1]]);const c=cur==null?'':String(cur);if(c!==''&&!vals.some(x=>x[0]===c))vals.push([c,'当前值 '+c]);return selOpts(vals,c)}
 function setMsg(text,cls){const el=$('settingsMsg');if(!el)return;el.textContent=text||'';el.className='settings-foot settings-headmsg'+(cls?' '+cls:'')}
-function applyTheme(theme){const t=String(theme||'light').toLowerCase();document.body.dataset.theme=t==='dark'?'dark':(t==='hc'||t==='high-contrast')?'hc':'light'}
+function applyTheme(theme){
+  const t=String(theme||'light').toLowerCase();
+  document.body.dataset.theme=t==='dark'?'dark':(t==='hc'||t==='high-contrast')?'hc':'light';
+  updateThemeButton();
+}
+function updateThemeButton(){
+  const btn=$('themeBtn');if(!btn)return;
+  const dark=document.body.dataset.theme==='dark';
+  const label=dark?'切换为浅色主题':'切换为深色主题';
+  btn.title=label;btn.setAttribute('aria-label',label);
+}
 function applyUiPrefs(){
   const scale=Math.max(80,Math.min(200,Number(appSettings.font_scale||100)));
   document.documentElement.style.setProperty('--fs-scale',(scale/100).toFixed(3));
   document.body.classList.toggle('vm-mode',!!(appSettings&&appSettings.vm_mode));
 }
 function previewTheme(v){applyTheme(v);if(appSettings)appSettings.theme=v}
-// 顶栏主题切换：light → dark → hc → light，即时保存外观偏好，不重建引擎。
+// 顶栏主题一键切换：仅在主推主题 light ↔ dark 之间切换（当前为 hc 时回到 light）。
 async function cycleTheme(){
-  const order=['light','dark','hc'];
   const cur=document.body.dataset.theme||'light';
-  const next=order[(order.indexOf(cur)+1)%order.length];
+  const next=cur==='light'?'dark':'light';
   previewTheme(next);
   const sel=$('s_theme');if(sel)sel.value=next;
+  syncThemeCards();
   if(appSettings)appSettings.theme=next;
   try{
     await window.saveLookPrefs({theme:next});
     resetSettingsBaseline();
-    showToast('主题：'+({light:'浅色 · 暖纸',dark:'深色 · 暖炭',hc:'高对比'}[next])+'（已立即保存）');
+    showToast('主题：'+THEME_NAMES[next]+'（已立即保存）');
   }catch(e){
     if(appSettings)markSettingsDirty();
-    showToast('主题：'+({light:'浅色 · 暖纸',dark:'深色 · 暖炭',hc:'高对比'}[next])+'（保存设置后固定）');
+    showToast('主题：'+THEME_NAMES[next]+'（保存设置后固定）');
   }
+}
+function selectThemeCard(id){
+  const t=THEME_CATALOG.some(x=>x.id===id)?id:'light';
+  const changed=(document.body.dataset.theme||'light')!==t;
+  previewTheme(t);
+  const sel=$('s_theme');if(sel)sel.value=t;
+  syncThemeCards();
+  if(changed)markSettingsDirty();
+}
+function syncThemeCards(){
+  const cur=document.body.dataset.theme||'light';
+  document.querySelectorAll('.theme-card[data-theme-id]').forEach(b=>{
+    const on=cur!=='hc'&&b.getAttribute('data-theme-id')===cur;
+    b.classList.toggle('is-active',on);
+    b.setAttribute('aria-pressed',on?'true':'false');
+  });
 }
 // 设置脏值：以"上次保存/加载时的值"为基准，逐字段比对当前表单值。
 // 之前的实现是单向锁存器，任何 input/change（包括改回原值）都会永久点亮"未保存"，
@@ -1429,12 +1498,49 @@ function setSideCollapsed(v){
   lsSet('win7h.side.collapsed',sideCollapsed?'1':'');
 }
 function toggleSideCollapsed(){setSideCollapsed(!sideCollapsed)}
+// 图标轨展开/收起：顶部 Logo 即开关（位置固定），只切换轨道宽度与「会话」「设置」文字标签，不改变图标的视图导航行为。
+function setRailExpanded(v){
+  railExpanded=!!v;
+  document.body.classList.toggle('rail-expanded',railExpanded);
+  lsSet('win7h.rail.expanded',railExpanded?'1':'0');
+  syncRailToggle();
+}
+function toggleRailExpanded(){setRailExpanded(!railExpanded)}
+function syncRailToggle(){
+  const b=$('railToggleBtn');
+  if(b){
+    const label=railExpanded?'收起导航文字':'展开导航文字';
+    b.setAttribute('data-label',label);
+    b.setAttribute('aria-label','WIN7 Harness · '+label);
+    b.setAttribute('aria-expanded',railExpanded?'true':'false');
+  }
+}
+// 会话栏收起：只隐藏 248px 会话列，52px 图标轨保留；窄窗仍走整栏抽屉。
+function setDrawerCollapsed(v){
+  drawerCollapsed=!!v;
+  document.body.classList.toggle('drawer-collapsed',drawerCollapsed);
+  lsSet('win7h.drawer.collapsed',drawerCollapsed?'1':'0');
+  syncDrawerButtons();
+}
+function toggleSessionDrawer(){
+  if(innerWidth<=760){toggleSide(false);return}
+  setDrawerCollapsed(!drawerCollapsed);
+}
+function syncDrawerButtons(){
+  const b=$('sessionToggleBtn');
+  if(b){
+    const label=drawerCollapsed?'展开会话':'收起会话';
+    b.title=label;b.setAttribute('aria-label',label);
+  }
+}
 function toggleSide(open){
   if(innerWidth>760){setSideCollapsed(!open);return}
   sideOpen=!!open;
   document.body.classList.toggle('side-open',sideOpen);
   const sc=$('sideScrim');if(sc)sc.hidden=!sideOpen
 }
+syncDrawerButtons();
+syncRailToggle();
 function fillPrompt(text){if(!input)return;input.value=text;input.focus();try{input.setSelectionRange(text.length,text.length)}catch(e){}autoGrowInput()}
 // 懒人路径：双击起手建议 = 填入并立刻发送；未配置模型时 sendMsg 会自己把人带去设置页。
 function sendPrompt(text){if(!text)return;if(!input)return;input.value=text;autoGrowInput();sendMsg()}
@@ -1608,13 +1714,23 @@ function captureSettings(){
   case 'auto': appSettings.verify_mode=gv('s_verify',appSettings.verify_mode||'auto');appSettings.max_sub_tasks=ni('s_maxtasks',appSettings.max_sub_tasks||3);break;
  }
 }
-function settingsModelHTML(){const p=appSettings||{};const curProv=(p.providers||[]).find(x=>x.id===p.provider_id)||((p.providers||[])[0]||{});const noAuth=(p.no_auth!=null)?!!p.no_auth:!!curProv.no_auth;return `<div class="settings-card"><h2>接入方式 <small>OpenAI Chat Completions 兼容端点</small></h2><div class="sgrid"><div class="sfield"><label>提供方</label><div class="srow"><select id="s_provider" class="flex1" data-onchange="providerChanged()">${selOpts((p.providers||[]).map(x=>[x.id,x.name]),p.provider_id)}</select><button type="button" data-onclick="openProviderModal()">新增</button><button type="button" id="s_provRemove" class="ghost" ${curProv.builtin?'hidden':''} data-onclick="removeActiveProvider()">删除</button></div><span class="help">支持多个内网/云端端点；切换提供方会载入它自己的 Base URL、模型和 Key 状态。</span></div><div class="sfield"><label class="lbl"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-key"/></svg>API Key</label><div class="srow"><input id="s_key" type="password" autocomplete="off" class="flex1" placeholder="${noAuth?'当前提供方免鉴权，可留空':(p.has_key?'已配置；留空保持，填写覆盖':'尚未配置')}"><button type="button" id="s_keyToggle" data-onclick="toggleKeyVisible()">显示</button></div><div class="srow mt10"><label class="check p0"><input id="s_noauth" type="checkbox" ${noAuth?'checked':''}>无需 API Key（内网免密网关/本地模型）</label><label class="check p0"><input id="s_clear_key" type="checkbox">清除已保存的 Key</label></div></div><div class="sfield"><label class="lbl">Base URL<span class="req">*</span></label><div class="srow"><input id="s_base" class="flex1" value="${esc(p.base_url)}" placeholder="https://api.example.com/v1" data-oninput="modelInputChanged()"><button type="button" id="s_doctorBtn" data-onclick="runEndpointDoctor()">测试连接</button></div><pre id="s_doctorOut" class="diag-pre mt10" hidden></pre></div><div class="sfield"><label class="lbl">模型 ID<span class="req">*</span></label><div class="srow"><input id="s_model" value="${esc(p.model)}" placeholder="模型 ID" class="flex1" data-oninput="modelInputChanged()"><button data-onclick="refreshModelsUI()">拉取模型</button></div><input id="s_modelFilter" class="mt10" type="search" autocomplete="off" placeholder="过滤已获取的模型 ID…" data-oninput="filterModelsUI()"><select id="s_modelList" class="mt10" title="已获取的模型：选择即可填入模型 ID" data-onchange="settingsModelSelected()"></select><span class="help">可从端点的 /models 拉取列表；下拉选择会填入上方模型 ID，仍可手输自定义 ID。</span><div id="s_modelCatalog" class="help mt10"></div></div><div class="sfield"><label class="lbl"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>默认工作目录</label><div class="srow"><input id="s_workdir" value="${esc(p.work_dir)}" placeholder="C:\\Users\\me\\project" class="flex1"><button data-onclick="pickWorkDir()">选择</button></div><span class="help">新会话/Agent 的默认工作区；留空保持当前值。</span></div></div><div class="divider"></div><div class="sgrid"><div class="sfield"><label>创造力（温度）</label><select id="s_temp">${presetOpts([[0,'0.0 · 稳定精确'],[0.2,'0.2 · 很稳健'],[0.3,'0.3 · 稳健'],[0.5,'0.5 · 平衡'],[0.7,'0.7 · 稍微灵活'],[1,'1.0 · 发散'],[1.3,'1.3 · 很有创意'],[1.5,'1.5 · 高创意'],[2,'2.0 · 最大发散']],p.temperature)}</select><span class="help">越低越稳定，越高越发散；不确定就选 0.5–0.7。</span></div><div class="sfield"><label>单次回复长度</label><select id="s_maxtok" data-onchange="updateModelAutoHints()">${presetOpts([[0,'自动（按模型）'],[1024,'1,024 · 短回答'],[2048,'2,048 · 简短'],[4096,'4,096 · 常规'],[8192,'8,192 · 较长'],[16384,'16,384 · 长回答'],[32768,'32,768 · 很长'],[65536,'65,536 · 超长']],p.max_tokens)}</select><span id="s_maxtokHint" class="help">选「自动」会根据所选模型自动决定；手动选择则优先按你的设置。</span></div><div class="sfield"><label>记忆窗口（上下文）</label><select id="s_ctx" data-onchange="updateModelAutoHints()">${presetOpts([[0,'自动（按模型）'],[32768,'32K · 轻量'],[65536,'64K · 常规'],[128000,'128K · DeepSeek/GLM'],[131072,'128K · Qwen'],[200000,'200K · Claude'],[262144,'256K · Kimi'],[524288,'512K'],[1048576,'1M · Gemini/GPT']],p.context_window)}</select><span id="s_ctxHint" class="help">选「自动」会根据 /models 元数据或模型名自动适配。</span></div><div class="sfield"><label>工具定义 profile</label><select id="s_toolprofile" data-onchange="updateModelAutoHints()">${selOpts([['auto','auto（按窗口）'],['core','core（精简）'],['full','full（全部）'],['plan','plan（只读）']],p.tool_profile)}</select><span id="s_toolprofileHint" class="help"></span></div><div class="sfield"><label>提示缓存</label><select id="s_promptcache">${selOpts([['auto','auto'],['off','off'],['anthropic','anthropic cache_control']],p.prompt_cache)}</select></div><div class="sfield"><label>思考强度</label><select id="s_effort">${selOpts([['auto','自动'],['low','低'],['medium','中'],['high','高']],p.reasoning_effort||'auto')}</select></div><div class="sfield"><label>工具调用轮数上限</label><select id="s_maxrounds">${presetOpts([[0,'自动（120 轮）'],[20,'20 轮 · 快速'],[40,'40 轮 · 常规'],[60,'60 轮'],[80,'80 轮'],[120,'120 轮 · 推荐'],[160,'160 轮'],[240,'240 轮 · 长任务']],p.max_tool_rounds)}</select><span class="help">一次任务最多允许多少轮“思考 → 调工具”；复杂任务可调高。</span></div></div><div class="sfield mt14" ><label>用户全局指令</label><textarea id="s_sysprompt" placeholder="回答用中文，先给结论，不要寒暄…">${esc(p.system_prompt)}</textarea></div></div>`}
-function settingsLookHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>外观与交互 <small>与 GDI 暖纸 / 深色 / 高对比主题同源</small></h2><div class="sgrid"><div class="sfield"><label>主题</label><select id="s_theme" data-onchange="previewTheme(this.value)">${selOpts([['light','浅色 · 暖纸'],['dark','深色 · 暖炭'],['hc','高对比']],p.theme)}</select></div><div class="sfield"><label>对话字号</label><select id="s_fontscale">${presetOpts([[80,'80% · 紧凑'],[90,'90%'],[100,'100% · 默认'],[110,'110%'],[125,'125% · 舒适'],[150,'150%'],[175,'175%'],[200,'200% · 最大']],p.font_scale)}</select><span class="help">只调整聊天内容字号，不改变 Windows 系统 DPI。</span></div><div class="sfield"><label>差异预览</label><select id="s_diff">${selOpts([['off','关闭'],['large','大块变更'],['always','始终']],p.diff_preview)}</select></div></div><div class="sgrid mt12" ><label class="check"><input id="s_sendenter" type="checkbox" ${p.send_on_enter?'checked':''}>Enter 发送，Shift+Enter 换行</label><label class="check"><input id="s_think" type="checkbox" ${p.show_thinking?'checked':''}>显示思考过程</label><label class="check"><input id="s_costboard" type="checkbox" ${p.cost_board?'checked':''}>在状态栏显示成本</label><label class="check"><input id="s_reasoning" type="checkbox" ${p.reasoning_on?'checked':''}>默认开启推理内容</label></div><div class="divider"></div><p class="help">WebView2 页使用同一套暖纸色板和珊瑚强调色；仅改外观与体验选项时不会重建会话引擎。</p></div><div class="settings-card"><h2>性能与 Win7 兼容 <small>面向老旧硬件、32 位进程与无 GPU 虚拟机</small></h2><div class="sgrid one"><label class="check"><input id="s_lowmem" type="checkbox" ${p.low_memory?'checked':''}>低内存模式（压缩历史保留并降低缓存占用）</label><label class="check"><input id="s_vmmode" type="checkbox" ${p.vm_mode?'checked':''}>虚拟机低资源模式（禁用动画、模糊与阴影，并自动启用软件渲染）</label><label class="check"><input id="s_disablegpu" type="checkbox" ${p.disable_gpu?'checked':''}>禁用 WebView2 GPU 硬件加速（--disable-gpu，重启生效）</label></div></div>`}
+function settingsModelHTML(){
+  const p=appSettings||{};
+  const curProv=(p.providers||[]).find(x=>x.id===p.provider_id)||((p.providers||[])[0]||{});
+  const noAuth=(p.no_auth!=null)?!!p.no_auth:!!curProv.no_auth;
+  return `<div class="settings-card"><h2>端点与模型接入 <small>核心必填</small></h2><div class="sgrid"><div class="sfield"><label>提供方</label><div class="srow"><select id="s_provider" class="flex1" data-onchange="providerChanged()">${selOpts((p.providers||[]).map(x=>[x.id,x.name]),p.provider_id)}</select><button type="button" data-onclick="openProviderModal()">新增</button><button type="button" id="s_provRemove" class="ghost" ${curProv.builtin?'hidden':''} data-onclick="removeActiveProvider()">删除</button></div><span class="help">支持多个内网/云端端点；切换提供方会载入它自己的 Base URL、模型和 Key 状态。</span></div><div class="sfield"><label class="lbl"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-key"/></svg>API Key</label><div class="srow"><input id="s_key" type="password" autocomplete="off" class="flex1" placeholder="${noAuth?'当前提供方免鉴权，可留空':(p.has_key?'已配置；留空保持，填写覆盖':'尚未配置')}"><button type="button" id="s_keyToggle" data-onclick="toggleKeyVisible()">显示</button></div><div class="srow mt10"><label class="check p0"><input id="s_noauth" type="checkbox" ${noAuth?'checked':''}>无需 API Key（内网免密网关/本地模型）</label><label class="check p0"><input id="s_clear_key" type="checkbox">清除已保存的 Key</label></div></div><div class="sfield"><label class="lbl">Base URL<span class="req">*</span></label><div class="srow"><input id="s_base" class="flex1" value="${esc(p.base_url)}" placeholder="https://api.example.com/v1" data-oninput="modelInputChanged()"><button type="button" id="s_doctorBtn" data-onclick="runEndpointDoctor()">测试连接</button></div><pre id="s_doctorOut" class="diag-pre mt10" hidden></pre></div><div class="sfield"><label class="lbl">模型 ID<span class="req">*</span></label><div class="srow"><input id="s_model" value="${esc(p.model)}" placeholder="模型 ID" class="flex1" data-oninput="modelInputChanged()"><button data-onclick="refreshModelsUI()">拉取模型</button></div><input id="s_modelFilter" class="mt10" type="search" autocomplete="off" placeholder="过滤已获取的模型 ID…" data-oninput="filterModelsUI()"><select id="s_modelList" class="mt10" title="已获取的模型：选择即可填入模型 ID" data-onchange="settingsModelSelected()"></select><span class="help">可从端点的 /models 拉取列表；下拉选择会填入上方模型 ID，仍可手输自定义 ID。</span><div id="s_modelCatalog" class="help mt10"></div></div><div class="sfield"><label class="lbl"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>默认工作目录</label><div class="srow"><input id="s_workdir" value="${esc(p.work_dir)}" placeholder="C:\\Users\\me\\project" class="flex1"><button data-onclick="pickWorkDir()">选择</button></div><span class="help">新会话/Agent 的默认工作区；留空保持当前值。</span></div></div></div>
+  <div class="settings-card"><h2>生成偏好与指令 <small>模型行为</small></h2><div class="sgrid"><div class="sfield"><label>创造力（温度）</label><select id="s_temp">${presetOpts([[0,'0.0 · 稳定精确'],[0.2,'0.2 · 很稳健'],[0.3,'0.3 · 稳健'],[0.5,'0.5 · 平衡'],[0.7,'0.7 · 稍微灵活'],[1,'1.0 · 发散'],[1.3,'1.3 · 很有创意'],[1.5,'1.5 · 高创意'],[2,'2.0 · 最大发散']],p.temperature)}</select><span class="help">越低越稳定，越高越发散；不确定就选 0.5–0.7。</span></div><div class="sfield"><label>思考强度</label><select id="s_effort">${selOpts([['auto','自动'],['low','低'],['medium','中'],['high','高']],p.reasoning_effort||'auto')}</select><span class="help">与输入框运行胶囊联动；这里设置的是默认值。</span></div></div><div class="sfield mt14"><label>用户全局指令</label><textarea id="s_sysprompt" placeholder="回答用中文，先给结论，不要寒暄…">${esc(p.system_prompt)}</textarea></div><details class="settings-advanced"><summary>高级参数 · 回复长度、上下文窗口、工具档位、提示缓存与轮数</summary><div class="sgrid"><div class="sfield"><label>单次回复长度</label><select id="s_maxtok" data-onchange="updateModelAutoHints()">${presetOpts([[0,'自动（按模型）'],[1024,'1,024 · 短回答'],[2048,'2,048 · 简短'],[4096,'4,096 · 常规'],[8192,'8,192 · 较长'],[16384,'16,384 · 长回答'],[32768,'32,768 · 很长'],[65536,'65,536 · 超长']],p.max_tokens)}</select><span id="s_maxtokHint" class="help">选「自动」会根据所选模型自动决定；手动选择则优先按你的设置。</span></div><div class="sfield"><label>记忆窗口（上下文）</label><select id="s_ctx" data-onchange="updateModelAutoHints()">${presetOpts([[0,'自动（按模型）'],[32768,'32K · 轻量'],[65536,'64K · 常规'],[128000,'128K · DeepSeek/GLM'],[131072,'128K · Qwen'],[200000,'200K · Claude'],[262144,'256K · Kimi'],[524288,'512K'],[1048576,'1M · Gemini/GPT']],p.context_window)}</select><span id="s_ctxHint" class="help">选「自动」会根据 /models 元数据或模型名自动适配。</span></div><div class="sfield"><label>工具定义 profile</label><select id="s_toolprofile" data-onchange="updateModelAutoHints()">${selOpts([['auto','auto（按窗口）'],['core','core（精简）'],['full','full（全部）'],['plan','plan（只读）']],p.tool_profile)}</select><span id="s_toolprofileHint" class="help"></span></div><div class="sfield"><label>提示缓存</label><select id="s_promptcache">${selOpts([['auto','auto'],['off','off'],['anthropic','anthropic cache_control']],p.prompt_cache)}</select></div><div class="sfield"><label>工具调用轮数上限</label><select id="s_maxrounds">${presetOpts([[0,'自动（120 轮）'],[20,'20 轮 · 快速'],[40,'40 轮 · 常规'],[60,'60 轮'],[80,'80 轮'],[120,'120 轮 · 推荐'],[160,'160 轮'],[240,'240 轮 · 长任务']],p.max_tool_rounds)}</select><span class="help">一次任务最多允许多少轮“思考 → 调工具”；复杂任务可调高。</span></div></div></details></div>`;
+}
+function settingsLookHTML(){
+  const p=appSettings||{};
+  const themeCards=THEME_CATALOG.map(t=>`<button type="button" class="theme-card" data-theme-id="${t.id}" data-onclick="selectThemeCard('${t.id}')" aria-pressed="false"><span class="theme-swatch"><i></i><i></i><i></i></span><b>${esc(t.name)}</b><small>${esc(t.desc)}</small></button>`).join('');
+  return `<div class="settings-card"><h2>外观与交互 <small>Studio Light / Studio Dark 双主力主题</small></h2><div class="theme-grid">${themeCards}</div><div class="theme-select-row"><label for="s_theme">主题</label><select id="s_theme" data-onchange="previewTheme(this.value);syncThemeCards()">${selOpts([['light','浅色 · Studio Light'],['dark','深色 · Studio Dark'],['hc','高对比（兼容保留）']],p.theme)}</select></div><div class="sgrid mt12"><div class="sfield"><label>对话字号</label><select id="s_fontscale">${presetOpts([[80,'80% · 紧凑'],[90,'90%'],[100,'100% · 默认'],[110,'110%'],[125,'125% · 舒适'],[150,'150%'],[175,'175%'],[200,'200% · 最大']],p.font_scale)}</select><span class="help">只调整聊天内容字号，不改变 Windows 系统 DPI。</span></div><div class="sfield"><label>差异预览</label><select id="s_diff">${selOpts([['off','关闭'],['large','大块变更'],['always','始终']],p.diff_preview)}</select></div></div><div class="sgrid mt12"><label class="check"><input id="s_sendenter" type="checkbox" ${p.send_on_enter?'checked':''}>Enter 发送，Shift+Enter 换行</label><label class="check"><input id="s_think" type="checkbox" ${p.show_thinking?'checked':''}>显示思考过程</label><label class="check"><input id="s_costboard" type="checkbox" ${p.cost_board?'checked':''}>在状态栏显示成本</label><label class="check"><input id="s_reasoning" type="checkbox" ${p.reasoning_on?'checked':''}>默认开启推理内容</label></div><div class="divider"></div><p class="help">主题令牌集中在 app.css 的 tokens 层；切换主题只改配色，不重建会话引擎。</p></div><div class="settings-card"><h2>性能与 Win7 兼容 <small>面向老旧硬件、32 位进程与无 GPU 虚拟机</small></h2><div class="sgrid one"><label class="check"><input id="s_lowmem" type="checkbox" ${p.low_memory?'checked':''}>低内存模式（压缩历史保留并降低缓存占用）</label><label class="check"><input id="s_vmmode" type="checkbox" ${p.vm_mode?'checked':''}>虚拟机低资源模式（禁用动画、模糊与阴影，并自动启用软件渲染）</label><label class="check"><input id="s_disablegpu" type="checkbox" ${p.disable_gpu?'checked':''}>禁用 WebView2 GPU 硬件加速（--disable-gpu，重启生效）</label></div></div>`;
+}
 function settingsPermHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>权限与审批 <small>程序侧闸门，优先于模型提示词</small></h2><div class="sgrid"><div class="sfield"><label>审批模式</label><select id="s_permmode">${selOpts([['ask','每次确认'],['auto','自动执行'],['plan','只读计划']],p.perm_mode)}</select><span class="help">auto 仍会对删除、复制、解释器等中高危操作确认。确认弹窗里点「本会话不再询问」可记住当前工具的低风险确认；「始终允许」会写入 allow 规则（可放行中危，高危始终逐次确认）。</span></div><div class="sfield"><label>子进程沙箱</label><select id="s_sandbox">${selOpts([['off','off（兼容）'],['restricted','restricted（推荐，去最高权限）'],['low','low（Low IL，只读）']],p.sandbox_mode)}</select></div></div><label class="check pt12" ><input id="s_autoapprove" type="checkbox" ${p.auto_approve?'checked':''}>自动放行低风险操作</label><div class="sgrid one mt12" ><div class="sfield"><label>权限规则（每行一条）</label><textarea id="s_permrules" placeholder="allow:run_command:go *&#10;deny:run_command:rm -rf *">${esc(p.perm_rules)}</textarea></div><div class="sfield"><label>额外可写目录（每行一条）</label><textarea id="s_permdirs">${esc(p.perm_dirs)}</textarea></div><div class="sfield"><label>受信任的 UNC 共享前缀（每行一条，如 \\\\fileserver\\docs）</label><textarea id="s_trustedunc" placeholder="\\\\fileserver\\docs&#10;\\\\10.0.0.5\\shared">${esc(p.trusted_unc)}</textarea></div></div></div>`}
 function settingsNetworkHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>网络与证书</h2><div class="sgrid"><div class="sfield"><label>代理</label><select id="s_proxymode">${selOpts([['system','跟随系统'],['direct','直连'],['manual','手动']],p.proxy_mode)}</select></div><div class="sfield"><label>手动代理</label><input id="s_proxyurl" value="${esc(p.proxy_url)}" placeholder="http://127.0.0.1:7890"></div><div class="sfield"><label>补充根证书（PEM）</label><div class="srow"><input id="s_tlsca" value="${esc(p.tls_extra_ca)}" placeholder="C:\\\\certs\\\\corp-root.pem" class="flex1"><button data-onclick="pickCA()">选择证书</button></div></div><div class="sfield"><label>网络超时</label><select id="s_timeout">${presetOpts([[30,'30 秒 · 快速失败'],[60,'1 分钟'],[120,'2 分钟'],[300,'5 分钟 · 默认'],[600,'10 分钟'],[900,'15 分钟']],p.timeout_sec)}</select><span class="help">连接模型端点或下载资源的超时时间；网络慢可适当调高。</span></div></div><label class="check pt12" ><input id="s_tlsinsecure" type="checkbox" ${p.tls_insecure?'checked':''}>跳过 TLS 证书校验（仅排障）</label><label class="check"><input id="s_offline" type="checkbox" ${p.offline_mode?'checked':''}>纯内网/离线模式（禁用公网搜索与联网检查更新）</label><label class="check"><input id="s_webfetch_intra" type="checkbox" ${p.web_fetch_allow_intranet?'checked':''}>允许 web_fetch 访问浏览器白名单中的内网域名（支持自定义 CA 与 GBK 解码）</label></div><div class="settings-card"><h2>更新</h2><div class="sgrid"><div class="sfield"><label>更新源</label><select id="s_updsource">${selOpts([['github','GitHub Releases'],['manifest','签名清单']],p.update_source)}</select></div><div class="sfield"><label>GitHub 仓库</label><input id="s_updrepo" value="${esc(p.update_repo)}" placeholder="owner/repo"></div><div class="sfield"><label>清单地址</label><input id="s_updurl" value="${esc(p.update_url)}" placeholder="https://…/latest.json"></div></div><div class="sgrid mt12" ><label class="check"><input id="s_updcheck" type="checkbox" ${p.check_update_on_start?'checked':''}>启动时检查更新</label><label class="check"><input id="s_updauto" type="checkbox" ${p.auto_download_update?'checked':''}>发现新版本时自动下载</label></div></div><div class="settings-card"><h2>远程指挥台</h2><div class="sgrid"><div class="sfield"><label>端口</label><input id="s_remoteport" type="number" min="1" max="65535" value="${esc(p.remote_port)}"></div><div class="sfield"><label>访问范围</label><select id="s_remotelan">${selOpts([['0','仅本机 127.0.0.1'],['1','局域网（手机可访问）']],p.remote_lan?'1':'0')}</select></div></div><label class="check pt12" ><input id="s_remote" type="checkbox" ${p.remote_enabled?'checked':''}>启用远程指挥台</label><label class="check"><input id="s_remotehttps" type="checkbox" ${p.remote_https?'checked':''}>使用自签 HTTPS</label><label class="check"><input id="s_remoteapproval" type="checkbox" ${p.remote_approval?'checked':''}>把高危确认同步推到手机</label><p class="help">默认关闭；打开局域网监听前请确认 Wi-Fi 与防火墙环境。</p></div>`}
 function settingsBudgetHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>预算与成本</h2><div class="sgrid"><div class="sfield"><label>单会话花费上限（美元，0=不限）</label><input id="s_maxcost" type="number" min="0" step="0.01" value="${esc(p.max_cost)}"></div><div class="sfield"><label>单会话 token 上限</label><select id="s_budget">${presetOpts([[0,'不限'],[100000,'100K · 轻量'],[250000,'250K'],[500000,'500K · 常规'],[1000000,'1M · 长会话'],[2000000,'2M'],[5000000,'5M · 超大']],p.budget_tokens)}</select><span class="help">达到上限会停止本轮并提示；不确定就选不限。</span></div><div class="sfield"><label>输入单价（美元/百万 token）</label><input id="s_pricein" type="number" min="0" step="0.01" value="${esc(p.price_in)}"></div><div class="sfield"><label>输出单价（美元/百万 token）</label><input id="s_priceout" type="number" min="0" step="0.01" value="${esc(p.price_out)}"></div><div class="sfield"><label>子代理超时</label><select id="s_subto">${presetOpts([[0,'自动（20 分钟）'],[300,'5 分钟'],[600,'10 分钟'],[1200,'20 分钟 · 默认'],[1800,'30 分钟'],[3600,'60 分钟'],[7200,'120 分钟']],p.subagent_timeout_sec)}</select><span class="help">单个子代理任务的最长运行时间；超过后自动终止。</span></div><div class="sfield"><label>快速模型 ID（可空）</label><input id="s_fastmodel" value="${esc(p.fast_model)}" placeholder="用于压缩/只读子代理"></div></div><div class="sgrid mt12" ><label class="check"><input id="s_budgetwarn" type="checkbox" ${p.budget_warn?'checked':''}>达到 80% 时提示</label><label class="check"><input id="s_router" type="checkbox" ${p.router_on?'checked':''}>启用轻任务模型路由</label></div></div>`}
-function settingsAutoHTML(){const p=appSettings||{},hooks=p.hooks||[];const rows=hooks.map((h,i)=>`<div class="hookrow"><code>${esc(h.event)}</code><span>${esc(h.match)}</span><span title="${esc(h.command)}">${esc(h.command)}</span><button data-onclick="removeHook(${i})">删除</button></div>`).join('');return `<div class="settings-card"><h2>自动化执行</h2><div class="sgrid"><div class="sfield"><label>自动验证</label><select id="s_verify">${selOpts([['auto','auto（改完跑构建/测试）'],['off','off']],p.verify_mode)}</select></div><div class="sfield"><label>子任务并行上限</label><select id="s_maxtasks">${presetOpts([[1,'1 · 串行'],[2,'2'],[3,'3 · 推荐'],[4,'4'],[6,'6'],[8,'8 · 最多']],p.max_sub_tasks)}</select><span class="help">并行越多越快，但也更吃网络与 token 预算。</span></div></div></div><div class="settings-card"><h2>工具钩子 <small>pre_tool / post_tool / turn_end</small></h2><div class="hooks">${rows||'<span class="help">还没有钩子。钩子可以在工具执行前后自动跑本地命令，例如 gofmt。</span>'}</div><div class="sgrid three mt12" ><div class="sfield"><label>事件</label><select id="hook_event">${selOpts([['post_tool','post_tool'],['pre_tool','pre_tool'],['turn_end','turn_end']],'post_tool')}</select></div><div class="sfield"><label>工具匹配</label><input id="hook_match" placeholder="write_file,edit_file" value="*"></div><div class="sfield"><label>命令</label><input id="hook_cmd" placeholder="gofmt -w ."></div></div><div class="settings-actions mt10" ><button data-onclick="addHook()">添加钩子</button><span class="help">pre_tool 非零退出会阻止本次调用；默认超时 30 秒。</span></div></div>`}
-function settingsToolsHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>关于</h2><div class="sgrid"><div class="sfield"><label>版本</label><div class="aboutline">WIN7 Harness v${esc(p.version)}</div></div><div class="sfield"><label>WebView2 运行时</label><div class="aboutline">${esc(p.runtime)}</div></div><div class="sfield"><label>配置文件</label><div class="aboutline">${esc(p.config_path)}</div></div></div><div class="divider"></div><p class="help">工作区、扩展、用量、诊断、通知、并列比较和远程指挥台已纳入设置页统一管理。</p><div class="settings-actions mt12" ><button data-onclick="showView('chat')">返回对话</button></div></div>`}
+function settingsAutoHTML(){const p=appSettings||{},hooks=p.hooks||[];const rows=hooks.map((h,i)=>`<div class="hookrow"><code>${esc(h.event)}</code><span>${esc(h.match)}</span><span title="${esc(h.command)}">${esc(h.command)}</span><button data-onclick="removeHook(${i})">删除</button></div>`).join('');return `<div class="settings-card"><h2>执行策略与钩子 <small>验证、并行度与工具钩子</small></h2><div class="sgrid"><div class="sfield"><label>自动验证</label><select id="s_verify">${selOpts([['auto','auto（改完跑构建/测试）'],['off','off']],p.verify_mode)}</select></div><div class="sfield"><label>子任务并行上限</label><select id="s_maxtasks">${presetOpts([[1,'1 · 串行'],[2,'2'],[3,'3 · 推荐'],[4,'4'],[6,'6'],[8,'8 · 最多']],p.max_sub_tasks)}</select><span class="help">并行越多越快，但也更吃网络与 token 预算。</span></div></div></div><div class="settings-card"><h2>工具钩子 <small>pre_tool / post_tool / turn_end</small></h2><div class="hooks">${rows||'<span class="help">还没有钩子。钩子可以在工具执行前后自动跑本地命令，例如 gofmt。</span>'}</div><div class="sgrid three mt12" ><div class="sfield"><label>事件</label><select id="hook_event">${selOpts([['post_tool','post_tool'],['pre_tool','pre_tool'],['turn_end','turn_end']],'post_tool')}</select></div><div class="sfield"><label>工具匹配</label><input id="hook_match" placeholder="write_file,edit_file" value="*"></div><div class="sfield"><label>命令</label><input id="hook_cmd" placeholder="gofmt -w ."></div></div><div class="settings-actions mt10" ><button data-onclick="addHook()">添加钩子</button><span class="help">pre_tool 非零退出会阻止本次调用；默认超时 30 秒。</span></div></div>`}
+function settingsToolsHTML(){const p=appSettings||{};return `<div class="settings-card"><h2>关于</h2><div class="sgrid"><div class="sfield"><label>版本</label><div class="aboutline">WIN7 Harness v${esc(p.version)}</div></div><div class="sfield"><label>WebView2 运行时</label><div class="aboutline">${esc(p.runtime)}</div></div><div class="sfield"><label>配置文件</label><div class="aboutline">${esc(p.config_path)}</div></div></div><div class="divider"></div><p class="help">工作区、扩展、用量、诊断、通知、并列比较和远程指挥台都在左侧「工作台与运维」域中。</p><div class="settings-actions mt12" ><button data-onclick="showView('chat')">返回对话</button></div></div>`}
 function fmtNum(n){n=Number(n||0);if(n>=1e9)return (n/1e9).toFixed(1)+'B';if(n>=1e6)return (n/1e6).toFixed(1)+'M';if(n>=1e3)return (n/1e3).toFixed(1)+'k';return String(n)}
 function money(n){return '$'+(Number(n||0)).toFixed(4)}
 const UC_CNY_RATE=7.2;
@@ -1971,7 +2087,7 @@ function renderUsageSessionView(u){
 
   const tools=u.tool_stats||[];
   const toolRows=tools.map(t=>`<tr><td><code class="txt-accent2">${esc(t.name)}</code></td><td>${t.calls}</td><td>${t.fails}</td><td>${t.avg_ms}ms</td><td>${t.max_ms}ms</td><td>${t.total_ms}ms</td></tr>`).join('')||'<tr><td colspan="6" class="txt-muted">还没有工具调用数据。</td></tr>';
-  const toolTable=`<div class="uc-card"><div class="uc-card-head"><span class="uc-card-title">${ico('i-tool','ico-sm')}工具耗时明细</span><span class="uc-card-meta">按总耗时降序</span></div><div class="overflow-auto"><table class="usage-table"><thead><tr><th>工具</th><th>调用</th><th>失败</th><th>平均</th><th>最大</th><th>总计</th></tr></thead><tbody>${toolRows}</tbody></table></div></div>`;
+  const toolTable=`<div class="uc-card"><div class="uc-card-head"><span class="uc-card-title">${ico('i-tool','ico-sm')}工具耗时明细</span><span class="uc-card-meta">按总耗时降序</span></div><div class="table-wrap"><table class="usage-table"><thead><tr><th>工具</th><th>调用</th><th>失败</th><th>平均</th><th>最大</th><th>总计</th></tr></thead><tbody>${toolRows}</tbody></table></div></div>`;
 
   c.innerHTML=renderUsageHeaderHTML(false)+statsCard+twoCol+ctxCard+toolTable+'<p id="usageMsg" class="settings-foot"></p>';
   c.querySelectorAll('[data-uc-hover]').forEach(bindUsageHoverSync);
@@ -2046,7 +2162,7 @@ async function renderUsage(){
 function setUsageMsg(s){const e=$('usageMsg');if(e)e.textContent=s||''}
 function renderDiagnosticIntro(){const c=sectionTarget('diagnosticsContent');if(!c)return;c.innerHTML='<div class="settings-card"><h2>离线自检</h2><p class="help">在客户机当前环境中运行 77 项自检，覆盖沙箱、工具、权限、索引、后台任务、远程台和更新校验。自检不会调用模型，可能创建一个临时工作区。</p><div class="settings-actions mt12" ><button id="diagBtn" class="primary" data-onclick="runDiagnostics()">运行自检</button></div></div>'}
 async function runDiagnostics(){const btn=$('diagBtn');const refresh=$('settingsRefresh');if(btn)btn.disabled=true;if(refresh)refresh.disabled=true;const c=sectionTarget('diagnosticsContent');if(c)c.innerHTML='<div class="settings-card">正在运行自检，请稍候…</div>';try{const r=await window.diagnostics()||{};if(c)c.innerHTML=`<div class="settings-card"><h2>自检结果 <small>${r.ok?'通过':'有失败'}</small></h2><div class="sgrid three"><div class="sfield"><label>通过</label><div class="aboutline stat-ok" >${r.pass}</div></div><div class="sfield"><label>失败</label><div class="aboutline stat-bad" >${r.fail}</div></div><div class="sfield"><label>跳过 / 总计</label><div class="aboutline stat" >${r.skip} / ${r.total}</div></div></div></div><div class="settings-card"><h2>明细</h2><pre class="diag-pre">${esc(r.text)}</pre></div>`}catch(e){if(c)c.innerHTML='<div class="settings-card"><h2>自检失败</h2><p class="help">'+esc(e)+'</p></div>'}finally{if(btn)btn.disabled=false;if(refresh)refresh.disabled=false}}
-async function renderWorkspace(){const c=sectionTarget('workspaceContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取工作区…</div>';try{const w=await window.workspace()||{};const rows=(w.entries||[]).map(e=>`<tr><td>${ico(e.dir?'i-folder':'i-file','ico-sm')} ${esc(e.name)}</td><td>${e.dir?'目录':fmtNum(e.size)+' B'}</td><td>${esc(e.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">目录为空或不可读。</td></tr>';const wg=appState.workgroups||{};const wgroups=wg.groups||[];const grow=wgroups.map(g=>`<tr><td>${esc(g.name)}</td><td>${esc(g.workdir)}</td><td>${g.current?'当前':''}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">还没有工作区分组。</td></tr>';const uncWarn=w.is_unc?`<div class="settings-card"><h2>UNC 网络共享提示</h2><p class="help">当前工作区为 UNC 路径，大仓库遍历或执行脚本可能较慢；建议映射为本地盘符（如 <code>net use Z: \\\\server\\share</code>），或在「权限与安全」中添加受信任的 UNC 前缀。</p></div>`:'';const snaps=(w.snapshots||[]).map(s=>`<div class="snap-row"><div class="snap-meta"><div class="snap-path">${esc(s.path||'')}</div><div class="snap-sub">${esc(s.time||'')} · ${esc(s.op||'')}</div></div><button type="button" data-path="${esc(s.path||'')}" data-onclick="openSnapshotDir(this.dataset.path)">打开目录</button><button type="button" data-onclick="undoSnapshotUI('${esc(s.id)}')">撤销到此版本</button></div>`).join('')||'<p class="help">暂无文件修改快照。</p>';c.innerHTML=`${uncWarn}<div class="settings-card"><h2>工作区 <small>${esc(w.workdir)}</small></h2><div class="sgrid"><div class="sfield"><label>Git</label><div class="aboutline">${w.git_ok?'已检测':'未检测到 Git 或不是仓库'}</div></div><div class="sfield"><label>配置文件</label><div class="aboutline">${esc(w.config)}</div></div></div>${w.git_ok?`<pre class="diag-pre mt12" >${esc(w.git)}</pre>`:''}</div><div class="settings-card"><h2>顶层文件 <small>最多显示 200 项</small></h2><table class="usage-table"><thead><tr><th>名称</th><th>大小</th><th>修改</th></tr></thead><tbody>${rows}</tbody></table></div><div class="settings-card"><h2>文件修改快照 <small>支持按记录撤回改写</small></h2><div class="snap-list">${snaps}</div></div><div class="settings-card"><h2>工作区分组 <small>${wgroups.length} 个 · 当前 ${esc(wg.current||'未分组')}</small></h2><table class="usage-table"><thead><tr><th>分组</th><th>工作目录</th><th>状态</th></tr></thead><tbody>${grow}</tbody></table><div class="settings-actions mt10"><button class="primary" data-onclick="openWorkspaceManager()">管理工作区分组</button></div><p class="help">每个分组绑定一个目录；切换分组会切换引擎工作区，打开会话时自动回到对应目录。</p></div>`;setMsgTo('workspaceMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>工作区读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
+async function renderWorkspace(){const c=sectionTarget('workspaceContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取工作区…</div>';try{const w=await window.workspace()||{};const rows=(w.entries||[]).map(e=>`<tr><td>${ico(e.dir?'i-folder':'i-file','ico-sm')} ${esc(e.name)}</td><td>${e.dir?'目录':fmtNum(e.size)+' B'}</td><td>${esc(e.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">目录为空或不可读。</td></tr>';const wg=appState.workgroups||{};const wgroups=wg.groups||[];const grow=wgroups.map(g=>`<tr><td>${esc(g.name)}</td><td>${esc(g.workdir)}</td><td>${g.current?'当前':''}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">还没有工作区分组。</td></tr>';const uncWarn=w.is_unc?`<div class="settings-card"><h2>UNC 网络共享提示</h2><p class="help">当前工作区为 UNC 路径，大仓库遍历或执行脚本可能较慢；建议映射为本地盘符（如 <code>net use Z: \\\\server\\share</code>），或在「权限与安全」中添加受信任的 UNC 前缀。</p></div>`:'';const snaps=(w.snapshots||[]).map(s=>`<div class="snap-row"><div class="snap-meta"><div class="snap-path">${esc(s.path||'')}</div><div class="snap-sub">${esc(s.time||'')} · ${esc(s.op||'')}</div></div><button type="button" data-path="${esc(s.path||'')}" data-onclick="openSnapshotDir(this.dataset.path)">打开目录</button><button type="button" data-onclick="undoSnapshotUI('${esc(s.id)}')">撤销到此版本</button></div>`).join('')||'<p class="help">暂无文件修改快照。</p>';c.innerHTML=`${uncWarn}<div class="settings-card"><h2>工作区 <small>${esc(w.workdir)}</small></h2><div class="sgrid"><div class="sfield"><label>Git</label><div class="aboutline">${w.git_ok?'已检测':'未检测到 Git 或不是仓库'}</div></div><div class="sfield"><label>配置文件</label><div class="aboutline">${esc(w.config)}</div></div></div>${w.git_ok?`<pre class="diag-pre mt12" >${esc(w.git)}</pre>`:''}</div><div class="settings-card"><h2>顶层文件 <small>最多显示 200 项</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>大小</th><th>修改</th></tr></thead><tbody>${rows}</tbody></table></div></div><div class="settings-card"><h2>文件修改快照 <small>支持按记录撤回改写</small></h2><div class="snap-list">${snaps}</div></div><div class="settings-card"><h2>工作区分组 <small>${wgroups.length} 个 · 当前 ${esc(wg.current||'未分组')}</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>分组</th><th>工作目录</th><th>状态</th></tr></thead><tbody>${grow}</tbody></table></div><div class="settings-actions mt10"><button class="primary" data-onclick="openWorkspaceManager()">管理工作区分组</button></div><p class="help">每个分组绑定一个目录；切换分组会切换引擎工作区，打开会话时自动回到对应目录。</p></div>`;setMsgTo('workspaceMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>工作区读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
 async function openSnapshotDir(path){
   if(!path)return;
   try{await window.openPath(path)}catch(e){showToast('打开目录失败：'+e,true)}
@@ -2071,7 +2187,7 @@ async function renderKnowledge(){
   }catch(e){c.innerHTML='<div class="settings-card"><h2>资料库读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
 }
 function knowledgeHTML(k){
-  return `<div class="settings-card"><h2>资料库 <small>${(k.docs||[]).length} 个文档</small></h2><p class="help">支持 UTF-8 / GBK 纯文本、Markdown 和代码文件；单文件 ≤ ${esc(k.max_mb||4)} MB。导入会复制到本机资料库，输入 <code>@资料库:</code> 时按需读取正文。</p><div class="kb-tools"><input id="kbSearch" type="search" placeholder="搜索名称或全文" value="${esc(kbQuery)}" data-oninput="filterKnowledge(this.value)"><button data-onclick="importKnowledgeFiles()">导入文档</button><button data-onclick="kbFullSearch()">全文搜索</button><button data-onclick="openKnown('knowledge')">打开目录</button></div><input id="kbFileInput" type="file" multiple hidden data-onchange="kbFilesChanged(this)"><table class="usage-table"><thead><tr><th>文档</th><th>大小</th><th>字数</th><th>导入</th><th>操作</th></tr></thead><tbody id="kbRows"></tbody></table><p id="knowledgeMsg" class="settings-foot"></p></div>`;
+  return `<div class="settings-card"><h2>资料库 <small>${(k.docs||[]).length} 个文档</small></h2><p class="help">支持 UTF-8 / GBK 纯文本、Markdown 和代码文件；单文件 ≤ ${esc(k.max_mb||4)} MB。导入会复制到本机资料库，输入 <code>@资料库:</code> 时按需读取正文。</p><div class="kb-tools"><input id="kbSearch" type="search" placeholder="搜索名称或全文" value="${esc(kbQuery)}" data-oninput="filterKnowledge(this.value)"><button data-onclick="importKnowledgeFiles()">导入文档</button><button data-onclick="kbFullSearch()">全文搜索</button><button data-onclick="openKnown('knowledge')">打开目录</button></div><input id="kbFileInput" type="file" multiple hidden data-onchange="kbFilesChanged(this)"><div class="table-wrap"><table class="usage-table"><thead><tr><th>文档</th><th>大小</th><th>字数</th><th>导入</th><th>操作</th></tr></thead><tbody id="kbRows"></tbody></table></div><p id="knowledgeMsg" class="settings-foot"></p></div>`;
 }
 function kbRow(d,snippet){
   const desc=snippet||d.preview||'';
@@ -2132,18 +2248,46 @@ async function deleteKb(id){
   catch(e){setMsgTo('knowledgeMsg','删除失败：'+e,'bad')}
 }
 function taskStatusLabel(s){return ({running:'运行中',ok:'完成',partial:'部分完成',failed:'失败',denied:'被拒绝',timeout:'超时','no-model':'未配置模型',error:'错误'}[s]||s||'—')}
+function autoStatusPill(status){
+  const t=taskStatusLabel(status);
+  const cls=/失败|错误|超时|拒绝/.test(String(t))?'is-bad':(/进行|运行/.test(String(t))?'is-accent':(/部分|等待/.test(String(t))?'is-warn':'is-ok'));
+  return `<span class="status-pill ${cls}">${esc(t)}</span>`;
+}
+// 插件市场 / 后台任务这类自由文本状态：按语义归类，未知状态保持中性灰。
+function statusPillText(text){
+  const t=String(text==null?'':text);
+  let cls='is-muted';
+  if(/失败|错误|超时|拒绝|不兼容|不满足|异常|崩溃|退出码\s*[1-9]/.test(t))cls='is-bad';
+  else if(/运行中|正在|进行/.test(t))cls='is-accent';
+  else if(/等待|安装中|部分|停用|未连接|未配置|禁用|过期|需要|已终止/.test(t))cls='is-warn';
+  else if(/启用|已连接|正常|成功|完成|已安装|可安装|有效|就绪|已结束|空闲/.test(t))cls='is-ok';
+  return `<span class="status-pill ${cls}">${esc(t)}</span>`;
+}
+function setAutoSubTab(v){autoSubTab=(v==='watch'||v==='runs')?v:'sched';applyAutoSubTab()}
+function applyAutoSubTab(){
+  document.querySelectorAll('#automationContent .auto-panel[data-auto-panel]').forEach(p=>{p.hidden=p.getAttribute('data-auto-panel')!==autoSubTab});
+  document.querySelectorAll('#automationContent .seg-tab[data-auto-tab]').forEach(b=>{
+    const on=b.getAttribute('data-auto-tab')===autoSubTab;
+    b.classList.toggle('active',on);
+    b.setAttribute('aria-selected',on?'true':'false');
+  });
+}
 function renderAutomationData(a){
   const c=$('automationContent');if(!c)return;
   const br=a.browser||{};
   const brState=br.enabled?(br.profile_exists?'已启用 · 已保存内网登录态':'已启用 · 尚未登录内网'):'未启用';
   const brHint=br.enabled?`引擎：${br.engine_detected||'自动'} · 白名单 ${br.allowed_count||0} 条`:'请先启用浏览器自动化并添加 OA 域名白名单';
-  const sched=(a.schedules||[]).map(s=>`<tr><td>${esc(s.prompt)}${s.workdir?`<br><small class="txt-muted">工作区：${esc(s.workdir)}</small>`:''}${s.output_dir?`<br><small class="txt-muted">报告目录：${esc(s.output_dir)}</small>`:''}</td><td>${esc(s.when)}</td><td>${s.enabled?'启用':'停用'}</td><td>${esc(s.next)}</td><td>${s.runs}</td><td><button data-onclick="runScheduleNowUI('${esc(s.id)}')">运行</button> <button data-onclick="autoAction('toggleSchedule','${esc(s.id)}',${s.enabled?'false':'true'})">${s.enabled?'停用':'启用'}</button> <button data-onclick="autoAction('removeSchedule','${esc(s.id)}')">删除</button></td></tr>`).join('')||'<tr><td colspan="6" class="txt-muted">还没有定时任务。</td></tr>';
-  const watch=(a.watches||[]).map(w=>`<tr><td>${esc(w.path)}</td><td>${esc(w.prompt)}</td><td>${w.enabled?'启用':'停用'}</td><td>${w.fires}</td><td><button data-onclick="autoAction('toggleWatch','${esc(w.id)}',${w.enabled?'false':'true'})">${w.enabled?'停用':'启用'}</button> <button data-onclick="autoAction('removeWatch','${esc(w.id)}')">删除</button></td></tr>`).join('')||'<tr><td colspan="5" class="txt-muted">还没有目录守护规则。</td></tr>';
-  const runs=(a.runs||[]).map(r=>`<tr><td>${esc(r.started)}</td><td>${esc(r.source)}</td><td>${esc(r.title)}</td><td>${esc(taskStatusLabel(r.status))}</td><td>${((r.duration_ms||0)/1000).toFixed(1)}s</td><td><button data-id="${esc(r.id)}" data-onclick="showTaskRunFromButton()">查看</button></td></tr>`).join('')||'<tr><td colspan="6" class="txt-muted">还没有后台任务运行记录。</td></tr>';
-  const bg=(a.background||[]).map(t=>`<tr><td>${esc(t.cmd)}</td><td>${esc(t.status)}</td><td>${esc(t.started)}</td><td>${esc(t.note)}</td><td><button data-onclick="autoAction('killBackground','${esc(t.id)}')">终止</button></td></tr>`).join('')||'<tr><td colspan="5" class="txt-muted">没有运行中的后台任务。</td></tr>';
+  const sched=(a.schedules||[]).map(s=>`<tr><td>${esc(s.prompt)}${s.workdir?`<br><small class="txt-muted">工作区：${esc(s.workdir)}</small>`:''}${s.output_dir?`<br><small class="txt-muted">报告目录：${esc(s.output_dir)}</small>`:''}</td><td>${esc(s.when)}</td><td>${s.enabled?'<span class="status-pill is-ok">启用</span>':'<span class="status-pill is-muted">停用</span>'}</td><td>${esc(s.next)}</td><td>${s.runs}</td><td><button data-onclick="runScheduleNowUI('${esc(s.id)}')">运行</button> <button data-onclick="autoAction('toggleSchedule','${esc(s.id)}',${s.enabled?'false':'true'})">${s.enabled?'停用':'启用'}</button> <button data-onclick="autoAction('removeSchedule','${esc(s.id)}')">删除</button></td></tr>`).join('')||'<tr><td colspan="6" class="txt-muted">还没有定时任务。</td></tr>';
+  const watch=(a.watches||[]).map(w=>`<tr><td>${esc(w.path)}</td><td>${esc(w.prompt)}</td><td>${w.enabled?'<span class="status-pill is-ok">启用</span>':'<span class="status-pill is-muted">停用</span>'}</td><td>${w.fires}</td><td><button data-onclick="autoAction('toggleWatch','${esc(w.id)}',${w.enabled?'false':'true'})">${w.enabled?'停用':'启用'}</button> <button data-onclick="autoAction('removeWatch','${esc(w.id)}')">删除</button></td></tr>`).join('')||'<tr><td colspan="5" class="txt-muted">还没有目录守护规则。</td></tr>';
+  const runs=(a.runs||[]).map(r=>`<tr><td>${esc(r.started)}</td><td>${esc(r.source)}</td><td>${esc(r.title)}</td><td>${autoStatusPill(r.status)}</td><td>${((r.duration_ms||0)/1000).toFixed(1)}s</td><td><button data-id="${esc(r.id)}" data-onclick="showTaskRunFromButton()">查看</button></td></tr>`).join('')||'<tr><td colspan="6" class="txt-muted">还没有后台任务运行记录。</td></tr>';
+  const bg=(a.background||[]).map(t=>`<tr><td>${esc(t.cmd)}</td><td>${statusPillText(t.status)}</td><td>${esc(t.started)}</td><td>${esc(t.note)}</td><td><button data-onclick="autoAction('killBackground','${esc(t.id)}')">终止</button></td></tr>`).join('')||'<tr><td colspan="5" class="txt-muted">没有运行中的后台任务。</td></tr>';
   const queue=(a.queue||[]).map(t=>`<tr><td>${esc(t.prompt)}</td><td>${esc(t.source)}</td><td>${esc(t.at)}</td><td>${esc(t.note)}</td><td><button data-onclick="autoAction('removeQueue','${esc(t.id)}')">移除</button></td></tr>`).join('')||'<tr><td colspan="5" class="txt-muted">任务队列为空。</td></tr>';
-  c.innerHTML=`<div class="settings-card"><div class="auto-browser-bar"><div><h2>内网浏览器状态 <small>${esc(brState)}</small></h2><p class="help">${esc(brHint)}</p></div><div class="settings-actions"><button type="button" class="primary" data-onclick="openAutomationBrowserLogin()">登录内网</button><button type="button" class="ghost" data-onclick="openSettingsTab('browser')">浏览器设置</button></div></div></div><div class="settings-card"><h2>定时任务 <small>${esc(a.sched_err||'')}</small></h2><div class="sched-builder mt10"><span class="help">排期助手：</span><select id="schedKind" data-onchange="schedBuilderChanged()"><option value="weekly">每周</option><option value="daily">每天</option><option value="every">每隔</option></select><select id="schedWeekday" data-onchange="schedBuilderChanged()"><option value="mon">周一</option><option value="tue">周二</option><option value="wed">周三</option><option value="thu">周四</option><option value="fri" selected>周五</option><option value="sat">周六</option><option value="sun">周日</option></select><input id="schedTime" type="time" value="17:30" data-onchange="schedBuilderChanged()"><select id="schedEvery" hidden data-onchange="schedBuilderChanged()"><option value="30m">30 分钟</option><option value="1h">1 小时</option><option value="4h">4 小时</option><option value="1d">1 天</option></select><button type="button" class="ghost" data-onclick="applySchedulePreset('weekly_oa')">填入 OA 周报模板</button><button type="button" class="ghost" data-onclick="applySchedulePreset('bug_stats')">填入 Bug 统计模板</button></div><div class="sgrid mt10"><div class="sfield"><label>排期表达式</label><input id="schedSpec" placeholder="30m / daily 09:30 / weekly fri 17:30"></div><div class="sfield"><label>报告自动保存目录（可选，工作区内）</label><input id="schedOutDir" placeholder="例如：reports（填写后无人值守自动放行写报告）"></div></div><div class="sfield mt10"><label>提示词</label><textarea id="schedPrompt" rows="3" placeholder="例如：用浏览器抓取内网 OA 本周任务和 Bug，导出表格统计后生成 Markdown 周报"></textarea></div><div class="settings-actions mt10"><button class="primary" data-onclick="addScheduleForm()">添加定时任务</button><span class="help">无人值守执行；未授权目录的写操作仍会被拒绝。</span></div><table class="usage-table mt12"><thead><tr><th>任务</th><th>排期</th><th>状态</th><th>下次</th><th>次数</th><th>操作</th></tr></thead><tbody>${sched}</tbody></table></div><div class="settings-card"><h2>最近运行 <small>${a.busy?'有任务运行中':'空闲'}</small></h2><table class="usage-table"><thead><tr><th>时间</th><th>来源</th><th>任务</th><th>状态</th><th>耗时</th><th>操作</th></tr></thead><tbody>${runs}</tbody></table></div><div class="settings-card"><h2>目录守护 <small>${esc(a.watch_err||'')}</small></h2><div class="sgrid"><div class="sfield"><label>目录</label><div class="srow"><input id="watchPath" class="flex1" placeholder="要守护的本地目录"><button data-onclick="pickWatchDir()">选择</button></div></div><div class="sfield"><label>文件过滤（可空）</label><input id="watchPatterns" placeholder="*.go, src/**"></div></div><div class="sfield mt10"><label>提示词</label><textarea id="watchPrompt" rows="2" placeholder="目录有变化后要做什么"></textarea></div><div class="settings-actions mt10"><button class="primary" data-onclick="addWatchForm()">添加守护规则</button></div><table class="usage-table mt12"><thead><tr><th>目录</th><th>提示</th><th>状态</th><th>触发</th><th>操作</th></tr></thead><tbody>${watch}</tbody></table></div><div class="settings-card"><h2>任务队列</h2><table class="usage-table"><thead><tr><th>任务</th><th>来源</th><th>入队</th><th>备注</th><th>操作</th></tr></thead><tbody>${queue}</tbody></table><div class="settings-actions mt10" ><button data-onclick="autoAction('clearQueue')">清空队列</button></div></div><div class="settings-card"><h2>后台任务</h2><table class="usage-table"><thead><tr><th>命令</th><th>状态</th><th>开始</th><th>备注</th><th>操作</th></tr></thead><tbody>${bg}</tbody></table></div>`;
-  setMsgTo('automationMsg','')
+  const schedPanel=`<div class="settings-card"><h2>定时任务 <small>${esc(a.sched_err||'')}</small></h2><div class="sched-builder mt10"><span class="help">排期助手：</span><select id="schedKind" data-onchange="schedBuilderChanged()"><option value="weekly">每周</option><option value="daily">每天</option><option value="every">每隔</option></select><select id="schedWeekday" data-onchange="schedBuilderChanged()"><option value="mon">周一</option><option value="tue">周二</option><option value="wed">周三</option><option value="thu">周四</option><option value="fri" selected>周五</option><option value="sat">周六</option><option value="sun">周日</option></select><input id="schedTime" type="time" value="17:30" data-onchange="schedBuilderChanged()"><select id="schedEvery" hidden data-onchange="schedBuilderChanged()"><option value="30m">30 分钟</option><option value="1h">1 小时</option><option value="4h">4 小时</option><option value="1d">1 天</option></select><button type="button" class="ghost" data-onclick="applySchedulePreset('weekly_oa')">填入 OA 周报模板</button><button type="button" class="ghost" data-onclick="applySchedulePreset('bug_stats')">填入 Bug 统计模板</button></div><div class="sgrid mt10"><div class="sfield"><label>排期表达式</label><input id="schedSpec" placeholder="30m / daily 09:30 / weekly fri 17:30"></div><div class="sfield"><label>报告自动保存目录（可选，工作区内）</label><input id="schedOutDir" placeholder="例如：reports（填写后无人值守自动放行写报告）"></div></div><div class="sfield mt10"><label>提示词</label><textarea id="schedPrompt" rows="3" placeholder="例如：用浏览器抓取内网 OA 本周任务和 Bug，导出表格统计后生成 Markdown 周报"></textarea></div><div class="settings-actions mt10"><button class="primary" data-onclick="addScheduleForm()">添加定时任务</button><span class="help">无人值守执行；未授权目录的写操作仍会被拒绝。</span></div><div class="table-wrap mt12"><table class="usage-table"><thead><tr><th>任务</th><th>排期</th><th>状态</th><th>下次</th><th>次数</th><th>操作</th></tr></thead><tbody>${sched}</tbody></table></div></div>`;
+  const watchPanel=`<div class="settings-card"><h2>目录守护 <small>${esc(a.watch_err||'')}</small></h2><div class="sgrid"><div class="sfield"><label>目录</label><div class="srow"><input id="watchPath" class="flex1" placeholder="要守护的本地目录"><button data-onclick="pickWatchDir()">选择</button></div></div><div class="sfield"><label>文件过滤（可空）</label><input id="watchPatterns" placeholder="*.go, src/**"></div></div><div class="sfield mt10"><label>提示词</label><textarea id="watchPrompt" rows="2" placeholder="目录有变化后要做什么"></textarea></div><div class="settings-actions mt10"><button class="primary" data-onclick="addWatchForm()">添加守护规则</button></div><div class="table-wrap mt12"><table class="usage-table"><thead><tr><th>目录</th><th>提示</th><th>状态</th><th>触发</th><th>操作</th></tr></thead><tbody>${watch}</tbody></table></div></div>`;
+  const runsPanel=`<div class="settings-card"><h2>最近运行 <small>${a.busy?'有任务运行中':'空闲'}</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>时间</th><th>来源</th><th>任务</th><th>状态</th><th>耗时</th><th>操作</th></tr></thead><tbody>${runs}</tbody></table></div></div><div class="settings-card"><h2>任务队列</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>任务</th><th>来源</th><th>入队</th><th>备注</th><th>操作</th></tr></thead><tbody>${queue}</tbody></table></div><div class="settings-actions mt10" ><button data-onclick="autoAction('clearQueue')">清空队列</button></div></div><div class="settings-card"><h2>后台任务</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>命令</th><th>状态</th><th>开始</th><th>备注</th><th>操作</th></tr></thead><tbody>${bg}</tbody></table></div></div>`;
+  const schedN=(a.schedules||[]).length,watchN=(a.watches||[]).length,runN=(a.runs||[]).length;
+  c.innerHTML=`<div class="settings-card"><div class="auto-browser-bar"><div><h2>内网浏览器状态 <span class="status-pill ${br.enabled?'is-ok':'is-muted'}">${esc(brState)}</span></h2><p class="help">${esc(brHint)}</p></div><div class="settings-actions"><button type="button" class="primary" data-onclick="openAutomationBrowserLogin()">登录内网</button><button type="button" class="ghost" data-onclick="openSettingsTab('browser')">浏览器设置</button></div></div></div><div class="seg-tabs" role="tablist" aria-label="自动化分区"><button type="button" class="seg-tab ${autoSubTab==='sched'?'active':''}" role="tab" data-auto-tab="sched" data-onclick="setAutoSubTab('sched')">定时任务<span class="seg-badge">${schedN}</span></button><button type="button" class="seg-tab ${autoSubTab==='watch'?'active':''}" role="tab" data-auto-tab="watch" data-onclick="setAutoSubTab('watch')">目录守护<span class="seg-badge">${watchN}</span></button><button type="button" class="seg-tab ${autoSubTab==='runs'?'active':''}" role="tab" data-auto-tab="runs" data-onclick="setAutoSubTab('runs')">运行记录与队列<span class="seg-badge">${runN}</span></button></div><div class="auto-panel" data-auto-panel="sched" ${autoSubTab!=='sched'?'hidden':''}>${schedPanel}</div><div class="auto-panel" data-auto-panel="watch" ${autoSubTab!=='watch'?'hidden':''}>${watchPanel}</div><div class="auto-panel" data-auto-panel="runs" ${autoSubTab!=='runs'?'hidden':''}>${runsPanel}</div>`;
+  setMsgTo('automationMsg','');
 }
 function schedBuilderChanged(){
   const kind=($('schedKind')&&$('schedKind').value)||'weekly';
@@ -2267,8 +2411,8 @@ function renderResearchData(v){
   researchReports=reports;
   if(researchPoll){clearTimeout(researchPoll);researchPoll=null}
   if(v.busy)researchPoll=setTimeout(()=>{if(currentView==='settings'&&settingsTab==='research')renderResearch()},2500);
-  const rows=reports.map(r=>`<tr><td><b>${esc(r.query)}</b><br><small class="txt-muted">${esc(r.summary||r.error||'')}</small></td><td>${esc(r.depth)}</td><td>${esc(taskStatusLabel(r.status))}</td><td>${esc(r.started)}</td><td>${((r.duration_ms||0)/1000).toFixed(1)}s</td><td>${r.has_report?`<button data-id="${esc(r.id)}" data-onclick="viewResearchFromButton()">查看</button> <button data-id="${esc(r.id)}" data-onclick="exportResearchFromButton()">导出</button> `:''}<button class="danger" data-id="${esc(r.id)}" data-onclick="deleteResearchFromButton()">删除</button></td></tr>`).join('')||'<tr><td colspan="6" class="txt-muted">还没有研究报告。点“新建研究”开始。</td></tr>';
-  c.innerHTML=`<div class="settings-card"><h2>深度研究 <small>${v.busy?'研究进行中':'空闲'}</small></h2><p class="help">后台用独立引擎搜索和抓取来源，生成带引用的 Markdown 报告；不会打断当前会话。研究过程只读，报告保存到本机。</p><div class="kb-tools"><button class="primary" data-onclick="openResearchModal()">新建研究</button><button data-onclick="openKnown('research')">打开报告目录</button></div><table class="usage-table"><thead><tr><th>问题 / 摘要</th><th>深度</th><th>状态</th><th>开始</th><th>耗时</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table><p id="researchMsg" class="settings-foot"></p></div>`;
+  const rows=reports.map(r=>`<tr><td><b>${esc(r.query)}</b><br><small class="txt-muted">${esc(r.summary||r.error||'')}</small></td><td>${esc(r.depth)}</td><td>${autoStatusPill(r.status)}</td><td>${esc(r.started)}</td><td>${((r.duration_ms||0)/1000).toFixed(1)}s</td><td>${r.has_report?`<button data-id="${esc(r.id)}" data-onclick="viewResearchFromButton()">查看</button> <button data-id="${esc(r.id)}" data-onclick="exportResearchFromButton()">导出</button> `:''}<button class="danger" data-id="${esc(r.id)}" data-onclick="deleteResearchFromButton()">删除</button></td></tr>`).join('')||'<tr><td colspan="6" class="txt-muted">还没有研究报告。点“新建研究”开始。</td></tr>';
+  c.innerHTML=`<div class="settings-card"><h2>深度研究 <small>${v.busy?'研究进行中':'空闲'}</small></h2><p class="help">后台用独立引擎搜索和抓取来源，生成带引用的 Markdown 报告；不会打断当前会话。研究过程只读，报告保存到本机。</p><div class="kb-tools"><button class="primary" data-onclick="openResearchModal()">新建研究</button><button data-onclick="openKnown('research')">打开报告目录</button></div><div class="table-wrap"><table class="usage-table"><thead><tr><th>问题 / 摘要</th><th>深度</th><th>状态</th><th>开始</th><th>耗时</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div><p id="researchMsg" class="settings-foot"></p></div>`;
   setMsgTo('researchMsg','');
 }
 function viewResearchFromButton(){return viewResearch(this.dataset.id)}
@@ -2343,9 +2487,24 @@ async function renderAssistants(){
       return assistantCard('i-globe',m.name,m.target,state,`${use}<button data-onclick="openSettingsTab('extensions')">管理</button>`);
     }).join('')||assistantCard('i-globe','还没有连接器','在扩展页安装文件系统、Git、SQLite 等 MCP 模板，或接入远程 MCP 服务。','',`<button data-onclick="openSettingsTab('extensions')">安装连接器</button>`);
     const builtinOnCount=builtin.filter(s=>s.enabled!==false).length;
-    c.innerHTML=`<div class="assist-hero"><h2>把重复的工作交给角色</h2><p>内置助理可按需启用或禁用；自定义专家从技能和子代理里来；连接器负责外部工具。</p></div><h2 class="assist-title">助理 <small>${builtinOnCount}/${builtin.length} 个内置技能已启用</small></h2><div class="assist-grid">${builtinCards}</div><h2 class="assist-title">专家 <small>${custom.length} 个自定义技能</small></h2><div class="assist-grid">${customCards}</div><h2 class="assist-title">子代理 <small>${agents.length} 个</small></h2><div class="assist-grid">${agentCards}</div><h2 class="assist-title">连接器 <small>MCP · ${mcp.length} 个</small></h2><div class="assist-grid">${mcpCards}</div>`;
+    c.innerHTML=`<div class="assist-hero"><h2>把重复的工作交给角色</h2><p>内置助理可按需启用或禁用；自定义专家从技能和子代理里来；连接器负责外部工具。</p></div><div class="seg-tabs" role="tablist" aria-label="助理分类"><button type="button" class="seg-tab" role="tab" data-assist-tab="all" data-onclick="setAssistFilter('all')">全部<span class="seg-badge">${builtin.length+custom.length+agents.length+mcp.length}</span></button><button type="button" class="seg-tab" role="tab" data-assist-tab="builtin" data-onclick="setAssistFilter('builtin')">内置助理<span class="seg-badge">${builtin.length}</span></button><button type="button" class="seg-tab" role="tab" data-assist-tab="skills" data-onclick="setAssistFilter('skills')">自定义技能<span class="seg-badge">${custom.length}</span></button><button type="button" class="seg-tab" role="tab" data-assist-tab="agents" data-onclick="setAssistFilter('agents')">子代理<span class="seg-badge">${agents.length}</span></button><button type="button" class="seg-tab" role="tab" data-assist-tab="mcp" data-onclick="setAssistFilter('mcp')">连接器<span class="seg-badge">${mcp.length}</span></button></div><div class="assist-group" data-assist-cat="builtin"><h2 class="assist-title">助理 <small>${builtinOnCount}/${builtin.length} 个内置技能已启用</small></h2><div class="assist-grid">${builtinCards}</div></div><div class="assist-group" data-assist-cat="skills"><h2 class="assist-title">专家 <small>${custom.length} 个自定义技能</small></h2><div class="assist-grid">${customCards}</div></div><div class="assist-group" data-assist-cat="agents"><h2 class="assist-title">子代理 <small>${agents.length} 个</small></h2><div class="assist-grid">${agentCards}</div></div><div class="assist-group" data-assist-cat="mcp"><h2 class="assist-title">连接器 <small>MCP · ${mcp.length} 个</small></h2><div class="assist-grid">${mcpCards}</div></div>`;
+    applyAssistFilter();
     setMsgTo('assistantMsg','');
   }catch(e){c.innerHTML='<div class="settings-card"><h2>助理与专家读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
+}
+function setAssistFilter(v){
+  assistFilter=(v==='builtin'||v==='skills'||v==='agents'||v==='mcp')?v:'all';
+  applyAssistFilter();
+}
+function applyAssistFilter(){
+  document.querySelectorAll('#assistantContent .assist-group[data-assist-cat]').forEach(g=>{
+    g.hidden=assistFilter!=='all'&&g.getAttribute('data-assist-cat')!==assistFilter;
+  });
+  document.querySelectorAll('#assistantContent .seg-tab[data-assist-tab]').forEach(b=>{
+    const on=b.getAttribute('data-assist-tab')===assistFilter;
+    b.classList.toggle('active',on);
+    b.setAttribute('aria-selected',on?'true':'false');
+  });
 }
 async function startAssistant(prompt){
   if(busy){showToast('正在生成，先停止当前任务',true);return}
@@ -2400,7 +2559,53 @@ async function submitAgent(){
   catch(e){if(err)err.textContent='保存失败：'+e}
 }
 
-async function renderExtensions(){const c=sectionTarget('extensionsContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取扩展…</div>';try{const [x,mcpTpl]=await Promise.all([window.extensions(),window.mcpTemplates()]);mcpCatalog=mcpTpl||[];const skills=(x.skills||[]).map(s=>{const on=s.enabled!==false;const tog=`<button data-onclick="toggleSkillUI('${esc(s.name)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>`;let copy='';if(s.scope!=='builtin'&&!s.readonly){if(s.scope==='project'){copy=`<button data-onclick="copySkillForm('${esc(s.name)}','global')">复制到全局</button>`}else{copy=`<button data-onclick="copySkillForm('${esc(s.name)}','project')">复制到项目</button>`}}const stLabel=on?'<span class="txt-accent2">已启用</span>':'<span class="txt-muted">已禁用</span>';return `<tr class="${on?'':'is-disabled'}"><td>${esc(s.name)}</td><td>${esc(s.scope)}</td><td>${stLabel}</td><td>${esc(s.desc)}</td><td><div class="settings-actions">${tog}${copy}</div></td></tr>`}).join('')||'<tr><td colspan="5" class="txt-muted">没有技能。</td></tr>';const agents=(x.agents||[]).map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.model||'inherit')}</td><td>${esc(a.desc)}</td><td>${esc(a.tools)}</td></tr>`).join('')||'<tr><td colspan="4" class="txt-muted">没有子代理定义。</td></tr>';const mcp=(x.mcp_config||[]).map(m=>{const st=(x.mcp_status||[]).find(s=>s.name===m.name);const state=!m.enabled?'停用':(!st?'未连接':(st.alive?('已连接 '+st.tools+' 工具'):'失败'));return `<tr><td>${esc(m.name)}</td><td>${esc(m.target)}</td><td>${esc(state)}</td><td>${esc(st&&st.err||'')}</td></tr>`}).join('')||'<tr><td colspan="4" class="txt-muted">未配置 MCP 服务。</td></tr>';const dev=(x.devices||[]).map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.created)}</td><td>${esc(d.last)}</td><td>${d.expired?'已过期':'有效'}</td></tr>`).join('')||'<tr><td colspan="4" class="txt-muted">没有已配对设备。</td></tr>';const tplOpts=mcpCatalog.map(t=>`<option value="${esc(t.id)}" ${t.installed?'disabled':''}>${esc(t.name)}${t.installed?'（已安装）':''}</option>`).join('');const mcpInstall=`<div class="settings-card"><h2>安装 MCP <small>模板</small></h2><div class="sgrid"><div class="sfield"><label>模板</label><select id="mcpTpl" data-onchange="renderMCPParams()">${tplOpts}</select></div></div><div id="mcpParams"></div><div class="settings-actions mt10" ><button class="primary" data-onclick="installMCPForm()">安装</button><span class="help" id="mcpInstallMsg"></span></div></div>`;const onCnt=(x.skills||[]).filter(s=>s.enabled!==false).length;c.innerHTML=`<div class="settings-card"><h2>技能 <small>${onCnt}/${(x.skills||[]).length} 个已启用</small></h2><table class="usage-table"><thead><tr><th>名称</th><th>范围</th><th>状态</th><th>说明</th><th>操作</th></tr></thead><tbody>${skills}</tbody></table></div><div class="settings-card"><h2>子代理 <small>${esc(x.agent_warn||'')}</small></h2><table class="usage-table"><thead><tr><th>名称</th><th>模型</th><th>说明</th><th>工具</th></tr></thead><tbody>${agents}</tbody></table></div><div class="settings-card"><h2>MCP 服务</h2><table class="usage-table"><thead><tr><th>名称</th><th>目标</th><th>状态</th><th>类型</th></tr></thead><tbody>${mcp}</tbody></table><div class="settings-actions mt10" ><button data-onclick="reloadMCPUI()">重连 MCP</button></div></div>${mcpInstall}<div class="settings-card"><h2>已配对设备</h2><table class="usage-table"><thead><tr><th>名称</th><th>配对</th><th>最后使用</th><th>状态</th></tr></thead><tbody>${dev}</tbody></table><p class="help mt10" >记忆条目：${x.memory||0}</p></div>`;renderMCPParams();setMsgTo('extensionsMsg','');renderPluginSection(c,x)}catch(e){c.innerHTML='<div class="settings-card"><h2>扩展读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
+function setExtSubTab(v){extSubTab=(v==='installed'||v==='skills'||v==='mcp')?v:'market';applyExtSubTab()}
+function applyExtSubTab(){
+  // 设置中心里的工具分区由 ensureToolSection 生成，只有 data-section 没有 id，不能只按 #extensionsContent 查。
+  const root=document.getElementById('extensionsContent')||document.querySelector('.settings-content[data-section="extensionsContent"]')||document;
+  root.querySelectorAll('.ext-panel[data-ext-panel]').forEach(p=>{p.hidden=p.getAttribute('data-ext-panel')!==extSubTab});
+  root.querySelectorAll('.seg-tab[data-ext-tab]').forEach(b=>{
+    const on=b.getAttribute('data-ext-tab')===extSubTab;
+    b.classList.toggle('active',on);
+    b.setAttribute('aria-selected',on?'true':'false');
+  });
+}
+async function renderExtensions(){
+  const c=sectionTarget('extensionsContent');if(!c)return;
+  c.innerHTML='<div class="settings-card">正在读取扩展…</div>';
+  try{
+    const [x,mcpTpl]=await Promise.all([window.extensions(),window.mcpTemplates()]);
+    mcpCatalog=mcpTpl||[];
+    const skills=(x.skills||[]).map(s=>{
+      const on=s.enabled!==false;
+      const tog=`<button data-onclick="toggleSkillUI('${esc(s.name)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>`;
+      let copy='';
+      if(s.scope!=='builtin'&&!s.readonly){
+        if(s.scope==='project'){copy=`<button data-onclick="copySkillForm('${esc(s.name)}','global')">复制到全局</button>`}
+        else{copy=`<button data-onclick="copySkillForm('${esc(s.name)}','project')">复制到项目</button>`}
+      }
+      const stLabel=on?'<span class="status-pill is-ok">已启用</span>':'<span class="status-pill is-muted">已禁用</span>';
+      return `<tr class="${on?'':'is-disabled'}"><td>${esc(s.name)}</td><td>${esc(s.scope)}</td><td>${stLabel}</td><td>${esc(s.desc)}</td><td><div class="settings-actions">${tog}${copy}</div></td></tr>`;
+    }).join('')||'<tr><td colspan="5" class="txt-muted">没有技能。</td></tr>';
+    const agents=(x.agents||[]).map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.model||'inherit')}</td><td>${esc(a.desc)}</td><td>${esc(a.tools)}</td></tr>`).join('')||'<tr><td colspan="4" class="txt-muted">没有子代理定义。</td></tr>';
+    const mcp=(x.mcp_config||[]).map(m=>{
+      const st=(x.mcp_status||[]).find(s=>s.name===m.name);
+      const cls=!m.enabled?'is-muted':(!st?'is-warn':(st.alive?'is-ok':'is-bad'));
+      const state=!m.enabled?'停用':(!st?'未连接':(st.alive?('已连接 '+st.tools+' 工具'):'失败'));
+      return `<tr><td>${esc(m.name)}</td><td>${esc(m.target)}</td><td><span class="status-pill ${cls}">${esc(state)}</span></td><td>${esc(st&&st.err||'')}</td></tr>`;
+    }).join('')||'<tr><td colspan="4" class="txt-muted">未配置 MCP 服务。</td></tr>';
+    const dev=(x.devices||[]).map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.created)}</td><td>${esc(d.last)}</td><td>${d.expired?'<span class="status-pill is-bad">已过期</span>':'<span class="status-pill is-ok">有效</span>'}</td></tr>`).join('')||'<tr><td colspan="4" class="txt-muted">没有已配对设备。</td></tr>';
+    const tplOpts=mcpCatalog.map(t=>`<option value="${esc(t.id)}" ${t.installed?'disabled':''}>${esc(t.name)}${t.installed?'（已安装）':''}</option>`).join('');
+    const mcpInstall=`<div class="settings-card"><h2>安装 MCP <small>模板</small></h2><div class="sgrid"><div class="sfield"><label>模板</label><select id="mcpTpl" data-onchange="renderMCPParams()">${tplOpts}</select></div></div><div id="mcpParams"></div><div class="settings-actions mt10" ><button class="primary" data-onclick="installMCPForm()">安装</button><span class="help" id="mcpInstallMsg"></span></div></div>`;
+    const onCnt=(x.skills||[]).filter(s=>s.enabled!==false).length;
+    const skillN=(x.skills||[]).length,agentN=(x.agents||[]).length,mcpN=(x.mcp_config||[]).length,instN=(x.plugins||[]).length,devN=(x.devices||[]).length;
+    c.innerHTML=`<div class="seg-tabs" role="tablist" aria-label="扩展分区"><button type="button" class="seg-tab" role="tab" data-ext-tab="market" data-onclick="setExtSubTab('market')">插件市场</button><button type="button" class="seg-tab" role="tab" data-ext-tab="installed" data-onclick="setExtSubTab('installed')">已装插件<span class="seg-badge">${instN}</span></button><button type="button" class="seg-tab" role="tab" data-ext-tab="skills" data-onclick="setExtSubTab('skills')">技能与子代理<span class="seg-badge">${skillN+agentN}</span></button><button type="button" class="seg-tab" role="tab" data-ext-tab="mcp" data-onclick="setExtSubTab('mcp')">MCP 与设备<span class="seg-badge">${mcpN+devN}</span></button></div><div class="ext-panel" data-ext-panel="market"><div id="extMarketPanel"></div></div><div class="ext-panel" data-ext-panel="installed"><div class="settings-card"><h2>已安装插件 <small>本地 ZIP / MCP</small></h2><p class="help">${esc(x.plugin_warning||'插件以当前用户权限运行，不是沙箱。')}</p><div id="extInstalledPanel"></div><div class="sgrid mt10"><div class="sfield"><label>本地插件 ZIP</label><input id="pluginZipPath" placeholder="C:\\path\\plugin.zip"></div></div><div class="settings-actions"><button class="primary" data-onclick="pluginPreviewForm()">预览安装</button><span class="help" id="pluginMsg"></span></div><div id="pluginPreviewBox"></div></div></div><div class="ext-panel" data-ext-panel="skills"><div class="settings-card"><h2>技能 <small>${onCnt}/${skillN} 个已启用</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>范围</th><th>状态</th><th>说明</th><th>操作</th></tr></thead><tbody>${skills}</tbody></table></div></div><div class="settings-card"><h2>子代理 <small>${esc(x.agent_warn||'')}</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>模型</th><th>说明</th><th>工具</th></tr></thead><tbody>${agents}</tbody></table></div></div></div><div class="ext-panel" data-ext-panel="mcp"><div class="settings-card"><h2>MCP 服务</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>目标</th><th>状态</th><th>错误</th></tr></thead><tbody>${mcp}</tbody></table></div><div class="settings-actions mt10" ><button data-onclick="reloadMCPUI()">重连 MCP</button></div></div>${mcpInstall}<div class="settings-card"><h2>已配对设备 <small>${devN} 个</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>配对</th><th>最后使用</th><th>状态</th></tr></thead><tbody>${dev}</tbody></table></div><p class="help mt10" >记忆条目：${x.memory||0}</p></div></div>`;
+    renderMCPParams();
+    setMsgTo('extensionsMsg','');
+    renderPluginSection(c,x);
+    applyExtSubTab();
+  }catch(e){c.innerHTML='<div class="settings-card"><h2>扩展读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
+}
 
 let pluginPendingZip='', pluginMarketData={}, pluginMarketQuery='', pluginMarketInstalling='', pluginMarketAutoChecked=false, pluginPreviewTarget=null, pluginPreviewBlocked=false, pluginPreviewWasm=false;
 function renderPluginSection(host,x){
@@ -2408,18 +2613,20 @@ function renderPluginSection(host,x){
  const rows=list.map(p=>{
   const on=p.enabled;
   const perms=p.permission_summary||'未声明额外权限';
-  const verified=p.verified?'<span class="txt-accent2">清单已签名</span>':'<span class="txt-bad">未验证来源</span>';
+  const verified=p.verified?'<span class="status-pill is-ok">清单已签名</span>':'<span class="status-pill is-warn">未验证来源</span>';
   const state=on?(p.connected?('已连接 '+p.tools+' 工具'):'已启用 / 未连接'):'已禁用';
+  const statePill=`<span class="status-pill ${on?(p.connected?'is-ok':'is-warn'):'is-muted'}">${esc(state)}</span>`;
   const err=p.error?'<div class="help txt-bad">'+esc(p.error)+'</div>':'';
   const lastErr=p.last_error?'<div class="help txt-bad">最近错误'+(p.last_error_stage?' ['+esc(p.last_error_stage)+']':'')+'：'+esc(p.last_error)+' · '+esc(p.last_error_at||'')+'</div>':'';
   const rollback=p.previous?`<button data-onclick="pluginRollbackForm('${esc(p.id)}')">回滚 v${esc(p.previous)}</button>`:'';
-  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)} · ${esc(p.version)}</div></td><td>${verified}<div class="help">${esc(p.pubkey_fp||'')}${p.verified?' · 签名仅覆盖清单':''}</div></td><td>${esc(perms)}</td><td>${esc(state)}${err}${lastErr}</td><td><div class="settings-actions"><button data-onclick="pluginToggleForm('${esc(p.id)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>${rollback}<button data-onclick="pluginUninstallForm('${esc(p.id)}')">卸载</button></div></td></tr>`;
+  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)} · ${esc(p.version)}</div></td><td>${verified}<div class="help">${esc(p.pubkey_fp||'')}${p.verified?' · 签名仅覆盖清单':''}</div></td><td>${esc(perms)}</td><td>${statePill}${err}${lastErr}</td><td><div class="settings-actions"><button data-onclick="pluginToggleForm('${esc(p.id)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>${rollback}<button data-onclick="pluginUninstallForm('${esc(p.id)}')">卸载</button></div></td></tr>`;
  }).join('')||'<tr><td colspan="5" class="txt-muted">还没有安装插件。</td></tr>';
- const card=document.createElement('div');
- card.className='settings-card';
- card.innerHTML=`<h2>工具插件 <small>本地 ZIP / MCP</small></h2><p class="help">${esc(x.plugin_warning||'插件以当前用户权限运行，不是沙箱。')}</p><table class="usage-table"><thead><tr><th>插件</th><th>来源</th><th>权限</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table><div class="sgrid mt10"><div class="sfield"><label>本地插件 ZIP</label><input id="pluginZipPath" placeholder="C:\\path\\plugin.zip"></div></div><div class="settings-actions"><button class="primary" data-onclick="pluginPreviewForm()">预览安装</button><span class="help" id="pluginMsg"></span></div><div id="pluginPreviewBox"></div>`;
- host.appendChild(card);
- host.appendChild(pluginMarketCard(x.plugin_market||{}));
+ const installed=$('extInstalledPanel');
+ if(installed){
+  installed.innerHTML=`<div class="table-wrap"><table class="usage-table"><thead><tr><th>插件</th><th>来源</th><th>权限</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+ }
+ const market=$('extMarketPanel');
+ if(market){market.replaceChildren(pluginMarketCard(x.plugin_market||{}))}
  renderPluginMarketList();
  if(!pluginMarketAutoChecked&&pluginMarketData.url&&!(pluginMarketData.status&&pluginMarketData.status.fetched_at)&&typeof window.probeStay!=='function'){
    pluginMarketAutoChecked=true;
@@ -2457,17 +2664,17 @@ async function pluginInstallConfirm(){
 }
 async function pluginToggleForm(id,enable){
  try{
-  if(enable){const pv=await window.pluginEnablePreview(id);const blocked=[].concat(pv.dependency_issues||[],pv.runtime_issues||[]);if(blocked.length){setMsgTo('pluginMsg','无法启用：'+blocked.join('；'),'bad');return}const caps=(pv.capabilities||[]).join('、');const hosts=(pv.http_hosts||[]).join('、');const wasmInfo=pv.wasm?`\n\nWASM 能力：${caps||'无额外能力'}${hosts?`\nHTTP 白名单：${hosts}`:''}\n注意：WASM 沙箱只限制模块代码。`:'';const ok=window.confirm(`启用 ${pv.name} v${pv.version}？\n\n权限：${pv.permission_summary}${wasmInfo}\n\n${pv.warning}`);if(!ok)return}
+  if(enable){const pv=await window.pluginEnablePreview(id);const blocked=[].concat(pv.dependency_issues||[],pv.runtime_issues||[]);if(blocked.length){setMsgTo('pluginMsg','无法启用：'+blocked.join('；'),'bad');return}const caps=(pv.capabilities||[]).join('、');const hosts=(pv.http_hosts||[]).join('、');const wasmInfo=pv.wasm?`\n\nWASM 能力：${caps||'无额外能力'}${hosts?`\nHTTP 白名单：${hosts}`:''}\n注意：WASM 沙箱只限制模块代码。`:'';const ok=await openConfirmModal('启用插件 '+pv.name+' v'+pv.version,`权限：${pv.permission_summary}${wasmInfo}\n\n${pv.warning}`,'启用');if(!ok)return}
   await window.pluginToggle(id,enable);await renderExtensions();
  }catch(e){setMsgTo('pluginMsg','操作失败：'+e,'bad')}
 }
 async function pluginUninstallForm(id){
- try{if(!window.confirm('卸载插件 '+id+'？插件目录与配置记录都会被删除。'))return;await window.pluginUninstall(id);await renderExtensions()}
+ try{if(!await openConfirmModal('卸载插件','卸载插件 '+id+'？插件目录与配置记录都会被删除。','卸载'))return;await window.pluginUninstall(id);await renderExtensions()}
  catch(e){setMsgTo('pluginMsg','卸载失败：'+e,'bad')}
 }
 async function pluginRollbackForm(id){
  try{
-  if(!window.confirm('回滚插件 '+id+' 到上一版？当前版本会保留为回滚目标。'))return;
+  if(!await openConfirmModal('回滚插件','回滚插件 '+id+' 到上一版？当前版本会保留为回滚目标。','回滚'))return;
   setMsgTo('pluginMsg','正在回滚…','');
   await window.pluginRollback(id);
   setMsgTo('pluginMsg','已回滚','ok');
@@ -2517,9 +2724,9 @@ function renderPluginMarketList(){
   else if(depIssues.length){state='依赖不满足';action='<button disabled title="'+esc(depIssues.join('；'))+'">依赖不满足</button>'}
   else if(pluginMarketInstalling){state=pluginMarketInstalling===p.id?'正在安装…':'等待其他安装';action='<button disabled>'+(pluginMarketInstalling===p.id?'安装中…':'等待')+'</button>'}
   else{state='可安装';action=`<button class="primary" data-onclick="pluginMarketPreviewForm('${esc(p.id)}','${esc(latest)}')">安装</button>`}
-  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)}${latest?' · v'+esc(latest):''}${esc(deps)}</div>${depBlock}${lastErr}</td><td>${esc(p.summary||'')}</td><td>${esc(perms)}</td><td>${esc(p.author||'')}</td><td>${esc(state)}</td><td>${action}</td></tr>`;
+  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)}${latest?' · v'+esc(latest):''}${esc(deps)}</div>${depBlock}${lastErr}</td><td>${esc(p.summary||'')}</td><td>${esc(perms)}</td><td>${esc(p.author||'')}</td><td>${statusPillText(state)}</td><td>${action}</td></tr>`;
  }).join('');
- box.innerHTML=`<table class="usage-table"><thead><tr><th>插件</th><th>说明</th><th>权限</th><th>作者</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table>`;
+ box.innerHTML=`<div class="table-wrap"><table class="usage-table"><thead><tr><th>插件</th><th>说明</th><th>权限</th><th>作者</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function filterPluginMarket(){const el=$('pluginMarketSearch');pluginMarketQuery=el?el.value:'';renderPluginMarketList()}
 async function pluginMarketSaveCheck(){
@@ -2625,9 +2832,9 @@ async function toggleSkillUI(name,enabled){
 }
 function taskFailCardHTML(list){
   const rows=(list||[]).map(t=>`<tr><td>${esc(t.started)}</td><td>${esc(t.title)}</td><td>${esc(taskStatusLabel(t.status))}</td><td>${esc(t.error||'')}</td></tr>`).join('')||'<tr><td colspan="4" class="txt-muted">没有失败的后台任务。</td></tr>';
-  return `<div class="settings-card"><h2>后台任务失败</h2><table class="usage-table"><thead><tr><th>时间</th><th>任务</th><th>状态</th><th>原因</th></tr></thead><tbody>${rows}</tbody></table><div class="settings-actions mt10"><button data-onclick="showView('automation')">打开自动化</button></div></div>`;
+  return `<div class="settings-card"><h2>后台任务失败</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>时间</th><th>任务</th><th>状态</th><th>原因</th></tr></thead><tbody>${rows}</tbody></table></div><div class="settings-actions mt10"><button data-onclick="showView('automation')">打开自动化</button></div></div>`;
 }
-async function renderNotices(){const c=sectionTarget('noticesContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取通知…</div>';try{const n=await window.notices()||{};const crashes=(n.crashes||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${fmtNum(x.size)} B</td><td>${esc(x.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">没有异常报告。</td></tr>';c.innerHTML=`<div class="settings-card"><h2>启动与配置</h2>${n.startup?`<p class="help txt-bad" >${esc(n.startup)}</p>`:'<p class="help">没有未处理的启动恢复提示。</p>'}${n.config_error?`<p class="help txt-bad" >配置错误：${esc(n.config_error)}</p>`:''}</div>${taskFailCardHTML(n.task_failures||[])}${updateCardHTML()}<div class="settings-card"><h2>异常报告</h2><table class="usage-table"><thead><tr><th>文件</th><th>大小</th><th>时间</th></tr></thead><tbody>${crashes}</tbody></table><div class="settings-actions mt10" ><button class="primary" data-onclick="exportDiagnosticsUI()">导出诊断包</button><label class="check"><input id="diagDump" type="checkbox" checked>包含 minidump（可能含内存片段）</label><button data-onclick="openKnown('crash')">打开报告目录</button><button data-onclick="openKnown('logs')">打开日志</button></div><p id="noticesMsg" class="settings-foot"></p></div>`;setMsgTo('noticesMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>通知读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}async function exportDiagnosticsUI(){const dump=!!($('diagDump')&&$('diagDump').checked);setMsgTo('noticesMsg','正在导出诊断包…');try{const p=await window.exportDiagnostics(dump);setMsgTo('noticesMsg','已导出：'+p+'（已打开所在目录）','ok')}catch(e){setMsgTo('noticesMsg','导出失败：'+e,'bad')}}
+async function renderNotices(){const c=sectionTarget('noticesContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取通知…</div>';try{const n=await window.notices()||{};const crashes=(n.crashes||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${fmtNum(x.size)} B</td><td>${esc(x.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">没有异常报告。</td></tr>';c.innerHTML=`<div class="settings-card"><h2>启动与配置</h2>${n.startup?`<p class="help txt-bad" >${esc(n.startup)}</p>`:'<p class="help">没有未处理的启动恢复提示。</p>'}${n.config_error?`<p class="help txt-bad" >配置错误：${esc(n.config_error)}</p>`:''}</div>${taskFailCardHTML(n.task_failures||[])}${updateCardHTML()}<div class="settings-card"><h2>异常报告</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>文件</th><th>大小</th><th>时间</th></tr></thead><tbody>${crashes}</tbody></table></div><div class="settings-actions mt10" ><button class="primary" data-onclick="exportDiagnosticsUI()">导出诊断包</button><label class="check"><input id="diagDump" type="checkbox" checked>包含 minidump（可能含内存片段）</label><button data-onclick="openKnown('crash')">打开报告目录</button><button data-onclick="openKnown('logs')">打开日志</button></div><p id="noticesMsg" class="settings-foot"></p></div>`;setMsgTo('noticesMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>通知读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}async function exportDiagnosticsUI(){const dump=!!($('diagDump')&&$('diagDump').checked);setMsgTo('noticesMsg','正在导出诊断包…');try{const p=await window.exportDiagnostics(dump);setMsgTo('noticesMsg','已导出：'+p+'（已打开所在目录）','ok')}catch(e){setMsgTo('noticesMsg','导出失败：'+e,'bad')}}
 function updateCardHTML(){const u=updateInfo||{};let action='<button data-onclick="checkUpdateUI()">检查更新</button><button data-onclick="importLocalUpdateUI()">导入本地更新包</button>';if(u.newer&&!u.staged&&u.install_dir_writable!==false)action+='<button class="primary" data-onclick="downloadUpdateUI()">下载更新</button>';if(u.staged&&u.install_dir_writable!==false){if(u.confirmInstall){action+='<button class="primary" data-onclick="installUpdateUI(true)">确认安装并重启</button><button data-onclick="cancelUpdateInstall()">取消</button>'}else{action+='<button class="primary" data-onclick="installUpdateUI()">安装并重启</button>'}}let msg='';if(u.checking)msg='正在检查…';else if(u.downloading)msg='正在下载并校验更新包…';else if(u.installing)msg='正在退出并安装，程序会自动重启…';else if(u.error)msg='<span class="txt-bad">'+esc(u.error)+'</span>';else if(u.staged)msg='版本 '+(u.version||'本地包')+' 已校验就绪，可以安装。';else if(u.newer)msg='发现新版本 '+(u.version||'')+'。';else if(u.checked)msg='当前已是最新版本。';const help=u.install_dir_writable===false?'当前程序目录不可写（通常是“所有用户”安装或只读介质），请使用新版安装包升级。':'更新包会校验 SHA256/签名或架构；纯内网可导入本地 .exe/.zip 更新包。安装会关闭当前程序并自动重启。';return `<div class="settings-card" id="updateCard"><h2>更新</h2><div class="settings-actions">${action}<span class="help">${msg}</span></div><p class="help">${help}</p></div>`}
 async function importLocalUpdateUI(){try{const r=await window.importLocalUpdate()||{};if(r.canceled)return;updateInfo=Object.assign({},updateInfo,{staged:true,version:r.file||'本地包',error:''});refreshUpdateCard();showToast('已导入更新包：'+(r.file||''))}catch(e){updateInfo=Object.assign({},updateInfo,{error:'导入失败：'+e});refreshUpdateCard();showToast('导入失败：'+e,true)}}
 function refreshUpdateCard(){const c=$('updateCard');if(c)c.outerHTML=updateCardHTML()}
@@ -2638,7 +2845,7 @@ async function installUpdateUI(confirmed){if(!updateInfo||!updateInfo.staged)ret
 async function renderCompare(left,right){const c=sectionTarget('compareContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取会话…</div>';try{const d=await window.compareSessions(left||'',right||'')||{};const opts=(d.sessions||[]).map(s=>`<option value="${esc(s.id)}" ${s.id===(left||d.active)?'selected':''}>${esc(s.title||'新会话')} · ${esc(s.updated)}</option>`).join('');const rightID=right||(d.right&&d.right.id)||'';const optsR=(d.sessions||[]).map(s=>`<option value="${esc(s.id)}" ${s.id===rightID?'selected':''}>${esc(s.title||'新会话')} · ${esc(s.updated)}</option>`).join('');const pane=(x,label)=>{if(!x)return `<div class="settings-card compare-col"><h2>${label}</h2><p class="help">没有选择会话。</p></div>`;const msgs=(x.messages||[]).map(m=>`<div class="compare-msg"><b>${esc(m.role)}</b>${esc(m.text)}</div>`).join('')||'<p class="help">空会话。</p>';return `<div class="settings-card compare-col"><h2>${esc(x.title||'新会话')} <small>${esc(label)}</small></h2>${msgs}</div>`};c.innerHTML=`<div class="settings-card"><div class="sgrid"><div class="sfield"><label>左侧会话</label><select id="cmpLeft">${opts}</select></div><div class="sfield"><label>右侧会话</label><select id="cmpRight">${optsR}</select></div></div><div class="settings-actions mt10" ><button class="primary" data-onclick="cmpLoad()">比较</button></div></div><div class="compare-grid">${pane(d.left,'左侧')}${pane(d.right,'右侧')}</div>`}catch(e){c.innerHTML='<div class="settings-card"><h2>会话读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
 async function cmpLoad(){const l=$('cmpLeft')?$('cmpLeft').value:'';const r=$('cmpRight')?$('cmpRight').value:'';await renderCompare(l,r)}
 function qrHTML(q){if(!q||!q.length)return '';return `<div class="qr">${q.map(row=>`<div class="qrrow">${row.map(on=>`<div class="qrcell ${on?'on':'off'}"></div>`).join('')}</div>`).join('')}</div>`}
-async function renderRemote(){const c=sectionTarget('remoteContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取远程指挥台…</div>';try{const r=await window.remoteState()||{};const btn=r.running?`<button data-onclick="remoteAction('remoteStop')">停止指挥台</button>`:`<button class="primary" data-onclick="remoteAction('remoteStart')">启动指挥台</button>`;const info=r.running?`<div class="sgrid"><div class="sfield"><label>地址</label><div class="aboutline">${esc(r.url)}</div></div><div class="sfield"><label>配对码</label><div class="aboutline stat-code" >${esc(r.code)}</div></div><div class="sfield"><label>配对链接</label><div class="aboutline">${esc(r.pair)}</div></div></div><p class="help">手机与电脑需在同一局域网；高危操作仍会回到电脑前的 WebView2 确认框。</p>${qrHTML(r.qr)}`:`<p class="help">当前未启动。配置端口 ${r.port}，监听范围：${r.lan?'局域网':'仅本机'}，协议：${r.https?'HTTPS':'HTTP'}。</p>`;c.innerHTML=`<div class="settings-card"><h2>远程指挥台 <small>${r.running?'运行中':'已停止'}</small></h2>${info}<div class="settings-actions mt12" >${btn}</div></div><div class="settings-card"><h2>安全边界</h2><p class="help">远程端只能查看状态、发送一句话、停止任务；不能直接改配置或绕过电脑端审批。默认关闭，开启前确认 Wi-Fi 与防火墙环境。</p></div>`;setMsgTo('remoteMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>远程状态读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
+async function renderRemote(){const c=sectionTarget('remoteContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取远程指挥台…</div>';try{const r=await window.remoteState()||{};const btn=r.running?`<button data-onclick="remoteAction('remoteStop')">停止指挥台</button>`:`<button class="primary" data-onclick="remoteAction('remoteStart')">启动指挥台</button>`;const info=r.running?`<div class="sgrid"><div class="sfield"><label>地址</label><div class="aboutline">${esc(r.url)}</div></div><div class="sfield"><label>配对码</label><div class="aboutline stat-code" >${esc(r.code)}</div></div><div class="sfield"><label>配对链接</label><div class="aboutline">${esc(r.pair)}</div></div></div><p class="help">手机与电脑需在同一局域网；高危操作仍会回到电脑前的 WebView2 确认框。</p>${qrHTML(r.qr)}`:`<p class="help">当前未启动。配置端口 ${r.port}，监听范围：${r.lan?'局域网':'仅本机'}，协议：${r.https?'HTTPS':'HTTP'}。</p>`;c.innerHTML=`<div class="settings-card"><h2>远程指挥台 <small>${r.running?'运行中':'已停止'}</small></h2>${info}<div class="settings-actions mt12" >${btn}<button data-onclick="openSettingsTab('network')">修改端口与监听设置</button></div></div><div class="settings-card"><h2>安全边界</h2><p class="help">远程端只能查看状态、发送一句话、停止任务；不能直接改配置或绕过电脑端审批。默认关闭，开启前确认 Wi-Fi 与防火墙环境。</p></div>`;setMsgTo('remoteMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>远程状态读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
 async function remoteAction(name){try{const r=await window[name]();setMsgTo('remoteMsg','');await renderRemote();if(r&&r.running)setMsgTo('remoteMsg','指挥台已启动：'+r.pair,'ok')}catch(e){setMsgTo('remoteMsg','操作失败：'+e,'bad')}}
 async function renderBrowser(){
   const c=sectionTarget('browserContent');if(!c)return;
@@ -2650,7 +2857,7 @@ async function renderBrowser(){
     const profText=b.profile_exists?'已保存本机登录态':'尚无保存的登录态';
     c.innerHTML=`
       <div class="settings-card">
-        <h2>运行状态 <small>${esc(stateText)}</small></h2>
+        <h2>运行状态 <span class="status-pill ${b.login_open?'is-accent':(b.running?'is-ok':'is-muted')}">${esc(stateText)}</span></h2>
         <div class="sgrid">
           <div class="sfield"><label>可用引擎</label><div class="aboutline">${esc(b.engine_detected||'未知')}</div></div>
           <div class="sfield"><label>登录态目录</label><div class="aboutline">${esc(profText)} · ${esc(b.profile_dir||'')}</div></div>
@@ -2672,8 +2879,6 @@ async function renderBrowser(){
       <div class="settings-card">
         <h2>内网抓取与安全设置</h2>
         <div class="sgrid">
-          <div class="sfield"><label><input id="b_enabled" type="checkbox" ${b.enabled?'checked':''}> 启用浏览器自动化（给模型开放 browser_* 工具）</label></div>
-          <div class="sfield"><label><input id="b_shot" type="checkbox" ${b.screenshot_default?'checked':''}> 默认附带页面截图（纯文本模型请保持关闭，省 Token）</label></div>
           <div class="sfield">
             <label for="b_mode">操作模式</label>
             <select id="b_mode">
@@ -2692,21 +2897,30 @@ async function renderBrowser(){
               <option value="cdp_url" ${b.engine==='cdp_url'?'selected':''}>连接已有本机 CDP 端口</option>
             </select>
           </div>
-          <div class="sfield">
-            <label for="b_idle">空闲自动关闭（秒，60~3600）</label>
-            <input id="b_idle" type="number" min="60" max="3600" value="${esc(String(b.idle_timeout_sec||300))}">
-          </div>
-          <div class="sfield"><label><input id="b_blockPost" type="checkbox" ${b.block_post_in_readonly?'checked':''}> 严格只读：额外拦截所有 HTTP POST（若内网查询/翻页依赖 POST 请勿勾选）</label></div>
-          <div class="sfield"><label><input id="b_ignoreCert" type="checkbox" ${b.ignore_cert_errors?'checked':''}> 允许白名单内网忽略 HTTPS 证书错误（自签/私有 CA）</label></div>
-          <div class="sfield">
-            <label for="b_exe">自定义 Chrome/Edge 路径（可选）</label>
-            <input id="b_exe" placeholder="留空自动检测" value="${esc(b.executable_path||'')}">
-          </div>
-          <div class="sfield">
-            <label for="b_cdp">本机 CDP 地址（仅引擎为“已有 CDP 端口”时使用）</label>
-            <input id="b_cdp" placeholder="http://127.0.0.1:9222" value="${esc(b.cdp_url||'')}">
-          </div>
         </div>
+        <div class="sgrid mt12">
+          <label class="check"><input id="b_enabled" type="checkbox" ${b.enabled?'checked':''}> 启用浏览器自动化（给模型开放 browser_* 工具）</label>
+          <label class="check"><input id="b_shot" type="checkbox" ${b.screenshot_default?'checked':''}> 默认附带页面截图（纯文本模型请保持关闭，省 Token）</label>
+          <label class="check"><input id="b_blockPost" type="checkbox" ${b.block_post_in_readonly?'checked':''}> 严格只读：额外拦截所有 HTTP POST（若内网查询/翻页依赖 POST 请勿勾选）</label>
+          <label class="check"><input id="b_ignoreCert" type="checkbox" ${b.ignore_cert_errors?'checked':''}> 允许白名单内网忽略 HTTPS 证书错误（自签/私有 CA）</label>
+        </div>
+        <details class="settings-advanced">
+          <summary>高级 · 空闲超时、自定义浏览器路径与本机 CDP 地址</summary>
+          <div class="sgrid">
+            <div class="sfield">
+              <label for="b_idle">空闲自动关闭（秒，60~3600）</label>
+              <input id="b_idle" type="number" min="60" max="3600" value="${esc(String(b.idle_timeout_sec||300))}">
+            </div>
+            <div class="sfield">
+              <label for="b_exe">自定义 Chrome/Edge 路径（可选）</label>
+              <input id="b_exe" placeholder="留空自动检测" value="${esc(b.executable_path||'')}">
+            </div>
+            <div class="sfield">
+              <label for="b_cdp">本机 CDP 地址（仅引擎为“已有 CDP 端口”时使用）</label>
+              <input id="b_cdp" placeholder="http://127.0.0.1:9222" value="${esc(b.cdp_url||'')}">
+            </div>
+          </div>
+        </details>
         <div class="sfield mt12">
           <label for="b_hosts">内网域名 / 网段白名单（每行或逗号分隔；未配置时禁止访问任何网页）</label>
           <textarea id="b_hosts" rows="4" placeholder="oa.corp.local&#10;*.dev.local&#10;10.20.*&#10;192.168.10.0/24">${esc(hosts)}</textarea>
@@ -2840,10 +3054,10 @@ function sectionTarget(id){return currentView==='settings'?ensureToolSection(id)
   const title=tool?tool.title:(SETTINGS_TITLES[settingsTab]||'设置');
   if($('settingsTitle'))$('settingsTitle').textContent=title;
   const sub=$('settingsSub');
-  if(sub)sub.textContent=tool?'读取当前状态；此分区无需保存':(SETTINGS_SUBS[settingsTab]||'模型、上下文、界面、安全、网络与工具');
+  if(sub)sub.textContent=tool?(tool.sub||'读取当前状态；此分区无需保存'):(SETTINGS_SUBS[settingsTab]||'模型、上下文、界面、安全、网络与工具');
   document.querySelectorAll('.snavitem').forEach(b=>b.classList.toggle('active',b.dataset.tab===settingsTab))
 }
-function renderSettings(){const c=$('settingsContent');if(!c)return;const tool=TOOL_SETTINGS[settingsTab];updateSettingsActions(tool);updateDirtyUI();setMsg('');if(tool){c.replaceChildren(ensureToolSection(tool.content));tool.render();return}if(!appSettings||!appSettings.providers){c.innerHTML='<div class="settings-card">设置加载失败。</div>';return}switch(settingsTab){case 'look':c.innerHTML=settingsLookHTML();break;case 'perm':c.innerHTML=settingsPermHTML();break;case 'network':c.innerHTML=settingsNetworkHTML();break;case 'budget':c.innerHTML=settingsBudgetHTML();break;case 'auto':c.innerHTML=settingsAutoHTML();break;case 'tools':c.innerHTML=settingsToolsHTML();break;default:c.innerHTML=settingsModelHTML();populateSettingsModels()}}function refreshSettingsSection(){renderSettings()}
+function renderSettings(){const c=$('settingsContent');if(!c)return;const tool=TOOL_SETTINGS[settingsTab];updateSettingsActions(tool);updateDirtyUI();setMsg('');if(tool){c.replaceChildren(ensureToolSection(tool.content));tool.render();return}if(!appSettings||!appSettings.providers){c.innerHTML='<div class="settings-card">设置加载失败。</div>';return}switch(settingsTab){case 'look':c.innerHTML=settingsLookHTML();syncThemeCards();break;case 'perm':c.innerHTML=settingsPermHTML();break;case 'network':c.innerHTML=settingsNetworkHTML();break;case 'budget':c.innerHTML=settingsBudgetHTML();break;case 'auto':c.innerHTML=settingsAutoHTML();break;case 'tools':c.innerHTML=settingsToolsHTML();break;default:c.innerHTML=settingsModelHTML();populateSettingsModels()}}function refreshSettingsSection(){renderSettings()}
 function collectProviderModels(){const providers=appSettings.providers||[];const pid=($('s_provider')&&$('s_provider').value)||appSettings.provider_id;const active=providers.find(p=>p.id===pid)||providers[0];const list=[];for(const m of [...(active&&active.models||[]),appState.model,active&&active.model]){if(m&&!list.includes(m))list.push(m)}return list}
 function runtimeModelValue(){return appState.model||(appSettings&&appSettings.model)||''}
 function runtimeEffortValue(){return appState.reasoning_effort||(appSettings&&appSettings.reasoning_effort)||'auto'}
@@ -2854,14 +3068,14 @@ function populateRuntime(){
   const eff=runtimeEffortValue();
   const short=model?(model.indexOf('/')>=0?model.slice(model.lastIndexOf('/')+1):model):'未配置模型';
   const lab=$('runtimeChipLabel');
-  if(lab)lab.textContent=short+' · 思考'+(EFFORT_LABELS[eff]||'自动');
+  if(lab)lab.textContent=short+' · '+(EFFORT_LABELS[eff]||'自动');
   chip.title=model?('当前模型：'+model+' · 点击切换模型与思考强度'):'未配置模型 · 点击查看';
   if(runtimeMenuOpen)renderRuntimeMenu();
 }
 function toggleRuntimeMenu(){
   const m=$('runtimeMenu');if(!m)return;
   if(!m.hidden){closeRuntimeMenu();return}
-  closeGroupMenu();closeAssist();closeNotices();closeAttachMenu();
+  closePermMenu();closeGroupMenu();closeAssist();closeNotices();closeAttachMenu();
   runtimeMenuOpen=true;m.hidden=false;
   const f=$('runtimeModelFilter');if(f)f.value='';
   renderRuntimeMenu();
@@ -3089,7 +3303,7 @@ async function refreshModelsUI(){
 function addHook(){captureSettings();const ev=gv('hook_event','post_tool'),m=gv('hook_match','*').trim()||'*',cmd=gv('hook_cmd','').trim();if(!cmd){setMsg('钩子命令不能为空','bad');return}appSettings.hooks=appSettings.hooks||[];appSettings.hooks.push({event:ev,match:m,command:cmd,timeout:30});renderSettings();markSettingsDirty();setMsg('已添加钩子，保存设置后生效','ok')}
 function removeHook(i){captureSettings();if(!appSettings.hooks)return;appSettings.hooks.splice(i,1);markSettingsDirty();renderSettings()}
 async function saveSettingsForm(){captureSettings();const payload=Object.assign({},appSettings,{hooks:appSettings.hooks||[]});try{const st=await window.saveSettings(payload);appSettings=await window.settings()||appSettings;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);clearSettingsDirty();renderSettings();const msg=(st&&st.pending_settings)?'设置已保存，将在下一条消息开始时生效（当前任务不受影响）':((st&&st.restarted===false)?'已保存（未重启引擎，立即生效）':'设置已保存。注意：当前会话已重建。');setMsg(msg,'ok');showToast(msg);return true}catch(e){setMsg('保存失败：'+e,'bad');return false}}
-async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};resetSettingsBaseline();const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(st.running||st.last_error)restoreSessionLive(st);else if(!st.ready)setStatus(st.note||'模型尚未配置');else setStatus('');showView('chat');refreshIdleTelemetry();refreshBell();refreshTaskBoard();syncFullscreenState();const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();openSettingsTab('perm')})}catch(e){setStatus('初始化失败：'+e)}}
+async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};resetSettingsBaseline();const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(st.running||st.last_error)restoreSessionLive(st);else if(!st.ready)setStatus(st.note||'模型尚未配置');else setStatus('');showView('chat');refreshIdleTelemetry();refreshBell();refreshTaskBoard();syncFullscreenState();const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();closePermMenu();openSettingsTab('perm')})}catch(e){setStatus('初始化失败：'+e)}}
 async function newSession(groupName){
   if(!(await guardDirty(()=>{})))return appState;
   try{
@@ -3141,7 +3355,7 @@ function clearAttachments(){
 function toggleAttachMenu(){
   const m=$('attachMenu');if(!m)return;
   if(!m.hidden){closeAttachMenu();return}
-  closeGroupMenu();closeRuntimeMenu();closeAssist();closeNotices();
+  closePermMenu();closeGroupMenu();closeRuntimeMenu();closeAssist();closeNotices();
   m.hidden=false;
   const b=$('attachBtn');if(b){b.classList.add('open');b.setAttribute('aria-expanded','true')}
 }
@@ -3267,7 +3481,7 @@ function assistOpen(){const p=$('assistPanel');return !!(p&&!p.hidden&&assistIte
 async function updateAssist(){
   const q=assistQuery();
   if(!q){closeAssist();return}
-  closeGroupMenu();
+  closePermMenu();closeGroupMenu();
   const seq=++assistSeq;
   assistMode=q.marker;assistStart=q.start;
   const data=await ensureContextData();
@@ -3568,30 +3782,31 @@ function closeOnboard(openSettings){
 }
 function paletteCommands(){
   return [
-    {label:'新建会话',hint:'新会话',run:()=>newSession()},
-    {label:'对话',hint:'返回当前会话',run:()=>showView('chat')},
-    {label:'复制最后一条回答',hint:'不用鼠标选中',run:()=>copyLastAnswer()},
-    {label:'切换主题',hint:'浅色 / 深色 / 高对比',run:()=>cycleTheme()},
-    {label:'助理与专家',hint:'技能 / 子代理 / MCP',run:()=>showView('assistants')},
-    {label:'自动化',hint:'定时任务 / 目录守护',run:()=>showView('automation')},
-    {label:'设置 · 模型与上下文',hint:'端点 / Key / 模型',run:()=>openSettingsTab('model')},
-    {label:'设置 · 界面与体验',hint:'主题 / 字号',run:()=>openSettingsTab('look')},
-    {label:'设置 · 权限与安全',hint:'审批 / 沙箱',run:()=>openSettingsTab('perm')},
-    {label:'设置 · 网络与更新',hint:'代理 / 更新源',run:()=>openSettingsTab('network')},
-    {label:'设置 · 预算与成本',hint:'价格 / 预算',run:()=>openSettingsTab('budget')},
-    {label:'设置 · 自动化执行',hint:'验证 / 钩子',run:()=>openSettingsTab('auto')},
-    {label:'工作区',hint:'文件 / Git',run:()=>openSettingsTab('workspace')},
-    {label:'资料库',hint:'导入 / 搜索 / @ 引用文档',run:()=>openSettingsTab('knowledge')},
-    {label:'深度研究',hint:'搜索 / 核对 / 生成报告',run:()=>openSettingsTab('research')},
-    {label:'扩展',hint:'技能 / MCP / 设备',run:()=>openSettingsTab('extensions')},
-    {label:'用量与成本',hint:'token / 工具耗时',run:()=>openSettingsTab('usage')},
-    {label:'会话归档',hint:'恢复 / 导出 / 删除',run:()=>openSettingsTab('sessions')},
-    {label:'远程指挥台',hint:'手机配对',run:()=>openSettingsTab('remote')},
-    {label:'设置 · 浏览器自动化',hint:'内网抓取 / 登录态 / 白名单',run:()=>openSettingsTab('browser')},
-    {label:'自检与诊断',hint:'离线自检',run:()=>openSettingsTab('diagnostics')},
-    {label:'通知',hint:'更新 / 异常报告',run:()=>openSettingsTab('notices')},
-    {label:'并列比较',hint:'比较两个会话',run:()=>openSettingsTab('compare')},
-    {label:'关于与工具',hint:'版本 / 运行时',run:()=>openSettingsTab('tools')}
+    // Ctrl+K 是全局命令 / 跳转入口：「工作台直达」置顶；助理与自动化不占图标轨和设置导航。
+    {label:'助理与专家',hint:'技能 / 子代理 / MCP',group:'工作台直达',run:()=>showView('assistants')},
+    {label:'定时任务与自动化',hint:'定时任务 / 目录守护',group:'工作台直达',run:()=>showView('automation')},
+    {label:'新建会话',hint:'新会话',group:'快捷操作',run:()=>newSession()},
+    {label:'对话',hint:'返回当前会话',group:'快捷操作',run:()=>showView('chat')},
+    {label:'复制最后一条回答',hint:'不用鼠标选中',group:'快捷操作',run:()=>copyLastAnswer()},
+    {label:'切换主题',hint:'浅色 / 深色',group:'快捷操作',run:()=>cycleTheme()},
+    {label:'工作区',hint:'文件 / Git',group:'工作台',run:()=>openSettingsTab('workspace')},
+    {label:'资料库',hint:'导入 / 搜索 / @ 引用文档',group:'工作台',run:()=>openSettingsTab('knowledge')},
+    {label:'深度研究',hint:'搜索 / 核对 / 生成报告',group:'工作台',run:()=>openSettingsTab('research')},
+    {label:'扩展与插件',hint:'技能 / MCP / 设备',group:'工作台',run:()=>openSettingsTab('extensions')},
+    {label:'用量与成本',hint:'token / 工具耗时',group:'工作台',run:()=>openSettingsTab('usage')},
+    {label:'会话归档',hint:'恢复 / 导出 / 删除',group:'工作台',run:()=>openSettingsTab('sessions')},
+    {label:'远程指挥台',hint:'手机配对',group:'工作台',run:()=>openSettingsTab('remote')},
+    {label:'浏览器自动化',hint:'内网抓取 / 登录态 / 白名单',group:'工作台',run:()=>openSettingsTab('browser')},
+    {label:'并列比较',hint:'比较两个会话',group:'工作台',run:()=>openSettingsTab('compare')},
+    {label:'设置 · 模型与上下文',hint:'端点 / Key / 模型',group:'系统设置',run:()=>openSettingsTab('model')},
+    {label:'设置 · 界面与体验',hint:'主题 / 字号',group:'系统设置',run:()=>openSettingsTab('look')},
+    {label:'设置 · 权限与安全',hint:'审批 / 沙箱',group:'系统设置',run:()=>openSettingsTab('perm')},
+    {label:'设置 · 网络与更新',hint:'代理 / 更新源',group:'系统设置',run:()=>openSettingsTab('network')},
+    {label:'设置 · 预算与成本',hint:'价格 / 预算',group:'系统设置',run:()=>openSettingsTab('budget')},
+    {label:'设置 · 执行策略与钩子',hint:'验证 / 钩子',group:'系统设置',run:()=>openSettingsTab('auto')},
+    {label:'自检与诊断',hint:'离线自检',group:'系统设置',run:()=>openSettingsTab('diagnostics')},
+    {label:'通知与更新',hint:'更新 / 异常报告',group:'系统设置',run:()=>openSettingsTab('notices')},
+    {label:'关于与工具',hint:'版本 / 运行时',group:'系统设置',run:()=>openSettingsTab('tools')}
   ];
 }
 function openPalette(){
@@ -3605,7 +3820,17 @@ function renderPalette(q){
   paletteItems=all.filter(x=>!needle||x.label.toLowerCase().includes(needle)||String(x.hint||'').toLowerCase().includes(needle));
   if(!paletteItems.length)paletteItems=all.slice(0,8);
   paletteIndex=Math.min(paletteIndex,Math.max(0,paletteItems.length-1));
-  $('paletteList').innerHTML=paletteItems.map((x,i)=>`<button class="pitem ${i===paletteIndex?'sel':''}" data-onmouseenter="paletteHover(${i})" data-onclick="runPalette(${i})"><span>${esc(x.label)}</span><small>${esc(x.hint||'')}</small></button>`).join('');
+  if(!needle){
+    // 空搜索词时按分组渲染标题；索引仍按 paletteItems 顺序，键盘上下移动不受影响。
+    let last='',html='';
+    paletteItems.forEach((x,i)=>{
+      if(x.group&&x.group!==last){html+=`<div class="palette-group">${esc(x.group)}</div>`;last=x.group}
+      html+=`<button class="pitem ${i===paletteIndex?'sel':''}" data-onmouseenter="paletteHover(${i})" data-onclick="runPalette(${i})"><span>${esc(x.label)}</span><small>${esc(x.hint||'')}</small></button>`;
+    });
+    $('paletteList').innerHTML=html;
+  }else{
+    $('paletteList').innerHTML=paletteItems.map((x,i)=>`<button class="pitem ${i===paletteIndex?'sel':''}" data-onmouseenter="paletteHover(${i})" data-onclick="runPalette(${i})"><span>${esc(x.label)}</span><small>${esc(x.hint||'')}</small></button>`).join('');
+  }
 }
 function paletteHover(i){paletteIndex=i;renderPalette($('paletteInput')?$('paletteInput').value:'')}
 function paletteMove(d){if(!paletteItems.length)return;paletteIndex=(paletteIndex+d+paletteItems.length)%paletteItems.length;const q=$('paletteInput')?$('paletteInput').value:'';renderPalette(q)}
@@ -3626,6 +3851,7 @@ document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&String(e.key||'').toLowerCase()==='s'){
     e.preventDefault();
     if(currentView!=='settings'){showToast('只有设置页需要保存');return}
+    if(settingsTab==='browser'){saveBrowserCfg();return}
     if(TOOL_SETTINGS[settingsTab]){showToast('这个分区是只读的，刷新即可');return}
     if(!settingsDirty){showToast('没有需要保存的修改');return}
     saveSettingsForm();
@@ -3654,6 +3880,7 @@ document.addEventListener('keydown',e=>{
   else if($('attachMenu')&&!$('attachMenu').hidden&&e.key==='Escape'){e.preventDefault();closeAttachMenu()}
   else if($('groupMenu')&&!$('groupMenu').hidden&&e.key==='Escape'){e.preventDefault();closeGroupMenu()}
   else if($('runtimeMenu')&&!$('runtimeMenu').hidden&&e.key==='Escape'){e.preventDefault();closeRuntimeMenu()}
+  else if($('permMenu')&&!$('permMenu').hidden&&e.key==='Escape'){e.preventDefault();closePermMenu()}
   else if($('workspaceModal').classList.contains('on')){
     if(e.key==='Escape'){e.preventDefault();closeWorkspaceManager()}
     else if(e.key==='Enter'){e.preventDefault();saveWorkspaceGroup()}
@@ -3671,6 +3898,7 @@ document.addEventListener('click',e=>{if(paletteOpen&&!e.target.closest('.palett
 document.addEventListener('click',e=>{if(noticePopOpen&&!e.target.closest('#noticePop')&&!e.target.closest('#bellBtn'))closeNotices()});
 document.addEventListener('click',e=>{const m=$('attachMenu');if(m&&!m.hidden&&!e.target.closest('#attachMenu')&&!e.target.closest('#attachBtn'))closeAttachMenu()});
 document.addEventListener('click',e=>{const m=$('groupMenu');if(m&&!m.hidden&&!e.target.closest('#groupMenu')&&!e.target.closest('#groupChip'))closeGroupMenu()});
+document.addEventListener('click',e=>{const m=$('permMenu');if(m&&!m.hidden&&!e.target.closest('#permMenu')&&!e.target.closest('#permChip'))closePermMenu()});
 document.addEventListener('click',e=>{if(taskPanelOpen&&!e.target.closest('#taskPanel')&&!e.target.closest('#taskBtn'))toggleTaskPanel(false)});
 const _sendMsg=sendMsg;
 sendMsg=async function(){
@@ -3699,14 +3927,23 @@ function focusFirstMissing(){
     try{target.focus();if(target.select)target.select()}catch(e){}
   },60);
 }
-// ── 新会话空态：全年活跃度热力图（数据来自 usageOverview('year')） ──
-function setHeroMetric(m){
-  heroMetric=(m==='tokens')?'tokens':'sessions';
-  lsSet('win7h.hero.metric',heroMetric);
-  document.querySelectorAll('.hero-metric-btn').forEach(b=>b.classList.toggle('active',b.dataset.metric===heroMetric));
+// ── 新会话空态：活跃度热力图（数据来自 usageOverview('year')） ──
+// 默认收起态只渲染一行统计 + 最近 7 日迷你格；点「展开」才生成全年网格，
+// 收起时清空全年节点，避免 52×7 个 span 常驻 32 位地址空间与软渲染重排。
+function heroCollapsedNow(){return heroActCollapsed}
+function applyHeroCollapsed(){
+  const card=$('heroActivity');if(!card)return;
+  const on=heroCollapsedNow();
+  card.classList.toggle('is-collapsed',on);
+  const btn=$('heroActToggle');
+  if(btn){btn.textContent=on?'展开':'收起';btn.title=on?'展开全年热力图':'收起全年热力图'}
+}
+function toggleHeroActivity(){
+  heroActCollapsed=!heroActCollapsed;
+  lsSet('win7h.hero.act.collapsed',heroActCollapsed?'1':'0');
+  applyHeroCollapsed();
   renderHeroActivity();
 }
-function setHeroGroup(g){heroGroup=g||'';renderHeroActivity()}
 async function refreshHeroActivity(force){
   const card=$('heroActivity');if(!card)return;
   if(!force&&heroCache&&(Date.now()-heroCacheAt)<30000){renderHeroActivity();return}
@@ -3720,37 +3957,49 @@ async function refreshHeroActivity(force){
   finally{heroLoading=false}
 }
 function heroDayKey(dt){return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0')}
+function heroLevel(v,maxV){
+  if(!(v>0)||!(maxV>0))return 0;
+  const r=v/maxV;return r>=0.75?4:(r>=0.4?3:(r>=0.15?2:1))
+}
 function renderHeroActivity(){
-  const card=$('heroActivity'),grid=$('heroGrid'),months=$('heroMonths');
-  if(!card||!grid||!months)return;
-  if(!heroCache){card.hidden=true;return}
+  const card=$('heroActivity'),grid=$('heroGrid'),months=$('heroMonths'),mini=$('heroMini'),sum=$('heroSummary');
+  if(!card||!grid||!months||!mini||!sum)return;
+  if(!heroCache){card.hidden=true;applyHeroCollapsed();return}
   card.hidden=false;
+  applyHeroCollapsed();
   const ov=heroCache;
   const year=ov.year||new Date().getFullYear();
-  document.querySelectorAll('.hero-metric-btn').forEach(b=>b.classList.toggle('active',b.dataset.metric===heroMetric));
-  const sel=$('heroGroupFilter');
-  if(sel){
-    const names=Object.keys(ov.days_by_group||{});
-    if(names.includes(heroGroup)&&sel.value!==heroGroup)sel.value=heroGroup;
-    else if(!names.includes(heroGroup)&&heroGroup){heroGroup='';sel.value=''}
-    const want=heroGroup||'';
-    sel.innerHTML='<option value="">全部分组</option>'+names.map(n=>`<option value="${esc(n)}"${n===want?' selected':''}>${esc(n)}</option>`).join('');
-  }
+  const yearPrefix=year+'-';
   const dayMap={};
   // 只统计当年数据：days 聚合不受时间窗过滤，可能含往年记录。
-  const yearPrefix=year+'-';
-  if(heroGroup){
-    for(const d of ((ov.days_by_group||{})[heroGroup]||[]))if(String(d.day||'').indexOf(yearPrefix)===0)dayMap[d.day]={s:d.sessions||0,t:d.tokens||0};
-  }else{
-    for(const d of (ov.days||[]))if(String(d.key||'').indexOf(yearPrefix)===0)dayMap[d.key]={s:d.sessions||0,t:d.tokens||0};
+  for(const d of (ov.days||[]))if(String(d.key||'').indexOf(yearPrefix)===0)dayMap[d.key]={s:d.sessions||0,t:d.tokens||0};
+  let maxV=0;
+  for(const k in dayMap){const v=dayMap[k].s;if(v>maxV)maxV=v}
+  // 收起态：一行统计（本周一至今天）+ 最近 7 日迷你格（仅 7 个节点，全年网格不生成）
+  const today=new Date(),cells7=[];
+  let weekS=0,weekT=0;
+  const weekStartOffset=(today.getDay()+6)%7;
+  for(let i=weekStartOffset;i>=0;i--){
+    const dt=new Date(today.getFullYear(),today.getMonth(),today.getDate()-i);
+    const d=dayMap[heroDayKey(dt)];
+    if(d){weekS+=d.s;weekT+=d.t}
   }
-  // 网格按周一为每周第一行；首列补齐 1 月 1 日之前的空位。
+  for(let i=6;i>=0;i--){
+    const dt=new Date(today.getFullYear(),today.getMonth(),today.getDate()-i);
+    const key=heroDayKey(dt),d=dayMap[key],v=d?d.s:0,t=d?d.t:0;
+    cells7.push('<span class="hero-cell h'+heroLevel(v,maxV)+'" title="'+esc(key+' · '+v+' 个会话 · '+fmtNum(t)+' tokens')+'"></span>');
+  }
+  mini.innerHTML=cells7.join('');
+  sum.textContent='本周 '+weekS+' 个会话 · '+fmtNum(weekT)+' tokens';
+  if(heroCollapsedNow()){
+    grid.innerHTML='';months.textContent='';months.style.gridTemplateColumns='';
+    return
+  }
+  // 展开态：全年 52~53 周 × 7 天蓝阶网格 + 月份轴；网格按周一为每周第一行，首列补齐 1 月 1 日前空位。
   const jan1=new Date(year,0,1);
   const startOffset=(jan1.getDay()+6)%7;
   const start=new Date(year,0,1-startOffset);
   const totalCols=Math.ceil((startOffset+Math.round((new Date(year,11,31)-jan1)/86400000)+1)/7);
-  let maxV=0;
-  for(const k in dayMap){const v=heroMetric==='tokens'?(dayMap[k].t||0):(dayMap[k].s||0);if(v>maxV)maxV=v}
   const cells=[];
   const monthWeek=new Array(12).fill(-1);
   for(let w=0;w<totalCols;w++){
@@ -3759,12 +4008,8 @@ function renderHeroActivity(){
       if(dt.getFullYear()!==year){cells.push('<span class="hero-cell out"></span>');continue}
       const key=heroDayKey(dt);
       if(monthWeek[dt.getMonth()]<0&&dt.getDate()<=7)monthWeek[dt.getMonth()]=w;
-      const d=dayMap[key];
-      const v=d?(heroMetric==='tokens'?d.t:d.s):0;
-      let lvl=0;
-      if(v>0&&maxV>0){const r=v/maxV;lvl=r>=0.75?4:(r>=0.4?3:(r>=0.15?2:1))}
-      const title=key+' · '+((d&&d.s)||0)+' 个会话 · '+fmtNum((d&&d.t)||0)+' tokens';
-      cells.push('<span class="hero-cell h'+lvl+'" title="'+esc(title)+'"></span>');
+      const d=dayMap[key],v=d?d.s:0,t=d?d.t:0;
+      cells.push('<span class="hero-cell h'+heroLevel(v,maxV)+'" title="'+esc(key+' · '+v+' 个会话 · '+fmtNum(t)+' tokens')+'"></span>');
     }
   }
   grid.innerHTML=cells.join('');
