@@ -114,7 +114,7 @@ ok('热力图收起用内存态', /let heroActCollapsed=lsGet/.test(js) && /hero
 ok('浏览器分区 Ctrl+S 直接保存', /settingsTab==='browser'\)\{saveBrowserCfg\(\)/.test(js));
 const heroBlock = (html.match(/<div class="emptyhero"[\s\S]*?<div class="emptychips"/) || [''])[0];
 ok('工作台直达统一由 Ctrl+K 置顶', !/class="snav-quick"/.test(html) && !/snav-quick/.test(css) && /group:'工作台直达'/.test(js) && js.indexOf("group:'工作台直达'") < js.indexOf("group:'快捷操作'") && /label:'定时任务与自动化'/.test(js));
-ok('副标题只讲功能，隐私说明在状态栏', !!heroBlock && !/只存在这台电脑/.test(heroBlock) && /id="statusPrivacy">配置只存在这台电脑上</.test(html) && /#chatpane\.is-empty \.status-privacy/.test(css));
+ok('副标题只讲功能，状态栏无隐私说明与状态点', !!heroBlock && !/只存在这台电脑/.test(heroBlock) && !/id="statusPrivacy"/.test(html) && !/class="statusdot"/.test(html) && !/\.status-privacy/.test(css) && !/\.statusdot\s*\{/.test(css));
 ok('每个工具分区都有 sub', (js.match(/sub:'[^']+'/g) || []).length >= 11);
 ok('研究/市场/后台任务状态用徽标', /\$\{autoStatusPill\(r\.status\)\}/.test(js) && /\$\{statusPillText\(state\)\}/.test(js) && /\$\{statusPillText\(t\.status\)\}/.test(js));
 ok('表格全部包 table-wrap', (js.match(/<table class="usage-table"/g) || []).length === (js.match(/table-wrap[^"]*"><table class="usage-table"/g) || []).length);
