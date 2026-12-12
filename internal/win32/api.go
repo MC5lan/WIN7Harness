@@ -112,11 +112,11 @@ var (
 	pGradientFill = dMsimg32.NewProc("GradientFill")
 	pAlphaBlend   = dMsimg32.NewProc("AlphaBlend")
 
-	pGetModuleHandleW   = dKernel32.NewProc("GetModuleHandleW")
-	pGlobalAlloc        = dKernel32.NewProc("GlobalAlloc")
-	pGlobalLock         = dKernel32.NewProc("GlobalLock")
-	pGlobalUnlock       = dKernel32.NewProc("GlobalUnlock")
-	pGlobalFree         = dKernel32.NewProc("GlobalFree")
+	pGetModuleHandleW     = dKernel32.NewProc("GetModuleHandleW")
+	pGlobalAlloc          = dKernel32.NewProc("GlobalAlloc")
+	pGlobalLock           = dKernel32.NewProc("GlobalLock")
+	pGlobalUnlock         = dKernel32.NewProc("GlobalUnlock")
+	pGlobalFree           = dKernel32.NewProc("GlobalFree")
 	pOutputDebugStringW   = dKernel32.NewProc("OutputDebugStringW")
 	pProcessIdToSessionId = dKernel32.NewProc("ProcessIdToSessionId")
 

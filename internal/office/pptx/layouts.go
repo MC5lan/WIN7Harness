@@ -8,9 +8,9 @@ import (
 )
 
 const (
-	slideW = 12192000 // 13.333 in (16:9)
-	slideH = 6858000  // 7.5 in
-	marginX = 640000
+	slideW   = 12192000 // 13.333 in (16:9)
+	slideH   = 6858000  // 7.5 in
+	marginX  = 640000
 	contentW = slideW - 2*marginX
 )
 

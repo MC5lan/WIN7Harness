@@ -153,11 +153,11 @@ func TestRetryableStatus(t *testing.T) {
 
 func TestFriendlyNetErr(t *testing.T) {
 	cases := map[string]string{
-		"x509: certificate signed by unknown authority":        "证书",
-		"dial tcp: lookup api.x.com: no such host":             "域名解析",
-		"dial tcp 127.0.0.1:8080: connect: connection refused": "连接被拒绝",
-		"context deadline exceeded: timeout":                   "超时",
-		"timeout awaiting response headers":                    "响应头超时",
+		"x509: certificate signed by unknown authority":                      "证书",
+		"dial tcp: lookup api.x.com: no such host":                           "域名解析",
+		"dial tcp 127.0.0.1:8080: connect: connection refused":               "连接被拒绝",
+		"context deadline exceeded: timeout":                                 "超时",
+		"timeout awaiting response headers":                                  "响应头超时",
 		"read tcp 1.2.3.4:5->6.7.8.9:3000: use of closed network connection": "本地中止",
 	}
 	for in, want := range cases {
