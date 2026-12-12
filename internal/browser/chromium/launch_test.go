@@ -32,6 +32,9 @@ func resolveRuntime(t *testing.T) string {
 		LookupEnv: func(string) (string, bool) { return "", false },
 	})
 	if err != nil {
+		if os.Getenv("W7H_REQUIRE_BROWSER") == "1" {
+			t.Fatalf("W7H_REQUIRE_BROWSER=1 但本机没有 Chromium 109 运行时（先运行 scripts\\fetch_chromium109.ps1）：%v", err)
+		}
 		t.Skipf("本机没有 Chromium 109 运行时，跳过真实启动：%v", err)
 	}
 	return exe

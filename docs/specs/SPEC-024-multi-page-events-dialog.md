@@ -1,7 +1,7 @@
 ---
 id: SPEC-024
 title: 支持多 Page、页面事件与弹窗处理
-status: draft
+status: done
 priority: P1
 depends-on: [SPEC-023]
 source:
@@ -28,14 +28,14 @@ owner: unassigned
 
 ## 验收标准
 
-- [ ] AC-1：`Page.New` 打开的第二个页面独立可操作，两页并行点击 100 次不串事件（事件里带 `page_id` 断言）
-- [ ] AC-2：关闭 page 后再操作该 page 返回 `ErrDetached`（不是 panic、不是超时）
-- [ ] AC-3：`popup.html` 中 `window.open` 产生的新 page 自动出现在列表并以 `opener` 关系标记
-- [ ] AC-4：未注册 handler 时 `alert` 自动 dismiss，`Page` 不挂起，动作在 1s 内继续
-- [ ] AC-5：注册 handler 后 `confirm` 可 accept，页面能读到 `window.__confirmResult===true`
-- [ ] AC-6：`prompt` 填值后页面读到该值；不填值默认 dismiss 且页面得到 `null`
-- [ ] AC-7：console 与 pageerror 事件可被订阅并写入 Observer（`console.error` 记 `level=error`）
-- [ ] AC-8：`browser_tabs` 的 list/switch/close 三个动作回归通过（`internal/tools/browser_test.go`）
+- [x] AC-1：`Page.New` 打开的第二个页面独立可操作，两页并行点击 100 次不串事件（事件里带 `page_id` 断言）
+- [x] AC-2：关闭 page 后再操作该 page 返回 `ErrDetached`（不是 panic、不是超时）
+- [x] AC-3：`popup.html` 中 `window.open` 产生的新 page 自动出现在列表并以 `opener` 关系标记
+- [x] AC-4：未注册 handler 时 `alert` 自动 dismiss，`Page` 不挂起，动作在 1s 内继续
+- [x] AC-5：注册 handler 后 `confirm` 可 accept，页面能读到 `window.__confirmResult===true`
+- [x] AC-6：`prompt` 填值后页面读到该值；不填值默认 dismiss 且页面得到 `null`
+- [x] AC-7：console 与 pageerror 事件可被订阅并写入 Observer（`console.error` 记 `level=error`）
+- [x] AC-8：`browser_tabs` 的 list/switch/close 三个动作回归通过（`internal/tools/browser_test.go`）
 
 ## 技术说明
 
@@ -59,4 +59,47 @@ go test ./internal/tools -run TestBrowserTabs -count=1
 
 ## 未决问题
 
-- [ ] 默认 dialog 策略是否可配置为"报错"（更安全）而非"dismiss"（更顺畅）— 建议默认 dismiss + 记日志，配置项 `dialog_policy=error` 可选
+- [x] 默认 dialog 策略为 dismiss + 记录事件；`dialog_policy=error` 作为后续可选配置，不在本票实现
+
+## 实现记录（2026-12-12）
+
+### 连接方案（关闭 draft 的未决项）
+
+- 采用 **page 级直连**：每个 core Page 一条独立 CDP WebSocket，不需要 sessionId 路由（ADR-004 的 browser 级方案留 M2）。
+- 连接上限：Win7 上总连接不超过 4；双轨期 Manager 保留 1 条，core 侧最多纳管 3 个 page。
+- popup 发现：每 250ms 轮询 `/json/list` 拿 target/WS，再用 `Target.getTargets` 补 `openerId`；新目标建连后加入 `Engine.Pages` 并向 opener 派发 `popup` 事件。
+
+### 改动
+
+| 文件 | 说明 |
+| :--- | :--- |
+| `internal/browser/page/engine.go` | `Engine`/`Context`/目标发现/注册表；`AttachPage` 复用既有页面；关闭只断连不关用户标签（owned 才关 target） |
+| `internal/browser/page/page.go` | `On` 事件订阅、1024 有界队列与 `dropped_events`、console/pageerror/load/DCL、dialog 处理、关闭后 Detached |
+| `internal/browser/page/page_test.go` | dialog 默认 dismiss / handler accept / prompt 填值、console level、关闭后 Detached、键位与 URL 纯函数 |
+| `internal/browser/core_adapter.go` | transport 适配旧 `CDPConn`、`Target.getTargets` opener、core Engine 生命周期挂到 Manager |
+
+### 决策
+
+- dialog 决策不塞进 `core.Page.On`（EventHandler 无返回值）；page 包提供 `OnDialog(func(DialogInfo) DialogDecision)` 扩展，默认 dismiss，180ms 超时回退 dismiss。
+- 事件分两类：内部导航/网络状态在事件回调内直接归约；用户订阅走有界队列，满时只丢通知并计数。
+- `alert/confirm` 默认 dismiss；`prompt` 默认 dismiss（页面得到 null）。`dialog_policy=error` 留作后续配置项（原未决项按建议关闭）。
+- `Page.Close` 对 Manager 已有页面只断连；只有 `Context.NewPage` 创建的 target 才 `Target.closeTarget`，避免关掉用户标签。
+
+### 验证
+
+| 命令 | 结果 |
+| :--- | :--- |
+| `go test ./internal/browser/page -count=1` | ok（含 TestDialogDefaultDismiss/TestDialogHandlerAcceptAndPrompt/TestConsoleEventLevel） |
+| `go test ./internal/browser -run TestCoreE2EMultiPage -count=1 -v` | PASS（console.error、alert/confirm/prompt、popup+opener、关闭后 Detached、Ctrl+点击） |
+| `go test ./internal/browser -run TestCoreE2EParallelPages -count=1 -v` | PASS（两页各 50 次并行点击，事件不串） |
+| `go test ./internal/browser -run TestCoreE2ETabs -count=1 -v` | PASS（list/switch/close） |
+| `go test -race ./internal/browser/page -count=1` | ok |
+
+### 已知限制
+
+- 每个 page 一条 ws 连接，Win7 x86 上连接数较多；若实测不稳，M2 切 browser 级 sessionId 路由。
+- markClosed 后不再重新纳管同名 target（页面关闭即失效，符合 AC-2）。
+## 修订（2026-12-12 复查）
+
+- 落实连接上限：Engine 最多纳管 3 个 page（Manager 另有 1 条主连接，合计 ≤4）；active 与 Context 新建的 owned 页面不参与淘汰，其余按 LRU 只断 WS，**不关闭用户标签**；无可淘汰对象时返回 `unsupported_capability`。
+- 事件回调与 dialog handler 增加 recover：单个订阅方 panic 不再拖垮进程；handler panic 等价于超时未决策，按 dismiss 处理。

@@ -1,6 +1,6 @@
 # 浏览器核心 Spec 索引 / Browser Core Spec Index
 
-状态：**SPEC-015/016/017/018/020 已完成（done）；SPEC-019/021/022/023/025/026 为 ready；SPEC-024/027/028 保持 draft（各含未决项）；M2–M7 待拆解**
+状态：**SPEC-015/016/017/018/020/021/022/023/024/025 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）；SPEC-019 为 ready；SPEC-027/028 保持 draft（各含未决项）；M2–M7 待拆解**
 需求来源：[../browser-core-requirements.md](../browser-core-requirements.md)
 实施路径：[../browser-core-implementation-path.md](../browser-core-implementation-path.md)
 决策记录：[../browser-core-decisions.md](../browser-core-decisions.md)
@@ -19,12 +19,12 @@
 | SPEC-018 | 支持 engine=chromium109 的配置与路径解析 | done | P1 | 015 | FR-0.8；NFR-4 | [SPEC-018](SPEC-018-engine-chromium109-flag.md) |
 | SPEC-019 | 增加 Win7 浏览器冒烟验证入口 | ready | P2 | 015, 017 | FR-0.6；NFR-3（release gate） | [SPEC-019](SPEC-019-win7-browser-smoke.md) |
 | SPEC-020 | 定义浏览器核心接口与错误模型 | done | P1 | — | FR-1.1/1.11/1.12；NFR-8/10 | [SPEC-020](SPEC-020-core-interfaces-errors.md) |
-| SPEC-021 | 支持九类选择器语法与 frame 注入引擎 | ready | P1 | 020 | FR-1.2/1.3/1.4/1.5 | [SPEC-021](SPEC-021-selector-engine.md) |
-| SPEC-022 | 实现 actionability 检查与自动滚动 | ready | P1 | 021 | FR-1.6/1.7/1.8 | [SPEC-022](SPEC-022-actionability-scroll.md) |
-| SPEC-023 | 实现点击与输入动作 | ready | P1 | 022 | FR-1.9/1.10 | [SPEC-023](SPEC-023-click-and-input.md) |
-| SPEC-024 | 支持多 Page、页面事件与弹窗处理 | draft | P1 | 023 | FR-1.13/1.14/1.15 | [SPEC-024](SPEC-024-multi-page-events-dialog.md) |
-| SPEC-025 | 支持导航与等待条件 | ready | P1 | 020, 024 | FR-1.16 | [SPEC-025](SPEC-025-navigation-waiting.md) |
-| SPEC-026 | 将 browser_observe/act 迁移到 Locator 且保持参数兼容 | ready | P1 | 023, 025 | FR-1.17/1.18；NFR-5 | [SPEC-026](SPEC-026-tools-migration.md) |
+| SPEC-021 | 支持九类选择器语法与 frame 注入引擎 | done | P1 | 020 | FR-1.2/1.3/1.4/1.5 | [SPEC-021](SPEC-021-selector-engine.md) |
+| SPEC-022 | 实现 actionability 检查与自动滚动 | done | P1 | 021 | FR-1.6/1.7/1.8 | [SPEC-022](SPEC-022-actionability-scroll.md) |
+| SPEC-023 | 实现点击与输入动作 | done | P1 | 022 | FR-1.9/1.10 | [SPEC-023](SPEC-023-click-and-input.md) |
+| SPEC-024 | 支持多 Page、页面事件与弹窗处理 | done | P1 | 023 | FR-1.13/1.14/1.15 | [SPEC-024](SPEC-024-multi-page-events-dialog.md) |
+| SPEC-025 | 支持导航与等待条件 | done | P1 | 020, 024 | FR-1.16 | [SPEC-025](SPEC-025-navigation-waiting.md) |
+| SPEC-026 | 将 browser_observe/act 迁移到 Locator 且保持参数兼容 | done（WebView2 待复测） | P1 | 023, 025 | FR-1.17/1.18；NFR-5 | [SPEC-026](SPEC-026-tools-migration.md) |
 | SPEC-027 | 动作失败时归档截图与 DOM 摘要 | draft | P2 | 026 | FR-1.19；NFR-6（部分） | [SPEC-027](SPEC-027-failure-artifacts.md) |
 | SPEC-028 | 交付 30 个 fixture 场景与性能基线 | draft | P1 | 021…027 | FR-1.1/1.20；NFR-1/2/5 | [SPEC-028](SPEC-028-fixture-suite-perf-baseline.md) |
 
@@ -133,17 +133,24 @@ M1（接口先行，行为串行）    ╲（fixture 站被 M1 集成测试使�
 | 018 | 是 | 是 | 是 | 否（Q1 已关闭） | done |
 | 019 | 是 | 是 | 是 | 否 | ready |
 | 020 | 是 | 是 | 是 | Q3（是否暴露 Locator）非阻断 | done |
-| 021 | 是 | 是 | 是 | 否 | ready |
-| 022 | 是 | 是 | 是 | 否 | ready |
-| 023 | 是 | 是 | 是 | 否 | ready |
-| 024 | 是 | 是 | 是 | 连接数方案待实测 | draft |
-| 025 | 是 | 是 | 是 | 否 | ready |
-| 026 | 是 | 是 | 是 | 否 | ready |
+| 021 | 是 | 是 | 是 | 否 | done |
+| 022 | 是 | 是 | 是 | 否 | done |
+| 023 | 是 | 是 | 是 | 否 | done |
+| 024 | 是 | 是 | 是 | 否（page 级直连 ≤4，已实测定稿） | done |
+| 025 | 是 | 是 | 是 | 否 | done |
+| 026 | 是 | 是 | 是 | WebView2 待复测 | done（Chromium109） |
 | 027 | 是 | 是 | 是 | DOM 摘要落盘策略待定 | draft |
-| 028 | 是 | 是 | 是 | CI 是否带 Chromium 待定 | draft |
+| 028 | 是 | 是 | 是 | 已解决：e2e-browser job；30 fixture 与性能基线仍未完成 | draft |
 
 ## 5. 与需求文档的差异
 
 - 需求文档 Q1–Q6 仍开放，票据中对应写成"未决问题"，未被当作事实。
 - NFR-7、NFR-9 明确延后到 M3/M2，不建票。
 - WebView2 矩阵本机采集于常青版 158（`docs/cdp-capability-matrix-webview2.md`）；Fixed 109 的 host 复测留给 SPEC-019 的 Win7 release gate。
+## 6. 状态变更记录
+
+| 日期 | 变更 |
+| :--- | :--- |
+| 2026-12-12 | SPEC-021/022/023/024/025/026 实现并验收：选择器引擎、actionability、点击/输入、多 Page/dialog、四档导航、open/observe/act 切 core。Chromium 109 本机 E2E 全通过；`go test ./internal/browser/... ./internal/tools`、`-race`、amd64/386 build 通过。SPEC-024 由 draft 定稿为 page 级直连（≤4 连接）。SPEC-026 AC-7 的 WebView2 一半待 Fixed 109 运行时复测。 |
+| 2026-12-12（复查） | 修复阻断 2 项（写操作守卫只认 CSS、守卫与动作目标优先级相反）、重要 8 项、次要 11 项；新增 `e2e-browser` CI job（缺运行时/任意 skip/关键用例未跑都会红）；`internal/browser/page` 新增协议测试，Linux 侧也执行 |
+| 2026-12-13（第二轮复核） | 修复重要/次要项：iframe/shadow/自定义元素宿主 click 按写操作处理、`input type=image`、元素引用文本校验、`Tabs switch` guard 实时快照、`SetGuardPolicy` 对已安装页面生效、`CloseTarget` HTTP 优先、role name 空格解析；CI 白名单补 5 个回归测试。SPEC-027 保持 draft。两个阻断遗留（select 子串匹配、深 DOM 稳定选择器）未修，待单独立项 |

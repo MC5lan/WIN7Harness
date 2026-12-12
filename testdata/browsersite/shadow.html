@@ -18,7 +18,7 @@
 (function () {
   var openHost = document.getElementById('open-widget');
   var openRoot = openHost.attachShadow({ mode: 'open' });
-  openRoot.innerHTML = '<div><button id="shadow-open-btn" type="button">开放根按钮</button><span id="shadow-open-text">open-root</span></div>';
+  openRoot.innerHTML = '<div><button id="shadow-open-btn" data-testid="shadow-open-btn" type="button">开放根按钮</button><span id="shadow-open-text">open-root</span></div>';
   openRoot.getElementById('shadow-open-btn').addEventListener('click', function () {
     document.getElementById('shadow-status').textContent = 'open root clicked';
     window.__shadowClicks = (window.__shadowClicks || 0) + 1;

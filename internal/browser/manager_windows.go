@@ -153,6 +153,8 @@ func launchHeadlessChromium(exe string, cfg core.BrowserConfig, profileDir strin
 	args := []string{
 		"--headless",
 		"--disable-gpu",
+		// Win7 上中键自动滚动会吞掉 auxclick（SPEC-023 AC-4）；Playwright 同样禁用。
+		"--disable-features=MiddleClickAutoscroll",
 		"--remote-debugging-port=" + strconv.Itoa(port),
 		"--remote-debugging-address=127.0.0.1",
 		"--user-data-dir=" + profileDir,

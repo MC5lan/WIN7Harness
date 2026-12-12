@@ -151,7 +151,7 @@ jobs:
           cache: true
       - name: 单测（Linux 侧只跑可跨平台包）
         if: runner.os == 'Linux'
-        run: go test ./internal/core/... ./internal/llm/... ./internal/eval/... ./internal/coreutil/... -count=1
+        run: go test ./internal/core/... ./internal/llm/... ./internal/eval/... ./internal/coreutil/... ./internal/browser/core/... ./internal/browser/locator ./internal/browser/page -count=1
       - name: 编译 internal/tools 测试（Linux 侧只编译）
         # tools 的运行测试大量依赖 Windows，但测试代码本身必须能在 Linux 编译；
         # 之前 hooks_env_test.go 引用已删除的 withHookEnv，直到非 Windows 开发环境才暴露。
@@ -176,3 +176,86 @@ jobs:
         env:
           GOARCH: "386"
         run: go test ./internal/core/... ./internal/tools/... ./internal/agent/... ./internal/webchat/... ./internal/selftest/... ./internal/win32/... -count=1 -timeout 15m
+
+  e2e-browser:
+    name: e2e (chromium109, windows)
+    # 真跑浏览器核心 E2E：缺运行时、出现任何 skip、关键用例没跑，都让 job 失败。
+    # 没有这层门禁时 windows-2022 上 8 个 TestCoreE2E* 会全部 t.Skip，
+    # SPEC-021~026 的验收标准等于无人执行。
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: 恢复 Chromium 109 运行时
+        id: cx109
+        uses: actions/cache@v4
+        with:
+          # 运行时已被 .gitignore 忽略；key 跟随 fetch 脚本（含 revision 与 SHA256），
+          # 换 revision 会自动失效，不会拿到旧包。
+          path: third_party/chromium109/runtime
+          key: chromium109-win-x64-${{ hashFiles('scripts/fetch_chromium109.ps1') }}
+
+      - name: 下载 Chromium 109（仅未精确命中缓存时）
+        if: steps.cx109.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File scripts/fetch_chromium109.ps1
+
+      - name: 校验运行时版本
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:GITHUB_WORKSPACE 'third_party\chromium109\runtime\1070054\x64\chrome.exe'
+          if (-not (Test-Path $exe)) { throw "Chromium 109 运行时缺失：$exe" }
+          $ver = (Get-Item $exe).VersionInfo.FileVersion
+          if ($ver -notlike '109.*') { throw "版本不符：$ver（期望 109.x）" }
+          "Chromium $ver @ $exe"
+
+      - name: 浏览器 E2E（零 Skip 门禁）
+        shell: pwsh
+        env:
+          WIN7H_CHROMIUM109_DIR: ${{ github.workspace }}\third_party\chromium109\runtime\1070054\x64
+          # 测试侧据此把 "缺运行时" 从 skip 改成 fail（见 requireChromium109）。
+          W7H_REQUIRE_BROWSER: "1"
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/e2e | Out-Null
+          $log = "dist/e2e/e2e.jsonl"
+          go test ./internal/browser/... -count=1 -timeout 20m -v -json `
+            -run 'TestCoreE2E|TestRealChromium109Open|TestLaunch|TestFormatSnapshot|TestSnapshot' |
+            Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $events = Get-Content $log | ForEach-Object { try { $_ | ConvertFrom-Json } catch {} }
+          $skipped = @($events | Where-Object { $_.Action -eq 'skip' -and $_.Test })
+          if ($skipped.Count -gt 0) {
+            Write-Host ("::error::E2E 被跳过：" + (($skipped | ForEach-Object { $_.Test }) -join ', '))
+            exit 1
+          }
+
+          # 只查 skip 不够：正则写错导致关键用例根本没跑也会全绿，这里要求它们都出现 pass。
+          $required = @(
+            'TestCoreE2ESelectors','TestCoreE2EActionability','TestCoreE2EActions',
+            'TestCoreE2EMultiPage','TestCoreE2ENavigation','TestCoreE2EToolsAct',
+            'TestCoreE2EParallelPages','TestCoreE2ETabs','TestRealChromium109Open',
+            'TestLaunchReportsVersionAndCloses','TestCoreE2EInspectAndPrecedence',
+            'TestCoreE2EElementRefMissingTestIDFailsDetached','TestCoreE2EFrameElementRefFailsClosed',
+            'TestCoreE2EShadowScopeLocator','TestCoreE2EElementRefReusedTestIDFailsDetached'
+          )
+          $passed = @($events | Where-Object { $_.Action -eq 'pass' -and $_.Test } | ForEach-Object { $_.Test })
+          $missing = @($required | Where-Object { $passed -notcontains $_ })
+          if ($missing.Count -gt 0) {
+            Write-Host ("::error::关键 E2E 未执行：" + ($missing -join ', '))
+            exit 1
+          }
+          "E2E 通过：$($passed.Count) 个用例，0 skip"
+
+      - name: 失败上传日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-logs
+          path: dist/e2e/**
+          if-no-files-found: ignore

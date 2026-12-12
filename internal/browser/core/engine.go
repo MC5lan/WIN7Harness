@@ -41,6 +41,7 @@ func (t Timeouts) Normalize() Timeouts {
 // 字段来源：票据要求的超时覆盖、观测点，以及 BrowserConfig 里已有的执行路径、
 // headless 与白名单信息（供实现层复用，不在此处解释）。
 type EngineOptions struct {
+	Name           string
 	Timeouts       Timeouts
 	Observer       Observer
 	Headless       bool
@@ -48,6 +49,8 @@ type EngineOptions struct {
 	UserDataDir    string
 	AllowedHosts   []string
 	ReadOnly       bool
+	// BlockPost 在只读模式下额外拦截 POST（与 BrowserConfig.BlockPostInReadOnly 对齐）。
+	BlockPost bool
 }
 
 // Normalize 补齐默认值。

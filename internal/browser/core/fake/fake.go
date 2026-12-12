@@ -32,6 +32,11 @@ type Element struct {
 	Selector string
 	Tag      string
 	Text     string
+	// Role/Name/TestID 供 role=/label=/testid= 语义匹配（SPEC-021）。
+	Role   string
+	Name   string
+	TestID string
+	// Visible/Enabled/Editable 参与 actionability。
 	Visible  bool
 	Enabled  bool
 	Editable bool
@@ -849,11 +854,15 @@ func (l *locator) snapshot(op string) ([]*Element, error) {
 	l.page.mu.Lock()
 	defer l.page.mu.Unlock()
 	for f := l.frame; f != nil; f = f.parent {
-		if len(matchLocked(l.page, f.selector)) == 0 {
+		matches, err := matchLocked(l.page, f.selector)
+		if err != nil {
+			return nil, err
+		}
+		if len(matches) == 0 {
 			return nil, core.NewNotVisible("frame", f.selector, "找不到 iframe")
 		}
 	}
-	return matchLocked(l.page, l.selector), nil
+	return matchLocked(l.page, l.selector)
 }
 
 // waitMet 判断当前状态是否已满足等待条件。
@@ -922,14 +931,249 @@ func (p *Page) checkOpen(op string) error {
 	return nil
 }
 
-func matchLocked(p *Page, selector string) []*Element {
+func matchLocked(p *Page, selector string) ([]*Element, error) {
+	if _, err := core.ParseSelector(selector); err != nil {
+		return nil, err
+	}
 	out := make([]*Element, 0, 2)
 	for _, el := range p.elements {
-		if el.Selector == selector {
+		if matchesSelector(el, selector) {
 			out = append(out, el)
 		}
 	}
-	return out
+	return out, nil
+}
+
+// matchesSelector 实现 SPEC-021 的语义匹配子集，供上层无浏览器单测使用。
+//
+// 兼容历史用法：Element.Selector 与传入串完全相等时视为命中（旧测试的
+// "#login" / ".item" 都依赖它）。其余语法按 core.ParseSelector 的结果匹配。
+func matchesSelector(el *Element, raw string) bool {
+	if el.Selector == raw {
+		return true
+	}
+	sel, err := core.ParseSelector(raw)
+	if err != nil {
+		return false
+	}
+	switch sel.Kind {
+	case core.KindCSS:
+		return matchCSS(el, sel.Value)
+	case core.KindXPath:
+		return false
+	case core.KindText:
+		return strings.Contains(core.CompactText(el.Text), core.CompactText(sel.Value))
+	case core.KindRole:
+		return roleOf(el) == strings.ToLower(sel.Role) &&
+			(sel.Name == "" || core.EqualText(accessibleName(el), sel.Name))
+	case core.KindLabel:
+		return core.ContainsText(accessibleName(el), sel.Value)
+	case core.KindPlaceholder:
+		return core.ContainsText(el.Attrs["placeholder"], sel.Value)
+	case core.KindAlt:
+		return core.ContainsText(el.Attrs["alt"], sel.Value)
+	case core.KindTitle:
+		return core.ContainsText(el.Attrs["title"], sel.Value)
+	case core.KindTestID:
+		return core.EqualText(testIDOf(el), sel.Value)
+	}
+	return false
+}
+
+func matchCSS(el *Element, css string) bool {
+	css = strings.TrimSpace(css)
+	if css == "" {
+		return false
+	}
+	for _, part := range strings.Split(css, ",") {
+		if matchCompound(el, strings.TrimSpace(part)) {
+			return true
+		}
+	}
+	return false
+}
+
+func matchCompound(el *Element, part string) bool {
+	if part == "" {
+		return false
+	}
+	tag, rest := splitTag(part)
+	if tag != "" && tag != "*" && !strings.EqualFold(el.Tag, tag) {
+		return false
+	}
+	for rest != "" {
+		switch rest[0] {
+		case '#':
+			end := strings.IndexAny(rest[1:], "#.[:")
+			id := rest[1:]
+			if end >= 0 {
+				id = rest[1 : 1+end]
+				rest = rest[1+end:]
+			} else {
+				rest = ""
+			}
+			if attrOf(el, "id") != id && el.Selector != "#"+id {
+				return false
+			}
+		case '.':
+			end := strings.IndexAny(rest[1:], "#.[:")
+			cls := rest[1:]
+			if end >= 0 {
+				cls = rest[1 : 1+end]
+				rest = rest[1+end:]
+			} else {
+				rest = ""
+			}
+			if !hasClass(el, cls) {
+				return false
+			}
+		case '[':
+			end := strings.IndexByte(rest, ']')
+			if end < 0 {
+				return false
+			}
+			spec := rest[1:end]
+			rest = rest[end+1:]
+			name, want := spec, ""
+			if i := strings.IndexByte(spec, '='); i >= 0 {
+				name = spec[:i]
+				want = strings.Trim(spec[i+1:], `"'`)
+			}
+			have := attrOf(el, strings.TrimSpace(name))
+			if want == "" {
+				if have == "" && !hasAttr(el, name) {
+					return false
+				}
+			} else if !strings.EqualFold(have, want) {
+				return false
+			}
+		default:
+			// 不支持的伪类/组合符：保守返回 false，避免误命中。
+			return false
+		}
+	}
+	return true
+}
+
+func splitTag(part string) (tag, rest string) {
+	i := 0
+	for i < len(part) && part[i] != '#' && part[i] != '.' && part[i] != '[' && part[i] != ':' {
+		i++
+	}
+	return strings.ToLower(part[:i]), part[i:]
+}
+
+func attrOf(el *Element, name string) string {
+	name = strings.ToLower(name)
+	if name == "id" && el.Attrs != nil {
+		if v, ok := el.Attrs["id"]; ok {
+			return v
+		}
+	}
+	if name == "data-testid" {
+		return testIDOf(el)
+	}
+	if el.Attrs == nil {
+		return ""
+	}
+	for k, v := range el.Attrs {
+		if strings.ToLower(k) == name {
+			return v
+		}
+	}
+	return ""
+}
+
+func hasAttr(el *Element, name string) bool {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "data-testid" && testIDOf(el) != "" {
+		return true
+	}
+	if el.Attrs == nil {
+		return false
+	}
+	for k := range el.Attrs {
+		if strings.ToLower(k) == name {
+			return true
+		}
+	}
+	return false
+}
+
+func hasClass(el *Element, cls string) bool {
+	for _, c := range strings.Fields(attrOf(el, "class")) {
+		if c == cls {
+			return true
+		}
+	}
+	return false
+}
+
+func roleOf(el *Element) string {
+	if el.Role != "" {
+		return strings.ToLower(el.Role)
+	}
+	switch strings.ToLower(el.Tag) {
+	case "button":
+		return "button"
+	case "a":
+		return "link"
+	case "select":
+		return "combobox"
+	case "textarea":
+		return "textbox"
+	case "img":
+		return "img"
+	case "h1", "h2", "h3", "h4", "h5", "h6":
+		return "heading"
+	case "input":
+		switch strings.ToLower(attrOf(el, "type")) {
+		case "checkbox":
+			return "checkbox"
+		case "radio":
+			return "radio"
+		case "button", "submit", "reset":
+			return "button"
+		default:
+			return "textbox"
+		}
+	}
+	return ""
+}
+
+func accessibleName(el *Element) string {
+	if el.Name != "" {
+		return el.Name
+	}
+	if v := attrOf(el, "aria-label"); v != "" {
+		return v
+	}
+	if v := attrOf(el, "alt"); v != "" {
+		return v
+	}
+	if v := attrOf(el, "title"); v != "" {
+		return v
+	}
+	return el.Text
+}
+
+func testIDOf(el *Element) string {
+	if el.TestID != "" {
+		return el.TestID
+	}
+	return attrOfRaw(el, "data-testid")
+}
+
+func attrOfRaw(el *Element, name string) string {
+	if el.Attrs == nil {
+		return ""
+	}
+	for k, v := range el.Attrs {
+		if strings.EqualFold(k, name) {
+			return v
+		}
+	}
+	return ""
 }
 
 // retryable 表示"继续等等看"的错误：不可见、被遮挡、找不到 frame。
