@@ -1811,11 +1811,22 @@
   .heroactivity-head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: var(--sp-2);
     margin-bottom: var(--sp-2);
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
   }
+  /* 收起态：一行统计 + 7 日迷你格 + 展开按钮，不生成全年网格 */
+  .hero-summary {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-secondary);
+    font-size: var(--fs-micro);
+  }
+  .hero-mini { display: inline-flex; flex: none; gap: 3px; }
+  .heroactivity:not(.is-collapsed) .hero-mini { display: none; }
   .hero-collapse-btn {
     flex: none;
     min-height: 26px;
@@ -1829,46 +1840,6 @@
   .hero-collapse-btn:hover { background: var(--surface-sunken); color: var(--text-primary); }
   .heroactivity.is-collapsed .hero-scroll { display: none; }
   .heroactivity.is-collapsed .heroactivity-head { margin-bottom: 0; }
-  .hero-metrics { display: inline-flex; gap: var(--sp-2); }
-  .hero-metric-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    min-height: 26px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border-subtle);
-    background: transparent;
-    color: var(--text-secondary);
-    font-size: var(--fs-sm);
-  }
-  .hero-metric-btn:hover { background: var(--surface-sunken); color: var(--text-primary); }
-  .hero-metric-btn.active { border-color: var(--accent); background: var(--surface-sunken); color: var(--text-primary); font-weight: 600; }
-  .hero-metric-btn .ico { width: 12px; height: 12px; }
-  .hero-group-wrap { position: relative; display: inline-flex; align-items: center; flex: none; }
-  .hero-group-wrap .chev {
-    position: absolute;
-    right: 2px;
-    width: 10px;
-    height: 10px;
-    color: var(--text-tertiary);
-    pointer-events: none;
-    transform: rotate(90deg);
-  }
-  .hero-group-filter {
-    height: 24px;
-    min-height: 24px;
-    max-width: 140px;
-    padding: 0 14px 0 var(--sp-2);
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--r-panel);
-    background: var(--surface-sunken);
-    color: var(--text-secondary);
-    font-size: var(--fs-micro);
-    cursor: pointer;
-    appearance: none;
-    -webkit-appearance: none;
-  }
-  .hero-group-filter:hover { color: var(--text-primary); }
   /* 网格与月份轴共用一个横向滚动容器，窄窗下两者始终对齐 */
   .hero-scroll { overflow-x: auto; padding-bottom: 2px; cursor: pointer; }
   .hero-grid {
