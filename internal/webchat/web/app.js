@@ -2898,7 +2898,7 @@ function updateCardHTML(){
   else if(u.newer)msg='检测到新版本：'+esc(u.version||'');
   else if(u.checked)msg='当前已是最新版本。';
   const help=u.install_dir_writable===false?'当前程序目录不可写（通常是“所有用户”安装或只读介质），请使用新版安装包升级。':'更新包会校验 SHA256/签名或架构；纯内网可导入本地 .exe/.zip 更新包。安装会关闭当前程序并自动重启。';
-  // 用应用真实图标（图标轨品牌图已经由 {{APP_LOGO}} 注入），取不到时退回精灵示意图标。
+  // 用应用真实图标（图标轨品牌图已由模板注入），取不到时退回精灵示意图标。
   const logoSrc=(document.querySelector('.brand-logo')||{}).src||'';
   return `<div class="settings-card update-card" id="updateCard"><div class="update-head"><span class="update-mark">${logoSrc?`<img src="${esc(logoSrc)}" alt="">`:ico('i-logo')}</span><div class="update-meta"><b>WIN7 Harness</b><small>版本 v${esc(p.version||'')}</small></div><div class="update-actions">${primary}</div></div>${msg?`<div class="update-status">${msg}</div>`:''}<div class="update-links"><button data-onclick="openExternal('${esc(gh)}')">${ico('i-globe','ico-sm')}GitHub</button><button data-onclick="openExternal('https://gitee.com/mc5lan/WIN7Harness')">${ico('i-folder','ico-sm')}Gitee 镜像</button><button data-onclick="openExternal('${esc(gh)}/blob/main/CHANGELOG.md')">${ico('i-edit','ico-sm')}更新日志</button><button data-onclick="openExternal('${esc(gh)}/releases')">${ico('i-download','ico-sm')}近期更新</button></div><div class="update-foot"><button data-onclick="importLocalUpdateUI()">导入本地更新包</button><span class="help">${help}</span></div></div>`
 }
