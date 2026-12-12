@@ -984,12 +984,6 @@
     font-size: var(--fs-micro);
   }
   .cmdbtn:hover { border-color: var(--border-strong); color: var(--text-secondary); background: var(--surface-page); }
-  /* 主题按钮：浅色显示月亮（切到深色），深色显示太阳（切回浅色） */
-  .themebtn .theme-ico-sun { display: none; }
-  body[data-theme="dark"] .themebtn .theme-ico-moon,
-  body[data-theme="hc"] .themebtn .theme-ico-moon { display: none; }
-  body[data-theme="dark"] .themebtn .theme-ico-sun,
-  body[data-theme="hc"] .themebtn .theme-ico-sun { display: block; }
   .cmdbtn .cmdlabel { color: var(--text-secondary); }
   .cmdbtn kbd {
     padding: 1px 5px;
@@ -1021,10 +1015,10 @@
     --fs-lg: calc(19px * var(--fs-scale));
   }
 
-  /* 空态：活跃度卡片绝对定位置顶（脱离 flex 流），欢迎区（品牌标识、标题、建议按钮）以整个 chatwrap
-     为基准居中、再相对上移一点，故热力图展开/收起不改变欢迎组位置；输入框与对话态一样贴底
+  /* 空态：活跃度摘要并入欢迎组（详见 .heroactivity）；欢迎区（品牌标识、标题、建议按钮、活跃度）
+     以整个 chatwrap 为基准居中、再相对上移一点；输入框与对话态一样贴底
      （与会话栏「已连接」上方横线所标识的底部区域齐平）。 */
-  .pane.is-empty .chatwrap { position: relative; flex: 1 1 auto; display: flex; align-items: center; justify-content: flex-start; overflow: auto; }
+  .pane.is-empty .chatwrap { flex: 1 1 auto; display: flex; align-items: center; justify-content: flex-start; overflow: auto; }
   .emptyhero {
     position: relative;
     top: -24px;
@@ -1040,7 +1034,7 @@
     place-items: center;
     width: 44px;
     height: 44px;
-    margin: 0 auto var(--sp-3);
+    margin: 0 auto var(--sp-4);
   }
   .hero-logo {
     display: block;
@@ -1052,19 +1046,20 @@
   }
   body.vm-mode .hero-logo { box-shadow: none; }
   .emptyhero h1 {
-    margin-bottom: var(--sp-2);
+    margin-bottom: var(--sp-3);
     font-size: var(--fs-xl);
     font-weight: 500;
     line-height: var(--lh-tight);
     letter-spacing: .2px;
   }
-  /* 副标题已移除：建议按钮紧随标题，上移贴近 */
+  /* 副标题已移除：建议按钮紧随标题；容器收窄并加大间距，让胶囊自然换行、不挤在一行 */
   .emptychips {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: var(--sp-2);
-    margin-top: var(--sp-3);
+    gap: var(--sp-3);
+    max-width: 660px;
+    margin: var(--sp-4) auto 0;
   }
   .emptychips button {
     min-height: 32px;
@@ -1833,32 +1828,28 @@
   }
   .groupblock.is-collapsed .group-items { display: none; }
 
-  /* 空态全年活跃度热力图卡片：绝对定位置顶（脱离 flex 流），与下方内容同宽；
-     展开/收起只改变自身高度，不挤动欢迎组或输入框。 */
+  /* 空态全年活跃度：并入欢迎组（建议按钮下方）。收起态是一行低调统计 + 7 日迷你格，
+     展开后才卡片化显示全年网格；随欢迎组一起居中，不再悬浮在顶部。 */
   .heroactivity {
-    position: absolute;
-    top: var(--sp-4);
-    left: 0;
-    right: 0;
     width: 100%;
     max-width: var(--read-w);
-    margin: 0 auto;
-    padding: var(--sp-3) var(--sp-4);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--r-panel);
-    background: var(--surface-overlay);
+    margin: var(--sp-4) auto 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
     text-align: left;
   }
   .heroactivity-head {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: var(--sp-2);
     margin-bottom: var(--sp-2);
     flex-wrap: nowrap;
   }
   /* 收起态：一行统计 + 7 日迷你格 + 展开按钮，不生成全年网格 */
   .hero-summary {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1879,6 +1870,15 @@
     font-size: var(--fs-micro);
   }
   .hero-collapse-btn:hover { background: var(--surface-sunken); color: var(--text-primary); }
+  /* 展开态：只有这时才是一张卡片，头部两端对齐 */
+  .heroactivity:not(.is-collapsed) {
+    max-width: min(var(--read-w), 680px);
+    padding: var(--sp-3) var(--sp-4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-panel);
+    background: var(--surface-overlay);
+  }
+  .heroactivity:not(.is-collapsed) .heroactivity-head { justify-content: space-between; }
   .heroactivity.is-collapsed .hero-scroll { display: none; }
   .heroactivity.is-collapsed .heroactivity-head { margin-bottom: 0; }
   /* 网格与月份轴共用一个横向滚动容器，窄窗下两者始终对齐 */

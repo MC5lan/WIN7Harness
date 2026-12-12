@@ -69,8 +69,10 @@
       <nav class="rail-nav" aria-label="主导航">
         <button class="rail-btn navitem" type="button" data-view="chat" data-onclick="showView('chat')" data-label="会话" aria-label="会话"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg></button>
       </nav>
-      <!-- 扩展槽：后续迭代可按需追加「助理 / 定时任务 / 扩展 / 资料库 / 研究 / 用量」图标按钮；本次保持空置。 -->
-      <div class="rail-group" id="railExtraGroup" data-slot="extensions"></div>
+      <!-- 扩展槽：放常用入口。当前为「自动化」（定时任务 / 目录守护），后续可按需追加「助理 / 资料库 / 研究 / 用量」图标按钮。 -->
+      <div class="rail-group" id="railExtraGroup" data-slot="extensions">
+        <button class="rail-btn navitem" type="button" data-view="automation" data-onclick="showView('automation')" data-label="自动化" aria-label="自动化"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg></button>
+      </div>
       <div class="rail-bottom">
         <button class="rail-btn navitem" type="button" data-view="settings" data-onclick="showView('settings')" data-label="设置" aria-label="设置中心"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg></button>
       </div>
@@ -121,8 +123,6 @@
       <button class="cmdbtn" data-onclick="openPalette()" title="命令/跳转（Ctrl+K）" aria-label="命令/跳转（Ctrl+K）"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg><span class="cmdlabel">命令/跳转</span><kbd>Ctrl+K</kbd></button>
       <button class="iconbtn taskbtn" id="taskBtn" data-onclick="toggleTaskPanel()" title="任务看板" aria-label="任务看板"><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg><span class="taskbadge" id="taskBadge" hidden></span></button>
       <button class="iconbtn bellbtn" id="bellBtn" data-onclick="toggleNotices()" title="通知" aria-label="通知"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span class="bellbadge" id="bellBadge" hidden></span></button>
-      <button class="iconbtn fsbtn" id="fsBtn" data-onclick="toggleFullscreen()" title="全屏（F11）" aria-label="全屏"><svg class="ico" aria-hidden="true"><use href="#i-expand"/></svg></button>
-      <button class="iconbtn themebtn" id="themeBtn" data-onclick="cycleTheme()" title="切换为深色主题" aria-label="切换主题"><svg class="ico theme-ico-moon" aria-hidden="true"><use href="#i-moon"/></svg><svg class="ico theme-ico-sun" aria-hidden="true"><use href="#i-sun"/></svg></button>
     </div>
     <div class="notice-scrim" id="noticeScrim" hidden></div>
     <div class="noticepop" id="noticePop" hidden></div>
@@ -143,17 +143,6 @@
         <button type="button" class="iconbtn" data-onclick="closeChatFind()" title="关闭查找" aria-label="关闭查找"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-x"/></svg></button>
       </div>
       <div class="chatwrap" id="chatWrap">
-        <div class="heroactivity" id="heroActivity" hidden>
-          <div class="heroactivity-head">
-            <span class="hero-summary" id="heroSummary">活跃度加载中…</span>
-            <span class="hero-mini" id="heroMini" role="img" aria-label="最近 7 天活跃度"></span>
-            <button type="button" class="hero-collapse-btn" id="heroActToggle" data-onclick="toggleHeroActivity()" title="展开全年热力图">展开</button>
-          </div>
-          <div class="hero-scroll" data-onclick="openSettingsTab('usage')" title="点击查看用量与成本">
-            <div class="hero-grid" id="heroGrid"></div>
-            <div class="hero-months" id="heroMonths"></div>
-          </div>
-        </div>
         <div class="emptyhero" id="emptyHero">
           <div class="emptymark"><img class="hero-logo" src="{{APP_LOGO}}" alt=""></div>
           <h1>今天想做点什么？</h1>
@@ -163,6 +152,17 @@
             <button title="单击填入，双击直接发送" data-onclick="fillPrompt('审查当前改动，指出问题并给出修改建议')" data-ondblclick="sendPrompt('审查当前改动，指出问题并给出修改建议')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>审查当前改动</button>
             <button title="单击填入，双击直接发送" data-onclick="fillPrompt('解释这个函数的作用，并补充单元测试')" data-ondblclick="sendPrompt('解释这个函数的作用，并补充单元测试')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-flask"/></svg>解释并补测试</button>
             <button title="后台独立搜索并生成带来源的报告" data-onclick="openResearchModal()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-globe"/></svg>深度研究</button>
+          </div>
+          <div class="heroactivity" id="heroActivity" hidden>
+            <div class="heroactivity-head">
+              <span class="hero-summary" id="heroSummary">活跃度加载中…</span>
+              <span class="hero-mini" id="heroMini" role="img" aria-label="最近 7 天活跃度"></span>
+              <button type="button" class="hero-collapse-btn" id="heroActToggle" data-onclick="toggleHeroActivity()" title="展开全年热力图">展开</button>
+            </div>
+            <div class="hero-scroll" data-onclick="openSettingsTab('usage')" title="点击查看用量与成本">
+              <div class="hero-grid" id="heroGrid"></div>
+              <div class="hero-months" id="heroMonths"></div>
+            </div>
           </div>
         </div>
         <div class="chat" id="chat" hidden></div>

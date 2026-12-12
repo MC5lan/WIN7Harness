@@ -174,7 +174,9 @@
   await sleep(150);
   check('nav-chat', !!$('chatpane') && !$('chatpane').hidden);
   check('nav-chat-single-item', document.querySelectorAll('.navitem[data-view="chat"]').length === 1, document.querySelectorAll('.navitem[data-view="chat"]').length);
-  check('rail-no-extra-icons', document.querySelectorAll('#railExtraGroup button').length === 0, document.querySelectorAll('#railExtraGroup button').length);
+  const railAuto = document.querySelector('#railExtraGroup button[data-view="automation"]');
+  check('rail-automation-icon', !!railAuto && !!railAuto.querySelector('svg use') && String(railAuto.getAttribute('data-onclick') || '').indexOf("showView('automation')") >= 0,
+    railAuto ? 'ok' : 'missing');
   window.showView('automation');
   await sleep(250);
   check('automation-schedule-form', !!$('schedSpec') && !!$('schedPrompt'));
@@ -901,9 +903,8 @@
     await sleep(250);
     const back = await window.windowFullscreenState();
     check('fullscreen-restore', !!back && !!before && back.fullscreen === before.fullscreen, JSON.stringify(back));
-    const fsBtn = $('fsBtn');
-    check('fullscreen-button', !!fsBtn && String(fsBtn.getAttribute('data-onclick') || '').indexOf('toggleFullscreen') >= 0 && !!fsBtn.querySelector('svg use'),
-      fsBtn ? fsBtn.innerHTML.slice(0, 60) : 'missing');
+    check('fullscreen-entry', !$('fsBtn') && typeof toggleFullscreen === 'function' && typeof window.toggleWindowFullscreen === 'function',
+      $('fsBtn') ? 'topbar button still present' : 'F11 / palette only');
   }
 
   // 回答操作条：复制按钮存在且点击不抛错（剪贴板不可用时走 execCommand 兜底）。
@@ -966,15 +967,14 @@
   window.renderHistory([]);
   await waitFor(() => { const h = $('heroActivity'); return !!h && !h.hidden && h.querySelectorAll('#heroMini .hero-cell').length === 7; }, 5000);
   const hero = $('heroActivity');
-  // 热力图绝对定位置顶；欢迎组（图标 + 标题 + 按钮）以整个 chatWrap 为基准居中后相对上移一点，故中心略高于 chatWrap 中心
-  const welcomeEl = $('emptyHero'), wrapRect = $('chatWrap') ? $('chatWrap').getBoundingClientRect() : null;
+  // 热力图并入欢迎组：位于建议按钮下方、随欢迎组居中，不再是绝对定位置顶
+  const welcomeEl = $('emptyHero');
   const heroRect = hero ? hero.getBoundingClientRect() : null;
   const welcomeRect = welcomeEl ? welcomeEl.getBoundingClientRect() : null;
-  const welcomeOffset = welcomeRect && wrapRect ? (welcomeRect.top + welcomeRect.bottom) / 2 - (wrapRect.top + wrapRect.bottom) / 2 : null;
-  check('hero-above-welcome', !!heroRect && !!welcomeRect && !!wrapRect
-    && heroRect.top < welcomeRect.top && heroRect.top - wrapRect.top < 40
-    && welcomeOffset !== null && welcomeOffset < 0 && welcomeOffset > -40,
-    heroRect && welcomeRect && wrapRect ? Math.round(heroRect.top - wrapRect.top) + 'px / welcome' + (welcomeOffset >= 0 ? '+' : '') + Math.round(welcomeOffset) + 'px' : 'missing');
+  const chipsRect = document.querySelector('#emptyHero .emptychips') ? document.querySelector('#emptyHero .emptychips').getBoundingClientRect() : null;
+  check('hero-in-welcome', !!heroRect && !!welcomeRect && !!chipsRect && !!hero && welcomeEl.contains(hero)
+    && heroRect.top >= chipsRect.bottom - 1 && heroRect.top >= welcomeRect.top,
+    heroRect && chipsRect ? Math.round(heroRect.top) + 'px / chips bottom ' + Math.round(chipsRect.bottom) + 'px' : 'missing');
   check('hero-default-collapsed', !!hero && !hero.hidden && hero.classList.contains('is-collapsed') && hero.querySelectorAll('#heroMini .hero-cell').length === 7 && $('heroGrid').children.length === 0 && /\d+ 个会话 · [\d.]+[kMB]? tokens/.test((hero.querySelector('#heroMini .hero-cell') || {}).title || ''),
     hero ? hero.querySelectorAll('#heroMini .hero-cell').length + ' mini / ' + ($('heroGrid') ? $('heroGrid').children.length : '?') + ' year' : 'missing');
   check('hero-summary-line', !!$('heroSummary') && /本周 \d+ 个会话 · [\d.]+[kMB]? tokens/.test($('heroSummary').textContent),
@@ -983,10 +983,9 @@
   check('hero-no-group-filter', !$('heroGroupFilter') && !document.querySelector('.hero-group-filter'));
   if ($('heroActToggle') && $('heroActivity')) {
     const stableEl = $('emptyHero');
-    const beforeTop = stableEl ? stableEl.getBoundingClientRect().top : null;
     const wasCollapsed = $('heroActivity').classList.contains('is-collapsed');
+    const collapsedHeight = $('heroActivity').getBoundingClientRect().height;
     $('heroActToggle').click();
-    const expandedTop = stableEl ? stableEl.getBoundingClientRect().top : null;
     const heroExpanded = $('heroActivity').getBoundingClientRect();
     check('hero-collapse-toggle', $('heroActivity').classList.contains('is-collapsed') !== wasCollapsed && $('heroGrid').querySelectorAll('.hero-cell').length > 300,
       wasCollapsed + ' -> ' + $('heroActivity').classList.contains('is-collapsed') + ' / ' + $('heroGrid').querySelectorAll('.hero-cell').length + ' cells');
@@ -994,14 +993,11 @@
     check('hero-scroll-wrapper', !!document.querySelector('#heroActivity .hero-scroll #heroGrid') && !!document.querySelector('#heroActivity .hero-scroll #heroMonths'));
     check('hero-grid-click-navigates', String((document.querySelector('#heroActivity .hero-scroll') || {}).getAttribute ? document.querySelector('#heroActivity .hero-scroll').getAttribute('data-onclick') : '').indexOf('openSettingsTab') >= 0);
     $('heroActToggle').click();
-    const restoredTop = stableEl ? stableEl.getBoundingClientRect().top : null;
+    const restoredHeight = $('heroActivity').getBoundingClientRect().height;
     check('hero-collapse-restore', $('heroActivity').classList.contains('is-collapsed') === wasCollapsed && $('heroGrid').children.length === 0);
-    // 热力图绝对定位置顶：展开/收起不改变欢迎组位置，且展开态不与欢迎组重叠
-    const stableNowTop = stableEl ? stableEl.getBoundingClientRect().top : 0;
-    check('hero-stable-when-toggle', beforeTop !== null && expandedTop !== null && restoredTop !== null
-      && Math.abs(expandedTop - beforeTop) < 2 && Math.abs(restoredTop - beforeTop) < 2
-      && heroExpanded.bottom < stableNowTop,
-      beforeTop !== null ? Math.round(expandedTop - beforeTop) + 'px / ' + Math.round(restoredTop - beforeTop) + 'px / gap ' + Math.round(stableNowTop - heroExpanded.bottom) + 'px' : 'missing');
+    // 热力图在欢迎组内随内容回流：展开态显著变高，收起后恢复原高度
+    check('hero-expand-reflows', heroExpanded.height > collapsedHeight + 20 && Math.abs(restoredHeight - collapsedHeight) < 2 && !!stableEl && stableEl.contains($('heroActivity')),
+      Math.round(collapsedHeight) + 'px -> ' + Math.round(heroExpanded.height) + 'px -> ' + Math.round(restoredHeight) + 'px');
     // 迷你格不冒泡触发跳转：必须仍停留在对话视图
     $('heroMini').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await sleep(150);

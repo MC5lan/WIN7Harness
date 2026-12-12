@@ -25,8 +25,9 @@ Win7 Harness 的上下文预算**不使用字符数**。它有两条路径：
 
 - 实现与词表来自 `github.com/dandandujie/dsr-go`（MIT），上游词表来自 DeepSeek（MIT），
   放在 `internal/tokenizer/deepseek/`，不新增 `go.mod` 依赖。
-- 词表 **129,280** 项，`tokenizer.json` 约 **6.37 MB**，用 `go:embed` 编入 exe；
-  单文件体积增加约 6 MB。实现只依赖标准库，已用 Go 1.20.14 编译验证。
+- 词表 **129,280** 项，`tokenizer.json` 约 **6.37 MB**，以 gzip（约 **1.8 MB**）
+  入库并用 `go:embed` 编入 exe，运行时只解压一次。实现只依赖标准库，
+  已用 Go 1.20.14 编译验证。
 - 启动引擎时 `bootstrap.applyModelTokenizer` 检测模型 ID 同时包含 `deepseek` 与
   `v4.1` 才启用；其它模型（包括 glm / claude / gpt / 本地模型）保持估算路径，
   不会被 DeepSeek 词表污染。
