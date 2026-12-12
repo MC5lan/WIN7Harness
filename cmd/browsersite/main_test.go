@@ -12,11 +12,12 @@ import (
 	"testing"
 )
 
-// pages 是按 SPEC-017 交付的 15 个 fixture 页面；oopif-child.html 是 iframe 子资源，不计入。
+// pages 是按 SPEC-017/021 交付的 17 个 fixture 页面；oopif-child.html 是 iframe 子资源，不计入。
 var pages = []string{
 	"form.html", "multipart.html", "download.html", "pdf.html", "shadow.html",
 	"oopif.html", "slow.html", "animated.html", "blocked.html", "auth.html",
 	"sw.html", "canvas.html", "popup.html", "dialog.html", "table.html",
+	"frame.html", "longpoll.html",
 }
 
 func siteRoot(t *testing.T) string {
@@ -348,7 +349,7 @@ func TestPagesHaveNoExternalResources(t *testing.T) {
 			}
 		}
 	}
-	if checked != len(pages)+1 { // 15 页 + oopif-child.html
+	if checked != len(pages)+1 { // 17 页 + oopif-child.html
 		t.Fatalf("预期检查 %d 个页面，实际 %d", len(pages)+1, checked)
 	}
 }
