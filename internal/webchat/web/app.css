@@ -37,11 +37,11 @@
     --text-tertiary: #6B7280;
     --text-on-accent: #FFFFFF;
 
-    /* 强调色：只表示「当前 / 主操作 / 运行中」 */
-    --accent: #2563EB;
-    --accent-hover: #1D4ED8;
-    --accent-soft: #EFF6FF;
-    --accent-border: #BFDBFE;
+    /* 强调色：只表示「当前 / 主操作 / 运行中」，取品牌图标的橙色 */
+    --accent: #D97757;
+    --accent-hover: #C4633F;
+    --accent-soft: #FBF0EB;
+    --accent-border: #EFC9BA;
 
     /* 语义色：仅出现在状态徽标与危险操作 */
     --status-ok: #15803D;
@@ -118,21 +118,21 @@
     --uc-blue: #3B82F6;
     --uc-amber: #F59E0B;
     --uc-slate: #94A3B8;
-    --uc-bar-tok: #4E8DF5;
+    --uc-bar-tok: #D97757;
     --uc-bar-cost: #39B86B;
     --uc-heat-0: #EAE4DC;
-    --uc-heat-1: #C4D9FB;
-    --uc-heat-2: #8CB6F8;
-    --uc-heat-3: #5190F5;
-    --uc-heat-4: #2468E0;
-    --uc-heat-ring: #2468E0;
+    --uc-heat-1: #F6D9CB;
+    --uc-heat-2: #EFB69E;
+    --uc-heat-3: #E38F6D;
+    --uc-heat-4: #C4633F;
+    --uc-heat-ring: #C4633F;
 
-    /* 空态全年活跃度热力图：蓝阶统一 5 档 */
-    --act-heat-0: #EEF0F4;
-    --act-heat-1: #C7D9FE;
-    --act-heat-2: #93B4FC;
-    --act-heat-3: #4F83F8;
-    --act-heat-4: #1D4ED8;
+    /* 空态全年活跃度热力图：品牌橙 5 档 */
+    --act-heat-0: #F0EBE7;
+    --act-heat-1: #F8DED3;
+    --act-heat-2: #EFB69E;
+    --act-heat-3: #E38F6D;
+    --act-heat-4: #C4633F;
   }
 
   body[data-theme="dark"] {
@@ -147,10 +147,10 @@
     --text-secondary: #A1A7B5;
     --text-tertiary: #737A8A;
     --text-on-accent: #FFFFFF;
-    --accent: #3B82F6;
-    --accent-hover: #60A5FA;
-    --accent-soft: #172542;
-    --accent-border: #25437A;
+    --accent: #E08A6B;
+    --accent-hover: #EDA98F;
+    --accent-soft: #33211A;
+    --accent-border: #5C3628;
     --status-ok: #4ADE80;
     --status-ok-soft: #0F291E;
     --status-bad: #F87171;
@@ -171,20 +171,20 @@
     --uc-blue: #60A5FA;
     --uc-amber: #FBBF24;
     --uc-slate: #64748B;
-    --uc-bar-tok: #5492F7;
+    --uc-bar-tok: #E08A6B;
     --uc-bar-cost: #3BC170;
-    --uc-heat-0: #1D2535;
-    --uc-heat-1: #1E375D;
-    --uc-heat-2: #244F8F;
-    --uc-heat-3: #2E6AC2;
-    --uc-heat-4: #3D86F2;
-    --uc-heat-ring: #60A5FA;
+    --uc-heat-0: #2A211D;
+    --uc-heat-1: #3E2A22;
+    --uc-heat-2: #5A3527;
+    --uc-heat-3: #8A4A32;
+    --uc-heat-4: #D97757;
+    --uc-heat-ring: #E08A6B;
 
-    --act-heat-0: #1A1D24;
-    --act-heat-1: #1A2B4C;
-    --act-heat-2: #1E3E78;
-    --act-heat-3: #2558B0;
-    --act-heat-4: #3B82F6;
+    --act-heat-0: #201D1A;
+    --act-heat-1: #3A241C;
+    --act-heat-2: #5C3628;
+    --act-heat-3: #8A4A32;
+    --act-heat-4: #E08A6B;
   }
 
   body[data-theme="hc"] {
@@ -199,10 +199,10 @@
     --text-secondary: #E0E0E0;
     --text-tertiary: #B8B8B8;
     --text-on-accent: #000000;
-    --accent: #00D4FF;
-    --accent-hover: #40E0FF;
-    --accent-soft: #00303A;
-    --accent-border: #00D4FF;
+    --accent: #FF9E7A;
+    --accent-hover: #FFB99C;
+    --accent-soft: #3A1F14;
+    --accent-border: #FF9E7A;
     --status-ok: #40E060;
     --status-ok-soft: #00200C;
     --status-bad: #FF4040;
@@ -220,16 +220,16 @@
     --uc-teal: #40E0D0;
     --uc-violet: #C090FF;
     --uc-pink: #FF70B8;
-    --uc-blue: #00D4FF;
+    --uc-blue: #7AA2FF;
     --uc-amber: #FFD040;
     --uc-slate: #A0A0A0;
-    --uc-bar-tok: #00D4FF;
+    --uc-bar-tok: #FF9E7A;
     --uc-bar-cost: #40E060;
     --uc-heat-0: #1A1A1A;
-    --uc-heat-1: #003A4D;
-    --uc-heat-2: #006680;
-    --uc-heat-3: #0099B8;
-    --uc-heat-4: #00D4FF;
+    --uc-heat-1: #3A1F14;
+    --uc-heat-2: #5C3628;
+    --uc-heat-3: #B86847;
+    --uc-heat-4: #FF9E7A;
     --uc-heat-ring: #FFFFFF;
 
     --act-heat-0: #1A1A1A;
@@ -2604,10 +2604,10 @@
   .theme-swatch i { flex: 1; border-radius: 3px; }
   .theme-card[data-theme-id="light"] .theme-swatch i:nth-child(1) { background: #FFFFFF; }
   .theme-card[data-theme-id="light"] .theme-swatch i:nth-child(2) { background: #F4F5F7; }
-  .theme-card[data-theme-id="light"] .theme-swatch i:nth-child(3) { background: #2563EB; }
+  .theme-card[data-theme-id="light"] .theme-swatch i:nth-child(3) { background: #D97757; }
   .theme-card[data-theme-id="dark"] .theme-swatch i:nth-child(1) { background: #121316; }
   .theme-card[data-theme-id="dark"] .theme-swatch i:nth-child(2) { background: #0D0E11; }
-  .theme-card[data-theme-id="dark"] .theme-swatch i:nth-child(3) { background: #3B82F6; }
+  .theme-card[data-theme-id="dark"] .theme-swatch i:nth-child(3) { background: #E08A6B; }
   .theme-card b { font-size: var(--fs-sm); font-weight: 500; color: var(--text-primary); }
   .theme-card small { color: var(--text-tertiary); font-size: var(--fs-micro); line-height: 1.5; }
   .theme-select-row { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); }
@@ -2655,6 +2655,47 @@
   .prov-meta { color: var(--text-tertiary); font-size: var(--fs-micro); }
   .prov-actions { display: flex; flex: none; gap: var(--sp-1); }
   .prov-actions button { min-height: 26px; padding: 0 var(--sp-2); font-size: var(--fs-micro); }
+
+  /* ── 更新卡：品牌行 + 状态 + 外链 ── */
+  .update-head { display: flex; align-items: center; gap: var(--sp-3); }
+  .update-mark {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 11px;
+    background: var(--accent);
+    color: var(--text-on-accent);
+  }
+  .update-mark .ico { width: 22px; height: 22px; }
+  .update-meta { flex: 1; min-width: 0; }
+  .update-meta b { display: block; font-size: var(--fs-base); font-weight: 600; }
+  .update-meta small { display: block; margin-top: 1px; color: var(--text-tertiary); font-size: var(--fs-micro); }
+  .update-actions { display: flex; flex: none; gap: var(--sp-1); }
+  .update-status {
+    margin-top: var(--sp-3);
+    padding: var(--sp-2) var(--sp-3);
+    border-radius: 9px;
+    background: var(--surface-sunken);
+    color: var(--text-secondary);
+    font-size: var(--fs-sm);
+  }
+  .update-links { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-3); }
+  .update-links button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 var(--sp-2); }
+  .update-foot {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    flex-wrap: wrap;
+    margin-top: var(--sp-3);
+    padding-top: var(--sp-3);
+    border-top: 1px solid var(--border-subtle);
+  }
+  .update-foot .help { flex: 1; min-width: 200px; margin: 0; }
+  /* 表格行内的操作：横向排列、图标按钮，不再竖着堆文字按钮 */
+  .row-actions { display: flex; align-items: center; gap: 2px; flex-wrap: nowrap; }
+  .row-actions .iconbtn { width: 26px; min-height: 26px; }
   .aboutline {
     color: var(--text-secondary);
     font-family: var(--font-mono);
