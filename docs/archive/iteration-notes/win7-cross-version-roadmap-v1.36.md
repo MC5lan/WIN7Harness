@@ -236,7 +236,7 @@ type Caps struct {
 - 更新清单新增 Ed25519 `signature`；`UpdatePublicKey` 由 `build.sh` 的
   `UPDATE_PUBKEY` 注入。发布构建强制验签，未注入公钥的开发构建只警告一次。
 - `cmd/updatesign` 支持生成密钥与签名清单；私钥文件已加入 `.gitignore`。
-- 详细步骤：`docs/update-signing-v1.36.md`。
+- 详细步骤：`docs/archive/iteration-notes/update-signing-v1.36.md`。
 
 ### 6. 脏矩形与等待式消息循环
 
@@ -270,7 +270,7 @@ type Caps struct {
 - **边界**：纯 Kerberos 需要代理 FQDN、已注册 SPN 和可达 KDC；IP 或跨林
   信任不满足时会回退 NTLM。真实企业代理仍需现场验收。桥只监听 loopback，
   不额外鉴权。
-- 详细说明：`docs/win7-enterprise-network-v1.36.md`。
+- 详细说明：`docs/archive/iteration-notes/win7-enterprise-network-v1.36.md`。
 
 ### 9. 验证
 

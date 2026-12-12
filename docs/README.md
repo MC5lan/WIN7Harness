@@ -33,17 +33,18 @@
 
 ## 历史文档
 
-以下版本化设计/审计/压测文档保留作历史记录，**不再作为当前行为依据**：
+版本化设计/审计/压测/验证文档已移入 [`archive/`](archive/README.md)，**不再作为当前行为依据**：
 
-- `迭代说明-v*.md`、`功能对比与迭代规划-v1.1.md`
-- `redesign-v1.30.0.md`、`交互与UI改进方案-v1.31.0.md`、`UI重设计-v1.40.1.md`
-- `性能与稳定性审计-v1.31.1.md`、`审计-忽略错误-v1.29.0.md`
-- `bench-baseline-*.md/json`、`压测结果-v1.40.1.md`、`对标harness压测方案-v1.40.1.md`
-- `rsi-v1.32.md`、`realrepo-refactor-v1.35.0.md`
-- `win7-cross-version-roadmap-v1.36.md`、`win7-enterprise-network-v1.36.md`
-- `installer-v1.37.md`、`update-signing-v1.36.md`、`canvas-render.md`、`ui-performance.md`、`win32-api-notes.md`
-- `webui-probe-report-*.md/json`、`win7-validation-20261130.md` 及其日志/JSON
-- 原 `win7-validation-20261204-v320/v330/v340/v341/v350.md` 已合并进
-  [win7-validation-20261204.md](win7-validation-20261204.md)；单版本原文见 git 历史
+- [`archive/iteration-notes/`](archive/iteration-notes/)：迭代说明 v1.7–v1.29、功能对比、UI 重设计、审计与压测记录、Win7 roadmap/enterprise、installer/update-signing、canvas/ui-performance 等
+- [`archive/validation/`](archive/validation/)：2026-11-30 的 Win7 验证日志与报告、WebUI 探针报告
 
-需要追溯旧决策时再看这些文件；新增设计请优先更新 ARCHITECTURE / COMPATIBILITY，避免继续堆版本化文档。
+仍留在 `docs/`、但属于历史或工具链引用的文件：
+
+- `使用说明.txt`：v3.6.0 历史手册，随发布包分发
+- `bench-baseline-v1.34.0.*`、`bench-baseline-v2.1.0-win7.json`、`rsi-v1.32.md`：被 Go 测试直接读取
+- `win32-api-notes.md`：CONTRIBUTING / ARCHITECTURE 仍作为 Win32 API 参考
+
+原 `win7-validation-20261204-v320/v330/v340/v341/v350.md` 已合并进
+[win7-validation-20261204.md](win7-validation-20261204.md)；单版本原文见 git 历史。
+
+需要追溯旧决策时看归档；新增设计请优先更新 ARCHITECTURE / COMPATIBILITY，避免继续堆版本化文档。

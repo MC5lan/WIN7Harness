@@ -57,5 +57,5 @@
 
 ## 稳定性结果
 
-见 `docs/对标harness压测方案-v1.40.1.md`。重复矩阵曾抓到一次偶发失败
+见 `docs/archive/iteration-notes/对标harness压测方案-v1.40.1.md`。重复矩阵曾抓到一次偶发失败
 （dpi=1 第二轮 5/15，dpi=1.25 第二轮 14/15），已作为 flaky 记录并继续复跑确认。

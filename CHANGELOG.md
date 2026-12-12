@@ -37,10 +37,6 @@
 
 - **多条 system 消息自动合并**：部分 OpenAI 兼容端点只接受一条、且必须位于开头的 system 消息（400 `system message must be at the beginning`）。稳定段/动态段两条 system 消息被拒绝时，自动合并为一条重发一次，并在本次会话记住该端点，后续请求直接合并；正常端点仍保持两段，以命中提示缓存。
 
-### 模型与端点兼容
-
-- **多条 system 消息自动合并**：部分 OpenAI 兼容端点只接受一条、且必须位于开头的 system 消息（400 `system message must be at the beginning`）。稳定段/动态段两条 system 消息被拒绝时，自动合并为一条重发一次，并在本次会话记住该端点，后续请求直接合并；正常端点仍保持两段，以命中提示缓存。
-
 ### MCP 与子进程
 
 - **关闭路径去重**：MCP 客户端的 `Close`/`reap` 共享同一个 `exec.Cmd.Wait` 完成信号，并且只在 `taskkill`/Job 终止都失败时才兜底 `Process.Kill`，避免对已退出进程重复 `TerminateProcess`。
@@ -489,7 +485,7 @@
 - 便携模式 API Key 改为 U 盘密码派生密钥 + AES-256-GCM，PBKDF2-HMAC-SHA256 150000 次。
 - 所有用户安装在 Program Files 下不支持应用内替换，提示用新版安装包升级。
 
-来源：[docs/installer-v1.37.md](docs/installer-v1.37.md)
+来源：[docs/archive/iteration-notes/installer-v1.37.md](docs/archive/iteration-notes/installer-v1.37.md)
 
 ## [1.36.0]
 
@@ -500,9 +496,9 @@
 - API Key 改用 DPAPI 密文；更新清单支持 Ed25519 签名；差分渲染 + `MsgWaitForMultipleObjectsEx` 消息循环。
 - 企业网络：PAC/WPAD、系统 CA 合并、子进程代理注入、NTLM/SSPI 本机转发桥。
 
-来源：[docs/win7-cross-version-roadmap-v1.36.md](docs/win7-cross-version-roadmap-v1.36.md)、
-[docs/update-signing-v1.36.md](docs/update-signing-v1.36.md)、
-[docs/win7-enterprise-network-v1.36.md](docs/win7-enterprise-network-v1.36.md)
+来源：[docs/archive/iteration-notes/win7-cross-version-roadmap-v1.36.md](docs/archive/iteration-notes/win7-cross-version-roadmap-v1.36.md)、
+[docs/archive/iteration-notes/update-signing-v1.36.md](docs/archive/iteration-notes/update-signing-v1.36.md)、
+[docs/archive/iteration-notes/win7-enterprise-network-v1.36.md](docs/archive/iteration-notes/win7-enterprise-network-v1.36.md)
 
 ## [1.35.0]
 
@@ -511,7 +507,7 @@
 - 在 431 文件仓库副本上完成 13 文件重命名重构验收，`go build` 与 `go test ./...` 全绿。
 - 工作区外操作收紧为默认拒绝。
 
-来源：[docs/realrepo-refactor-v1.35.0.md](docs/realrepo-refactor-v1.35.0.md)
+来源：[docs/archive/iteration-notes/realrepo-refactor-v1.35.0.md](docs/archive/iteration-notes/realrepo-refactor-v1.35.0.md)
 
 ## [1.34.0]
 
@@ -546,7 +542,7 @@
 - 修复 kit 裁剪栈未恢复导致整页空白、会话中心首屏空白、工作区扫描并发代际。
 - 修复内容穿透底部状态栏、页签/卡片视觉问题。
 
-来源：[docs/性能与稳定性审计-v1.31.1.md](docs/性能与稳定性审计-v1.31.1.md)
+来源：[docs/archive/iteration-notes/性能与稳定性审计-v1.31.1.md](docs/archive/iteration-notes/性能与稳定性审计-v1.31.1.md)
 
 ## [1.31.0]
 
@@ -556,7 +552,7 @@
 - 自定义 slash command（文件加载）、代码块复制/保存按钮。
 - 浅色主题对比度核验与修复。
 
-来源：[docs/交互与UI改进方案-v1.31.0.md](docs/交互与UI改进方案-v1.31.0.md)
+来源：[docs/archive/iteration-notes/交互与UI改进方案-v1.31.0.md](docs/archive/iteration-notes/交互与UI改进方案-v1.31.0.md)
 
 ## [1.30.0]
 
@@ -564,7 +560,7 @@
 - 新增页面与统一顶栏/侧栏交互；保留 Win32 GDI/Canvas 自绘与 Win7 兼容红线。
 - 审计 LLM/tools/core/mcp/agent 各包并逐项修复。
 
-来源：[docs/redesign-v1.30.0.md](docs/redesign-v1.30.0.md)
+来源：[docs/archive/iteration-notes/redesign-v1.30.0.md](docs/archive/iteration-notes/redesign-v1.30.0.md)
 
 ## [1.29.0]
 
@@ -573,7 +569,7 @@
 - 新增 `/perf` 运行指标；可测核心从 `app` 包拆出。
 - 完成忽略错误审计与配置/清单损坏兜底；内存画像三档自动收紧。
 
-来源：[docs/迭代说明-v1.29.0.md](docs/迭代说明-v1.29.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.29.0.md](docs/archive/iteration-notes/迭代说明-v1.29.0.md)
 
 ## [1.28.0]
 
@@ -581,7 +577,7 @@
 - 断线续传（游标拉取）、定时任务关机补跑、守护静默窗口。
 - 桌面通知与托盘、失败自动诊断 `/diag` 与自动导出。
 
-来源：[docs/迭代说明-v1.28.0.md](docs/迭代说明-v1.28.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.28.0.md](docs/archive/iteration-notes/迭代说明-v1.28.0.md)
 
 ## [1.27.0]
 
@@ -589,7 +585,7 @@
 - 更新检查 `/update`；大仓库索引冷启动；多会话并列 `/compare`。
 - 高对比主题与字号缩放。
 
-来源：[docs/迭代说明-v1.27.0.md](docs/迭代说明-v1.27.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.27.0.md](docs/archive/iteration-notes/迭代说明-v1.27.0.md)
 
 ## [1.26.0]
 
@@ -597,7 +593,7 @@
 - 自定义子代理、补丁逐段审阅、项目长期记忆、会话分叉 `/fork`。
 - 远程 MCP、代理/TLS 诊断强化、图片压缩与 OCR。
 
-来源：[docs/迭代说明-v1.26.0.md](docs/迭代说明-v1.26.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.26.0.md](docs/archive/iteration-notes/迭代说明-v1.26.0.md)
 
 ## [1.25.0]
 
@@ -605,14 +601,14 @@
 - 并行写子代理；调用关系检索 `calls`；覆盖率/性能基线 `quality`；结构化数据 `datatable`。
 - 图片理解 `read_image`、项目约定 `AGENTS.md`、任务侧栏。
 
-来源：[docs/迭代说明-v1.25.0.md](docs/迭代说明-v1.25.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.25.0.md](docs/archive/iteration-notes/迭代说明-v1.25.0.md)
 
 ## [1.24.0]
 
 - 联网搜索 `web_search`；跨会话回忆 `/recall` + `history_search`；构建报错结构化。
 - 子代理结论预算、模型路由 `/model router`、命令面板补齐、工具卡分组折叠。
 
-来源：[docs/迭代说明-v1.24.0.md](docs/迭代说明-v1.24.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.24.0.md](docs/archive/iteration-notes/迭代说明-v1.24.0.md)
 
 ## [1.23.0]
 
@@ -620,7 +616,7 @@
 - 提示缓存与成本看板 `/cost`；索引内存峰值；MCP 一键装 `/mcp add`。
 - 抽屉关闭按钮、DPI 回退、PrintScreen 框选截图、16bpp 偏色修复。
 
-来源：[docs/迭代说明-v1.23.0.md](docs/迭代说明-v1.23.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.23.0.md](docs/archive/iteration-notes/迭代说明-v1.23.0.md)
 
 ## [1.22.0]
 
@@ -628,7 +624,7 @@
 - `web_fetch` 联网抓取与 SSRF 防护。
 - 低内存模式，适配 2GB 内存与 32 位进程。
 
-来源：[docs/迭代说明-v1.22.0.md](docs/迭代说明-v1.22.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.22.0.md](docs/archive/iteration-notes/迭代说明-v1.22.0.md)
 
 ## [1.21.0]
 
@@ -636,7 +632,7 @@
 - 代码索引脏文件增量更新。
 - 评测基线可量化，新增回归闸门。
 
-来源：[docs/迭代说明-v1.21.0.md](docs/迭代说明-v1.21.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.21.0.md](docs/archive/iteration-notes/迭代说明-v1.21.0.md)
 
 ## [1.20.0]
 
@@ -644,7 +640,7 @@
 - 失败诊断与盲重试护栏：错误原因 + 下一步建议。
 - 改动清单与一次回退多步 `/checkpoints`。
 
-来源：[docs/迭代说明-v1.20.0.md](docs/迭代说明-v1.20.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.20.0.md](docs/archive/iteration-notes/迭代说明-v1.20.0.md)
 
 ## [1.19.0]
 
@@ -652,7 +648,7 @@
 - 命令行、界面、`/selftest` 三个入口；单条崩溃不拖垮整轮。
 - 真机验证闭环：跑一次 → 出报告 → 回传定位。
 
-来源：[docs/迭代说明-v1.19.0.md](docs/迭代说明-v1.19.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.19.0.md](docs/archive/iteration-notes/迭代说明-v1.19.0.md)
 
 ## [1.18.0]
 
@@ -664,7 +660,7 @@
 - 拖拽改宽、宽度记忆、双击复位；窄窗口抽屉不吞会话区。
 - 抽屉浮层时顶栏、输入区、滚动条整体避让。
 
-来源：[docs/迭代说明-v1.17.0.md](docs/迭代说明-v1.17.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.17.0.md](docs/archive/iteration-notes/迭代说明-v1.17.0.md)
 
 ## [1.16.0] - 2026-11-14
 
@@ -672,7 +668,7 @@
 - 浅色主题对比度核验与修复。
 - 小分辨率紧凑布局。
 
-来源：[docs/迭代说明-v1.16.0.md](docs/迭代说明-v1.16.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.16.0.md](docs/archive/iteration-notes/迭代说明-v1.16.0.md)
 
 ## [1.15.0–1.12.0]
 
@@ -684,7 +680,7 @@
 - 会话全文检索 `/find` + `/open`，命中位置与上下文。
 - `/stats` 耗时与 token 归因。
 
-来源：[docs/迭代说明-v1.11.0.md](docs/迭代说明-v1.11.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.11.0.md](docs/archive/iteration-notes/迭代说明-v1.11.0.md)
 
 ## [1.10.0]
 
@@ -692,7 +688,7 @@
 - 原子写、工具失败局部回滚、会话文件自动压缩。
 - 命令行模式。
 
-来源：[docs/迭代说明-v1.10.0.md](docs/迭代说明-v1.10.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.10.0.md](docs/archive/iteration-notes/迭代说明-v1.10.0.md)
 
 ## [1.9.0]
 
@@ -700,14 +696,14 @@
 - 429/5xx/网络抖动自动重试退避。
 - TLS 根证书兜底、系统代理、单实例。
 
-来源：[docs/迭代说明-v1.9.0.md](docs/迭代说明-v1.9.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.9.0.md](docs/archive/iteration-notes/迭代说明-v1.9.0.md)
 
 ## [1.8.1]
 
 - 内置模型预设全面更新（国产优先，14 个端点）。
 - 老配置自动迁移。
 
-来源：[docs/迭代说明-v1.8.1.md](docs/迭代说明-v1.8.1.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.8.1.md](docs/archive/iteration-notes/迭代说明-v1.8.1.md)
 
 ## [1.8.0]
 
@@ -715,7 +711,7 @@
 - 剪贴板裸 DIB 解码、图片缩放/压缩、内容哈希去重。
 - OpenAI 多模态协议，无图请求与旧版完全一致。
 
-来源：[docs/迭代说明-v1.8.0.md](docs/迭代说明-v1.8.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.8.0.md](docs/archive/iteration-notes/迭代说明-v1.8.0.md)
 
 ## [1.7.0]
 
@@ -723,7 +719,7 @@
 - 会话导出 `/export` 为 Markdown。
 - 子任务并行上限可配（1–8）。
 
-来源：[docs/迭代说明-v1.7.0.md](docs/迭代说明-v1.7.0.md)
+来源：[docs/archive/iteration-notes/迭代说明-v1.7.0.md](docs/archive/iteration-notes/迭代说明-v1.7.0.md)
 
 ## 版本号来源
 
