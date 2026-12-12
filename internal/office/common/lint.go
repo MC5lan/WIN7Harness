@@ -363,9 +363,9 @@ type pptxSldXML struct {
 var slideFileRe = regexp.MustCompile(`^ppt/slides/slide(\d+)\.xml$`)
 
 // LintPPTXGeometry performs static EMU bounding-box checks on a .pptx archive:
-// 1) Flags shapes extending outside the slide canvas.
-// 2) Flags foreground content elements (text boxes, images, charts, tables)
-//    whose pairwise overlap exceeds 15% of the smaller element's area.
+//  1. Flags shapes extending outside the slide canvas.
+//  2. Flags foreground content elements (text boxes, images, charts, tables)
+//     whose pairwise overlap exceeds 15% of the smaller element's area.
 func LintPPTXGeometry(zipPath string) []string {
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {

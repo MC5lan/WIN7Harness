@@ -23,17 +23,17 @@ import (
 
 // Schedule 一条定时任务。
 type Schedule struct {
-	ID       string    `json:"id"`
-	Prompt   string    `json:"prompt"`
-	EverySec int       `json:"every_sec,omitempty"` // 间隔触发（秒），与 DailyAt 二选一
+	ID        string    `json:"id"`
+	Prompt    string    `json:"prompt"`
+	EverySec  int       `json:"every_sec,omitempty"`  // 间隔触发（秒），与 DailyAt 二选一
 	DailyAt   string    `json:"daily_at,omitempty"`   // "HH:MM" 或 "fri HH:MM"，本地时间
 	WorkDir   string    `json:"work_dir,omitempty"`   // 触发时的工作目录，空表示用默认工作区
 	OutputDir string    `json:"output_dir,omitempty"` // 可选报告自动保存子目录（位于工作区内）
-	NextRun  time.Time `json:"next_run"`
-	LastRun  time.Time `json:"last_run,omitempty"`
-	Runs     int       `json:"runs"`
-	Enabled  bool      `json:"enabled"`
-	Created  time.Time `json:"created,omitempty"`
+	NextRun   time.Time `json:"next_run"`
+	LastRun   time.Time `json:"last_run,omitempty"`
+	Runs      int       `json:"runs"`
+	Enabled   bool      `json:"enabled"`
+	Created   time.Time `json:"created,omitempty"`
 }
 
 // MinEverySec 是最小间隔。低于 30 秒的循环对本地模型没有意义，

@@ -7,13 +7,13 @@ import "win7harness/internal/office/common"
 
 // DiagramSpec is the declarative specification for a single- or multi-page Visio diagram.
 type DiagramSpec struct {
-	DiagramType string     `json:"diagram_type,omitempty"` // flowchart | architecture | org | swimlane
-	Direction   string     `json:"direction,omitempty"`    // TB | LR
-	PageName    string     `json:"page_name,omitempty"`
-	Nodes       []NodeSpec `json:"nodes,omitempty"`
-	Edges       []EdgeSpec `json:"edges,omitempty"`
+	DiagramType string      `json:"diagram_type,omitempty"` // flowchart | architecture | org | swimlane
+	Direction   string      `json:"direction,omitempty"`    // TB | LR
+	PageName    string      `json:"page_name,omitempty"`
+	Nodes       []NodeSpec  `json:"nodes,omitempty"`
+	Edges       []EdgeSpec  `json:"edges,omitempty"`
 	Groups      []GroupSpec `json:"groups,omitempty"`
-	Pages       []PageSpec `json:"pages,omitempty"`
+	Pages       []PageSpec  `json:"pages,omitempty"`
 }
 
 // PageSpec defines one page in a multi-page Visio diagram.
