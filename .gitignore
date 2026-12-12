@@ -60,3 +60,6 @@ release/SHA256SUMS-*.txt
 
 # Chromium 109 独立运行时（由 scripts/fetch_chromium109.ps1 下载）
 /third_party/chromium109/runtime/
+
+#docs/pr
+/docs/pr
