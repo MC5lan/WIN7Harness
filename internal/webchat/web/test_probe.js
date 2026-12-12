@@ -246,15 +246,22 @@
   check('settings-tabs-count', tabs.length >= 10, tabs.length);
   // 跳转入口统一在 Ctrl+K（置顶「工作台直达」），设置导航只放设置分区。
   check('settings-nav-has-no-jump-block', !document.querySelector('#settingsNav .snav-quick') && !document.querySelector('#settingsNav [data-onclick="showView(\'assistants\')"]'));
-  for (const tab of tabs) {
-    const name = tab.dataset.tab || 'unknown';
-    tab.click();
-    // 设置页有异步读取；固定 sleep 100ms 在负载高时会误判“没有控件”。
-    await waitFor(() => {
-      const c = $('settingsContent');
-      const t = c ? c.textContent.trim() : '';
-      return t.length > 0 && !t.includes('正在读取') && !t.includes('正在运行');
-    }, 2500);
+  // 合并后 11 个物理页承载 18 个逻辑分区：逐逻辑分区保留原有断言。
+  const SETTINGS_PAGE_TAB={model:'model',look:'look',perm:'perm',auto:'perm',browser:'browser',remote:'browser',workspace:'workspace',knowledge:'knowledge',research:'knowledge',sessions:'sessions',compare:'sessions',extensions:'extensions',network:'network',notices:'network',usage:'usage',budget:'usage',diagnostics:'diagnostics',tools:'diagnostics'};
+  let shownTab = '';
+  for (const name of Object.keys(SETTINGS_PAGE_TAB)) {
+    const tab = tabs.find(t => t.dataset.tab === SETTINGS_PAGE_TAB[name]);
+    if (!tab) continue;
+    if (SETTINGS_PAGE_TAB[name] !== shownTab) {
+      tab.click();
+      shownTab = SETTINGS_PAGE_TAB[name];
+      // 设置页有异步读取；固定 sleep 100ms 在负载高时会误判“没有控件”。
+      await waitFor(() => {
+        const c = $('settingsContent');
+        const t = c ? c.textContent.trim() : '';
+        return t.length > 0 && !t.includes('正在读取') && !t.includes('正在运行');
+      }, 2500);
+    }
     const content = $('settingsContent');
     check('settings-' + name, !!content && content.textContent.trim().length > 0, content ? content.textContent.trim().slice(0, 80) : 'missing');
     const controlCount = content ? content.querySelectorAll('input, select, textarea, button').length : 0;
@@ -342,14 +349,11 @@
   window.closeResearchModal();
   check('research-modal-close', !!$('researchModal') && !$('researchModal').classList.contains('on'));
 
-  const brandHome = document.querySelector('.snav-logo');
-  check('settings-brand-button', !!brandHome && brandHome.tagName === 'BUTTON', brandHome ? brandHome.tagName : 'missing');
-  if (brandHome) {
-    brandHome.click();
-    await sleep(80);
-    const active = document.querySelector('.snavitem.active');
-    check('settings-brand-home', !!active && active.dataset.tab === 'model', active ? active.dataset.tab : 'missing');
-  }
+  const brandMark = document.querySelector('.snav-logo');
+  check('settings-brand-static', !!brandMark && brandMark.tagName !== 'BUTTON' && !brandMark.getAttribute('data-onclick'), brandMark ? brandMark.tagName : 'missing');
+  window.openSettingsTab('model');
+  const brandActive = document.querySelector('.snavitem.active');
+  check('settings-brand-home', !!brandActive && brandActive.dataset.tab === 'model', brandActive ? brandActive.dataset.tab : 'missing');
 
   const runtimeChip = $('runtimeChip');
   check('composer-model-select', !!runtimeChip && runtimeChip.tagName === 'BUTTON' && !!$('runtimeMenu'), runtimeChip ? runtimeChip.tagName : 'missing');
@@ -680,7 +684,7 @@
   const configuredSettings = await call('backend.settings-configured', () => window.settings());
   check('api-key-persisted', configuredSettings && configuredSettings.has_key === true);
   check('composer-still-editable', !$('input').disabled);
-  await window.applyRuntime('probe-model', 'high');
+  await window.applyRuntime('', 'probe-model', 'high');
   await sleep(400);
   check('effort-control', appState.reasoning_effort === 'high' && /^probe-model · 高$/.test(String(($('runtimeChipLabel') || {}).textContent || '')),
     appState.reasoning_effort + '/' + (($('runtimeChipLabel') || {}).textContent || ''));

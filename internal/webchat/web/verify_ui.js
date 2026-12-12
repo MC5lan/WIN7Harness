@@ -92,9 +92,9 @@ ok('动态生成的设置控件 ID 齐全', missDyn.length === 0, missDyn.join('
 ok('.app 仍是 grid', /\.app\s*\{[^}]*display:\s*grid/.test(css));
 ok('设置页隐藏侧栏', /body\[data-view="settings"\] \.side \{ display: none; \}/.test(css));
 ok('自动化/助理保留侧栏', !/body\[data-view="automation"\] \.side/.test(css));
-ok('.snavitem ≥ 15 个', (html.match(/class="snavitem/g) || []).length >= 15, (html.match(/class="snavitem/g) || []).length + ' 个');
+ok('.snavitem 共 11 个（合并后）', (html.match(/class="snavitem/g) || []).length === 11, (html.match(/class="snavitem/g) || []).length + ' 个');
 ok('.snav-brand 存在', /class="snav-brand"/.test(html));
-ok('设置品牌按钮可点', /<button[^>]+class="snav-logo"[^>]+data-onclick="setSettingsTab\('model'\)"/.test(html));
+ok('设置品牌为静态标识', /<span[^>]+class="snav-logo"/.test(html) && !/snav-logo[^>]*data-onclick/.test(html));
 ok('设置页隐藏死侧栏按钮', /body\[data-view="settings"\] button\.side-open-btn/.test(css));
 ok('桌面端支持收起侧栏', /body\.side-collapsed \.side \{ display: none; \}/.test(css) && /win7h\.side\.collapsed/.test(js));
 ok('Ctrl+B 切换侧栏', /toLowerCase\(\)==='b'/.test(js) && /toggleSideCollapsed/.test(js));
@@ -103,7 +103,7 @@ const railGroupBlock = (html.match(/<div class="rail-group"[\s\S]*?<\/div>/) || 
 ok('.navitem 核心视图（会话 / 设置）', ['chat', 'settings'].every(v => new RegExp('class="[^"]*navitem[^"]*"[^>]*data-view="' + v + '"').test(html)) && !/data-view="assistants"/.test(html.replace(railGroupBlock, '')) && !/data-view="automation"/.test(html.replace(railGroupBlock, '')));
 ok('极窄图标轨结构', /class="side-rail"/.test(html) && /class="rail-logo"/.test(html) && /id="railToggleBtn"/.test(html) && /id="railExtraGroup"/.test(html) && /class="rail-bottom"/.test(html) && !/id="railExpandBtn"/.test(html) && /id="side-drawer"|class="side-drawer"/.test(html));
 ok('图标轨常用入口', !!railGroupBlock && /data-view="automation"/.test(railGroupBlock) && /data-view="assistants"/.test(railGroupBlock) && /openResearchModal\(\)/.test(railGroupBlock) && /openSettingsTab\('knowledge'\)/.test(railGroupBlock) && /i-clock/.test(railGroupBlock) && /i-bot/.test(railGroupBlock) && /i-globe/.test(railGroupBlock) && /i-archive/.test(railGroupBlock));
-ok('双域设置导航', /class="snav-domain"/.test(html) && (html.match(/class="snav-domain"/g) || []).length === 2);
+ok('四域设置导航', /class="snav-domain"/.test(html) && (html.match(/class="snav-domain"/g) || []).length === 4);
 ok('会话栏底部连接状态', /id="sideConn"/.test(html) && /\.side-foot\.is-on \.side-dot \{ background: var\(--status-ok\)/.test(css) && /\.side-foot\.is-off \.side-dot \{ background: var\(--status-bad\)/.test(css) && /已连接/.test(js));
 ok('图标轨悬停气泡', /data-label="会话"/.test(html) && /data-label="设置"/.test(html) && /\[data-label\]:hover::after/.test(css));
 ok('图标轨展开显示文字', /class="rail-logo"[^>]*data-onclick="toggleRailExpanded\(\)"/.test(html) && /body\.rail-expanded \{ --rail-w: 132px/.test(css) && /body\.rail-expanded \.side-rail \.rail-btn\[data-label\]::after/.test(css) && /function toggleRailExpanded/.test(js) && /win7h\.rail\.expanded/.test(js) && /rail-expanded-labels/.test(probe));

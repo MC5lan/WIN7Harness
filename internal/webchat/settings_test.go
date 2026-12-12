@@ -128,13 +128,16 @@ func TestAddRemoveProviderAndNoAuth(t *testing.T) {
 	cfg.WorkDir = t.TempDir()
 	b := &Backend{cfg: cfg, workDir: cfg.WorkDir, store: &sessionStore{dir: t.TempDir()}}
 
-	view, err := b.addProvider("内网 vLLM", "10.0.0.8:8000/v1", true)
+	view, err := b.addProvider("内网 vLLM", "10.0.0.8:8000/v1", true, "sk-test", "qwen2.5")
 	if err != nil {
 		t.Fatal(err)
 	}
 	pid, _ := view["provider_id"].(string)
 	if pid == "" || view["no_auth"] != true {
 		t.Fatalf("unexpected provider view: pid=%q no_auth=%v", pid, view["no_auth"])
+	}
+	if view["model"] != "qwen2.5" {
+		t.Fatalf("new provider model = %v", view["model"])
 	}
 	if _, err := b.removeProvider("custom"); err == nil {
 		t.Fatal("builtin provider should not be removable")

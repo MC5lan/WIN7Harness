@@ -1638,6 +1638,8 @@
   .runtimemenu-item .rmname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); }
   .runtimemenu-item .ico { flex: none; color: var(--accent); }
   .runtimemenu-empty { padding: var(--sp-2); color: var(--text-tertiary); font-size: var(--fs-micro); }
+  .runtimemenu-group + .runtimemenu-group { margin-top: var(--sp-2); }
+  .runtimemenu-grouphead { padding: var(--sp-1) var(--sp-2); color: var(--text-tertiary); font-size: var(--fs-micro); font-weight: 600; letter-spacing: .04em; }
   .runtimemenu-effort {
     display: flex;
     gap: 2px;
@@ -2530,6 +2532,48 @@
   .theme-select-row { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); }
   .theme-select-row label { flex: none; color: var(--text-tertiary); font-size: var(--fs-micro); }
   .theme-select-row select { flex: 1; }
+
+  /* ── 端点 / 提供方卡片 ── */
+  .prov-list { display: flex; flex-direction: column; gap: var(--sp-2); }
+  .prov-card {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    padding: var(--sp-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-card);
+    background: var(--surface-page);
+  }
+  .prov-card.is-active { border-color: var(--border-strong); }
+  .prov-card.is-selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .prov-main {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+    padding: var(--sp-1);
+    border: 0;
+    background: transparent;
+    text-align: left;
+    white-space: normal;
+  }
+  .prov-main:hover { background: transparent; color: var(--text-primary); }
+  .prov-name { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); font-weight: 500; color: var(--text-primary); }
+  .prov-badge {
+    padding: 0 6px;
+    border-radius: var(--r-pill);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: var(--fs-micro);
+    font-style: normal;
+    font-weight: 500;
+  }
+  .prov-url { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: var(--fs-micro); font-family: var(--font-mono); }
+  .prov-meta { color: var(--text-tertiary); font-size: var(--fs-micro); }
+  .prov-actions { display: flex; flex: none; gap: var(--sp-1); }
+  .prov-actions button { min-height: 26px; padding: 0 var(--sp-2); font-size: var(--fs-micro); }
   .aboutline {
     color: var(--text-secondary);
     font-family: var(--font-mono);

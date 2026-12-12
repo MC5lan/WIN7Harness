@@ -447,7 +447,7 @@ func isBuiltinProviderID(id string) bool {
 	return false
 }
 
-func (b *Backend) addProvider(name, baseURL string, noAuth bool) (map[string]interface{}, error) {
+func (b *Backend) addProvider(name, baseURL string, noAuth bool, apiKey, model string) (map[string]interface{}, error) {
 	if b.eng != nil && b.eng.Running() {
 		return nil, errors.New("正在生成，先停止当前任务再新增提供方")
 	}
@@ -485,9 +485,15 @@ func (b *Backend) addProvider(name, baseURL string, noAuth bool) (map[string]int
 		Name:    name,
 		BaseURL: base,
 		NoAuth:  noAuth,
+		APIKey:  strings.TrimSpace(apiKey),
 	})
 	b.cfg.ActiveProvider = len(b.cfg.Providers) - 1
 	b.cfg.Model = ""
+	if m := core.NormalizeModelID(base, strings.TrimSpace(model)); m != "" {
+		b.cfg.Providers[b.cfg.ActiveProvider].Model = m
+		b.cfg.Providers[b.cfg.ActiveProvider].Models = []string{m}
+		b.cfg.Model = m
+	}
 	if err := b.cfg.Save(); err != nil {
 		return nil, err
 	}

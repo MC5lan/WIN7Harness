@@ -119,6 +119,10 @@ good('图标', `精灵定义 ${symbols.size} 个图标，被引用 ${usedIcons.s
 const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
 const jsIds = new Set([...js.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
 const jsIds2 = new Set([...js.matchAll(/\.id\s*=\s*'([^']+)'/g)].map(m => m[1]));
+// 页面注册表里的 content / extra 分区由 ensureToolSection 动态建节点，不是 id="…" 字面量：
+// 把 TOOL_SETTINGS 对象内的字符串都视为合法的动态分区 id。
+const toolRegistry = (js.match(/const TOOL_SETTINGS=\{[\s\S]*?\n\};/) || [''])[0];
+for (const m of toolRegistry.matchAll(/'([A-Za-z_$][\w$-]*)'/g)) jsIds2.add(m[1]);
 for (const m of js.matchAll(/\$\(\s*'([A-Za-z_$][\w$-]*)'\s*\)/g)) {
   const id = m[1];
   if (!htmlIds.has(id) && !jsIds.has(id) && !jsIds2.has(id)) warn('元素', `$('${id}') 在 HTML 与 JS 模板里都找不到（确认代码是否已做空值保护）`);
