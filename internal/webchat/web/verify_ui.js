@@ -99,9 +99,10 @@ ok('设置页隐藏死侧栏按钮', /body\[data-view="settings"\] button\.side-
 ok('桌面端支持收起侧栏', /body\.side-collapsed \.side \{ display: none; \}/.test(css) && /win7h\.side\.collapsed/.test(js));
 ok('Ctrl+B 切换侧栏', /toLowerCase\(\)==='b'/.test(js) && /toggleSideCollapsed/.test(js));
 ok('MCP 重连入口', /reloadMCPUI/.test(js) && /window\.reloadMCP/.test(js));
-ok('.navitem 核心视图（会话 / 设置）', ['chat', 'settings'].every(v => new RegExp('class="[^"]*navitem[^"]*"[^>]*data-view="' + v + '"').test(html)) && !/data-view="assistants"/.test(html) && !/data-view="automation"/.test(html));
+const railGroupBlock = (html.match(/<div class="rail-group"[\s\S]*?<\/div>/) || [''])[0];
+ok('.navitem 核心视图（会话 / 设置）', ['chat', 'settings'].every(v => new RegExp('class="[^"]*navitem[^"]*"[^>]*data-view="' + v + '"').test(html)) && !/data-view="assistants"/.test(html) && !/data-view="automation"/.test(html.replace(railGroupBlock, '')));
 ok('极窄图标轨结构', /class="side-rail"/.test(html) && /class="rail-logo"/.test(html) && /id="railToggleBtn"/.test(html) && /id="railExtraGroup"/.test(html) && /class="rail-bottom"/.test(html) && !/id="railExpandBtn"/.test(html) && /id="side-drawer"|class="side-drawer"/.test(html));
-ok('图标轨不含额外图标', !/rail-group[\s\S]{0,600}?(data-view="assistants"|data-view="automation")/.test(html));
+ok('图标轨含自动化入口', !!railGroupBlock && /data-view="automation"/.test(railGroupBlock) && /i-clock/.test(railGroupBlock) && !/data-view="assistants"/.test(railGroupBlock));
 ok('双域设置导航', /class="snav-domain"/.test(html) && (html.match(/class="snav-domain"/g) || []).length === 2);
 ok('会话栏底部连接状态', /id="sideConn"/.test(html) && /\.side-foot\.is-on \.side-dot \{ background: var\(--status-ok\)/.test(css) && /\.side-foot\.is-off \.side-dot \{ background: var\(--status-bad\)/.test(css) && /已连接/.test(js));
 ok('图标轨悬停气泡', /data-label="会话"/.test(html) && /data-label="设置"/.test(html) && /\[data-label\]:hover::after/.test(css));
@@ -137,11 +138,11 @@ ok('侧栏会话搜索', /id="sessionSearch"/.test(html) && /sessionSearch/.test
 ok('运行时合并胶囊', /id="runtimeChip"/.test(html) && /id="runtimeMenu"/.test(html) && /function toggleRuntimeMenu/.test(js) && /function applyRuntime/.test(js));
 ok('工具栏无 @ 按钮（键盘 @ 保留）', !/data-onclick="openAssist\('@'\)"/.test(html) && /function openAssist/.test(js) && /function updateAssist/.test(js));
 ok('输入框遥测条与上下文胶囊位置', /id="ctxPill"/.test(html) && /class="composerright"[\s\S]{0,400}id="ctxPill"[\s\S]{0,300}id="runtimeChip"/.test(html) && !/id="statusbar"[\s\S]{0,300}id="ctxPill"/.test(html) && /composerright \.ctxpill \{ display: none/.test(css) && /short\+' · '\+\(EFFORT_LABELS/.test(js) && !/· 思考'\+\(EFFORT_LABELS/.test(js) && /function renderBusyTelemetry/.test(js) && /function refreshIdleTelemetry/.test(js));
-ok('空态活跃度热力图', /id="heroActivity"/.test(html) && /id="heroMini"/.test(html) && /id="heroSummary"/.test(html) && html.indexOf('id="heroActivity"') < html.indexOf('id="emptyHero"') && /\.heroactivity \{[\s\S]*?position: absolute/.test(css) && /\.heroactivity \{[\s\S]*?max-width: var\(--read-w\)/.test(css) && /\.pane\.is-empty \.chatwrap \{[^}]*position: relative/.test(css) && /\.pane\.is-empty \.chatwrap \{[^}]*justify-content: flex-start/.test(css) && /\.emptyhero \{[\s\S]*?top: -24px[\s\S]*?margin-top: auto/.test(css) && /hero-stable-when-toggle/.test(probe) && !/hero-metric-btn/.test(html) && !/hero-group-filter/.test(html) && /function renderHeroActivity/.test(js) && /usageOverview\('year'/.test(js) && /let heroActCollapsed=lsGet\('win7h.hero.act.collapsed'\)!=='0'/.test(js));
+ok('空态活跃度热力图', /id="heroActivity"/.test(html) && /id="heroMini"/.test(html) && /id="heroSummary"/.test(html) && html.indexOf('id="emptychips"') < html.indexOf('id="heroActivity"') && /\.heroactivity \{[\s\S]*?margin: var\(--sp-4\) auto 0/.test(css) && !/\.heroactivity \{[^}]*position: absolute/.test(css) && /\.heroactivity \{[\s\S]*?max-width: var\(--read-w\)/.test(css) && /\.heroactivity:not\(\.is-collapsed\) \{[^}]*border: 1px solid/.test(css) && /\.pane\.is-empty \.chatwrap \{[^}]*justify-content: flex-start/.test(css) && /\.emptyhero \{[\s\S]*?top: -24px[\s\S]*?margin-top: auto/.test(css) && /hero-expand-reflows/.test(probe) && !/hero-metric-btn/.test(html) && !/hero-group-filter/.test(html) && /function renderHeroActivity/.test(js) && /usageOverview\('year'/.test(js) && /let heroActCollapsed=lsGet\('win7h.hero.act.collapsed'\)!=='0'/.test(js));
 ok('热力图绿色色阶令牌', ['--act-heat-0', '--act-heat-4'].every(t => css.includes(t)));
 ok('空态输入框贴底', /\.pane\.is-empty \.chatwrap \{[^}]*flex: 1 1 auto/.test(css) && !/\.pane\.is-empty \{ justify-content: center/.test(css) && /empty-composer-bottom/.test(probe));
 ok('分组树结构', /groupblock/.test(js) && /group-items/.test(css) && /win7h\.side\.collapsedgroups/.test(js));
-ok('主题切换按钮', /cycleTheme\(\)/.test(html) && /function cycleTheme/.test(js));
+ok('主题切换入口', /label:'切换主题'/.test(js) && /function cycleTheme/.test(js) && /id="s_theme"/.test(js) && !/id="themeBtn"/.test(html) && !/themebtn/.test(css));
 ok('命令/跳转键帽提示', /<kbd>Ctrl\+K<\/kbd>/.test(html) && /<span class="cmdlabel">命令\/跳转<\/span>/.test(html));
 ok('空态起手建议', /class="emptychips"/.test(html) && /function fillPrompt/.test(js));
 ok('API Key 显示切换', /function toggleKeyVisible/.test(js) && /id="s_keyToggle"/.test(js));

@@ -1312,13 +1312,6 @@ function setMsg(text,cls){const el=$('settingsMsg');if(!el)return;el.textContent
 function applyTheme(theme){
   const t=String(theme||'light').toLowerCase();
   document.body.dataset.theme=t==='dark'?'dark':(t==='hc'||t==='high-contrast')?'hc':'light';
-  updateThemeButton();
-}
-function updateThemeButton(){
-  const btn=$('themeBtn');if(!btn)return;
-  const dark=document.body.dataset.theme==='dark';
-  const label=dark?'切换为浅色主题':'切换为深色主题';
-  btn.title=label;btn.setAttribute('aria-label',label);
 }
 function applyUiPrefs(){
   const scale=Math.max(80,Math.min(200,Number(appSettings.font_scale||100)));
@@ -1326,7 +1319,7 @@ function applyUiPrefs(){
   document.body.classList.toggle('vm-mode',!!(appSettings&&appSettings.vm_mode));
 }
 function previewTheme(v){applyTheme(v);if(appSettings)appSettings.theme=v}
-// 顶栏主题一键切换：仅在主推主题 light ↔ dark 之间切换（当前为 hc 时回到 light）。
+// 主题一键切换（命令面板 / 设置）：仅在主推主题 light ↔ dark 之间切换（当前为 hc 时回到 light）。
 async function cycleTheme(){
   const cur=document.body.dataset.theme||'light';
   const next=cur==='light'?'dark':'light';
@@ -3789,6 +3782,7 @@ function paletteCommands(){
     {label:'对话',hint:'返回当前会话',group:'快捷操作',run:()=>showView('chat')},
     {label:'复制最后一条回答',hint:'不用鼠标选中',group:'快捷操作',run:()=>copyLastAnswer()},
     {label:'切换主题',hint:'浅色 / 深色',group:'快捷操作',run:()=>cycleTheme()},
+    {label:'切换全屏',hint:'F11',group:'快捷操作',run:()=>toggleFullscreen()},
     {label:'工作区',hint:'文件 / Git',group:'工作台',run:()=>openSettingsTab('workspace')},
     {label:'资料库',hint:'导入 / 搜索 / @ 引用文档',group:'工作台',run:()=>openSettingsTab('knowledge')},
     {label:'深度研究',hint:'搜索 / 核对 / 生成报告',group:'工作台',run:()=>openSettingsTab('research')},
