@@ -895,34 +895,30 @@
     check('sidebar-desktop-expand', true, 'narrow window: drawer mode');
   }
   window.renderHistory([]);
-  await waitFor(() => { const h = $('heroActivity'); return !!h && !h.hidden && h.querySelectorAll('.hero-cell').length > 300; }, 5000);
+  await waitFor(() => { const h = $('heroActivity'); return !!h && !h.hidden && h.querySelectorAll('#heroMini .hero-cell').length === 7; }, 5000);
   const hero = $('heroActivity');
-  check('hero-activity-grid', !!hero && !hero.hidden && hero.querySelectorAll('.hero-cell').length > 300,
-    hero ? hero.querySelectorAll('.hero-cell').length : 'missing');
-  check('hero-month-axis', !!$('heroMonths') && $('heroMonths').children.length >= 12, $('heroMonths') ? $('heroMonths').children.length : 0);
-  window.setHeroMetric('tokens');
-  check('hero-metric-tokens', !!document.querySelector('.hero-metric-btn[data-metric="tokens"].active'));
-  window.setHeroMetric('sessions');
-  check('hero-metric-sessions', !!document.querySelector('.hero-metric-btn[data-metric="sessions"].active'));
+  check('hero-default-collapsed', !!hero && !hero.hidden && hero.classList.contains('is-collapsed') && hero.querySelectorAll('#heroMini .hero-cell').length === 7 && $('heroGrid').children.length === 0 && /\d+ 个会话 · [\d.]+[kMB]? tokens/.test((hero.querySelector('#heroMini .hero-cell') || {}).title || ''),
+    hero ? hero.querySelectorAll('#heroMini .hero-cell').length + ' mini / ' + ($('heroGrid') ? $('heroGrid').children.length : '?') + ' year' : 'missing');
+  check('hero-summary-line', !!$('heroSummary') && /本周 \d+ 个会话 · [\d.]+[kMB]? tokens/.test($('heroSummary').textContent),
+    $('heroSummary') ? $('heroSummary').textContent : 'missing');
+  check('hero-no-metric-switch', !document.querySelector('.hero-metric-btn') && typeof window.setHeroMetric === 'undefined' && typeof window.setHeroGroup === 'undefined');
+  check('hero-no-group-filter', !$('heroGroupFilter') && !document.querySelector('.hero-group-filter'));
   if ($('heroActToggle') && $('heroActivity')) {
     const wasCollapsed = $('heroActivity').classList.contains('is-collapsed');
     $('heroActToggle').click();
-    check('hero-collapse-toggle', $('heroActivity').classList.contains('is-collapsed') !== wasCollapsed,
-      wasCollapsed + ' -> ' + $('heroActivity').classList.contains('is-collapsed'));
+    check('hero-collapse-toggle', $('heroActivity').classList.contains('is-collapsed') !== wasCollapsed && $('heroGrid').querySelectorAll('.hero-cell').length > 300,
+      wasCollapsed + ' -> ' + $('heroActivity').classList.contains('is-collapsed') + ' / ' + $('heroGrid').querySelectorAll('.hero-cell').length + ' cells');
+    check('hero-month-axis', !!$('heroMonths') && $('heroMonths').children.length >= 12 && /\d+ 个会话 · [\d.]+[kMB]? tokens/.test(($('heroGrid').querySelector('.hero-cell[title]') || {}).title || ''), $('heroMonths') ? $('heroMonths').children.length : 0);
+    check('hero-scroll-wrapper', !!document.querySelector('#heroActivity .hero-scroll #heroGrid') && !!document.querySelector('#heroActivity .hero-scroll #heroMonths'));
+    check('hero-grid-click-navigates', String((document.querySelector('#heroActivity .hero-scroll') || {}).getAttribute ? document.querySelector('#heroActivity .hero-scroll').getAttribute('data-onclick') : '').indexOf('openSettingsTab') >= 0);
     $('heroActToggle').click();
-    check('hero-collapse-restore', $('heroActivity').classList.contains('is-collapsed') === wasCollapsed);
-  }
-  check('hero-group-filter', !!$('heroGroupFilter') && $('heroGroupFilter').options.length >= 1,
-    $('heroGroupFilter') ? $('heroGroupFilter').options.length : 0);
-  if ($('heroGroupFilter')) {
-    // 点击分组下拉不得冒泡到卡片跳转：必须仍停留在对话视图
-    $('heroGroupFilter').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    check('hero-collapse-restore', $('heroActivity').classList.contains('is-collapsed') === wasCollapsed && $('heroGrid').children.length === 0);
+    // 迷你格不冒泡触发跳转：必须仍停留在对话视图
+    $('heroMini').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await sleep(150);
-    check('hero-group-filter-no-nav', !!$('chatpane') && !$('chatpane').hidden && !!$('settingspane') && $('settingspane').hidden,
+    check('hero-mini-no-nav', !!$('chatpane') && !$('chatpane').hidden && !!$('settingspane') && $('settingspane').hidden,
       'chatHidden=' + ($('chatpane') ? $('chatpane').hidden : 'missing'));
   }
-  check('hero-scroll-wrapper', !!document.querySelector('#heroActivity .hero-scroll #heroGrid') && !!document.querySelector('#heroActivity .hero-scroll #heroMonths'));
-  check('hero-grid-click-navigates', String((document.querySelector('#heroActivity .hero-scroll') || {}).getAttribute ? document.querySelector('#heroActivity .hero-scroll').getAttribute('data-onclick') : '').indexOf('openSettingsTab') >= 0);
   check('statusbar-telemetry', !!$('statusbar') && !!$('usage') && !!$('ctxPill') && $('statusbar').getAttribute('role') === 'status' && $('statusbar').getAttribute('aria-live') === 'polite');
 
   // 空会话按分组隔离复用：同分组不产生重复空会话，不同分组各自最多保留一个空白会话

@@ -84,9 +84,10 @@ const chat=$('chat'), input=$('input'), sendBtn=$('send'), stopBtn=$('stop');
 let appState={}, appSettings={}, busy=false, assistantEl=null, currentTool={}, historyLimit=120, toolOpenState={}, currentView='chat', settingsTab='model', mcpCatalog=[], sessionManagerQuery='', autoScroll=true, updateInfo=null, settingsDirty=false, settingsBaseline=null, settingsChanged=[], sideOpen=false, elapsedTimer=null, elapsedStart=0, attachments=[], attachSessionID='';
 let genStartAt=0, firstTokenAt=0, genChars=0, genTok=0, runtimeMenuOpen=false;
 let dragSessionId='', dragSessionGroup='', sessionDragMovedAt=0;
-let heroMetric=lsGet('win7h.hero.metric')==='tokens'?'tokens':'sessions', heroGroup='', heroCache=null, heroCacheAt=0, heroLoading=false;
+let heroCache=null, heroCacheAt=0, heroLoading=false;
 // 热力图收起状态以内存为准，lsSet 只尽力持久化（SetHtml 环境 localStorage 可能不可用）。
-let heroActCollapsed=lsGet('win7h.hero.act.collapsed')==='1';
+// 默认收起：只有显式存过 '0'（展开）才展示全年网格，避免空态一次性渲染 52×7 个节点。
+let heroActCollapsed=lsGet('win7h.hero.act.collapsed')!=='0';
 let sideCollapsed=lsGet('win7h.side.collapsed')==='1';
 if(sideCollapsed)document.body.classList.add('side-collapsed');
 let drawerCollapsed=lsGet('win7h.drawer.collapsed')==='1';
@@ -3877,26 +3878,22 @@ function focusFirstMissing(){
     try{target.focus();if(target.select)target.select()}catch(e){}
   },60);
 }
-// ── 新会话空态：全年活跃度热力图（数据来自 usageOverview('year')） ──
-function setHeroMetric(m){
-  heroMetric=(m==='tokens')?'tokens':'sessions';
-  lsSet('win7h.hero.metric',heroMetric);
-  document.querySelectorAll('.hero-metric-btn').forEach(b=>b.classList.toggle('active',b.dataset.metric===heroMetric));
-  renderHeroActivity();
-}
-function setHeroGroup(g){heroGroup=g||'';renderHeroActivity()}
+// ── 新会话空态：活跃度热力图（数据来自 usageOverview('year')） ──
+// 默认收起态只渲染一行统计 + 最近 7 日迷你格；点「展开」才生成全年网格，
+// 收起时清空全年节点，避免 52×7 个 span 常驻 32 位地址空间与软渲染重排。
 function heroCollapsedNow(){return heroActCollapsed}
 function applyHeroCollapsed(){
   const card=$('heroActivity');if(!card)return;
   const on=heroCollapsedNow();
   card.classList.toggle('is-collapsed',on);
   const btn=$('heroActToggle');
-  if(btn){btn.textContent=on?'展开热力图':'收起热力图';btn.title=on?'展开全年热力图':'收起全年热力图'}
+  if(btn){btn.textContent=on?'展开':'收起';btn.title=on?'展开全年热力图':'收起全年热力图'}
 }
 function toggleHeroActivity(){
   heroActCollapsed=!heroActCollapsed;
   lsSet('win7h.hero.act.collapsed',heroActCollapsed?'1':'0');
   applyHeroCollapsed();
+  renderHeroActivity();
 }
 async function refreshHeroActivity(force){
   const card=$('heroActivity');if(!card)return;
@@ -3911,38 +3908,49 @@ async function refreshHeroActivity(force){
   finally{heroLoading=false}
 }
 function heroDayKey(dt){return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0')}
+function heroLevel(v,maxV){
+  if(!(v>0)||!(maxV>0))return 0;
+  const r=v/maxV;return r>=0.75?4:(r>=0.4?3:(r>=0.15?2:1))
+}
 function renderHeroActivity(){
-  const card=$('heroActivity'),grid=$('heroGrid'),months=$('heroMonths');
-  if(!card||!grid||!months)return;
+  const card=$('heroActivity'),grid=$('heroGrid'),months=$('heroMonths'),mini=$('heroMini'),sum=$('heroSummary');
+  if(!card||!grid||!months||!mini||!sum)return;
   if(!heroCache){card.hidden=true;applyHeroCollapsed();return}
   card.hidden=false;
   applyHeroCollapsed();
   const ov=heroCache;
   const year=ov.year||new Date().getFullYear();
-  document.querySelectorAll('.hero-metric-btn').forEach(b=>b.classList.toggle('active',b.dataset.metric===heroMetric));
-  const sel=$('heroGroupFilter');
-  if(sel){
-    const names=Object.keys(ov.days_by_group||{});
-    if(names.includes(heroGroup)&&sel.value!==heroGroup)sel.value=heroGroup;
-    else if(!names.includes(heroGroup)&&heroGroup){heroGroup='';sel.value=''}
-    const want=heroGroup||'';
-    sel.innerHTML='<option value="">全部分组</option>'+names.map(n=>`<option value="${esc(n)}"${n===want?' selected':''}>${esc(n)}</option>`).join('');
-  }
+  const yearPrefix=year+'-';
   const dayMap={};
   // 只统计当年数据：days 聚合不受时间窗过滤，可能含往年记录。
-  const yearPrefix=year+'-';
-  if(heroGroup){
-    for(const d of ((ov.days_by_group||{})[heroGroup]||[]))if(String(d.day||'').indexOf(yearPrefix)===0)dayMap[d.day]={s:d.sessions||0,t:d.tokens||0};
-  }else{
-    for(const d of (ov.days||[]))if(String(d.key||'').indexOf(yearPrefix)===0)dayMap[d.key]={s:d.sessions||0,t:d.tokens||0};
+  for(const d of (ov.days||[]))if(String(d.key||'').indexOf(yearPrefix)===0)dayMap[d.key]={s:d.sessions||0,t:d.tokens||0};
+  let maxV=0;
+  for(const k in dayMap){const v=dayMap[k].s;if(v>maxV)maxV=v}
+  // 收起态：一行统计（本周一至今天）+ 最近 7 日迷你格（仅 7 个节点，全年网格不生成）
+  const today=new Date(),cells7=[];
+  let weekS=0,weekT=0;
+  const weekStartOffset=(today.getDay()+6)%7;
+  for(let i=weekStartOffset;i>=0;i--){
+    const dt=new Date(today.getFullYear(),today.getMonth(),today.getDate()-i);
+    const d=dayMap[heroDayKey(dt)];
+    if(d){weekS+=d.s;weekT+=d.t}
   }
-  // 网格按周一为每周第一行；首列补齐 1 月 1 日之前的空位。
+  for(let i=6;i>=0;i--){
+    const dt=new Date(today.getFullYear(),today.getMonth(),today.getDate()-i);
+    const key=heroDayKey(dt),d=dayMap[key],v=d?d.s:0,t=d?d.t:0;
+    cells7.push('<span class="hero-cell h'+heroLevel(v,maxV)+'" title="'+esc(key+' · '+v+' 个会话 · '+fmtNum(t)+' tokens')+'"></span>');
+  }
+  mini.innerHTML=cells7.join('');
+  sum.textContent='本周 '+weekS+' 个会话 · '+fmtNum(weekT)+' tokens';
+  if(heroCollapsedNow()){
+    grid.innerHTML='';months.textContent='';months.style.gridTemplateColumns='';
+    return
+  }
+  // 展开态：全年 52~53 周 × 7 天蓝阶网格 + 月份轴；网格按周一为每周第一行，首列补齐 1 月 1 日前空位。
   const jan1=new Date(year,0,1);
   const startOffset=(jan1.getDay()+6)%7;
   const start=new Date(year,0,1-startOffset);
   const totalCols=Math.ceil((startOffset+Math.round((new Date(year,11,31)-jan1)/86400000)+1)/7);
-  let maxV=0;
-  for(const k in dayMap){const v=heroMetric==='tokens'?(dayMap[k].t||0):(dayMap[k].s||0);if(v>maxV)maxV=v}
   const cells=[];
   const monthWeek=new Array(12).fill(-1);
   for(let w=0;w<totalCols;w++){
@@ -3951,12 +3959,8 @@ function renderHeroActivity(){
       if(dt.getFullYear()!==year){cells.push('<span class="hero-cell out"></span>');continue}
       const key=heroDayKey(dt);
       if(monthWeek[dt.getMonth()]<0&&dt.getDate()<=7)monthWeek[dt.getMonth()]=w;
-      const d=dayMap[key];
-      const v=d?(heroMetric==='tokens'?d.t:d.s):0;
-      let lvl=0;
-      if(v>0&&maxV>0){const r=v/maxV;lvl=r>=0.75?4:(r>=0.4?3:(r>=0.15?2:1))}
-      const title=key+' · '+((d&&d.s)||0)+' 个会话 · '+fmtNum((d&&d.t)||0)+' tokens';
-      cells.push('<span class="hero-cell h'+lvl+'" title="'+esc(title)+'"></span>');
+      const d=dayMap[key],v=d?d.s:0,t=d?d.t:0;
+      cells.push('<span class="hero-cell h'+heroLevel(v,maxV)+'" title="'+esc(key+' · '+v+' 个会话 · '+fmtNum(t)+' tokens')+'"></span>');
     }
   }
   grid.innerHTML=cells.join('');
