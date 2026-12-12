@@ -65,9 +65,12 @@
       <nav class="rail-nav" aria-label="主导航">
         <button class="rail-btn navitem" type="button" data-view="chat" data-onclick="showView('chat')" data-label="会话" aria-label="会话"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg></button>
       </nav>
-      <!-- 扩展槽：放常用入口。当前为「自动化」（定时任务 / 目录守护），后续可按需追加「助理 / 资料库 / 研究 / 用量」图标按钮。 -->
+      <!-- 扩展槽：常用入口。自动化 / 助理为顶层视图，深度研究 / 资料库为常用动作入口。 -->
       <div class="rail-group" id="railExtraGroup" data-slot="extensions">
         <button class="rail-btn navitem" type="button" data-view="automation" data-onclick="showView('automation')" data-label="自动化" aria-label="自动化"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg></button>
+        <button class="rail-btn navitem" type="button" data-view="assistants" data-onclick="showView('assistants')" data-label="助理" aria-label="助理与专家"><svg class="ico" aria-hidden="true"><use href="#i-bot"/></svg></button>
+        <button class="rail-btn" type="button" data-onclick="openResearchModal()" data-label="深度研究" aria-label="深度研究"><svg class="ico" aria-hidden="true"><use href="#i-globe"/></svg></button>
+        <button class="rail-btn" type="button" data-onclick="openSettingsTab('knowledge')" data-label="资料库" aria-label="资料库"><svg class="ico" aria-hidden="true"><use href="#i-archive"/></svg></button>
       </div>
       <div class="rail-bottom">
         <button class="rail-btn navitem" type="button" data-view="settings" data-onclick="showView('settings')" data-label="设置" aria-label="设置中心"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg></button>

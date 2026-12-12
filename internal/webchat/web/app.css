@@ -638,13 +638,13 @@
   }
   .side-rail [data-label]:hover::after,
   .side-rail [data-label]:focus-visible::after { opacity: 1; visibility: visible; }
-  /* 展开态：图标轨加宽，复用 data-label 伪元素常显「会话」「设置」文字（不新增 DOM 节点）。
+  /* 展开态：图标轨加宽，复用 data-label 伪元素常显各按钮名称（不新增 DOM 节点）。
      同时重算 --side-w，保证网格第一列与轨道宽度一致；窄窗抽屉里收窄一点避免挤掉会话列。 */
   body.rail-expanded { --rail-w: 132px; --side-w: calc(var(--rail-w) + var(--drawer-w)); }
   body.rail-expanded .rail-nav,
   body.rail-expanded .rail-group,
   body.rail-expanded .rail-bottom { align-items: stretch; }
-  body.rail-expanded .rail-btn.navitem {
+  body.rail-expanded .rail-btn {
     width: calc(100% - 12px);
     margin: 0 auto;
     padding: 0 var(--sp-2);
