@@ -111,9 +111,14 @@
   check('composer-send-before-config-opens-settings', $('settingspane') && !$('settingspane').hidden);
 
   for (const view of ['assistants', 'automation', 'settings']) {
-    const el = document.querySelector('.navitem[data-view="' + view + '"]');
-    if (!el) { check('nav-' + view, false, 'missing button'); continue; }
-    el.click();
+    if (view === 'settings') {
+      const el = document.querySelector('.navitem[data-view="settings"]');
+      if (!el) { check('nav-settings', false, 'missing button'); continue; }
+      el.click();
+    } else {
+      // SPEC-032：助理 / 自动化已移出极窄图标轨，走设置中心「工作台直达」与命令面板。
+      window.showView(view);
+    }
     await sleep(150);
     const pane = view === 'automation' ? $('automationpane') : view === 'assistants' ? $('assistantspane') : $('settingspane');
     check('nav-' + view, !!pane && !pane.hidden);
@@ -129,12 +134,15 @@
   window.showView('chat');
   await sleep(150);
   check('nav-chat', !!$('chatpane') && !$('chatpane').hidden);
-  check('nav-chat-no-duplicate-item', !document.querySelector('.navitem[data-view="chat"]'));
+  check('nav-chat-single-item', document.querySelectorAll('.navitem[data-view="chat"]').length === 1, document.querySelectorAll('.navitem[data-view="chat"]').length);
+  check('rail-no-extra-icons', document.querySelectorAll('#railExtraGroup button').length === 0, document.querySelectorAll('#railExtraGroup button').length);
   window.showView('automation');
   await sleep(250);
   check('automation-schedule-form', !!$('schedSpec') && !!$('schedPrompt'));
   check('automation-watch-form', !!$('watchPath') && !!$('watchPrompt') && !!$('watchPatterns'));
   check('automation-runs-card', String($('automationContent').textContent || '').indexOf('最近运行') >= 0);
+  check('automation-seg-tabs', document.querySelectorAll('#automationContent .seg-tab[data-auto-tab]').length === 3, document.querySelectorAll('#automationContent .seg-tab[data-auto-tab]').length);
+  check('automation-panels-retained', document.querySelectorAll('#automationContent .auto-panel[data-auto-panel]').length === 3);
   check('automation-taskrun-binding', typeof window.taskRun === 'function' && typeof window.runScheduleNow === 'function');
   if ($('schedSpec') && $('schedPrompt')) {
     $('schedSpec').value = '30m';
@@ -216,6 +224,13 @@
       const defaultMarketUrl = (($('pluginIndexUrl') || {}).value || '');
       check('plugin-market-default-url', /^https:\/\//.test(defaultMarketUrl), defaultMarketUrl.slice(0, 120));
       check('plugin-market-offline-empty', !!$('pluginMarketList') && String($('pluginMarketList').textContent || '').trim().length > 0);
+      check('extensions-seg-tabs', content.querySelectorAll('.seg-tab[data-ext-tab]').length === 4, content.querySelectorAll('.seg-tab[data-ext-tab]').length);
+      check('extensions-panels-retained', content.querySelectorAll('.ext-panel[data-ext-panel]').length === 4, content.querySelectorAll('.ext-panel[data-ext-panel]').length);
+      const mp = content.querySelector('.ext-panel[data-ext-panel="market"]');
+      const sp = content.querySelector('.ext-panel[data-ext-panel="skills"]');
+      const activeTab = content.querySelector('.seg-tab.active[data-ext-tab]');
+      check('extensions-market-active', !!mp && !!sp && !mp.hidden && sp.hidden,
+        'market=' + (mp ? mp.hidden : 'missing') + ' skills=' + (sp ? sp.hidden : 'missing') + ' active=' + (activeTab ? activeTab.getAttribute('data-ext-tab') : 'none'));
     }
     if (name === 'knowledge') {
       check('settings-knowledge-import', !!content.querySelector('[data-onclick="importKnowledgeFiles()"]') && !!$('kbFileInput'));
@@ -228,10 +243,10 @@
   }
 
   window.openSettingsTab('knowledge');
+  // 设置中心里的工具分区由 ensureToolSection 生成（只有 data-section，没有 id），用父容器等待渲染完成。
   await waitFor(() => {
-    const c = $('knowledgeContent');
-    const t = c ? c.textContent : '';
-    return !!c && t.includes('资料库') && !t.includes('正在读取');
+    const t = String(($('settingsContent') || {}).textContent || '');
+    return t.includes('资料库') && !t.includes('正在读取');
   }, 2500);
   const kbData = btoa('probe knowledge searchable');
   const kbRes = await call('backend.knowledge-import', () => window.importKnowledge(JSON.stringify([{ name: 'probe-kb.txt', data: kbData }])));
@@ -241,7 +256,8 @@
   const kbCtx = await call('backend.context-list-kb', () => window.contextList());
   check('context-knowledge-list', !!kbCtx && (kbCtx.knowledge || []).length === 1, kbCtx ? (kbCtx.knowledge || []).length : 'missing');
   await window.renderKnowledge();
-  await sleep(200);
+  // 列表渲染是异步的：等到文件名真正出现再断言，避免高负载下 200ms 固定等待误判。
+  await waitFor(() => String(($('settingsContent') || {}).textContent || '').includes('probe-kb.txt'), 2500);
   check('knowledge-row-render', String(($('settingsContent') || {}).textContent || '').includes('probe-kb.txt'));
   input.value = '@probe-kb';
   input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -321,6 +337,13 @@
   check('settings-fontscale-select', ddl('s_fontscale') >= 5, ddl('s_fontscale'));
   check('settings-look-split-cards', document.querySelectorAll('#settingsContent .settings-card').length === 2 && !!$('s_theme') && !!$('s_lowmem') && !!$('s_vmmode') && !!$('s_disablegpu'),
     document.querySelectorAll('#settingsContent .settings-card').length);
+  check('settings-theme-grid', document.querySelectorAll('#settingsContent .theme-card[data-theme-id]').length === 2, document.querySelectorAll('#settingsContent .theme-card[data-theme-id]').length);
+  if (document.querySelector('.theme-card[data-theme-id="dark"]')) {
+    document.querySelector('.theme-card[data-theme-id="dark"]').click();
+    check('settings-theme-card-switch', document.body.dataset.theme === 'dark' && $('s_theme').value === 'dark', document.body.dataset.theme + '/' + $('s_theme').value);
+    document.querySelector('.theme-card[data-theme-id="light"]').click();
+    check('settings-theme-card-restore', document.body.dataset.theme === 'light' && $('s_theme').value === 'light', document.body.dataset.theme + '/' + $('s_theme').value);
+  }
   check('settings-nav-back', !!document.querySelector('#settingsNav .snav-back'));
   window.openSettingsTab('budget');
   check('settings-budget-select', ddl('s_budget') >= 5, ddl('s_budget'));
@@ -338,6 +361,11 @@
   window.showView('chat');
   check('chat-sidebar-restored', getComputedStyle(document.querySelector('.side')).display !== 'none',
     getComputedStyle(document.querySelector('.side')).display);
+  check('side-rail-layout', !!document.querySelector('.side-rail') && !!document.querySelector('.side-drawer') && !!document.querySelector('.rail-logo .brand-logo'));
+  check('side-rail-scope', document.querySelectorAll('.side-rail .navitem').length === 2 && !!document.querySelector('.side-rail .navitem[data-view="settings"]'),
+    document.querySelectorAll('.side-rail .navitem').length);
+  check('drawer-head-actions', !!document.querySelector('.drawer-head [data-onclick="openWorkspaceManager()"]') && !!document.querySelector('.drawer-head .newchat.primary'));
+  check('side-foot-clickable', !!document.querySelector('button.side-foot[data-onclick="openSettingsTab(\'model\')"]'));
   window.openPalette();
   check('palette-open', $('palette') && !$('palette').hidden);
   if ($('paletteInput')) {
@@ -349,6 +377,9 @@
   window.renderPalette('');
   const paletteCount = window.paletteCommands ? window.paletteCommands().length : 0;
   check('palette-command-count', paletteCount >= 15, paletteCount);
+  window.openPalette();
+  window.renderPalette('');
+  check('palette-groups', document.querySelectorAll('#paletteList .palette-group').length >= 3, document.querySelectorAll('#paletteList .palette-group').length);
   window.runPalette(0);
   check('palette-run', $('palette').hidden);
   window.closePalette();

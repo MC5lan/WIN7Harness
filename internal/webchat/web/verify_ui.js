@@ -98,7 +98,10 @@ ok('设置页隐藏死侧栏按钮', /body\[data-view="settings"\] button\.side-
 ok('桌面端支持收起侧栏', /body\.side-collapsed \.side \{ display: none; \}/.test(css) && /win7h\.side\.collapsed/.test(js));
 ok('Ctrl+B 切换侧栏', /toLowerCase\(\)==='b'/.test(js) && /toggleSideCollapsed/.test(js));
 ok('MCP 重连入口', /reloadMCPUI/.test(js) && /window\.reloadMCP/.test(js));
-ok('.navitem 三个视图', ['assistants', 'automation', 'settings'].every(v => new RegExp('class="navitem[^"]*" data-view="' + v + '"').test(html)));
+ok('.navitem 核心视图（会话 / 设置）', ['chat', 'settings'].every(v => new RegExp('class="[^"]*navitem[^"]*"[^>]*data-view="' + v + '"').test(html)) && !/data-view="assistants"/.test(html) && !/data-view="automation"/.test(html));
+ok('极窄图标轨结构', /class="side-rail"/.test(html) && /class="rail-logo"/.test(html) && /id="railExtraGroup"/.test(html) && /class="rail-bottom"/.test(html) && /id="side-drawer"|class="side-drawer"/.test(html));
+ok('图标轨不含额外图标', !/rail-group[\s\S]{0,600}?(data-view="assistants"|data-view="automation")/.test(html));
+ok('双域设置导航', /class="snav-domain"/.test(html) && (html.match(/class="snav-domain"/g) || []).length === 2);
 ok('顶栏无重复分段页签', !/class="ctab/.test(html) && !/setChatTab/.test(js));
 ok('状态栏未被隐藏', !/\.statusbar\s*\{[^}]*display:\s*none/.test(css));
 ok('.toolmsg .tool 仍是 details', /document\.createElement\('details'\);\s*card\.className='tool'/.test(js));
@@ -141,6 +144,21 @@ ok('Ctrl+, 设置快捷键', /e\.key===','/.test(js) && /showView\('settings'\)/
 ok('Esc 关闭保留', /e\.key==='Escape'/.test(js));
 ok('侧栏抽屉开关', /function toggleSide/.test(js) && /body\.side-open \.side/.test(css));
 ok('设置脏值清除', /function clearSettingsDirty/.test(js) && /id="dirtyBadge"/.test(html));
+
+// ── 9. 商用级界面重构（SPEC-032）──
+section('商用级界面重构');
+ok('双主力主题注册表', /const THEME_CATALOG=\[/.test(js) && /id:'light'/.test(js) && /id:'dark'/.test(js));
+ok('顶栏主题图标随主题切换', /theme-ico-moon/.test(html) && /theme-ico-sun/.test(html) && /body\[data-theme="dark"\] \.themebtn/.test(css));
+ok('设置页 2 张外观卡', /settings-look-split-cards|theme-grid/.test(js) && (js.match(/主题令牌集中在 app\.css/g) || []).length === 1);
+ok('分段 Tab / 状态徽标 / 表格容器', /\.seg-tabs \{/.test(css) && /\.status-pill \{/.test(css) && /\.table-wrap \{/.test(css) && /\.settings-advanced \{/.test(css));
+ok('扩展 4 段 Tab 保留 DOM', /data-ext-panel="market"/.test(js) && /data-ext-panel="installed"/.test(js) && /data-ext-panel="skills"/.test(js) && /data-ext-panel="mcp"/.test(js));
+ok('自动化 3 段 Tab 保留 DOM', /data-auto-panel="sched"/.test(js) && /data-auto-panel="watch"/.test(js) && /data-auto-panel="runs"/.test(js));
+ok('助理分类筛选', /data-assist-tab="all"/.test(js) && /function setAssistFilter/.test(js));
+ok('无原生 window.confirm', !/window\.confirm\(/.test(js));
+ok('空态 Logo 无 drop-shadow 滤镜', !/filter:\s*drop-shadow/.test(css) && /body\.vm-mode \.hero-logo \{ box-shadow: none; \}/.test(css));
+ok('热力图可收起', /function toggleHeroActivity/.test(js) && /win7h\.hero\.act\.collapsed/.test(js));
+ok('命令面板分组', /\.palette-group/.test(css) && /group:'工作台'/.test(js) && /group:'系统设置'/.test(js));
+ok('高对比主题兼容保留', /body\[data-theme="hc"\]/.test(css));
 
 console.log('\n' + '─'.repeat(46));
 console.log(`通过 ${pass} · 失败 ${fail}`);
