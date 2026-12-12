@@ -904,7 +904,7 @@ function renderGroupMenu(){
 function toggleGroupMenu(){
   const m=$('groupMenu');if(!m)return;
   if(!m.hidden){closeGroupMenu();return}
-  closeAssist();closeNotices();closeAttachMenu();
+  closePermMenu();closeAssist();closeNotices();closeAttachMenu();
   renderGroupMenu();m.hidden=false;
   if($('groupChip'))$('groupChip').classList.add('open');
   const s=$('groupSearch');if(s){s.value='';s.focus()}
@@ -991,15 +991,44 @@ async function removeGroup(){
     applyState(st);closeGroup();showToast('已删除分组：'+name);
   }catch(e){const err=$('groupError');if(err)err.textContent='删除失败：'+e}
 }
-async function cyclePermMode(){
+// ── 审批模式选择器：与分组 / 模型选择器共用「图标 + 文字 + 下拉箭头」胶囊与浮层 ──
+function applyPermChip(){
+  const m=(appSettings&&appSettings.perm_mode)||'ask',lab=$('permChipLabel'),chip=$('permChip');
+  if(lab)lab.textContent=permLabel(m);
+  if(chip){chip.title='审批模式：'+permLabel(m)+'（右键打开权限设置）';chip.setAttribute('aria-label','审批模式：'+permLabel(m))}
+  const menu=$('permMenu');if(menu&&!menu.hidden)renderPermMenu();
+}
+function renderPermMenu(){
+  const m=(appSettings&&appSettings.perm_mode)||'ask';
+  document.querySelectorAll('#permMenu [data-mode]').forEach(b=>{
+    const on=b.dataset.mode===m;
+    b.classList.toggle('current',on);
+    b.setAttribute('aria-checked',on?'true':'false');
+  });
+}
+function togglePermMenu(){
+  const m=$('permMenu');if(!m)return;
+  if(!m.hidden){closePermMenu();return}
+  closeGroupMenu();closeRuntimeMenu();closeAttachMenu();closeAssist();closeNotices();
+  renderPermMenu();m.hidden=false;
+  const c=$('permChip');if(c){c.classList.add('open');c.setAttribute('aria-expanded','true')}
+}
+function closePermMenu(){
+  const m=$('permMenu');if(m)m.hidden=true;
+  const c=$('permChip');if(c){c.classList.remove('open');c.setAttribute('aria-expanded','false')}
+}
+function selectPermFromMenu(){return choosePermMode(this.dataset.mode)}
+function openPermSettingsFromMenu(){closePermMenu();openSettingsTab('perm')}
+async function choosePermMode(mode){
+  closePermMenu();
   if(busy)return;
-  const order=['ask','auto','plan'];
+  if(['ask','auto','plan'].indexOf(mode)<0)return;
   const cur=(appSettings&&appSettings.perm_mode)||'ask';
-  const next=order[(order.indexOf(cur)+1)%order.length];
+  if(mode===cur)return;
   try{
-    const r=await window.setPermMode(next)||{};
-    appSettings.perm_mode=r.perm_mode||next;
-    if($('permChip'))$('permChip').textContent=permLabel(appSettings.perm_mode);
+    const r=await window.setPermMode(mode)||{};
+    appSettings.perm_mode=r.perm_mode||mode;
+    applyPermChip();
     const sel=$('s_permmode');if(sel)sel.value=appSettings.perm_mode;
     showToast('权限：'+permLabel(appSettings.perm_mode));
   }catch(e){showToast('切换权限失败：'+e,true)}
@@ -1201,7 +1230,7 @@ async function archiveSession(id,archived){hideSessionMenu();const before=appSta
   if(sideConn){const txt=appState.ready?'已连接':'未连接';if(sideConn.textContent!==txt)sideConn.textContent=txt}
   if(sideFoot)sideFoot.title=(appState.model?('模型：'+appState.model+' · '):'')+(appState.ready?'已连接':'未连接')+' · 点击打开模型设置';
   if($('sideWork')){const p=String(appState.workdir||'').replace(/[\\/]+$/,'');$('sideWork').textContent=p?p.split(/[\\/]/).pop():'未设置工作区';$('sideWork').title=appState.workdir||'点击设置工作区'}
-  if($('permChip'))$('permChip').textContent=permLabel((appSettings&&appSettings.perm_mode)||'ask');
+  applyPermChip();
   if(prevWD&&appState.workdir!==prevWD){contextCache=null;closeAssist()}
   populateRuntime();renderSessions();setBusy(!!appState.running)
 }
@@ -3028,7 +3057,7 @@ function populateRuntime(){
 function toggleRuntimeMenu(){
   const m=$('runtimeMenu');if(!m)return;
   if(!m.hidden){closeRuntimeMenu();return}
-  closeGroupMenu();closeAssist();closeNotices();closeAttachMenu();
+  closePermMenu();closeGroupMenu();closeAssist();closeNotices();closeAttachMenu();
   runtimeMenuOpen=true;m.hidden=false;
   const f=$('runtimeModelFilter');if(f)f.value='';
   renderRuntimeMenu();
@@ -3256,7 +3285,7 @@ async function refreshModelsUI(){
 function addHook(){captureSettings();const ev=gv('hook_event','post_tool'),m=gv('hook_match','*').trim()||'*',cmd=gv('hook_cmd','').trim();if(!cmd){setMsg('钩子命令不能为空','bad');return}appSettings.hooks=appSettings.hooks||[];appSettings.hooks.push({event:ev,match:m,command:cmd,timeout:30});renderSettings();markSettingsDirty();setMsg('已添加钩子，保存设置后生效','ok')}
 function removeHook(i){captureSettings();if(!appSettings.hooks)return;appSettings.hooks.splice(i,1);markSettingsDirty();renderSettings()}
 async function saveSettingsForm(){captureSettings();const payload=Object.assign({},appSettings,{hooks:appSettings.hooks||[]});try{const st=await window.saveSettings(payload);appSettings=await window.settings()||appSettings;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);clearSettingsDirty();renderSettings();const msg=(st&&st.pending_settings)?'设置已保存，将在下一条消息开始时生效（当前任务不受影响）':((st&&st.restarted===false)?'已保存（未重启引擎，立即生效）':'设置已保存。注意：当前会话已重建。');setMsg(msg,'ok');showToast(msg);return true}catch(e){setMsg('保存失败：'+e,'bad');return false}}
-async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};resetSettingsBaseline();const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(st.running||st.last_error)restoreSessionLive(st);else if(!st.ready)setStatus(st.note||'模型尚未配置');else setStatus('');showView('chat');refreshIdleTelemetry();refreshBell();refreshTaskBoard();syncFullscreenState();const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();openSettingsTab('perm')})}catch(e){setStatus('初始化失败：'+e)}}
+async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};resetSettingsBaseline();const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(st.running||st.last_error)restoreSessionLive(st);else if(!st.ready)setStatus(st.note||'模型尚未配置');else setStatus('');showView('chat');refreshIdleTelemetry();refreshBell();refreshTaskBoard();syncFullscreenState();const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();closePermMenu();openSettingsTab('perm')})}catch(e){setStatus('初始化失败：'+e)}}
 async function newSession(groupName){
   if(!(await guardDirty(()=>{})))return appState;
   try{
@@ -3308,7 +3337,7 @@ function clearAttachments(){
 function toggleAttachMenu(){
   const m=$('attachMenu');if(!m)return;
   if(!m.hidden){closeAttachMenu();return}
-  closeGroupMenu();closeRuntimeMenu();closeAssist();closeNotices();
+  closePermMenu();closeGroupMenu();closeRuntimeMenu();closeAssist();closeNotices();
   m.hidden=false;
   const b=$('attachBtn');if(b){b.classList.add('open');b.setAttribute('aria-expanded','true')}
 }
@@ -3434,7 +3463,7 @@ function assistOpen(){const p=$('assistPanel');return !!(p&&!p.hidden&&assistIte
 async function updateAssist(){
   const q=assistQuery();
   if(!q){closeAssist();return}
-  closeGroupMenu();
+  closePermMenu();closeGroupMenu();
   const seq=++assistSeq;
   assistMode=q.marker;assistStart=q.start;
   const data=await ensureContextData();
@@ -3833,6 +3862,7 @@ document.addEventListener('keydown',e=>{
   else if($('attachMenu')&&!$('attachMenu').hidden&&e.key==='Escape'){e.preventDefault();closeAttachMenu()}
   else if($('groupMenu')&&!$('groupMenu').hidden&&e.key==='Escape'){e.preventDefault();closeGroupMenu()}
   else if($('runtimeMenu')&&!$('runtimeMenu').hidden&&e.key==='Escape'){e.preventDefault();closeRuntimeMenu()}
+  else if($('permMenu')&&!$('permMenu').hidden&&e.key==='Escape'){e.preventDefault();closePermMenu()}
   else if($('workspaceModal').classList.contains('on')){
     if(e.key==='Escape'){e.preventDefault();closeWorkspaceManager()}
     else if(e.key==='Enter'){e.preventDefault();saveWorkspaceGroup()}
@@ -3850,6 +3880,7 @@ document.addEventListener('click',e=>{if(paletteOpen&&!e.target.closest('.palett
 document.addEventListener('click',e=>{if(noticePopOpen&&!e.target.closest('#noticePop')&&!e.target.closest('#bellBtn'))closeNotices()});
 document.addEventListener('click',e=>{const m=$('attachMenu');if(m&&!m.hidden&&!e.target.closest('#attachMenu')&&!e.target.closest('#attachBtn'))closeAttachMenu()});
 document.addEventListener('click',e=>{const m=$('groupMenu');if(m&&!m.hidden&&!e.target.closest('#groupMenu')&&!e.target.closest('#groupChip'))closeGroupMenu()});
+document.addEventListener('click',e=>{const m=$('permMenu');if(m&&!m.hidden&&!e.target.closest('#permMenu')&&!e.target.closest('#permChip'))closePermMenu()});
 document.addEventListener('click',e=>{if(taskPanelOpen&&!e.target.closest('#taskPanel')&&!e.target.closest('#taskBtn'))toggleTaskPanel(false)});
 const _sendMsg=sendMsg;
 sendMsg=async function(){

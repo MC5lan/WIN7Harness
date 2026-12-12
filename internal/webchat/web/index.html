@@ -49,6 +49,7 @@
     <symbol id="i-tool" viewBox="0 0 24 24"><path d="M4.5 7.5h9M17.5 7.5h2M4.5 16.5h3M11.5 16.5h8"/><circle cx="15.5" cy="7.5" r="2"/><circle cx="9.5" cy="16.5" r="2"/></symbol>
     <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="4" rx="1.2"/><path d="M5.2 8.5v10.2h13.6V8.5M10 12.4h4"/></symbol>
     <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8.2" cy="14.2" r="3.8"/><path d="M11 11.4l8-8M16.4 6l2.2 2.2M14 8.4l2.2 2.2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.2l7 2.6v5.4c0 4.6-3 7.8-7 9.6-4-1.8-7-5-7-9.6V5.8z"/><path d="M9 12l2.2 2.2 4-4.2"/></symbol>
     <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="M8.2 12.8l6.1-6.1a3.2 3.2 0 0 1 4.5 4.5l-7.6 7.6a5.1 5.1 0 0 1-7.2-7.2l7.1-7.1"/><path d="M7.2 14.1l6.8-6.8"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="1.8"/><path d="M5.5 15.5H5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5h9a1.5 1.5 0 0 1 1.5 1.5v.5"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4.5v10.5M7.5 11.2L12 15.7l4.5-4.5"/><path d="M4.5 18.5h15"/></symbol>
@@ -190,6 +191,14 @@
               <button type="button" data-onclick="pickLocalFolderGroup()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>选择本地文件夹</button>
             </div>
           </div>
+          <div class="groupmenu permmenu" id="permMenu" hidden role="menu" aria-label="审批模式">
+            <div class="groupmenu-list" id="permMenuList">
+              <button type="button" class="groupmenu-item" data-mode="ask" data-onclick="selectPermFromMenu()" role="menuitemradio"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg><span class="gname">每次确认</span><small>写操作逐次确认</small><svg class="ico ico-sm pcheck" aria-hidden="true"><use href="#i-check"/></svg></button>
+              <button type="button" class="groupmenu-item" data-mode="auto" data-onclick="selectPermFromMenu()" role="menuitemradio"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg><span class="gname">自动执行</span><small>中高危仍需确认</small><svg class="ico ico-sm pcheck" aria-hidden="true"><use href="#i-check"/></svg></button>
+              <button type="button" class="groupmenu-item" data-mode="plan" data-onclick="selectPermFromMenu()" role="menuitemradio"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg><span class="gname">只读计划</span><small>不执行写操作</small><svg class="ico ico-sm pcheck" aria-hidden="true"><use href="#i-check"/></svg></button>
+            </div>
+            <div class="groupmenu-foot"><button type="button" data-onclick="openPermSettingsFromMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-gear"/></svg>权限与审批设置…</button></div>
+          </div>
           <div class="runtimemenu" id="runtimeMenu" hidden>
             <div class="runtimemenu-top">
               <svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>
@@ -208,7 +217,7 @@
             <div class="composerleft">
               <button class="iconbtn attachbtn" id="attachBtn" type="button" title="添加附件（图片或文件；也可以直接拖入输入框）" aria-label="添加附件" aria-haspopup="menu" aria-expanded="false" data-onclick="toggleAttachMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-paperclip"/></svg></button>
               <button class="groupchip" id="groupChip" type="button" title="选择分组（对应工作目录）" data-onclick="toggleGroupMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg><span id="groupChipLabel">选择分组</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-              <button class="permchip" id="permChip" title="点击切换权限；右键打开权限设置" data-onclick="cyclePermMode()">每次确认</button>
+              <button class="permchip" id="permChip" type="button" title="选择审批模式（右键打开权限设置）" aria-label="审批模式：每次确认" aria-haspopup="menu" aria-expanded="false" data-onclick="togglePermMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg><span id="permChipLabel">每次确认</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
             </div>
             <div class="composerright">
               <button class="runtimechip" id="runtimeChip" type="button" title="切换模型与思考强度" data-onclick="toggleRuntimeMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-bot"/></svg><span id="runtimeChipLabel">未配置模型</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>

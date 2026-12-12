@@ -84,7 +84,35 @@
   }
   check('composer-at-button-removed', !document.querySelector('[data-onclick="openAssist(\'@\')"]'));
   check('notice-bell', !!$('bellBtn') && !!$('bellBadge'));
-  check('perm-chip-cycle', !!$('permChip') && String($('permChip').getAttribute('data-onclick') || '').indexOf('cyclePermMode') >= 0);
+  const pchip = $('permChip');
+  check('perm-chip-selector', !!pchip && pchip.tagName === 'BUTTON'
+    && !!pchip.querySelector('#permChipLabel') && !!pchip.querySelector('.chev')
+    && !!pchip.querySelector('use[href="#i-shield"]')
+    && pchip.getAttribute('aria-haspopup') === 'menu'
+    && String(pchip.getAttribute('data-onclick') || '').indexOf('togglePermMenu') >= 0
+    && !!$('permMenu'), pchip ? pchip.getAttribute('data-onclick') : 'missing');
+  window.togglePermMenu();
+  check('perm-menu-open', !!$('permMenu') && !$('permMenu').hidden && !!pchip && pchip.classList.contains('open') && pchip.getAttribute('aria-expanded') === 'true');
+  const pitems = document.querySelectorAll('#permMenu [data-mode]');
+  const pcur = document.querySelector('#permMenu [data-mode].current');
+  check('perm-menu-options', pitems.length === 3 && !!pcur && pcur.getAttribute('aria-checked') === 'true'
+    && !!pcur.querySelector('.pcheck') && getComputedStyle(pcur.querySelector('.pcheck')).visibility === 'visible',
+    pitems.length + ' items');
+  if (pcur) pcur.click();
+  await sleep(120);
+  check('perm-menu-pick-current', !!$('permMenu') && $('permMenu').hidden && !!pchip && !pchip.classList.contains('open'));
+  window.closePermMenu();
+  const pchev = document.querySelector('#permChip .chev');
+  if (pchev) {
+    const closedTf = getComputedStyle(pchev).transform;
+    window.togglePermMenu();
+    await sleep(160);
+    const openTf = getComputedStyle(pchev).transform;
+    window.closePermMenu();
+    check('permchip-chevron-direction', !!closedTf && closedTf !== 'none' && openTf !== closedTf, closedTf + ' -> ' + openTf);
+  } else {
+    check('permchip-chevron-direction', false, 'missing #permChip .chev');
+  }
   try {
     const dt = new DataTransfer();
     dt.items.add(new File(['probe attachment'], 'probe-note.txt', { type: 'text/plain' }));
