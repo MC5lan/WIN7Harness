@@ -71,3 +71,4 @@ release/SHA256SUMS-*.txt
 .workbuddy/
 # UI 探针报告（本地留证，不入库）
 probe-run/
+/dist-rebuild/
