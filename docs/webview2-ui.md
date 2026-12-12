@@ -38,7 +38,7 @@ powershell -ExecutionPolicy Bypass -File scripts\webui_probe.ps1 `
 
 2026-12-10 插件功能在 **Win7 SP1 x64 VM** 上实测：amd64/386 UI 探针均为 **269/269**（断网错误横幅场景 **270/270**），包含 `plugin-market-entry` / `plugin-market-offline-empty`；同一 VM 双架构自检 **75 PASS / 0 FAIL / 2 SKIP**。证据见 [win7-plugin-validation-20261210.md](win7-plugin-validation-20261210.md) 和 `evidence-v3.7.0-plugin-win7/`。当前 main 新增“默认官方索引”检查后，标准探针为 **272 项**（断网错误横幅再加 1 项）。
 
-2026-12-12 商用级界面重构（SPEC-032：52px 图标轨 + 248px 会话栏、Studio Light/Dark 双主题、设置双域、扩展 4 段 Tab、自动化 3 段 Tab、助理筛选、主题可视化卡）及后续修正后，开发机 WebView2 Fixed 109 探针为 **326 项 / 0 failures**（含 `side-rail-*`、`rail-tooltip-*`、`session-drawer-*`、`settings-table-wrap-*`、`settings-sub-*`、`settings-theme-active-initial`、`theme-hc-no-card-active`、`palette-groups`、`assist-slash-*` 等断言），amd64 与 386 双架构均通过；`node verify_ui.js` **102 通过 / 0 失败**，`scripts/audit_ui.js` **0 致命**，`app.css` 未定义变量 **0**。Win7 VM 双架构实机留证待下一次发版补录。
+2026-12-12 商用级界面重构（SPEC-032：52px 图标轨 + 248px 会话栏、Studio Light/Dark 双主题、设置双域、扩展 4 段 Tab、自动化 3 段 Tab、助理筛选、主题可视化卡）及后续修正后，开发机 WebView2 Fixed 109 探针为 **330 项 / 0 failures**（含 `side-rail-*`、`rail-tooltip-*`、`session-drawer-*`、`drawer-collapsed-settings-full`、`drawer-collapsed-side-full`、`settings-table-wrap-*`、`settings-sub-*`、`settings-theme-active-initial`、`theme-hc-no-card-active`、`hero-collapse-*`、`palette-groups`、`assist-slash-*` 等断言），amd64 与 386 双架构均通过；`node verify_ui.js` **106 通过 / 0 失败**，`scripts/audit_ui.js` **0 致命**，`app.css` 未定义变量 **0**。Win7 VM 双架构实机留证待下一次发版补录。
 
 ## 页面布局
 

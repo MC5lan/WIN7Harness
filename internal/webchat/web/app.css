@@ -367,8 +367,9 @@
     body.side-collapsed .side { display: none; }
     body.side-collapsed .top,
     body.side-collapsed .main { grid-column: 1; }
-    /* 只收起会话列：保留 52px 图标轨，主区域向左扩展 */
-    body.drawer-collapsed .app { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
+    /* 只收起会话列：保留 52px 图标轨，主区域向左扩展。
+       必须排除整栏收起与设置页，否则会覆盖它们的单列网格，把主区域锁进 52px 第一列。 */
+    body.drawer-collapsed:not(.side-collapsed):not([data-view="settings"]) .app { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
   }
 
   /* ── 响应式：三个明确断点 ── */
@@ -454,7 +455,7 @@
     color: var(--text-on-accent);
     font-weight: 500;
   }
-  button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--text-on-accent); }
 
   button.ghost {
     background: transparent;
@@ -652,6 +653,12 @@
   }
   /* 主色新建按钮：图标必须跟随按钮前景色，否则强调色图标会消失在强调色底上 */
   .drawer-head .newchat.primary .ico { color: var(--text-on-accent); }
+  /* 悬停锁定主色态：优先于通用的 .newchat:hover，避免蓝底蓝字/白底白图标 */
+  .drawer-head .newchat.primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    color: var(--text-on-accent);
+  }
 
   /* ── 新会话 ── */
   .newchat {

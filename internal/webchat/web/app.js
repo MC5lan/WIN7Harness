@@ -85,6 +85,8 @@ let appState={}, appSettings={}, busy=false, assistantEl=null, currentTool={}, h
 let genStartAt=0, firstTokenAt=0, genChars=0, genTok=0, runtimeMenuOpen=false;
 let dragSessionId='', dragSessionGroup='', sessionDragMovedAt=0;
 let heroMetric=lsGet('win7h.hero.metric')==='tokens'?'tokens':'sessions', heroGroup='', heroCache=null, heroCacheAt=0, heroLoading=false;
+// 热力图收起状态以内存为准，lsSet 只尽力持久化（SetHtml 环境 localStorage 可能不可用）。
+let heroActCollapsed=lsGet('win7h.hero.act.collapsed')==='1';
 let sideCollapsed=lsGet('win7h.side.collapsed')==='1';
 if(sideCollapsed)document.body.classList.add('side-collapsed');
 let drawerCollapsed=lsGet('win7h.drawer.collapsed')==='1';
@@ -3797,6 +3799,7 @@ document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&String(e.key||'').toLowerCase()==='s'){
     e.preventDefault();
     if(currentView!=='settings'){showToast('只有设置页需要保存');return}
+    if(settingsTab==='browser'){saveBrowserCfg();return}
     if(TOOL_SETTINGS[settingsTab]){showToast('这个分区是只读的，刷新即可');return}
     if(!settingsDirty){showToast('没有需要保存的修改');return}
     saveSettingsForm();
@@ -3878,7 +3881,7 @@ function setHeroMetric(m){
   renderHeroActivity();
 }
 function setHeroGroup(g){heroGroup=g||'';renderHeroActivity()}
-function heroCollapsedNow(){return lsGet('win7h.hero.act.collapsed')==='1'}
+function heroCollapsedNow(){return heroActCollapsed}
 function applyHeroCollapsed(){
   const card=$('heroActivity');if(!card)return;
   const on=heroCollapsedNow();
@@ -3887,7 +3890,8 @@ function applyHeroCollapsed(){
   if(btn){btn.textContent=on?'展开热力图':'收起热力图';btn.title=on?'展开全年热力图':'收起全年热力图'}
 }
 function toggleHeroActivity(){
-  lsSet('win7h.hero.act.collapsed',heroCollapsedNow()?'0':'1');
+  heroActCollapsed=!heroActCollapsed;
+  lsSet('win7h.hero.act.collapsed',heroActCollapsed?'1':'0');
   applyHeroCollapsed();
 }
 async function refreshHeroActivity(force){

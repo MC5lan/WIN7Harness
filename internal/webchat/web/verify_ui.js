@@ -105,6 +105,10 @@ ok('双域设置导航', /class="snav-domain"/.test(html) && (html.match(/class=
 ok('图标轨悬停气泡', /data-label="会话"/.test(html) && /data-label="设置"/.test(html) && /\[data-label\]:hover::after/.test(css));
 ok('图标轨底部无分隔线', !/\.rail-bottom\s*\{[^}]*border-top/.test(css));
 ok('收起会话只收会话列', /data-onclick="toggleSessionDrawer\(\)"[^>]*title="收起会话"/.test(html) && /body\.drawer-collapsed \.side-drawer \{ display: none; \}/.test(css) && /win7h\.drawer\.collapsed/.test(js) && /id="drawerOpenBtn"/.test(html));
+ok('收起会话不压垮设置/整栏收起', /body\.drawer-collapsed:not\(\.side-collapsed\):not\(\[data-view="settings"\]\) \.app/.test(css));
+ok('主色悬停锁定前景色', /button\.primary:hover \{[^}]*color: var\(--text-on-accent\)/.test(css) && /\.drawer-head \.newchat\.primary:hover/.test(css));
+ok('热力图收起用内存态', /let heroActCollapsed=lsGet/.test(js) && /heroActCollapsed=!heroActCollapsed/.test(js));
+ok('浏览器分区 Ctrl+S 直接保存', /settingsTab==='browser'\)\{saveBrowserCfg\(\)/.test(js));
 ok('工作台直达位于运维域顶部', html.indexOf('class="snav-quick"') > html.indexOf('工作台与运维') && /定时任务与自动化/.test(html));
 ok('每个工具分区都有 sub', (js.match(/sub:'[^']+'/g) || []).length >= 11);
 ok('研究/市场/后台任务状态用徽标', /\$\{autoStatusPill\(r\.status\)\}/.test(js) && /\$\{statusPillText\(state\)\}/.test(js) && /\$\{statusPillText\(t\.status\)\}/.test(js));
