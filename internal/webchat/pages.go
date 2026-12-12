@@ -5,6 +5,7 @@ package webchat
 import (
 	"context"
 	"errors"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -421,6 +422,19 @@ func (b *Backend) openPath(path string) error {
 	}
 	if !win32.ShellOpen(filepath.Dir(abs)) {
 		return os.ErrNotExist
+	}
+	return nil
+}
+
+// openExternalURL 用系统默认浏览器打开 http(s) 链接；不接受本地路径或其它协议。
+func (b *Backend) openExternalURL(raw string) error {
+	raw = strings.TrimSpace(raw)
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return errors.New("只支持 http/https 链接")
+	}
+	if !win32.ShellOpen(raw) {
+		return errors.New("无法打开链接")
 	}
 	return nil
 }

@@ -443,6 +443,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("checkUpdate", b.checkUpdate)
 	_ = b.w.Bind("openKnownPath", b.openKnown)
 	_ = b.w.Bind("openPath", b.openPath)
+	_ = b.w.Bind("openExternalURL", b.openExternalURL)
 	_ = b.w.Bind("browseWorkDir", b.browseWorkDir)
 	_ = b.w.Bind("browseCA", b.browseCA)
 	_ = b.w.Bind("compareSessions", b.compare)

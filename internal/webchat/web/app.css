@@ -2400,6 +2400,7 @@
     background-color: var(--border-strong);
     background-image: radial-gradient(circle, #fff 0 8px, transparent 8.5px);
     background-repeat: no-repeat;
+    background-size: 16px 16px;
     background-position: 2.5px center;
     transition: background-color var(--dur-fast) var(--ease), background-position var(--dur-fast) var(--ease);
     cursor: pointer;
