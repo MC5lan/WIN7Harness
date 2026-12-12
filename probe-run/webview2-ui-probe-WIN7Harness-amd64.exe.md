@@ -6,6 +6,6 @@
 - Runtime: D:\win7 350\WIN7Harness\third_party\webview2\runtime\109.0.1518.78\x64
 - Report: D:\win7 350\WIN7Harness\probe-run\webview2-ui-probe-WIN7Harness-amd64.exe.json
 - Checks: 349
-- Failures: 0
+- Failures: 4
 - OK: True
 
