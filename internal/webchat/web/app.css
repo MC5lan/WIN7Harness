@@ -982,13 +982,17 @@
     --fs-lg: calc(19px * var(--fs-scale));
   }
 
-  /* 空态：hero、输入框、建议与活跃度卡片作为整体在主视口垂直居中；
-     进入对话态（移除 is-empty）后输入框回归贴底。 */
-  .pane.is-empty { justify-content: center; }
-  .pane.is-empty .chatwrap { flex: 0 1 auto; display: flex; align-items: center; justify-content: center; overflow: auto; }
+  /* 空态：活跃度卡片绝对定位置顶（脱离 flex 流），欢迎区（品牌标识、标题、建议按钮）以整个 chatwrap
+     为基准居中、再相对上移一点，故热力图展开/收起不改变欢迎组位置；输入框与对话态一样贴底
+     （与会话栏「已连接」上方横线所标识的底部区域齐平）。 */
+  .pane.is-empty .chatwrap { position: relative; flex: 1 1 auto; display: flex; align-items: center; justify-content: flex-start; overflow: auto; }
   .emptyhero {
+    position: relative;
+    top: -24px;
     width: 100%;
     max-width: var(--read-w);
+    margin-top: auto;
+    margin-bottom: auto;
     padding: var(--sp-3) var(--sp-5);
     text-align: center;
   }
@@ -1015,17 +1019,13 @@
     line-height: var(--lh-tight);
     letter-spacing: .2px;
   }
-  .emptyhero p {
-    color: var(--text-secondary);
-    font-size: var(--fs-sm);
-    line-height: 1.7;
-  }
+  /* 副标题已移除：建议按钮紧随标题，上移贴近 */
   .emptychips {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: var(--sp-2);
-    margin-top: var(--sp-4);
+    margin-top: var(--sp-3);
   }
   .emptychips button {
     min-height: 32px;
@@ -1794,9 +1794,16 @@
   }
   .groupblock.is-collapsed .group-items { display: none; }
 
-  /* 空态全年活跃度热力图卡片 */
+  /* 空态全年活跃度热力图卡片：绝对定位置顶（脱离 flex 流），与下方内容同宽；
+     展开/收起只改变自身高度，不挤动欢迎组或输入框。 */
   .heroactivity {
-    margin: var(--sp-4) auto 0;
+    position: absolute;
+    top: var(--sp-4);
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-width: var(--read-w);
+    margin: 0 auto;
     padding: var(--sp-3) var(--sp-4);
     border: 1px solid var(--border-subtle);
     border-radius: var(--r-panel);
@@ -2132,9 +2139,10 @@
   #status:empty { display: none; }
   .statusright { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex: none; min-width: 0; }
   .status-right { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* 上下文占用胶囊已移到输入栏模型胶囊左侧，与 28px 选择器同行 */
   .ctxpill {
     flex: none;
-    min-height: 20px;
+    min-height: 24px;
     padding: 0 var(--sp-2);
     border: 1px solid var(--border-subtle);
     border-radius: var(--r-pill);
@@ -2146,6 +2154,8 @@
   .ctxpill:hover { border-color: var(--accent); color: var(--accent); background: var(--surface-sunken); }
   .ctxpill.warn { border-color: var(--status-warn); background: var(--status-warn-soft); color: var(--status-warn); }
   .ctxpill.bad { border-color: var(--status-bad); background: var(--status-bad-soft); color: var(--status-bad); }
+  /* 窄窗下隐藏上下文胶囊，避免挤压左侧分组/审批选择器与右侧模型胶囊 */
+  @media (max-width: 760px) { .composerright .ctxpill { display: none; } }
 
   /* ── 设置页 ── */
   .settings-shell { display: flex; width: 100%; height: 100%; min-height: 0; }

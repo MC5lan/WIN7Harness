@@ -142,27 +142,26 @@
         <button type="button" class="iconbtn" data-onclick="closeChatFind()" title="关闭查找" aria-label="关闭查找"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-x"/></svg></button>
       </div>
       <div class="chatwrap" id="chatWrap">
+        <div class="heroactivity" id="heroActivity" hidden>
+          <div class="heroactivity-head">
+            <span class="hero-summary" id="heroSummary">活跃度加载中…</span>
+            <span class="hero-mini" id="heroMini" role="img" aria-label="最近 7 天活跃度"></span>
+            <button type="button" class="hero-collapse-btn" id="heroActToggle" data-onclick="toggleHeroActivity()" title="展开全年热力图">展开</button>
+          </div>
+          <div class="hero-scroll" data-onclick="openSettingsTab('usage')" title="点击查看用量与成本">
+            <div class="hero-grid" id="heroGrid"></div>
+            <div class="hero-months" id="heroMonths"></div>
+          </div>
+        </div>
         <div class="emptyhero" id="emptyHero">
           <div class="emptymark"><img class="hero-logo" src="{{APP_LOGO}}" alt=""></div>
           <h1>今天想做点什么？</h1>
-          <p>读代码、改文件、跑测试、看 diff、提交 Git，说一句就行。</p>
           <div class="emptychips">
             <button title="单击填入，双击直接发送" data-onclick="fillPrompt('梳理这个仓库的结构，告诉我入口和主要模块')" data-ondblclick="sendPrompt('梳理这个仓库的结构，告诉我入口和主要模块')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>梳理仓库结构</button>
             <button title="单击填入，双击直接发送" data-onclick="fillPrompt('运行测试，修复失败的用例')" data-ondblclick="sendPrompt('运行测试，修复失败的用例')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>跑测试并修复</button>
             <button title="单击填入，双击直接发送" data-onclick="fillPrompt('审查当前改动，指出问题并给出修改建议')" data-ondblclick="sendPrompt('审查当前改动，指出问题并给出修改建议')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>审查当前改动</button>
             <button title="单击填入，双击直接发送" data-onclick="fillPrompt('解释这个函数的作用，并补充单元测试')" data-ondblclick="sendPrompt('解释这个函数的作用，并补充单元测试')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-flask"/></svg>解释并补测试</button>
             <button title="后台独立搜索并生成带来源的报告" data-onclick="openResearchModal()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-globe"/></svg>深度研究</button>
-          </div>
-          <div class="heroactivity" id="heroActivity" hidden>
-            <div class="heroactivity-head">
-              <span class="hero-summary" id="heroSummary">活跃度加载中…</span>
-              <span class="hero-mini" id="heroMini" role="img" aria-label="最近 7 天活跃度"></span>
-              <button type="button" class="hero-collapse-btn" id="heroActToggle" data-onclick="toggleHeroActivity()" title="展开全年热力图">展开</button>
-            </div>
-            <div class="hero-scroll" data-onclick="openSettingsTab('usage')" title="点击查看用量与成本">
-              <div class="hero-grid" id="heroGrid"></div>
-              <div class="hero-months" id="heroMonths"></div>
-            </div>
           </div>
         </div>
         <div class="chat" id="chat" hidden></div>
@@ -220,6 +219,7 @@
               <button class="permchip" id="permChip" type="button" title="选择审批模式（右键打开权限设置）" aria-label="审批模式：每次确认" aria-haspopup="menu" aria-expanded="false" data-onclick="togglePermMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg><span id="permChipLabel">每次确认</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
             </div>
             <div class="composerright">
+              <button type="button" id="ctxPill" class="ctxpill" title="上下文占用：点击查看用量与成本" data-onclick="openSettingsTab('usage')" hidden></button>
               <button class="runtimechip" id="runtimeChip" type="button" title="切换模型与思考强度" data-onclick="toggleRuntimeMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-bot"/></svg><span id="runtimeChipLabel">未配置模型</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
               <button id="stop" class="stopcircle" title="停止" aria-label="停止" data-onclick="stopGen()" hidden><svg class="ico" aria-hidden="true"><use href="#i-stop"/></svg></button>
               <button id="send" class="sendcircle" title="发送" aria-label="发送" data-onclick="sendMsg()"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg></button>
@@ -230,7 +230,6 @@
           <div class="statusleft"><span id="status">准备中…</span></div>
           <div class="statusright">
             <span id="usage" class="status-right"></span>
-            <button type="button" id="ctxPill" class="ctxpill" title="上下文占用：点击查看用量与成本" data-onclick="openSettingsTab('usage')" hidden></button>
           </div>
         </div>
       </div>

@@ -3047,7 +3047,7 @@ function populateRuntime(){
   const eff=runtimeEffortValue();
   const short=model?(model.indexOf('/')>=0?model.slice(model.lastIndexOf('/')+1):model):'未配置模型';
   const lab=$('runtimeChipLabel');
-  if(lab)lab.textContent=short+' · 思考'+(EFFORT_LABELS[eff]||'自动');
+  if(lab)lab.textContent=short+' · '+(EFFORT_LABELS[eff]||'自动');
   chip.title=model?('当前模型：'+model+' · 点击切换模型与思考强度'):'未配置模型 · 点击查看';
   if(runtimeMenuOpen)renderRuntimeMenu();
 }
