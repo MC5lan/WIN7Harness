@@ -16,10 +16,17 @@ import (
 	"sync"
 	"time"
 
+	"win7harness/internal/browser/chromium"
 	"win7harness/internal/core"
 )
 
 var ErrUnsupportedPlatform = errors.New("当前平台不支持浏览器托管")
+
+// ErrChromium109NotFound 是 engine=chromium109 未安装（或路径不可用）时的错误。
+//
+// 与 SPEC-015 的实现约定一致：直接复用 chromium.ErrNotFound，不再新建独立错误码；
+// 这里只是导出别名，方便上层用 errors.Is 判断而不必 import chromium 包。
+var ErrChromium109NotFound = chromium.ErrNotFound
 
 // Status 描述浏览器自动化当前的配置与运行态。
 type Status struct {
@@ -99,19 +106,23 @@ type procHandle interface {
 
 // Manager 管理后台自动化浏览器会话、登录窗口与空闲回收。
 type Manager struct {
-	mu           sync.Mutex
-	cfg          core.BrowserConfig
-	conn         *CDPConn
-	cdpBaseURL   string
-	activeTarget string
-	proc         procHandle
-	loginProc    procHandle
-	lastUsed     time.Time
+	mu              sync.Mutex
+	cfg             core.BrowserConfig
+	conn            *CDPConn
+	cdpBaseURL      string
+	activeTarget    string
+	proc            procHandle
+	loginProc       procHandle
+	lastUsed        time.Time
 	lastURL         string
 	lastError       string
 	lastBlockedHost string
 	idleStarted     bool
-	stopIdle     chan struct{}
+	stopIdle        chan struct{}
+
+	// profileDirOverride 非空时覆盖 core.BrowserProfileDir()。
+	// 仅测试使用：让 E2E 跑在临时目录里，不碰真实登录态、也不与运行中的主程序抢 profile 锁。
+	profileDirOverride string
 }
 
 var (
@@ -127,6 +138,14 @@ func Default() *Manager {
 		}
 	})
 	return defaultMgr
+}
+
+// profileDir 返回自动化使用的 profile 目录（测试注入隔离目录时优先用它）。
+func (m *Manager) profileDir() string {
+	if m.profileDirOverride != "" {
+		return m.profileDirOverride
+	}
+	return core.BrowserProfileDir()
 }
 
 // Shutdown 在主程序退出时关闭所有托管浏览器进程。
@@ -214,7 +233,7 @@ func (m *Manager) Status(cfg core.BrowserConfig) Status {
 		m.loginProc = nil
 	}
 
-	profileDir := core.BrowserProfileDir()
+	profileDir := m.profileDir()
 	profileExists := false
 	if entries, err := os.ReadDir(profileDir); err == nil && len(entries) > 0 {
 		profileExists = true
@@ -260,7 +279,7 @@ func configureDownloadBehavior(ctx context.Context, conn *CDPConn) {
 func (m *Manager) ClearProfile(cfg core.BrowserConfig) error {
 	m.CloseAll()
 	time.Sleep(300 * time.Millisecond)
-	dir := core.BrowserProfileDir()
+	dir := m.profileDir()
 	if err := os.RemoveAll(dir); err != nil {
 		return fmt.Errorf("清除登录态失败（请确认没有其他浏览器进程占用）: %w", err)
 	}
@@ -301,7 +320,7 @@ func (m *Manager) OpenLoginWindow(cfg core.BrowserConfig, startURL string) error
 	m.closeAutomationLocked()
 	time.Sleep(250 * time.Millisecond)
 
-	p, err := startVisibleLoginBrowser(cfg, core.BrowserProfileDir(), startURL)
+	p, err := startVisibleLoginBrowser(cfg, m.profileDir(), startURL)
 	if err != nil {
 		m.lastError = err.Error()
 		return err
@@ -364,7 +383,7 @@ func (m *Manager) ensureConnLocked(ctx context.Context, cfg core.BrowserConfig) 
 		if perr != nil {
 			return nil, perr
 		}
-		proc, err = startHeadlessBrowser(cfg, core.BrowserProfileDir(), port)
+		proc, err = startHeadlessBrowser(cfg, m.profileDir(), port)
 		if err != nil {
 			return nil, err
 		}
@@ -848,9 +867,9 @@ func (m *Manager) Tabs(ctx context.Context, cfg core.BrowserConfig, action, targ
 		if err != nil {
 			return "", err
 		}
-	_ = newConn.Call(ctx, "Page.enable", nil, nil)
-	_ = newConn.Call(ctx, "Runtime.enable", nil, nil)
-	configureDownloadBehavior(ctx, newConn)
+		_ = newConn.Call(ctx, "Page.enable", nil, nil)
+		_ = newConn.Call(ctx, "Runtime.enable", nil, nil)
+		configureDownloadBehavior(ctx, newConn)
 		_ = newConn.InstallFetchGuard(ctx, func() (string, bool, []string) {
 			m.mu.Lock()
 			defer m.mu.Unlock()
@@ -980,6 +999,17 @@ func detectEngineLabel(cfg core.BrowserConfig) string {
 			return "Edge (" + filepath.Base(p) + ")"
 		}
 		return "Edge（未找到）"
+	case "chromium109":
+		// 显示解析到的绝对路径，方便 Win7 现场排查（SPEC-018）。
+		if p, err := resolveChromium109Path(cfg.ExecutablePath); err == nil {
+			return "Chromium 109 (" + p + ")"
+		} else if errors.Is(err, ErrUnsupportedPlatform) {
+			return "Chromium 109（仅 Windows 支持）"
+		} else if errors.Is(err, chromium.ErrUnsupportedArch) {
+			// ADR-008：386 进程不提供独立 Chromium，别让 UI 提示成"未安装"。
+			return "Chromium 109（32 位不提供，请用随包 WebView2）"
+		}
+		return "Chromium 109（未找到，先运行 scripts\\fetch_chromium109.ps1）"
 	default:
 		if _, err := ResolveWebView2Runtime(); err == nil {
 			return "自动 → 随包 WebView2 109"

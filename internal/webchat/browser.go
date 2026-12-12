@@ -53,6 +53,11 @@ func (b *Backend) browserSave(f browserForm) (browser.Status, error) {
 		ScreenshotDefault:   f.ScreenshotDefault,
 		IdleTimeoutSec:      f.IdleTimeoutSec,
 	}
+	// SPEC-018 AC-1：非法 engine（如 chromium108）直接拒绝并列出合法取值，
+	// 而不是静默回落 auto 让用户以为生效了。
+	if err := next.ValidateEngine(); err != nil {
+		return b.browserStatus(), err
+	}
 	next.Normalize()
 
 	if next.Engine == "cdp_url" && next.CDPURL != "" {

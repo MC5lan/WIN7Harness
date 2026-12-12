@@ -107,7 +107,7 @@ func Resolve(opt Options) (string, error) {
 	}
 
 	return "", fmt.Errorf("%w。已尝试：%s\n先运行 scripts\\fetch_chromium109.ps1 获取 Chromium %s（revision %s），或用 %s 指定目录",
-		ErrNotFound, strings.Join(attemptedPaths(opt, arch, lookup), ", "), PinnedVersion, PinnedRevision, EnvOverride)
+		ErrNotFound, strings.Join(attemptedPaths(reportOptions(opt, exeDir, repo), arch, lookup), ", "), PinnedVersion, PinnedRevision, EnvOverride)
 }
 
 // asExe 判断 p 是 chrome.exe 还是包含 chrome.exe 的目录。
@@ -129,6 +129,18 @@ func asExe(p string) (string, bool) {
 	return "", false
 }
 
+// reportOptions 把实际探测到的目录补进 opt，使错误信息里出现"期望路径"而不是空列表。
+// 现场排查时用户看到的是真实尝试过的绝对路径（SPEC-018 AC-2）。
+func reportOptions(opt Options, exeDir, repo string) Options {
+	if opt.ExeDir == "" {
+		opt.ExeDir = exeDir
+	}
+	if opt.RepoRoot == "" {
+		opt.RepoRoot = repo
+	}
+	return opt
+}
+
 // attemptedPaths 只用于补齐错误信息，便于现场排查。
 func attemptedPaths(opt Options, arch string, lookup func(string) (string, bool)) []string {
 	var out []string
@@ -142,7 +154,9 @@ func attemptedPaths(opt Options, arch string, lookup func(string) (string, bool)
 		out = append(out, filepath.Join(opt.ExeDir, "chromium109", arch))
 	}
 	if opt.RepoRoot != "" {
-		out = append(out, filepath.Join(opt.RepoRoot, "third_party", "chromium109", "runtime", PinnedRevision, arch))
+		out = append(out,
+			filepath.Join(opt.RepoRoot, "third_party", "chromium109", "runtime", PinnedRevision, arch),
+			filepath.Join(opt.RepoRoot, "third_party", "chromium109", "runtime", arch))
 	}
 	if len(out) == 0 {
 		out = append(out, "（未提供显式路径、环境变量、仓库根）")

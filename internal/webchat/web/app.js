@@ -2686,6 +2686,7 @@ async function renderBrowser(){
             <select id="b_engine">
               <option value="auto" ${b.engine==='auto'?'selected':''}>自动（优先随包 WebView2 109）</option>
               <option value="webview2" ${b.engine==='webview2'?'selected':''}>随包 WebView2 109</option>
+              <option value="chromium109" ${b.engine==='chromium109'?'selected':''}>随包 Chromium 109（独立引擎，灰度）</option>
               <option value="chrome" ${b.engine==='chrome'?'selected':''}>本机 Chrome（109）</option>
               <option value="edge" ${b.engine==='edge'?'selected':''}>本机 Edge（109）</option>
               <option value="cdp_url" ${b.engine==='cdp_url'?'selected':''}>连接已有本机 CDP 端口</option>
