@@ -1478,7 +1478,7 @@ function toggleSessionDrawer(){
   setDrawerCollapsed(!drawerCollapsed);
 }
 function syncDrawerButtons(){
-  const b=$('drawerOpenBtn');
+  const b=$('sessionToggleBtn');
   if(b){
     const label=drawerCollapsed?'展开会话':'收起会话';
     b.title=label;b.setAttribute('aria-label',label);

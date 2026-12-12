@@ -104,7 +104,8 @@ ok('图标轨不含额外图标', !/rail-group[\s\S]{0,600}?(data-view="assistan
 ok('双域设置导航', /class="snav-domain"/.test(html) && (html.match(/class="snav-domain"/g) || []).length === 2);
 ok('图标轨悬停气泡', /data-label="会话"/.test(html) && /data-label="设置"/.test(html) && /\[data-label\]:hover::after/.test(css));
 ok('图标轨底部无分隔线', !/\.rail-bottom\s*\{[^}]*border-top/.test(css));
-ok('收起会话只收会话列', /data-onclick="toggleSessionDrawer\(\)"[^>]*title="收起会话"/.test(html) && /body\.drawer-collapsed \.side-drawer \{ display: none; \}/.test(css) && /win7h\.drawer\.collapsed/.test(js) && /id="drawerOpenBtn"/.test(html));
+ok('收起会话只收会话列', /data-onclick="toggleSessionDrawer\(\)"[^>]*title="收起会话"/.test(html) && /body\.drawer-collapsed \.side-drawer \{ display: none; \}/.test(css) && /win7h\.drawer\.collapsed/.test(js) && /id="sessionToggleBtn"/.test(html));
+ok('收起/展开按钮位置固定', /button\.session-toggle-btn \{[^}]*position: absolute;[^}]*left: calc\(var\(--rail-w\) \+ var\(--sp-3\)\)/.test(css) && /id="sessionToggleBtn"/.test(html));
 ok('收起会话不压垮设置/整栏收起', /body\.drawer-collapsed:not\(\.side-collapsed\):not\(\[data-view="settings"\]\) \.app/.test(css));
 ok('主色悬停锁定前景色', /button\.primary:hover \{[^}]*color: var\(--text-on-accent\)/.test(css) && /\.drawer-head \.newchat\.primary:hover/.test(css));
 ok('热力图收起用内存态', /let heroActCollapsed=lsGet/.test(js) && /heroActCollapsed=!heroActCollapsed/.test(js));
