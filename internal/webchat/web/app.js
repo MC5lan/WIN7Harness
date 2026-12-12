@@ -1195,7 +1195,10 @@ async function archiveSession(id,archived){hideSessionMenu();const before=appSta
   if(st&&st.session_id&&attachSessionID&&st.session_id!==attachSessionID)clearAttachments();
   if(st&&st.session_id)attachSessionID=st.session_id;
   appState=st||{};
-  if($('sideModel'))$('sideModel').textContent=appState.model||'未配置模型';
+  const sideFoot=$('sideFoot'), sideConn=$('sideConn');
+  if(sideFoot){const on=!!appState.ready;sideFoot.classList.toggle('is-on',on);sideFoot.classList.toggle('is-off',!on)}
+  if(sideConn){const txt=appState.ready?'已连接':'未连接';if(sideConn.textContent!==txt)sideConn.textContent=txt}
+  if(sideFoot)sideFoot.title=(appState.model?('模型：'+appState.model+' · '):'')+(appState.ready?'已连接':'未连接')+' · 点击打开模型设置';
   if($('sideWork')){const p=String(appState.workdir||'').replace(/[\\/]+$/,'');$('sideWork').textContent=p?p.split(/[\\/]/).pop():'未设置工作区';$('sideWork').title=appState.workdir||'点击设置工作区'}
   if($('permChip'))$('permChip').textContent=permLabel((appSettings&&appSettings.perm_mode)||'ask');
   if(prevWD&&appState.workdir!==prevWD){contextCache=null;closeAssist()}
@@ -3731,12 +3734,13 @@ function closeOnboard(openSettings){
 }
 function paletteCommands(){
   return [
+    // Ctrl+K 是全局命令 / 跳转入口：「工作台直达」置顶；助理与自动化不占图标轨和设置导航。
+    {label:'助理与专家',hint:'技能 / 子代理 / MCP',group:'工作台直达',run:()=>showView('assistants')},
+    {label:'定时任务与自动化',hint:'定时任务 / 目录守护',group:'工作台直达',run:()=>showView('automation')},
     {label:'新建会话',hint:'新会话',group:'快捷操作',run:()=>newSession()},
     {label:'对话',hint:'返回当前会话',group:'快捷操作',run:()=>showView('chat')},
     {label:'复制最后一条回答',hint:'不用鼠标选中',group:'快捷操作',run:()=>copyLastAnswer()},
     {label:'切换主题',hint:'浅色 / 深色',group:'快捷操作',run:()=>cycleTheme()},
-    {label:'助理与专家',hint:'技能 / 子代理 / MCP',group:'工作台',run:()=>showView('assistants')},
-    {label:'自动化',hint:'定时任务 / 目录守护',group:'工作台',run:()=>showView('automation')},
     {label:'工作区',hint:'文件 / Git',group:'工作台',run:()=>openSettingsTab('workspace')},
     {label:'资料库',hint:'导入 / 搜索 / @ 引用文档',group:'工作台',run:()=>openSettingsTab('knowledge')},
     {label:'深度研究',hint:'搜索 / 核对 / 生成报告',group:'工作台',run:()=>openSettingsTab('research')},

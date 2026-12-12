@@ -34,6 +34,14 @@
 
   const initial = await call('backend.state', () => window.state());
   check('initial-not-ready', initial && initial.ready === false, initial && initial.note);
+  check('side-conn-initial', !!$('sideConn') && $('sideConn').textContent === '未连接' && !!$('sideFoot') && $('sideFoot').classList.contains('is-off'),
+    $('sideConn') ? $('sideConn').textContent : 'missing');
+  // 副标题只讲功能；隐私说明移到输入框下方的状态栏（仅空会话显示）。
+  const heroP = $('emptyHero') ? $('emptyHero').querySelector('p') : null;
+  const privacyEl = $('statusPrivacy');
+  check('hero-subtitle-function-only', !!heroP && heroP.textContent.indexOf('这台电脑') < 0, heroP ? heroP.textContent : 'missing');
+  check('status-privacy-in-statusbar', !!privacyEl && privacyEl.textContent === '配置只存在这台电脑上' && !!privacyEl.closest('#statusbar') && getComputedStyle(privacyEl).display !== 'none',
+    privacyEl ? getComputedStyle(privacyEl).display : 'missing');
   if ($('onboardModal') && $('onboardModal').classList.contains('on')) {
     window.closeOnboard(false);
     check('onboarding-close', !$('onboardModal').classList.contains('on'));
@@ -116,7 +124,7 @@
       if (!el) { check('nav-settings', false, 'missing button'); continue; }
       el.click();
     } else {
-      // SPEC-032：助理 / 自动化已移出极窄图标轨，走设置中心「工作台直达」与命令面板。
+      // SPEC-032：助理 / 自动化已移出极窄图标轨，统一由 Ctrl+K 全局命令面板置顶的「工作台直达」跳转。
       window.showView(view);
     }
     await sleep(150);
@@ -198,10 +206,8 @@
   check('settings-brand', !!document.querySelector('.snav-brand'), !!document.querySelector('.snav-brand'));
   const tabs = Array.from(document.querySelectorAll('.snavitem'));
   check('settings-tabs-count', tabs.length >= 10, tabs.length);
-  const quick = document.querySelector('#settingsNav .snav-quick');
-  const quickPrev = quick ? quick.previousElementSibling : null;
-  check('settings-quick-in-ops-domain', !!quick && !!quickPrev && quickPrev.classList.contains('snav-domain') && quickPrev.textContent.includes('工作台与运维') && quick.textContent.includes('定时任务与自动化'),
-    quick ? (quickPrev ? quickPrev.textContent.trim() + ' → ' + quick.textContent.trim() : 'no prev') : 'missing');
+  // 跳转入口统一在 Ctrl+K（置顶「工作台直达」），设置导航只放设置分区。
+  check('settings-nav-has-no-jump-block', !document.querySelector('#settingsNav .snav-quick') && !document.querySelector('#settingsNav [data-onclick="showView(\'assistants\')"]'));
   for (const tab of tabs) {
     const name = tab.dataset.tab || 'unknown';
     tab.click();
@@ -448,8 +454,17 @@
   window.openPalette();
   window.renderPalette('');
   check('palette-groups', document.querySelectorAll('#paletteList .palette-group').length >= 3, document.querySelectorAll('#paletteList .palette-group').length);
+  // Ctrl+K 是全局命令 / 跳转入口：空搜索时「工作台直达」置顶。
+  const firstGroup = document.querySelector('#paletteList .palette-group');
+  const firstItems = document.querySelectorAll('#paletteList .pitem > span');
+  check('palette-pinned-workbench',
+    !!firstGroup && firstGroup.textContent === '工作台直达' && firstItems.length > 1 && firstItems[0].textContent === '助理与专家' && firstItems[1].textContent === '定时任务与自动化',
+    (firstGroup ? firstGroup.textContent : 'missing') + ' / ' + (firstItems.length > 1 ? firstItems[0].textContent + '|' + firstItems[1].textContent : 'items=' + firstItems.length));
   window.runPalette(0);
   check('palette-run', $('palette').hidden);
+  check('palette-pinned-jump-run', document.body.dataset.view === 'assistants', document.body.dataset.view);
+  window.showView('chat');
+  await sleep(150);
   window.closePalette();
   check('palette-close', $('palette').hidden);
 
@@ -580,6 +595,12 @@
     await sleep(250);
   }
   check('model-configured-ready', configured && configured.ready === true, configured && configured.note);
+  if (configured) {
+    window.applyState(configured);
+    await sleep(120);
+    check('side-conn-on', !!$('sideConn') && $('sideConn').textContent === '已连接' && !!$('sideFoot') && $('sideFoot').classList.contains('is-on') && String($('sideFoot').title).indexOf('probe-model') >= 0,
+      ($('sideConn') ? $('sideConn').textContent : 'missing') + '/' + ($('sideFoot') ? $('sideFoot').title : 'missing'));
+  }
   const configuredSettings = await call('backend.settings-configured', () => window.settings());
   check('api-key-persisted', configuredSettings && configuredSettings.has_key === true);
   check('composer-still-editable', !$('input').disabled);
