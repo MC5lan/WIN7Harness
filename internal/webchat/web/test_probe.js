@@ -365,6 +365,14 @@
   check('side-rail-scope', document.querySelectorAll('.side-rail .navitem').length === 2 && !!document.querySelector('.side-rail .navitem[data-view="settings"]'),
     document.querySelectorAll('.side-rail .navitem').length);
   check('drawer-head-actions', !!document.querySelector('.drawer-head [data-onclick="openWorkspaceManager()"]') && !!document.querySelector('.drawer-head .newchat.primary'));
+  const railChatBtn = document.querySelector('.side-rail .navitem[data-view="chat"]');
+  const railGearBtn = document.querySelector('.side-rail .navitem[data-view="settings"]');
+  check('rail-tooltip-labels', !!railChatBtn && railChatBtn.getAttribute('data-label') === '会话' && !!railGearBtn && railGearBtn.getAttribute('data-label') === '设置',
+    (railChatBtn ? railChatBtn.getAttribute('data-label') : 'missing') + '/' + (railGearBtn ? railGearBtn.getAttribute('data-label') : 'missing'));
+  check('rail-tooltip-css', !!railChatBtn && String(getComputedStyle(railChatBtn, '::after').content || '').indexOf('会话') >= 0,
+    railChatBtn ? String(getComputedStyle(railChatBtn, '::after').content) : 'missing');
+  check('rail-bottom-no-divider', !!document.querySelector('.rail-bottom') && getComputedStyle(document.querySelector('.rail-bottom')).borderTopWidth === '0px',
+    document.querySelector('.rail-bottom') ? getComputedStyle(document.querySelector('.rail-bottom')).borderTopWidth : 'missing');
   check('side-foot-clickable', !!document.querySelector('button.side-foot[data-onclick="openSettingsTab(\'model\')"]'));
   window.openPalette();
   check('palette-open', $('palette') && !$('palette').hidden);

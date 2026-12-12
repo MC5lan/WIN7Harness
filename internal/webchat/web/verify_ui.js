@@ -102,6 +102,8 @@ ok('.navitem 核心视图（会话 / 设置）', ['chat', 'settings'].every(v =>
 ok('极窄图标轨结构', /class="side-rail"/.test(html) && /class="rail-logo"/.test(html) && /id="railExtraGroup"/.test(html) && /class="rail-bottom"/.test(html) && /id="side-drawer"|class="side-drawer"/.test(html));
 ok('图标轨不含额外图标', !/rail-group[\s\S]{0,600}?(data-view="assistants"|data-view="automation")/.test(html));
 ok('双域设置导航', /class="snav-domain"/.test(html) && (html.match(/class="snav-domain"/g) || []).length === 2);
+ok('图标轨悬停气泡', /data-label="会话"/.test(html) && /data-label="设置"/.test(html) && /\[data-label\]:hover::after/.test(css));
+ok('图标轨底部无分隔线', !/\.rail-bottom\s*\{[^}]*border-top/.test(css));
 ok('顶栏无重复分段页签', !/class="ctab/.test(html) && !/setChatTab/.test(js));
 ok('状态栏未被隐藏', !/\.statusbar\s*\{[^}]*display:\s*none/.test(css));
 ok('.toolmsg .tool 仍是 details', /document\.createElement\('details'\);\s*card\.className='tool'/.test(js));

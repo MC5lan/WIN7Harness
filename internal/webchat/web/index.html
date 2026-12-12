@@ -61,14 +61,14 @@
   <aside class="side" id="side">
     <!-- 极窄图标轨（52px）：本次只放品牌 Logo、会话与设置，不擅自增加其他图标。 -->
     <div class="side-rail">
-      <button class="rail-logo" type="button" data-onclick="showView('chat')" title="WIN7 Harness · 返回会话" aria-label="WIN7 Harness 会话"><img class="brand-logo" src="{{APP_LOGO}}" alt=""></button>
+      <button class="rail-logo" type="button" data-onclick="showView('chat')" data-label="WIN7 Harness" aria-label="WIN7 Harness 会话"><img class="brand-logo" src="{{APP_LOGO}}" alt=""></button>
       <nav class="rail-nav" aria-label="主导航">
-        <button class="rail-btn navitem" type="button" data-view="chat" data-onclick="showView('chat')" title="会话" aria-label="会话"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg></button>
+        <button class="rail-btn navitem" type="button" data-view="chat" data-onclick="showView('chat')" data-label="会话" aria-label="会话"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg></button>
       </nav>
       <!-- 扩展槽：后续迭代可按需追加「助理 / 定时任务 / 扩展 / 资料库 / 研究 / 用量」图标按钮；本次保持空置。 -->
       <div class="rail-group" id="railExtraGroup" data-slot="extensions"></div>
       <div class="rail-bottom">
-        <button class="rail-btn navitem" type="button" data-view="settings" data-onclick="showView('settings')" title="设置中心 (Ctrl ,)" aria-label="设置中心"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg></button>
+        <button class="rail-btn navitem" type="button" data-view="settings" data-onclick="showView('settings')" data-label="设置" aria-label="设置中心"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg></button>
       </div>
     </div>
 
