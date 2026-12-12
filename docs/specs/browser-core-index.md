@@ -1,6 +1,6 @@
 # 浏览器核心 Spec 索引 / Browser Core Spec Index
 
-状态：**SPEC-015/016/017/020 已完成（done）；SPEC-018/019/021/022/023/025/026 为 ready；SPEC-024/027/028 保持 draft（各含未决项）；M2–M7 待拆解**
+状态：**SPEC-015/016/017/018/020 已完成（done）；SPEC-019/021/022/023/025/026 为 ready；SPEC-024/027/028 保持 draft（各含未决项）；M2–M7 待拆解**
 需求来源：[../browser-core-requirements.md](../browser-core-requirements.md)
 实施路径：[../browser-core-implementation-path.md](../browser-core-implementation-path.md)
 决策记录：[../browser-core-decisions.md](../browser-core-decisions.md)
@@ -16,7 +16,7 @@
 | SPEC-015 | 内置并启动独立 Chromium 109 | done | P1 | — | FR-0.1；NFR-4 | [SPEC-015](SPEC-015-chromium109-distribution.md) |
 | SPEC-016 | 产出 CDP 能力矩阵并回填主引擎决策证据 | done | P1 | 015 | FR-0.2/0.3/0.4/0.7 | [SPEC-016](SPEC-016-cdp-capability-matrix.md) |
 | SPEC-017 | 提供本地 fixture 测试站 | done | P1 | — | FR-0.5 | [SPEC-017](SPEC-017-local-fixture-site.md) |
-| SPEC-018 | 支持 engine=chromium109 的配置与路径解析 | ready | P1 | 015 | FR-0.8；NFR-4 | [SPEC-018](SPEC-018-engine-chromium109-flag.md) |
+| SPEC-018 | 支持 engine=chromium109 的配置与路径解析 | done | P1 | 015 | FR-0.8；NFR-4 | [SPEC-018](SPEC-018-engine-chromium109-flag.md) |
 | SPEC-019 | 增加 Win7 浏览器冒烟验证入口 | ready | P2 | 015, 017 | FR-0.6；NFR-3（release gate） | [SPEC-019](SPEC-019-win7-browser-smoke.md) |
 | SPEC-020 | 定义浏览器核心接口与错误模型 | done | P1 | — | FR-1.1/1.11/1.12；NFR-8/10 | [SPEC-020](SPEC-020-core-interfaces-errors.md) |
 | SPEC-021 | 支持九类选择器语法与 frame 注入引擎 | ready | P1 | 020 | FR-1.2/1.3/1.4/1.5 | [SPEC-021](SPEC-021-selector-engine.md) |
@@ -41,7 +41,7 @@
 | FR-0.5 本地测试站 | SPEC-017 | 覆盖 |
 | FR-0.6 Win7 验证入口 | SPEC-019 | 覆盖（release gate） |
 | FR-0.7 主引擎 ADR 与证据 | SPEC-016 | 覆盖 |
-| FR-0.8 engine=chromium109 | SPEC-018 | 覆盖 |
+| FR-0.8 engine=chromium109 | SPEC-018 | 覆盖（含真实 109 启动 E2E） |
 
 ### 2.2 M1 功能需求
 
@@ -130,7 +130,7 @@ M1（接口先行，行为串行）    ╲（fixture 站被 M1 集成测试使�
 | 015 | 是 | 是 | 是 | 否（Q1 已关闭） | done |
 | 016 | 是 | 是 | 是 | 否 | done |
 | 017 | 是 | 是 | 是 | 否 | done |
-| 018 | 是 | 是 | 是 | 否 | ready |
+| 018 | 是 | 是 | 是 | 否（Q1 已关闭） | done |
 | 019 | 是 | 是 | 是 | 否 | ready |
 | 020 | 是 | 是 | 是 | Q3（是否暴露 Locator）非阻断 | done |
 | 021 | 是 | 是 | 是 | 否 | ready |
