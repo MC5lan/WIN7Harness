@@ -22,11 +22,47 @@ func TestIsMutatingElement(t *testing.T) {
 		{"delete row", ElementInfo{Tag: "button", Label: "删除"}, true},
 		{"approve link", ElementInfo{Tag: "a", Role: "button", Label: "审批通过"}, true},
 		{"file upload", ElementInfo{Tag: "input", Type: "file", Label: "上传附件"}, true},
+		{"image submit", ElementInfo{Tag: "input", Type: "image"}, true},
+		{"image submit in search", ElementInfo{Tag: "input", Type: "image", InSearchForm: true}, false},
+		{"shadow host", ElementInfo{Tag: "x-widget", HasShadow: true}, false},
+		{"frame element", ElementInfo{Tag: "iframe", IsFrame: true}, false},
 	}
 	for _, tc := range cases {
 		if got := IsMutatingElement(tc.el); got != tc.want {
 			t.Errorf("%s: IsMutatingElement=%v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// SPEC-026 AC-1/AC-3：元素行追加 role/name/testid，且只在有值时输出；
+// 章节顺序（元素 → 表格 → 正文）保持不变。
+func TestFormatSnapshotSelectors(t *testing.T) {
+	snap := &PageSnapshot{
+		URL:   "http://oa.corp.local/form",
+		Title: "表单",
+		Elements: []ElementInfo{
+			{ID: 1, Tag: "button", Role: "button", Name: "登录", TestID: "login-btn", Label: "登录"},
+			{ID: 2, Tag: "input", Type: "text", Label: "姓名"},
+		},
+		Tables:        []TableData{{Headers: []string{"列"}, Rows: [][]string{{"值"}}}},
+		Text:          "正文",
+		TotalElements: 2,
+	}
+	out := FormatSnapshot(snap, ObserveOptions{IncludeText: true, IncludeTables: true, IncludeElements: true, MaxChars: 8000})
+	if !strings.Contains(out, "role=button name=登录 testid=login-btn") {
+		t.Fatalf("缺少 role/name/testid 属性段：\n%s", out)
+	}
+	// 无值不输出空字段。
+	second := out[strings.Index(out, "[2]"):]
+	if strings.Contains(strings.SplitN(second, "\n", 2)[0], "role=") {
+		t.Fatalf("无 role 的元素不应输出 role=：%s", second)
+	}
+	// 章节顺序固定：元素段 → 表格段 → 正文段。
+	ei := strings.Index(out, "### 可交互元素")
+	ti := strings.Index(out, "### 页面表格")
+	xi := strings.Index(out, "### 页面正文")
+	if !(ei >= 0 && ti > ei && xi > ti) {
+		t.Fatalf("章节顺序被改变：elements=%d tables=%d text=%d\n%s", ei, ti, xi, out)
 	}
 }
 

@@ -1,7 +1,7 @@
 ---
 id: SPEC-023
 title: 实现点击与输入动作
-status: ready
+status: done
 priority: P1
 depends-on: [SPEC-022]
 source:
@@ -27,16 +27,16 @@ owner: unassigned
 
 ## 验收标准
 
-- [ ] AC-1：右键点击在 `form.html` 上触发 `contextmenu` 事件（fixture 记录到 `window.__lastEvent`）
-- [ ] AC-2：`Ctrl+点击` 在 `popup.html` 上打开新 page（配合 SPEC-024 的 popup 纳管）
-- [ ] AC-3：双击触发 `dblclick`，且 `clickCount` 序列为 1,2（可在 fixture 中记录）
-- [ ] AC-4：中键点击触发 `auxclick`（`button===1`）
-- [ ] AC-5：相对坐标 `{x:5,y:5}` 命中元素左上角 5px 处（fixture 在 `mousemove` 记录坐标）
-- [ ] AC-6：受控输入框（React 风格：value setter 拦截 + `input` 监听）`fill` 后框架状态与 DOM 值一致
-- [ ] AC-7：`type` 逐字符输入 20 字符，字符顺序与事件次数正确（fixture 记录 `keydown` 序列）
-- [ ] AC-8：`selectOption(byLabel:"北京")` 选中 `<option>北京</option>`；`byIndex:0` 选中首项；`byValue` 命中 value
-- [ ] AC-9：`check()` 对已勾选元素不产生重复 `change` 事件；`uncheck()` 反之
-- [ ] AC-10：动作失败时错误码来自 SPEC-020 枚举，不含 panic
+- [x] AC-1：右键点击在 `form.html` 上触发 `contextmenu` 事件（fixture 记录到 `window.__lastEvent`）
+- [x] AC-2：`Ctrl+点击` 在 `popup.html` 上打开新 page（配合 SPEC-024 的 popup 纳管）
+- [x] AC-3：双击触发 `dblclick`，且 `clickCount` 序列为 1,2（可在 fixture 中记录）
+- [x] AC-4：中键点击触发 `auxclick`（`button===1`）
+- [x] AC-5：相对坐标 `{x:5,y:5}` 命中元素左上角 5px 处（fixture 在 `mousemove` 记录坐标）
+- [x] AC-6：受控输入框（React 风格：value setter 拦截 + `input` 监听）`fill` 后框架状态与 DOM 值一致
+- [x] AC-7：`type` 逐字符输入 20 字符，字符顺序与事件次数正确（fixture 记录 `keydown` 序列）
+- [x] AC-8：`selectOption(byLabel:"北京")` 选中 `<option>北京</option>`；`byIndex:0` 选中首项；`byValue` 命中 value
+- [x] AC-9：`check()` 对已勾选元素不产生重复 `change` 事件；`uncheck()` 反之
+- [x] AC-10：动作失败时错误码来自 SPEC-020 枚举，不含 panic
 
 ## 技术说明
 
@@ -61,5 +61,41 @@ go test ./internal/browser/page -run TestInput -count=1
 
 ## 未决问题
 
-- [ ] `press` 的键名映射是否复用现有 `resolveKey`（`internal/browser/cdp.go`）— 建议复用并补全 F1–F12
-- [ ] `type` 默认 delay 取 0 还是 10ms（0 更快，但部分页面依赖间隔）
+- [x] `press` 键名映射不复用旧包 `resolveKey`（避免 page 反向依赖父包），新表补全 F1–F12 并有单测
+- [x] `type` 默认 delay = 0，调用方可通过 `ActionOptions.Delay` 指定
+
+## 实现记录（2026-12-12）
+
+### 改动
+
+| 文件 | 说明 |
+| :--- | :--- |
+| `internal/browser/page/keys.go` | `parseKeyChord`（Control+A 等）、修饰键位掩码、F1–F12 / 方向键 / 编辑键映射、逐字符 keyDown/keyUp |
+| `internal/browser/page/page.go` | `ClickPoint`：左/右/中键、双击 clickCount 序列、修饰键、`buttons` 位掩码；中键临时抑制自动滚动以保证 auxclick |
+| `internal/browser/page/locator_actions.go` | Click/Fill/Type/Press/Select/Check/Uncheck/Hover/Focus/Scroll；Fill 用 focus→全选→insertText→change |
+| `internal/browser/locator/inject.js` | `prepareFill`/`setEmpty`/`fire`/`selectOption`/`checkedState` 页面侧辅助 |
+
+### 决策
+
+- 键名映射不复用旧包 `resolveKey`（`page` 不反向 import 父包），新表补全 F1–F12；用单测锁住常用键。
+- `type` 默认 delay = 0（调用方可传 Delay）；逐字符必须走 `Input.dispatchKeyEvent`。
+- 工具旧 `type` 的"先清空"语义由 `Fill` 承担（见 SPEC-026），Locator.Type 保持追加输入。
+- 中键：Windows 自动滚动会吞掉 auxclick，点击期间在捕获阶段临时 `preventDefault` 仅禁用自动滚动。
+- 相对坐标按元素左上角计算（Playwright 语义），不是中心偏移。
+
+### 验证
+
+| 命令 | 结果 |
+| :--- | :--- |
+| `go test ./internal/browser/page -run 'TestParseKeyChord|TestClickParams' -count=1` | ok |
+| `go test ./internal/browser -run TestCoreE2EActions -count=1 -v` | PASS（右键 contextmenu、中键 auxclick、双击 detail=2、相对坐标、受控输入、20 字符 type、select 三种方式、check 幂等） |
+| `go test ./internal/browser -run TestCoreE2EMultiPage -count=1 -v` | PASS（Ctrl+点击打开新 page） |
+
+### 已知限制
+
+- IME/中文组合输入不模拟，`type` 按字符而非物理按键序列。
+- 拖拽、文件上传、剪贴板留 M2/M3/M5。
+## 修订（2026-12-12 复查）
+
+- 点击错误不再一律包装成 `detached`：连接/页面已关闭 → `detached` 且不重试；其它输入故障原样返回；只有 `not_visible`/`blocked` 与显式 `RetryableAction()` 才重试。
+- 收窄序号越界（`Nth(n)` 超范围）立即 `detached`，不再拿零值 Match 空等。

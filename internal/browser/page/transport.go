@@ -1,0 +1,42 @@
+package page
+
+import (
+	"context"
+	"encoding/json"
+)
+
+// Target 是一个 CDP 页面目标。
+type Target struct {
+	ID       string
+	Type     string
+	Title    string
+	URL      string
+	WSUrl    string
+	OpenerID string
+}
+
+// Conn 是 page 包所需的最小 CDP 连接能力。
+//
+// 真实实现由 internal/browser 的 CDPConn 适配；测试可注入内存实现。
+// 注意：本包不 import internal/browser，避免父包装配 core 时形成 import cycle
+// （ADR-003）。
+type Conn interface {
+	Call(ctx context.Context, method string, params interface{}, out interface{}) error
+	Eval(ctx context.Context, expr string, out interface{}) error
+	OnEvent(fn func(method string, params json.RawMessage))
+	Close() error
+	Alive() bool
+}
+
+// GuardInstaller 允许装配层在每条页面连接上安装只读/白名单拦截器。
+type GuardInstaller interface {
+	InstallGuard(policy func() (mode string, blockPost bool, allowed []string), onBlocked func(string)) error
+}
+
+// Transport 提供目标的发现、建连与创建/关闭。
+type Transport interface {
+	Targets(ctx context.Context) ([]Target, error)
+	Dial(ctx context.Context, wsURL string) (Conn, error)
+	NewTarget(ctx context.Context, url string) (Target, error)
+	CloseTarget(ctx context.Context, id string) error
+}

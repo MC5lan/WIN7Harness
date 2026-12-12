@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -17,6 +18,9 @@ import (
 	"time"
 
 	"win7harness/internal/browser/chromium"
+	pwcore "win7harness/internal/browser/core"
+	"win7harness/internal/browser/locator"
+	"win7harness/internal/browser/page"
 	"win7harness/internal/core"
 )
 
@@ -123,6 +127,18 @@ type Manager struct {
 	// profileDirOverride 非空时覆盖 core.BrowserProfileDir()。
 	// 仅测试使用：让 E2E 跑在临时目录里，不碰真实登录态、也不与运行中的主程序抢 profile 锁。
 	profileDirOverride string
+
+	// core 引擎与它对应的 baseURL（SPEC-026：复用同一浏览器进程）。
+	coreMu      sync.Mutex
+	coreEngine  *page.Engine
+	coreBaseURL string
+
+	// guard* 是只读/白名单守卫的实时配置，独立锁保护。
+	// guard 回调在页面加载/发请求时被调用，不能去抢 m.mu（管理器锁）。
+	guardMu        sync.RWMutex
+	guardMode      string
+	guardBlockPost bool
+	guardHosts     []string
 }
 
 var (
@@ -200,6 +216,14 @@ func (m *Manager) closeAutomationLocked() {
 	}
 	m.cdpBaseURL = ""
 	m.activeTarget = ""
+
+	m.coreMu.Lock()
+	if m.coreEngine != nil {
+		_ = m.coreEngine.Close(context.Background())
+		m.coreEngine = nil
+	}
+	m.coreBaseURL = ""
+	m.coreMu.Unlock()
 }
 
 // CloseAutomation 关闭后台自动化浏览器进程（不影响手动登录窗口）。
@@ -355,6 +379,8 @@ func (m *Manager) TestConnection(ctx context.Context, cfg core.BrowserConfig) (s
 
 func (m *Manager) ensureConnLocked(ctx context.Context, cfg core.BrowserConfig) (*CDPConn, error) {
 	m.ensureIdleWatcherLocked()
+	// 每次拿到配置都刷新守卫状态：guard 回调读的是这份实时值，而不是启动快照。
+	m.updateGuardLocked(cfg)
 	if m.loginProc != nil && m.loginProc.Alive() {
 		return nil, errors.New("内网登录窗口正在打开，请先完成登录并关闭窗口后再执行自动化抓取")
 	}
@@ -409,11 +435,7 @@ func (m *Manager) ensureConnLocked(ctx context.Context, cfg core.BrowserConfig) 
 	_ = conn.Call(ctx, "Page.enable", nil, nil)
 	_ = conn.Call(ctx, "Runtime.enable", nil, nil)
 	configureDownloadBehavior(ctx, conn)
-	if err := conn.InstallFetchGuard(ctx, func() (string, bool, []string) {
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		return m.cfg.Mode, m.cfg.BlockPostInReadOnly, m.cfg.AllowedHosts
-	}, func(reason string) {
+	if err := conn.InstallFetchGuard(ctx, m.guardSnapshot(), func(reason string) {
 		m.mu.Lock()
 		m.lastError = reason
 		m.mu.Unlock()
@@ -577,16 +599,19 @@ func (m *Manager) InspectTarget(ctx context.Context, cfg core.BrowserConfig, req
 		return ElementInfo{}, false, nil
 	}
 
+	// 守卫与执行必须用同一份目标归一化结果（B2），否则同时传 element 与
+	// selector 时会出现"检查安全元素、动作点提交按钮"。
+	req = normalizeActRequest(req)
+	if req.ElementID <= 0 && strings.TrimSpace(req.Selector) != "" {
+		return m.inspectSelector(ctx, conn, req)
+	}
+
 	var targetExpr string
 	var refExpr string
 	switch {
 	case req.ElementID > 0:
 		targetExpr = fmt.Sprintf("(window.__w7h_els||{})[%d]", req.ElementID)
 		refExpr = fmt.Sprintf("(window.__w7h_refs||{})[%d]", req.ElementID)
-	case strings.TrimSpace(req.Selector) != "":
-		sel, _ := json.Marshal(req.Selector)
-		targetExpr = fmt.Sprintf("document.querySelector(%s)", string(sel))
-		refExpr = "null"
 	case req.X > 0 || req.Y > 0:
 		targetExpr = fmt.Sprintf("document.elementFromPoint(%v,%v)", req.X, req.Y)
 		refExpr = "null"
@@ -619,6 +644,8 @@ func (m *Manager) InspectTarget(ctx context.Context, cfg core.BrowserConfig, req
     in_search_form:inSearch,
     in_modal:inModal,
     disabled:!!el.disabled,
+    is_frame:(tag==='iframe'||tag==='frame'||tag==='object'||tag==='embed'),
+    has_shadow:!!el.shadowRoot,
     rect:{x:r.left+ox,y:r.top+oy,w:r.width,h:r.height}
   };
 })()`, refExpr, targetExpr, req.ElementID)
@@ -632,6 +659,9 @@ func (m *Manager) InspectTarget(ctx context.Context, cfg core.BrowserConfig, req
 			}
 			return ElementInfo{}, false, nil
 		}
+		if act == "click" && clickTargetIsNested(el) {
+			return el, true, nil
+		}
 		if act == "press_key" && strings.EqualFold(req.Key, "Enter") && !el.InSearchForm {
 			return el, true, nil
 		}
@@ -642,6 +672,53 @@ func (m *Manager) InspectTarget(ctx context.Context, cfg core.BrowserConfig, req
 		return ElementInfo{Tag: "key", Label: "Enter"}, true, nil
 	}
 	return ElementInfo{}, false, nil
+}
+
+// inspectSelector 用选择器引擎定位守卫目标（SPEC-021 九类语法），不再只认 CSS。
+//
+// 取舍：
+//   - 多匹配：与动作一致，直接报严格模式（动作本身也会失败，不会静默点第一个）；
+//   - 没有匹配：fail closed，不伪造"非写操作"。否则元素稍后出现时，
+//     动作会在没有确认的情况下点到写操作按钮。
+func (m *Manager) inspectSelector(ctx context.Context, conn *CDPConn, req ActRequest) (ElementInfo, bool, error) {
+	sel, err := locator.Parse(req.Selector)
+	if err != nil {
+		return ElementInfo{}, false, err
+	}
+	if _, err := locator.Ensure(ctx, conn); err != nil {
+		return ElementInfo{}, false, err
+	}
+	spec := locator.SpecOf(sel)
+	res, err := locator.FindAll(ctx, conn, spec)
+	if err != nil {
+		return ElementInfo{}, false, err
+	}
+	if len(res.Matches) == 0 {
+		return ElementInfo{}, false, selectorNotReady(req.Selector)
+	}
+	if len(res.Matches) > 1 {
+		return ElementInfo{}, false, pwcore.NewStrictMode("inspect", req.Selector, len(res.Matches))
+	}
+	var el ElementInfo
+	if err := locator.DescribeTarget(ctx, conn, spec, 0, &el); err != nil {
+		return ElementInfo{}, false, err
+	}
+	if el.Tag == "" {
+		return ElementInfo{}, false, selectorNotReady(req.Selector)
+	}
+	if strings.EqualFold(req.Action, "click") && clickTargetIsNested(el) {
+		return el, true, nil
+	}
+	if strings.EqualFold(req.Action, "press_key") && strings.EqualFold(req.Key, "Enter") && !el.InSearchForm {
+		return el, true, nil
+	}
+	return el, IsMutatingElement(el), nil
+}
+
+func selectorNotReady(selector string) error {
+	pe := pwcore.NewNotVisible("inspect", selector, "目标元素尚未出现，无法确认是否为写操作")
+	pe.Hint = "先 browser_observe 确认元素存在，或改用 element 编号"
+	return pe
 }
 
 // ExecuteAct 执行网页交互动作并等待页面稳定。
@@ -870,11 +947,8 @@ func (m *Manager) Tabs(ctx context.Context, cfg core.BrowserConfig, action, targ
 		_ = newConn.Call(ctx, "Page.enable", nil, nil)
 		_ = newConn.Call(ctx, "Runtime.enable", nil, nil)
 		configureDownloadBehavior(ctx, newConn)
-		_ = newConn.InstallFetchGuard(ctx, func() (string, bool, []string) {
-			m.mu.Lock()
-			defer m.mu.Unlock()
-			return m.cfg.Mode, m.cfg.BlockPostInReadOnly, m.cfg.AllowedHosts
-		}, nil)
+		// 与 ensureConnLocked 一样读实时快照，guard 回调不能抢 Manager 主锁。
+		_ = newConn.InstallFetchGuard(ctx, m.guardSnapshot(), nil)
 
 		m.mu.Lock()
 		old := m.conn
@@ -891,13 +965,36 @@ func (m *Manager) Tabs(ctx context.Context, cfg core.BrowserConfig, action, targ
 		if targetID == "" {
 			targetID = curID
 		}
-		if err := conn.Call(ctx, "Target.closeTarget", map[string]interface{}{"targetId": targetID}, nil); err != nil {
-			return "", err
+		// 关闭自身 target 时 WebSocket 会先断开，Call 拿不到响应；
+		// 统一走 HTTP /json/close，避免误报"CDP 连接已关闭"。
+		if err := closeTargetHTTP(ctx, baseURL, targetID); err != nil {
+			if cerr := conn.Call(ctx, "Target.closeTarget", map[string]interface{}{"targetId": targetID}, nil); cerr != nil {
+				return "", fmt.Errorf("关闭标签页失败：%w；CDP 回退也失败：%v", err, cerr)
+			}
 		}
 		return "已关闭标签页 " + targetID, nil
 	default:
 		return "", fmt.Errorf("不支持的 tabs 动作: %s（支持 list/switch/close）", action)
 	}
+}
+
+// closeTargetHTTP 通过 /json/close 关闭 target，绕开"关闭自身连接导致 Call 无响应"。
+func closeTargetHTTP(ctx context.Context, baseURL, targetID string) error {
+	u := strings.TrimRight(baseURL, "/") + "/json/close/" + url.PathEscape(targetID)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := localHTTPClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("CDP /json/close 返回 %s：%s", resp.Status, strings.TrimSpace(string(body)))
+	}
+	return nil
 }
 
 func elementRefJS(req ActRequest) string {

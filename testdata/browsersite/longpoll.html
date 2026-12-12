@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: longpoll</title>
+</head>
+<body>
+<h1 id="longpoll-title">fixture 长轮询</h1>
+<p>每 300ms 发起一次 XHR；networkidle 的 500ms 静默窗口永远无法满足，用于 SPEC-025 AC-2。</p>
+<pre id="longpoll-status">运行中</pre>
+<script>
+(function () {
+  var n = 0;
+  setInterval(function () {
+    try {
+      var x = new XMLHttpRequest();
+      x.open('GET', '/form.html?poll=' + (++n), true);
+      x.onload = function () {
+        document.getElementById('longpoll-status').textContent = 'poll ' + n;
+      };
+      x.send();
+    } catch (e) {}
+  }, 300);
+  window.__longpollTicks = 0;
+  setInterval(function () { window.__longpollTicks++; }, 1000);
+})();
+</script>
+</body>
+</html>

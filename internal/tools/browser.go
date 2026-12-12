@@ -51,7 +51,7 @@ func init() {
   "properties":{
     "action":{"type":"string","description":"动作类型：click | type | select | press_key | scroll | wait | back | forward"},
     "element":{"type":"integer","description":"目标元素编号（来自 browser_observe）"},
-    "selector":{"type":"string","description":"可选 CSS 选择器（无编号时兜底）"},
+    "selector":{"type":"string","description":"可选选择器：CSS、//xpath、text=、role=button[name=\"...\"]、label=、placeholder=、alt=、title=、testid=（与 element 同时给出时以 element 为准）"},
     "x":{"type":"number","description":"可选视口 X 坐标（兜底）"},
     "y":{"type":"number","description":"可选视口 Y 坐标（兜底）"},
     "text":{"type":"string","description":"type 要输入的文本，或 select 要匹配的选项文本/值"},
@@ -135,7 +135,7 @@ func runBrowserOpen(ctx *Context, args map[string]interface{}) (Result, error) {
 	if ctx != nil && ctx.Progress != nil {
 		ctx.Progress("浏览器打开：" + rawURL)
 	}
-	res, err := browser.Default().Open(baseContext(ctx), currentBrowserCfg(), rawURL)
+	res, err := browser.Default().OpenCore(baseContext(ctx), currentBrowserCfg(), rawURL)
 	if err != nil {
 		return Result{}, err
 	}
@@ -171,7 +171,7 @@ func runBrowserObserve(ctx *Context, args map[string]interface{}) (Result, error
 	if ctx != nil && ctx.Progress != nil {
 		ctx.Progress("读取网页内容与结构…")
 	}
-	res, err := browser.Default().Observe(baseContext(ctx), bcfg, opt, wantShot)
+	res, err := browser.Default().ObserveCore(baseContext(ctx), bcfg, opt, wantShot)
 	if err != nil {
 		return Result{}, err
 	}
@@ -213,28 +213,14 @@ func runBrowserAct(ctx *Context, args map[string]interface{}) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if mutating {
-		desc := fmt.Sprintf("动作=%s", req.Action)
-		if el.ID > 0 {
-			desc += fmt.Sprintf(" 元素=#%d <%s> %q", el.ID, el.Tag, el.Label)
-		} else if req.Key != "" {
-			desc += " 按键=" + req.Key
-		}
-		if bcfg.Mode != "interactive" {
-			return Result{}, fmt.Errorf("当前浏览器处于只读抓取模式，已拦截疑似提交/修改操作（%s）。如需提交，请在「设置 → 浏览器自动化」切换为交互模式", desc)
-		}
-		if ctx == nil || ctx.Confirm == nil {
-			return Result{}, fmt.Errorf("无人值守或无确认通道时拒绝网页写操作（%s）", desc)
-		}
-		if !ctx.Confirm("确认网页写入/提交操作", "即将在内网网页执行可能修改数据的操作：\n"+desc+"\n\n请确认是否继续？") {
-			return Result{}, fmt.Errorf("用户拒绝了网页写操作（%s）", desc)
-		}
+	if err := confirmBrowserWrite(ctx, bcfg, req, el, mutating); err != nil {
+		return Result{}, err
 	}
 
 	if ctx != nil && ctx.Progress != nil {
 		ctx.Progress("执行网页交互：" + req.Action)
 	}
-	res, err := browser.Default().ExecuteAct(baseContext(ctx), bcfg, req)
+	res, err := browser.Default().ActCore(baseContext(ctx), bcfg, req)
 	if err != nil {
 		return Result{}, err
 	}
@@ -242,6 +228,32 @@ func runBrowserAct(ctx *Context, args map[string]interface{}) (Result, error) {
 		Output: fmt.Sprintf("%s\n当前标题: %s\n当前 URL: %s\n（如需查看变化后的内容，请调用 browser_observe）", res.Message, res.Title, res.URL),
 		Title:  "网页交互",
 	}, nil
+}
+
+// confirmBrowserWrite 落实只读拦截与人工确认（SPEC-026 AC-6）。
+//
+// 行为与迁移前一致：只读模式直接拒绝；交互模式必须有一次用户确认；
+// 无人值守/无确认通道时拒绝；用户拒绝则不执行。抽成独立函数便于无浏览器单测。
+func confirmBrowserWrite(ctx *Context, bcfg core.BrowserConfig, req browser.ActRequest, el browser.ElementInfo, mutating bool) error {
+	if !mutating {
+		return nil
+	}
+	desc := fmt.Sprintf("动作=%s", req.Action)
+	if el.ID > 0 {
+		desc += fmt.Sprintf(" 元素=#%d <%s> %q", el.ID, el.Tag, el.Label)
+	} else if req.Key != "" {
+		desc += " 按键=" + req.Key
+	}
+	if bcfg.Mode != "interactive" {
+		return fmt.Errorf("当前浏览器处于只读抓取模式，已拦截疑似提交/修改操作（%s）。如需提交，请在「设置 → 浏览器自动化」切换为交互模式", desc)
+	}
+	if ctx == nil || ctx.Confirm == nil {
+		return fmt.Errorf("无人值守或无确认通道时拒绝网页写操作（%s）", desc)
+	}
+	if !ctx.Confirm("确认网页写入/提交操作", "即将在内网网页执行可能修改数据的操作：\n"+desc+"\n\n请确认是否继续？") {
+		return fmt.Errorf("用户拒绝了网页写操作（%s）", desc)
+	}
+	return nil
 }
 
 func runBrowserTabs(ctx *Context, args map[string]interface{}) (Result, error) {

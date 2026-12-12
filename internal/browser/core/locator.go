@@ -2,7 +2,10 @@ package core
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
+	"unicode"
 )
 
 // Modifier 是按位组合的修饰键，取值与 CDP 的 modifiers 位掩码一致。
@@ -105,4 +108,229 @@ type Locator interface {
 	First() Locator
 	Last() Locator
 	Nth(index int) Locator
+}
+
+// ---- 选择器语法（SPEC-021）----
+
+// SelectorKind 是选择器语法类别。
+type SelectorKind string
+
+const (
+	KindCSS         SelectorKind = "css"
+	KindXPath       SelectorKind = "xpath"
+	KindText        SelectorKind = "text"
+	KindRole        SelectorKind = "role"
+	KindLabel       SelectorKind = "label"
+	KindPlaceholder SelectorKind = "placeholder"
+	KindAlt         SelectorKind = "alt"
+	KindTitle       SelectorKind = "title"
+	KindTestID      SelectorKind = "testid"
+)
+
+// ScopeStep 是元素引用到真实 DOM 的有序作用域链：进入 iframe 或 open shadow host。
+//
+// 与 Frames 并存：Frames 只表达 iframe 链（旧行为），Scope 能表达
+// frame→shadow→frame 交替，且带 kind 便于选择 contentDocument 还是 shadowRoot。
+type ScopeStep struct {
+	Kind     string `json:"kind"` // "frame" | "shadow"
+	Selector string `json:"selector"`
+}
+
+// Selector 是解析后的选择器。
+//
+// Role/Name 只在 KindRole 时有意义；Value 对其它类别是匹配值。
+// Raw 保留原始串（错误与日志里截断），Frames 是链式进入 iframe 的选择器。
+type Selector struct {
+	Raw    string
+	Kind   SelectorKind
+	Value  string
+	Role   string
+	Name   string
+	Frames []string
+	// Scope 是编号元素在 observe 时记录的作用域链；为空表示主文档。
+	Scope []ScopeStep
+}
+
+// selectorPrefixes 是九类语法的前缀集合。
+var selectorPrefixes = map[string]SelectorKind{
+	"css":         KindCSS,
+	"xpath":       KindXPath,
+	"text":        KindText,
+	"role":        KindRole,
+	"label":       KindLabel,
+	"placeholder": KindPlaceholder,
+	"alt":         KindAlt,
+	"title":       KindTitle,
+	"testid":      KindTestID,
+}
+
+// ParseSelector 解析选择器字符串。
+//
+// 规则（SPEC-021）：
+//   - 无前缀默认 CSS；
+//   - 以 // 或 .. 开头视为 XPath（Playwright 习惯）；
+//   - 已知前缀 + "=" 走对应语法，值可用单/双引号包裹；
+//   - role=button[name="登录"] 支持 name 过滤；
+//   - 其余含 "=" 的串按 CSS 处理（例如 [data-x=1]），不误判为未知前缀。
+func ParseSelector(raw string) (Selector, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return Selector{}, NewInvalidSelector("locator", raw, "选择器不能为空")
+	}
+	if len(raw) > 4096 {
+		return Selector{}, NewInvalidSelector("locator", raw, "选择器过长（上限 4096 字符）")
+	}
+
+	sel := Selector{Raw: raw}
+	if strings.HasPrefix(raw, "//") || strings.HasPrefix(raw, "..") {
+		sel.Kind = KindXPath
+		sel.Value = raw
+		return sel, nil
+	}
+
+	prefix, rest, ok := splitSelectorPrefix(raw)
+	if !ok {
+		sel.Kind = KindCSS
+		sel.Value = raw
+		return sel, nil
+	}
+	kind := selectorPrefixes[strings.ToLower(prefix)]
+	sel.Kind = kind
+	rest = strings.TrimSpace(rest)
+
+	if kind == KindRole {
+		role, name, err := parseRoleSelector(rest)
+		if err != nil {
+			return Selector{}, NewInvalidSelector("locator", raw, err.Error())
+		}
+		sel.Role = role
+		sel.Name = name
+		return sel, nil
+	}
+
+	val, err := unquoteSelector(rest)
+	if err != nil {
+		return Selector{}, NewInvalidSelector("locator", raw, err.Error())
+	}
+	if strings.TrimSpace(val) == "" {
+		return Selector{}, NewInvalidSelector("locator", raw, "前缀 "+string(kind)+"= 缺少匹配值")
+	}
+	sel.Value = val
+	return sel, nil
+}
+
+func splitSelectorPrefix(raw string) (prefix, rest string, ok bool) {
+	i := strings.IndexByte(raw, '=')
+	if i <= 0 {
+		return "", "", false
+	}
+	head := raw[:i]
+	for _, r := range head {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_', r == '-':
+		default:
+			return "", "", false
+		}
+	}
+	if _, known := selectorPrefixes[strings.ToLower(head)]; !known {
+		return "", "", false
+	}
+	return head, raw[i+1:], true
+}
+
+func parseRoleSelector(rest string) (role, name string, err error) {
+	rest = strings.TrimSpace(rest)
+	if rest == "" {
+		return "", "", fmt.Errorf("role= 缺少角色名")
+	}
+	i := 0
+	for i < len(rest) {
+		c := rest[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (i > 0 && c >= '0' && c <= '9') || (i > 0 && c == '-') {
+			i++
+			continue
+		}
+		break
+	}
+	if i == 0 {
+		return "", "", fmt.Errorf("role= 缺少合法角色名")
+	}
+	role = rest[:i]
+	rest = strings.TrimSpace(rest[i:])
+	if rest == "" {
+		return role, "", nil
+	}
+	if !strings.HasPrefix(rest, "[") || !strings.HasSuffix(rest, "]") {
+		return "", "", fmt.Errorf("role= 的 name 过滤应形如 [name=\"登录\"]")
+	}
+	inner := strings.TrimSpace(rest[1 : len(rest)-1])
+	// 按第一个 "=" 分离 key/value，允许 [name = "x"] 这类带空格写法；
+	// 仍然只接受 name 这一个过滤键。
+	eq := strings.IndexByte(inner, '=')
+	if eq < 0 || !strings.EqualFold(strings.TrimSpace(inner[:eq]), "name") {
+		return "", "", fmt.Errorf("role= 只支持 [name=...] 过滤，收到 %q", inner)
+	}
+	val, uerr := unquoteSelector(strings.TrimSpace(inner[eq+1:]))
+	if uerr != nil {
+		return "", "", uerr
+	}
+	if strings.TrimSpace(val) == "" {
+		return "", "", fmt.Errorf("role= 的 name 过滤不能为空")
+	}
+	return role, val, nil
+}
+
+func unquoteSelector(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if len(s) >= 2 {
+		if (s[0] == '"' && s[len(s)-1] == '"') || (s[0] == '\'' && s[len(s)-1] == '\'') {
+			q := s[0]
+			body := s[1 : len(s)-1]
+			var b strings.Builder
+			for i := 0; i < len(body); i++ {
+				if body[i] == '\\' && i+1 < len(body) {
+					i++
+					b.WriteByte(body[i])
+					continue
+				}
+				if body[i] == q {
+					return "", fmt.Errorf("字符串中出现未转义的 %q", string(q))
+				}
+				b.WriteByte(body[i])
+			}
+			return b.String(), nil
+		}
+	}
+	if strings.HasPrefix(s, `"`) || strings.HasPrefix(s, `'`) {
+		return "", fmt.Errorf("引号未闭合")
+	}
+	return s, nil
+}
+
+// NormalizeText 把空白折叠成单空格并去首尾空白。
+func NormalizeText(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// CompactText 移除全部空白并转小写，用于 text= 的子串匹配（SPEC-021 AC-6）。
+func CompactText(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case ' ', '\t', '\r', '\n', '\u00a0', '\u3000':
+			continue
+		}
+		b.WriteRune(unicode.ToLower(r))
+	}
+	return b.String()
+}
+
+// EqualText 判断两段文本在归一化后是否相等（忽略大小写）。
+func EqualText(a, b string) bool {
+	return strings.EqualFold(NormalizeText(a), NormalizeText(b))
+}
+
+// ContainsText 判断文本是否包含子串（归一化、忽略大小写）。
+func ContainsText(haystack, needle string) bool {
+	return strings.Contains(strings.ToLower(NormalizeText(haystack)), strings.ToLower(NormalizeText(needle)))
 }

@@ -164,6 +164,8 @@ func buildArgs(opt LaunchOptions) []string {
 		"--disable-default-apps",
 		// 自动化场景不需要 GPU；Win7 老显卡上也能稳定启动。
 		"--disable-gpu",
+		// Win7 上中键自动滚动会吞掉 auxclick（SPEC-023 AC-4）；Playwright 同样禁用。
+		"--disable-features=MiddleClickAutoscroll",
 		"--window-size=1280,860",
 	}
 	if opt.Headless {
