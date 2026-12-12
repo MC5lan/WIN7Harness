@@ -103,7 +103,7 @@
           <div class="archive-search"><input id="archiveSearch" type="search" placeholder="搜索已归档会话" data-oninput="renderSessions()"></div>
           <div id="archivedSessions"></div>
         </details>
-        <button type="button" class="side-foot" data-onclick="openSettingsTab('model')" title="模型与上下文"><span class="side-dot" aria-hidden="true"></span><span id="sideModel" class="side-model">加载中…</span></button>
+        <button type="button" class="side-foot" id="sideFoot" data-onclick="openSettingsTab('model')" title="模型与上下文"><span class="side-dot" id="sideDot" aria-hidden="true"></span><span id="sideConn" class="side-conn" role="status" aria-live="polite">检测中…</span></button>
       </div>
     </div>
   </aside>
@@ -144,7 +144,7 @@
         <div class="emptyhero" id="emptyHero">
           <div class="emptymark"><img class="hero-logo" src="{{APP_LOGO}}" alt=""></div>
           <h1>今天想做点什么？</h1>
-          <p>读代码、改文件、跑测试、看 diff、提交 Git，说一句就行；配置只存在这台电脑上。</p>
+          <p>读代码、改文件、跑测试、看 diff、提交 Git，说一句就行。</p>
           <div class="emptychips">
             <button title="单击填入，双击直接发送" data-onclick="fillPrompt('梳理这个仓库的结构，告诉我入口和主要模块')" data-ondblclick="sendPrompt('梳理这个仓库的结构，告诉我入口和主要模块')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>梳理仓库结构</button>
             <button title="单击填入，双击直接发送" data-onclick="fillPrompt('运行测试，修复失败的用例')" data-ondblclick="sendPrompt('运行测试，修复失败的用例')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>跑测试并修复</button>
@@ -222,6 +222,7 @@
         </div>
         <div class="statusbar" id="statusbar" role="status" aria-live="polite">
           <div class="statusleft"><span class="statusdot" aria-hidden="true"></span><span id="status">准备中…</span></div>
+          <span class="status-privacy" id="statusPrivacy">配置只存在这台电脑上</span>
           <div class="statusright">
             <span id="usage" class="status-right"></span>
             <button type="button" id="ctxPill" class="ctxpill" title="上下文占用：点击查看用量与成本" data-onclick="openSettingsTab('usage')" hidden></button>
@@ -258,12 +259,8 @@
             <div class="snav-title">外观与兼容</div>
             <button class="snavitem" data-tab="look" data-onclick="setSettingsTab('look')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-theme"/></svg>界面与体验</button>
           </div>
+          <!-- 跳转入口统一放在 Ctrl+K 全局命令面板（置顶“工作台直达”），设置导航只放设置分区。 -->
           <div class="snav-domain"><span>工作台与运维</span><i aria-hidden="true"></i></div>
-          <div class="snav-quick" role="group" aria-label="工作台直达">
-            <span class="snav-quick-label">工作台直达</span>
-            <button type="button" data-onclick="showView('assistants')">助理与专家</button>
-            <button type="button" data-onclick="showView('automation')">定时任务与自动化</button>
-          </div>
           <div class="snav-group">
             <div class="snav-title">知识与项目</div>
             <button class="snavitem" data-tab="workspace" data-onclick="setSettingsTab('workspace')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>工作区</button>
