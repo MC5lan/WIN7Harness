@@ -1807,6 +1807,8 @@ function showView(view){
 }
 function showViewNow(view){
   closeNotices();
+  // Sheet 打开时跳转到其它视图（含“关闭/返回对话”）先收起浮层。
+  if(sheetView&&view!==sheetView)tearDownSheet();
   // knowledge / extensions 同时是设置分区名，但这里作为首页右侧的独立视图存在；其余旧工具名仍回落到设置页。
   if(view==='assistants')view='extensions';
   if(view!=='knowledge'&&view!=='extensions'&&isToolTab(view)){showView('settings');setSettingsTab(view);return}
@@ -1825,6 +1827,44 @@ function showViewNow(view){
   syncTop();
   if(view==='chat')setTimeout(focusComposer,0)
 }
+
+// ── 快捷入口 Sheet：图标轨的自动化 / 扩展 / 资料库以浮层打开，主视图（对话）保留在背景 ──
+let sheetView='';
+function sheetOpen(){return document.body.classList.contains('sheet-open')}
+function openSheet(view){
+  const pane=$(view+'pane');
+  if(!pane||currentView===view)return;
+  if(sheetOpen()&&sheetView===view){tearDownSheet();return}
+  if(sheetOpen()&&sheetView&&sheetView!==view)tearDownSheet();
+  sheetView=view;
+  pane.hidden=false;
+  pane.classList.add('as-sheet');
+  if(view==='automation')renderAutomation();
+  else if(view==='extensions')renderExtensionsView();
+  else if(view==='knowledge')renderKnowledgeView();
+  pane.querySelectorAll('.settingshead button').forEach(b=>{
+    if(b.getAttribute('data-onclick')==="showView('chat')"&&!b.dataset.sheetLabel){
+      b.dataset.sheetLabel=b.textContent;
+      b.textContent='关闭';
+    }
+  });
+  document.body.classList.add('sheet-open');
+  const sc=$('sheetScrim');if(sc)sc.hidden=false;
+  document.querySelectorAll('.navitem').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
+}
+function tearDownSheet(){
+  const pane=sheetView?$(sheetView+'pane'):null;
+  if(pane){
+    pane.classList.remove('as-sheet');
+    pane.hidden=true;
+    pane.querySelectorAll('button[data-sheet-label]').forEach(b=>{b.textContent=b.dataset.sheetLabel;delete b.dataset.sheetLabel});
+  }
+  sheetView='';
+  document.body.classList.remove('sheet-open');
+  const sc=$('sheetScrim');if(sc)sc.hidden=true;
+  document.querySelectorAll('.navitem').forEach(b=>b.classList.toggle('active',b.dataset.view===currentView));
+}
+function closeSheet(){tearDownSheet()}
 function openSettingsTab(tab){showView('settings');setSettingsTab(tab)}
 // 从远程指挥台跳到网络页的端口 / 监听卡片：滚到卡片并短暂高亮，避免“点了没反应”的错觉。
 function openRemoteNetworkSettings(){
@@ -4262,6 +4302,7 @@ document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){e.preventDefault();hidePortable()}
     else if(e.key==='Enter'){e.preventDefault();submitPortable()}
   }else if($('onboardModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeOnboard(false)}
+  else if(sheetOpen()&&e.key==='Escape'){e.preventDefault();closeSheet()}
 },true);
 $('paletteInput').addEventListener('input',e=>renderPalette(e.target.value));
 document.addEventListener('click',e=>{if(paletteOpen&&!e.target.closest('.palette-box'))closePalette()});
