@@ -1003,8 +1003,8 @@
     await sleep(250);
     const back = await window.windowFullscreenState();
     check('fullscreen-restore', !!back && !!before && back.fullscreen === before.fullscreen, JSON.stringify(back));
-    check('fullscreen-entry', !$('fsBtn') && typeof toggleFullscreen === 'function' && typeof window.toggleWindowFullscreen === 'function',
-      $('fsBtn') ? 'topbar button still present' : 'F11 / palette only');
+    check('fullscreen-entry', !!$('fsBtn') && String(($('fsBtn').getAttribute('data-onclick')||'')).indexOf('toggleFullscreen') >= 0 && typeof window.toggleWindowFullscreen === 'function',
+      $('fsBtn') ? $('fsBtn').getAttribute('data-onclick') : 'missing');
   }
 
   // 回答操作条：复制按钮存在且点击不抛错（剪贴板不可用时走 execCommand 兜底）。

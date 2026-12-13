@@ -1772,6 +1772,12 @@ function copyLastAnswer(){
 }
 // 全屏 / 窗口：启动默认全屏，F11 或命令面板切回进入全屏前的窗口状态。
 function applyFullscreenState(full){
+  const b=$('fsBtn');
+  if(b){
+    b.innerHTML=ico(full?'i-contract':'i-expand');
+    b.title=full?'退出全屏（回到原来的窗口状态，F11）':'全屏（F11）';
+    b.setAttribute('aria-label',full?'退出全屏':'全屏');
+  }
   document.body.classList.toggle('is-fullscreen',!!full);
 }
 async function toggleFullscreen(){
