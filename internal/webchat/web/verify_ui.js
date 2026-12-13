@@ -92,7 +92,7 @@ ok('动态生成的设置控件 ID 齐全', missDyn.length === 0, missDyn.join('
 ok('.app 仍是 grid', /\.app\s*\{[^}]*display:\s*grid/.test(css));
 ok('设置页隐藏侧栏', /body\[data-view="settings"\] \.side \{ display: none; \}/.test(css));
 ok('自动化/扩展保留侧栏', !/body\[data-view="automation"\] \.side/.test(css));
-ok('.snavitem 共 6 个（精简后）', (html.match(/class="snavitem/g) || []).length === 6, (html.match(/class="snavitem/g) || []).length + ' 个');
+ok('.snavitem 共 7 个（精简后）', (html.match(/class="snavitem/g) || []).length === 7, (html.match(/class="snavitem/g) || []).length + ' 个');
 ok('.snav-brand 存在', /class="snav-brand"/.test(html));
 ok('设置品牌为静态标识', /<span[^>]+class="snav-logo"/.test(html) && !/snav-logo[^>]*data-onclick/.test(html));
 ok('设置页隐藏死侧栏按钮', /body\[data-view="settings"\] button\.side-open-btn/.test(css));

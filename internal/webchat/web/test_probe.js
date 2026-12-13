@@ -218,7 +218,7 @@
   check('automation-runs-card', String($('automationContent').textContent || '').indexOf('最近运行') >= 0);
   check('automation-seg-tabs', document.querySelectorAll('#automationContent .seg-tab[data-auto-tab]').length === 4, document.querySelectorAll('#automationContent .seg-tab[data-auto-tab]').length);
   check('automation-panels-retained', document.querySelectorAll('#automationContent .auto-panel[data-auto-panel]').length === 4);
-  check('automation-browser-tab', !!document.querySelector('#automationContent .seg-tab[data-auto-tab="browser"]') && !!$('browserContent') && !!$('remoteContent'));
+  check('automation-browser-tab', !!document.querySelector('#automationContent .seg-tab[data-auto-tab="browser"]') && !!$('browserContent'));
   window.setAutoSubTab('browser');
   await sleep(400);
   check('automation-browser-panel', !!document.querySelector('#automationContent .auto-panel[data-auto-panel="browser"]:not([hidden])') && String(($('browserContent') || {}).textContent || '').length > 0 && !!$('remoteContent'),
@@ -297,11 +297,11 @@
     sideStyle.display + '/' + Math.round(settingsRect.width) + '/' + innerWidth);
   check('settings-brand', !!document.querySelector('.snav-brand'), !!document.querySelector('.snav-brand'));
   const tabs = Array.from(document.querySelectorAll('.snavitem'));
-  check('settings-tabs-count', tabs.length === 6, tabs.length);
+  check('settings-tabs-count', tabs.length === 7, tabs.length);
   // 跳转入口统一在 Ctrl+K（置顶「工作台直达」），设置导航只放设置分区。
   check('settings-nav-has-no-jump-block', !document.querySelector('#settingsNav .snav-quick') && !document.querySelector('#settingsNav [data-onclick="showView(\'assistants\')"]'));
   // 合并后 11 个物理页承载 18 个逻辑分区：逐逻辑分区保留原有断言。
-  const SETTINGS_PAGE_TAB={model:'model',look:'look',perm:'perm',auto:'perm',browser:'browser',remote:'browser',workspace:'workspace',knowledge:'knowledge',research:'knowledge',sessions:'sessions',compare:'sessions',extensions:'extensions',network:'network',notices:'network',usage:'usage',budget:'usage',diagnostics:'diagnostics',tools:'diagnostics'};
+  const SETTINGS_PAGE_TAB={model:'model',look:'look',perm:'perm',auto:'perm',browser:'browser',remote:'remote',workspace:'workspace',knowledge:'knowledge',research:'knowledge',sessions:'sessions',compare:'sessions',extensions:'extensions',network:'network',notices:'network',usage:'usage',budget:'usage',diagnostics:'diagnostics',tools:'diagnostics'};
   let shownTab = '';
   for (const name of Object.keys(SETTINGS_PAGE_TAB)) {
     const tab = tabs.find(t => t.dataset.tab === SETTINGS_PAGE_TAB[name]);
@@ -596,7 +596,8 @@
     (firstGroup ? firstGroup.textContent : 'missing') + ' / ' + (firstItems.length > 1 ? firstItems[0].textContent + '|' + firstItems[1].textContent : 'items=' + firstItems.length));
   window.runPalette(0);
   check('palette-run', $('palette').hidden);
-  check('palette-pinned-jump-run', document.body.dataset.view === 'extensions', document.body.dataset.view);
+  check('palette-pinned-jump-run', document.body.classList.contains('sheet-open') && !!$('extensionspane') && !$('extensionspane').hidden,
+    'sheet=' + document.body.classList.contains('sheet-open'));
   window.showView('chat');
   await sleep(150);
   window.closePalette();
