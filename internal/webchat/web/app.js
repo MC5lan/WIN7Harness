@@ -1471,7 +1471,7 @@ const SENSITIVE_BROWSER_CONFIRM={
   b_mode:'交互模式允许在确认后提交网页操作，确定切换？'
 };
 function settingKeyById(id){for(const k in SETTING_CTRL)if(SETTING_CTRL[k]===id)return k;return ''}
-function isSettingsField(el){return !!(el&&el.closest&&el.closest('#settingsContent'))}
+function isSettingsField(el){return !!(el&&el.closest&&(el.closest('#settingsContent')||el.closest('#browserContent')))}
 function isBrowserField(el){return !!(el&&BROWSER_CFG_IDS.has(el.id))}
 function settingsAutoDelay(el){
   if(!el)return 900;
