@@ -49,7 +49,7 @@ $env:WIN7HARNESS_HOME = $homeDir
 $env:WIN7H_WEBVIEW2_RUNTIME = (Resolve-Path $Runtime).Path
 
 $proc = Start-Process -FilePath $exeFull -PassThru
-$deadline = (Get-Date).AddSeconds(60)
+$deadline = (Get-Date).AddSeconds(180)
 while ((Get-Date) -lt $deadline -and -not (Test-Path $reportFull)) {
   Start-Sleep -Milliseconds 500
 }
