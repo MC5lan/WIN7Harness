@@ -17,9 +17,10 @@ Windows 7 SP1 x86/x64 是产品承诺的核心，但 GitHub Actions 的 `windows
 2. 校验产品 exe 是否存在并计算 SHA-256；
 3. 跑 `selftest_run.exe`（默认 77 项），解析 PASS/FAIL/SKIP/TOTAL；
 4. 可选跑 `cmd/bench` 的 22 个任务，并对照 `docs/bench-baseline-v3.5.0-win7.json`；
-5. 输出 `win7-validation.json` / `win7-validation.md` 和完整 stdout/stderr 日志。
+5. 可选带 `-BrowserSmoke` 启动 `dist\chromium109\x64\chrome.exe`，headless 打开本地 fixture 页并校验截图；
+6. 输出 `win7-validation.json` / `win7-validation.md` 和完整 stdout/stderr 日志。
 
-`win7_verified:true` 只在**真实 Win7 SP1 + 产品 exe 存在 + selftest 通过 +（可选）bench 通过**时出现。
+`win7_verified:true` 只在**真实 Win7 SP1 + 产品 exe 存在 + selftest 通过 +（可选）bench 通过 +（带 `-BrowserSmoke` 时）浏览器冒烟未 fail**时出现。
 在 Windows 10/11 上跑 `-AllowNonWin7` 只会得到 `smoke_ok:true`，不能当 Win7 证据。
 
 ## 准备
@@ -38,6 +39,7 @@ Windows 7 SP1 x86/x64 是产品承诺的核心，但 GitHub Actions 的 `windows
   ```bat
   go build -trimpath -o dist\bench.exe .\cmd\bench
   ```
+- 可选浏览器冒烟：`dist\chromium109\x64\chrome.exe` 与运行中的 `cmd/browsersite`（见「浏览器冒烟」一节）。
 
 ## 运行
 
@@ -83,6 +85,55 @@ powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
 
 插件功能的 Win7 双架构实测（自检、UI 探针、生命周期、断网、真实模型、evalrun）见 [win7-plugin-validation-20261210.md](win7-plugin-validation-20261210.md)。
 
+### 浏览器冒烟（`-BrowserSmoke`）
+
+这是 ADR-006 的 release gate 入口：在 Win7 侧证明独立 Chromium 109 能启动、能打开本地 fixture 并产出截图。它不跑完整 fixture 套件（后者是开发机的 dev gate）。
+
+准备：
+
+1. Chromium 109 运行时放在发布目录布局下：`dist\chromium109\x64\chrome.exe`。
+   源码树里可先执行：
+   ```powershell
+   powershell -File scripts\fetch_chromium109.ps1 -Arch x64
+   powershell -File scripts\stage_chromium109.ps1 -Dist dist -Arch x64
+   ```
+2. 启动 fixture 站并保持运行（另一个窗口）：
+   ```powershell
+   go run ./cmd/browsersite -addr 127.0.0.1:18080 -alt 127.0.0.1:18081
+   ```
+   冒烟只访问 `http://127.0.0.1:18080/form.html`；站点没起时报告记 `skip`，不拉起浏览器。
+
+运行（真实 Win7 不要加 `-AllowNonWin7`）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 `
+  -AllowNonWin7 -BrowserSmoke `
+  -Exe dist\WIN7Harness-amd64.exe `
+  -Selftest dist\selftest_run.exe `
+  -OutDir D:\win7-validation\amd64
+```
+
+冒烟步骤：读取 `chrome.exe` 版本；以 `--headless --screenshot=<OutDir>\browser-smoke.png --window-size=1280,800` 打开 fixture；校验 PNG 非空、宽高均大于 0。报告新增字段：
+
+| 字段 | 含义 |
+|---|---|
+| `browser_smoke` | `pass` / `fail` / `skip` |
+| `browser_smoke_version` | `chrome.exe` 版本号 |
+| `browser_smoke_version_source` | `headless_version` 或 `file_version` |
+| `browser_smoke_screenshot` | 截图绝对路径；未生成时为空，生成后即使校验失败也会记录 |
+| `browser_smoke_elapsed_ms` | 截图进程耗时（毫秒） |
+| `browser_smoke_detail` | 通过时的尺寸/字节数，或失败/跳过原因 |
+
+判读：
+
+- `pass`：fixture 可访问、版本可读、chrome 在 30 秒内退出且截图是有效 PNG；
+- `fail`：Chromium 路径缺失（`browser_smoke_detail` 写明完整路径）、版本不可读、截图未生成/为空/不是 PNG/尺寸为 0，或进程 30 秒超时。`fail` 会让 `smoke_ok=false`；带 `-BrowserSmoke` 时也让 `win7_verified=false`；
+- `skip`：未带 `-BrowserSmoke`，或 fixture 站未启动；`browser_smoke_detail` 写明原因。`skip` 不改变 `smoke_ok`，但发版归档要求 `browser_smoke=pass`，`skip` 不能当作浏览器兼容证据；
+- 32 位 Win7 没有独立 Chromium（ADR-008），不要在 386 产物上跑 `-BrowserSmoke` 并期待 `pass`；
+- 截图只能证明「PNG 非空且尺寸 > 0」，仍需人工看一眼确认不是白屏。
+
+> **无 Win7 环境时本开关只能证明脚本可用，不能替代 Win7 证据。** 在 Win10/11 上加 `-AllowNonWin7` 只验证脚本、Chromium 与 fixture 链路，报告仍是 `win7_verified:false`。
+
 带模型跑 bench（Key 只放环境变量，不放到命令行）：
 
 ```powershell
@@ -105,6 +156,11 @@ D:\win7-validation\amd64\
   selftest\selftest-*.json
   bench.log
   bench\<时间>\report.{md,json}
+  browser-smoke.png
+  browser-smoke.stdout.log
+  browser-smoke.stderr.log
+  browser-smoke-version.log
+  browser-smoke-version.stderr.log
 ```
 
 ## 定时执行
@@ -133,16 +189,17 @@ x86 机器/VM 用 `WIN7Harness-386.exe` 和 `GOARCH=386` 构建的 `selftest_run
 | `app_ok` | 产品 exe 存在 |
 | `selftest_ok` | `selftest_run` 退出码 0 |
 | `bench_ok` | 未跑 bench，或 bench 退出码 0 |
-| `win7_verified` | `win7_sp1 && app_ok && selftest_ok && bench_ok`，可作为发版证据 |
-| `smoke_ok` | 自检/bench 本身通过；在非 Win7 上只用于冒烟 |
+| `browser_smoke` | 浏览器冒烟：`pass` / `fail` / `skip`（判读见上一节） |
+| `win7_verified` | `win7_sp1 && app_ok && selftest_ok && bench_ok`；带 `-BrowserSmoke` 时还要求 `browser_smoke != fail`，可作为发版证据 |
+| `smoke_ok` | 自检/bench 通过且浏览器冒烟未 `fail`；在非 Win7 上只用于冒烟 |
 | `app_sha256` | 被验证的确切二进制，避免“报告和产物不是同一份” |
 
 发版前建议的顺序：
 
 1. `scripts\installer_regression.ps1`（安装/卸载/便携/覆盖升级）
 2. Win7 VM 内启动完整包，人工检查空态、设置、会话和 96/120/144 DPI 布局
-3. `scripts\win7_validation.ps1`（selftest + 可选 bench）
-4. 把 `win7-validation.json/md`、`selftest` 报告、截图和 `bench` 报告作为发版附件归档
+3. `scripts\win7_validation.ps1 -BrowserSmoke`（selftest + 浏览器冒烟 + 可选 bench；冒烟前先起 `cmd/browsersite`）
+4. 把 `win7-validation.json/md`、`selftest` 报告、`browser-smoke.png`、截图和 `bench` 报告作为发版附件归档
 
 ## 已验证
 
