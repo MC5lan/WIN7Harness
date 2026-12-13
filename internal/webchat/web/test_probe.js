@@ -149,7 +149,7 @@
   input.value = '';
   check('composer-send-before-config-opens-settings', $('settingspane') && !$('settingspane').hidden);
 
-  for (const view of ['assistants', 'automation', 'settings']) {
+  for (const view of ['assistants', 'automation', 'knowledge', 'settings']) {
     if (view === 'settings') {
       const el = document.querySelector('.navitem[data-view="settings"]');
       if (!el) { check('nav-settings', false, 'missing button'); continue; }
@@ -159,9 +159,9 @@
       window.showView(view);
     }
     await sleep(150);
-    const pane = view === 'automation' ? $('automationpane') : view === 'assistants' ? $('assistantspane') : $('settingspane');
+    const pane = view === 'automation' ? $('automationpane') : view === 'assistants' ? $('assistantspane') : view === 'knowledge' ? $('knowledgepane') : $('settingspane');
     check('nav-' + view, !!pane && !pane.hidden);
-    if (view === 'automation' || view === 'assistants') {
+    if (view === 'automation' || view === 'assistants' || view === 'knowledge') {
       check('nav-' + view + '-keeps-sidebar', getComputedStyle(document.querySelector('.side')).display !== 'none',
         getComputedStyle(document.querySelector('.side')).display);
     }
@@ -170,6 +170,14 @@
         getComputedStyle(document.querySelector('.side')).display);
     }
   }
+  window.showView('knowledge');
+  await waitFor(() => {
+    const c = $('knowledgeViewContent');
+    const t = c ? c.textContent : '';
+    return !!c && t.includes('资料库') && !t.includes('正在读取');
+  }, 2500);
+  const kvText = String(($('knowledgeViewContent') || {}).textContent || '');
+  check('knowledge-view-page', kvText.includes('导入文档') && !!$('kbvSearch') && !!$('kbvFileInput'), kvText.slice(0, 80));
   window.showView('chat');
   await sleep(150);
   check('nav-chat', !!$('chatpane') && !$('chatpane').hidden);
@@ -179,7 +187,7 @@
     && !!document.querySelector('#railExtraGroup button[data-view="automation"]')
     && !!document.querySelector('#railExtraGroup button[data-view="assistants"]')
     && railGroupBtns.some(b => b.getAttribute('data-onclick') === 'openResearchModal()')
-    && railGroupBtns.some(b => b.getAttribute('data-onclick') === "openSettingsTab('knowledge')")
+    && railGroupBtns.some(b => b.getAttribute('data-onclick') === "showView('knowledge')")
     && railGroupBtns.every(b => !!b.querySelector('svg use')),
     railGroupBtns.length + ' icons');
   window.showView('automation');
@@ -424,7 +432,7 @@
   check('chat-sidebar-restored', getComputedStyle(document.querySelector('.side')).display !== 'none',
     getComputedStyle(document.querySelector('.side')).display);
   check('side-rail-layout', !!document.querySelector('.side-rail') && !!document.querySelector('.side-drawer') && !!document.querySelector('.rail-logo .brand-logo'));
-  check('side-rail-scope', document.querySelectorAll('.side-rail .navitem').length === 4 && ['chat','automation','assistants','settings'].every(v => !!document.querySelector('.side-rail .navitem[data-view="' + v + '"]')),
+  check('side-rail-scope', document.querySelectorAll('.side-rail .navitem').length === 5 && ['chat','automation','assistants','knowledge','settings'].every(v => !!document.querySelector('.side-rail .navitem[data-view="' + v + '"]')),
     document.querySelectorAll('.side-rail .navitem').length);
   check('drawer-head-actions', !!document.querySelector('.drawer-head [data-onclick="openWorkspaceManager()"]') && !!document.querySelector('.drawer-head .newchat.primary'));
   const railChatBtn = document.querySelector('.side-rail .navitem[data-view="chat"]');

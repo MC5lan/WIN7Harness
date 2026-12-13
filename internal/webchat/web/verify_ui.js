@@ -77,7 +77,7 @@ ok('SVG 精灵 aria-hidden', /<svg class="sprite" aria-hidden="true"/.test(html)
 // ── 6. 探针依赖 ──
 section('探针依赖的 DOM 契约');
 // 静态 ID 在 HTML；s_* 是 JS 模板动态生成的，两者都要查。
-const ids = ['input', 'send', 'stop', 'chat', 'chatpane', 'settingspane', 'automationpane', 'settingsContent', 'settingsMsg',
+const ids = ['input', 'send', 'stop', 'chat', 'chatpane', 'settingspane', 'automationpane', 'knowledgepane', 'knowledgeViewContent', 'settingsContent', 'settingsMsg',
   'settingsSave', 'settingsRefresh', 'settingsOpen', 'settingsTitle', 'palette', 'paletteInput', 'paletteList',
   'modal', 'mTitle', 'mDetail', 'mCancel', 'mOk', 'mSessionTool', 'mAlwaysTool', 'sessionMenu',
   'renameModal', 'renameInput', 'renameError', 'deleteModal', 'deleteText', 'pwdModal', 'pwd1', 'pwd2', 'pwdError',
@@ -102,7 +102,7 @@ ok('MCP 重连入口', /reloadMCPUI/.test(js) && /window\.reloadMCP/.test(js));
 const railGroupBlock = (html.match(/<div class="rail-group"[\s\S]*?<\/div>/) || [''])[0];
 ok('.navitem 核心视图（会话 / 设置）', ['chat', 'settings'].every(v => new RegExp('class="[^"]*navitem[^"]*"[^>]*data-view="' + v + '"').test(html)) && !/data-view="assistants"/.test(html.replace(railGroupBlock, '')) && !/data-view="automation"/.test(html.replace(railGroupBlock, '')));
 ok('极窄图标轨结构', /class="side-rail"/.test(html) && /class="rail-logo"/.test(html) && /id="railToggleBtn"/.test(html) && /id="railExtraGroup"/.test(html) && /class="rail-bottom"/.test(html) && !/id="railExpandBtn"/.test(html) && /id="side-drawer"|class="side-drawer"/.test(html));
-ok('图标轨常用入口', !!railGroupBlock && /data-view="automation"/.test(railGroupBlock) && /data-view="assistants"/.test(railGroupBlock) && /openResearchModal\(\)/.test(railGroupBlock) && /openSettingsTab\('knowledge'\)/.test(railGroupBlock) && /i-clock/.test(railGroupBlock) && /i-bot/.test(railGroupBlock) && /i-globe/.test(railGroupBlock) && /i-archive/.test(railGroupBlock));
+ok('图标轨常用入口', !!railGroupBlock && /data-view="automation"/.test(railGroupBlock) && /data-view="assistants"/.test(railGroupBlock) && /openResearchModal\(\)/.test(railGroupBlock) && /data-view="knowledge"/.test(railGroupBlock) && /showView\('knowledge'\)/.test(railGroupBlock) && /i-clock/.test(railGroupBlock) && /i-bot/.test(railGroupBlock) && /i-globe/.test(railGroupBlock) && /i-archive/.test(railGroupBlock));
 ok('四域设置导航', /class="snav-domain"/.test(html) && (html.match(/class="snav-domain"/g) || []).length === 4);
 ok('会话栏底部连接状态', /id="sideConn"/.test(html) && /\.side-foot\.is-on \.side-dot \{ background: var\(--status-ok\)/.test(css) && /\.side-foot\.is-off \.side-dot \{ background: var\(--status-bad\)/.test(css) && /已连接/.test(js));
 ok('图标轨悬停气泡', /data-label="会话"/.test(html) && /data-label="设置"/.test(html) && /\[data-label\]:hover::after/.test(css));
