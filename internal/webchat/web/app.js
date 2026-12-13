@@ -1307,6 +1307,7 @@ function setMsg(text,cls){const el=$('settingsMsg');if(!el)return;el.textContent
 function applyTheme(theme){
   const t=String(theme||'light').toLowerCase();
   document.body.dataset.theme=t==='dark'?'dark':(t==='hc'||t==='high-contrast')?'hc':'light';
+  applySavedAccent();
 }
 function applyUiPrefs(){
   const scale=Math.max(80,Math.min(200,Number(appSettings.font_scale||100)));
@@ -1332,6 +1333,39 @@ async function cycleTheme(){
     showToast('主题：'+THEME_NAMES[next]+'（将自动保存）');
   }
 }
+// ── 自定义强调色：覆盖 --accent 系列令牌，存 localStorage（尽力持久化） ──
+function customAccent(){return lsGet('win7h.accent')||''}
+function hexToRgb(h){const s=String(h||'').replace('#','');if(s.length!==6)return null;const n=parseInt(s,16);return [(n>>16)&255,(n>>8)&255,n&255]}
+function mixHex(a,b,ratio){
+  const A=hexToRgb(a),B=hexToRgb(b);if(!A||!B)return a;
+  const r=Math.max(0,Math.min(1,ratio));
+  const c=A.map((v,i)=>Math.round(v+(B[i]-v)*r));
+  return '#'+c.map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();
+}
+function applyAccentVars(hex){
+  const dark=document.body.dataset.theme==='dark'||document.body.dataset.theme==='hc';
+  const base=dark?'#121316':'#FFFFFF';
+  const st=document.body.style;
+  st.setProperty('--accent',hex);
+  st.setProperty('--accent-hover',mixHex(hex,dark?'#FFFFFF':'#000000',0.18));
+  st.setProperty('--accent-soft',mixHex(hex,base,dark?0.78:0.9));
+  st.setProperty('--accent-border',mixHex(hex,base,dark?0.55:0.62));
+}
+function applyCustomAccent(v){
+  const hex=String(v||'').trim();
+  if(!/^#[0-9a-fA-F]{6}$/.test(hex))return;
+  lsSet('win7h.accent',hex);
+  applyAccentVars(hex);
+  syncThemeCards();
+}
+function resetCustomAccent(){
+  try{localStorage.removeItem('win7h.accent')}catch(e){}
+  const st=document.body.style;
+  ['--accent','--accent-hover','--accent-soft','--accent-border'].forEach(k=>st.removeProperty(k));
+  const inp=$('s_accent');if(inp)inp.value='#D97757';
+  syncThemeCards();
+}
+function applySavedAccent(){const hex=customAccent();if(hex)applyAccentVars(hex)}
 function selectThemeCard(id){
   const t=THEME_CATALOG.some(x=>x.id===id)?id:'light';
   const changed=(document.body.dataset.theme||'light')!==t;
@@ -1347,6 +1381,7 @@ function syncThemeCards(){
     b.classList.toggle('is-active',on);
     b.setAttribute('aria-pressed',on?'true':'false');
   });
+  const cc=$('themeCustomCard');if(cc)cc.classList.toggle('is-active',!!customAccent());
 }
 // 设置脏值：以"上次保存/加载时的值"为基准，逐字段比对当前表单值。
 // 之前的实现是单向锁存器，任何 input/change（包括改回原值）都会永久点亮"未保存"，
@@ -2026,8 +2061,9 @@ function settingsModelHTML(){
 function settingsLookHTML(){
   const p=appSettings||{};
   const themeCards=THEME_CATALOG.map(t=>`<button type="button" class="theme-card" data-theme-id="${t.id}" data-onclick="selectThemeCard('${t.id}')" aria-pressed="false"><span class="theme-swatch"><i></i><i></i><i></i></span><b>${esc(t.name)}</b><small>${esc(t.desc)}</small></button>`).join('');
+  const customCard=`<div class="theme-card theme-card-custom" id="themeCustomCard"><span class="theme-swatch theme-swatch-custom"><i></i><i></i><i></i></span><b>自定义</b><small>自选强调色，立即预览</small><div class="theme-custom-controls"><input id="s_accent" type="color" value="${esc(customAccent()||'#D97757')}" data-oninput="applyCustomAccent(this.value)" title="选择强调色" aria-label="自定义强调色"><button type="button" data-onclick="resetCustomAccent()">恢复默认</button></div></div>`;
   const theme=[
-    setBlockRowHTML('主题',`<div class="theme-grid">${themeCards}</div><input type="hidden" id="s_theme" value="${esc(p.theme||'light')}">`,'主题令牌集中在 app.css 的 tokens 层；切换主题只改配色，不重建会话引擎。')
+    setBlockRowHTML('主题',`<div class="theme-grid">${themeCards}${customCard}</div><input type="hidden" id="s_theme" value="${esc(p.theme||'light')}">`,'主题令牌集中在 app.css 的 tokens 层；切换主题只改配色，不重建会话引擎。')
   ];
   const ui=[
     setRowHTML('对话字号',`<select id="s_fontscale">${presetOpts([[80,'80% · 紧凑'],[90,'90%'],[100,'100% · 默认'],[110,'110%'],[125,'125% · 舒适'],[150,'150%'],[175,'175%'],[200,'200% · 最大']],p.font_scale)}</select>`,'只调整聊天内容字号，不改变 Windows 系统 DPI。'),
