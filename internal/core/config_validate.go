@@ -365,6 +365,12 @@ func (b *BrowserConfig) Normalize() {
 	} else if b.IdleTimeoutSec > 3600 {
 		b.IdleTimeoutSec = 3600
 	}
+	b.ArtifactsDir = strings.TrimSpace(b.ArtifactsDir)
+	// 空目录保持空值（由装配层推导 LocalDataDir 默认路径），
+	// 避免把机器相关绝对路径持久化到配置 JSON。
+	if b.ArtifactsRetentionDays == 0 {
+		b.ArtifactsRetentionDays = 3
+	}
 	if len(b.AllowedHosts) > 0 {
 		seen := make(map[string]bool, len(b.AllowedHosts))
 		out := make([]string, 0, len(b.AllowedHosts))

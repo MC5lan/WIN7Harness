@@ -43,18 +43,19 @@ type Page struct {
 	opener string
 	owned  bool
 
-	mu         sync.Mutex
-	url        string
-	title      string
-	closed     bool
-	reason     string
-	handlers   map[string][]core.EventHandler
-	dialogFn   func(DialogInfo) DialogDecision
-	lastStatus int
-	dropped    int64
-	queue      chan core.Event
-	done       chan struct{}
-	closeOnce  sync.Once
+	mu          sync.Mutex
+	url         string
+	title       string
+	closed      bool
+	reason      string
+	handlers    map[string][]core.EventHandler
+	dialogFn    func(DialogInfo) DialogDecision
+	lastStatus  int
+	dropped     int64
+	consoleTail []string
+	queue       chan core.Event
+	done        chan struct{}
+	closeOnce   sync.Once
 
 	inflightMu sync.Mutex
 	inflight   map[string]bool
@@ -169,10 +170,14 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 					msg = append(msg, a.Description)
 				}
 			}
+			line := strings.Join(msg, " ")
+			p.mu.Lock()
+			p.consoleTail = appendConsoleTail(p.consoleTail, truncateUTF8("["+ev.Type+"] "+line, 1000))
+			p.mu.Unlock()
 			p.emit(core.Event{
 				Type:    "console",
 				PageID:  p.target.ID,
-				Message: strings.Join(msg, " "),
+				Message: line,
 				Data:    map[string]string{"level": ev.Type},
 			})
 		}
@@ -190,6 +195,9 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 			if ev.ExceptionDetails.Exception.Description != "" {
 				msg = ev.ExceptionDetails.Exception.Description
 			}
+			p.mu.Lock()
+			p.consoleTail = appendConsoleTail(p.consoleTail, truncateUTF8("[pageerror] "+msg, 1000))
+			p.mu.Unlock()
 			p.emit(core.Event{Type: "pageerror", PageID: p.target.ID, Message: msg})
 		}
 	case "Page.javascriptDialogOpening":
@@ -425,7 +433,8 @@ func (p *Page) Screenshot(ctx context.Context, opt core.ScreenshotOptions) ([]by
 	if err := p.checkOpen("screenshot"); err != nil {
 		return nil, err
 	}
-	params := map[string]interface{}{"format": "png"}
+	// SPEC-027：失败产物只截当前视口，避免 captureBeyondViewport 在部分页面拖慢/失败。
+	params := map[string]interface{}{"format": "png", "captureBeyondViewport": false}
 	if strings.EqualFold(opt.Format, "jpeg") {
 		params["format"] = "jpeg"
 		if opt.Quality > 0 {
@@ -473,7 +482,12 @@ func (p *Page) LastHTTPStatus() int {
 }
 
 // Goto 导航到目标地址。
-func (p *Page) Goto(ctx context.Context, url string, opt core.GotoOptions) error {
+func (p *Page) Goto(ctx context.Context, url string, opt core.GotoOptions) (err error) {
+	defer func() {
+		if err != nil {
+			err = p.withFailureArtifacts("goto", url, err)
+		}
+	}()
 	if err := p.checkOpen("goto"); err != nil {
 		return err
 	}
@@ -515,7 +529,12 @@ func (p *Page) Goto(ctx context.Context, url string, opt core.GotoOptions) error
 }
 
 // Reload 重新加载当前页。
-func (p *Page) Reload(ctx context.Context, opt core.GotoOptions) error {
+func (p *Page) Reload(ctx context.Context, opt core.GotoOptions) (err error) {
+	defer func() {
+		if err != nil {
+			err = p.withFailureArtifacts("reload", p.URL(), err)
+		}
+	}()
 	if err := p.checkOpen("reload"); err != nil {
 		return err
 	}
@@ -545,7 +564,12 @@ func (p *Page) GoForward(ctx context.Context, opt core.GotoOptions) error {
 	return p.history(ctx, +1, "go_forward", opt)
 }
 
-func (p *Page) history(ctx context.Context, delta int, op string, opt core.GotoOptions) error {
+func (p *Page) history(ctx context.Context, delta int, op string, opt core.GotoOptions) (err error) {
+	defer func() {
+		if err != nil {
+			err = p.withFailureArtifacts(op, p.URL(), err)
+		}
+	}()
 	if err := p.checkOpen(op); err != nil {
 		return err
 	}
@@ -584,14 +608,21 @@ func (p *Page) history(ctx context.Context, delta int, op string, opt core.GotoO
 }
 
 // WaitForURL 等待 URL 命中 glob（含 *）、/正则/ 或子串。
-func (p *Page) WaitForURL(ctx context.Context, pattern string, opt core.WaitOptions) error {
+func (p *Page) WaitForURL(ctx context.Context, pattern string, opt core.WaitOptions) (err error) {
+	matcher, err := compileURLPattern(pattern)
+	if err != nil {
+		// 参数错误直接返回，不抓产物。
+		return core.NewInvalidSelector("wait_for_url", pattern, err.Error())
+	}
+	defer func() {
+		// pattern 不是 DOM selector；只抓页面本身，避免把 URL 当 CSS 查询。
+		if err != nil {
+			err = p.withFailureArtifacts("wait_for_url", "", err)
+		}
+	}()
 	timeout := opt.Timeout
 	if timeout <= 0 {
 		timeout = p.engine.opts.Timeouts.Navigation
-	}
-	matcher, err := compileURLPattern(pattern)
-	if err != nil {
-		return core.NewInvalidSelector("wait_for_url", pattern, err.Error())
 	}
 	start := time.Now()
 	for {
@@ -692,7 +723,19 @@ func readyAtLeast(state, threshold string) bool {
 }
 
 // ClickPoint 按视口坐标点击（x/y 兜底路径，SPEC-026 保留旧参数）。
-func (p *Page) ClickPoint(ctx context.Context, x, y float64, opt core.ActionOptions) error {
+//
+// Locator 内部改走 clickPoint（不抓产物），由 perform 在最终失败时统一抓一次；
+// 这个公开入口只服务 browser_act 的 x/y 兜底路径。
+func (p *Page) ClickPoint(ctx context.Context, x, y float64, opt core.ActionOptions) (err error) {
+	defer func() {
+		if err != nil {
+			err = p.withFailureArtifacts("click", "", err)
+		}
+	}()
+	return p.clickPoint(ctx, x, y, opt)
+}
+
+func (p *Page) clickPoint(ctx context.Context, x, y float64, opt core.ActionOptions) error {
 	if err := p.checkOpen("click"); err != nil {
 		return err
 	}
@@ -740,7 +783,12 @@ func (p *Page) ClickPoint(ctx context.Context, x, y float64, opt core.ActionOpti
 }
 
 // PressKey 向当前焦点发送按键（无目标 press_key 兜底）。
-func (p *Page) PressKey(ctx context.Context, key string, modifiers []core.Modifier, delay time.Duration) error {
+func (p *Page) PressKey(ctx context.Context, key string, modifiers []core.Modifier, delay time.Duration) (err error) {
+	defer func() {
+		if err != nil {
+			err = p.withFailureArtifacts("press", key, err)
+		}
+	}()
 	if err := p.checkOpen("press"); err != nil {
 		return err
 	}

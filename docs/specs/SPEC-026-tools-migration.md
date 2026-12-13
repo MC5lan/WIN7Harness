@@ -39,7 +39,7 @@ Agent 现在依赖"编号元素 + `element` 参数"工作流。新引擎上线�
 
 ## 技术说明
 
-- 稳定选择器生成规则：`data-testid` > `id`（非自动生成）> `name` 属性 > `aria-label` > 结构路径 `div:nth-of-type(2) > button`。路径长度上限 4 段，超出则退化为"编号 + 结构校验"。
+- 稳定选择器生成规则：`data-testid` > `id`（非自动生成）> `name` 属性 > `aria-label` > 结构路径 `div:nth-of-type(2) > button`。路径长度上限 64 段，超出则退化为"编号 + 结构校验"（fail closed）。
 - 结构校验：点击前校验元素标签与文本摘要，不一致时返回 `ErrDetached` 而不是点错。
 - 工具参数 `selector` 与旧 `selector`（裸 CSS）兼容：无前缀时按 SPEC-021 规则当 CSS 处理。
 
@@ -78,8 +78,8 @@ go test ./internal/browser -run TestSnapshot -count=1
 
 - 一次只迁 open/observe/act：三者通过 `Manager.CorePage` 连接**同一活动标签**，不另起浏览器；每次工具调用重新附加，避免跨调用缓存失效。
 - `element` 优先级 `element > selector > x/y`；selector 非法直接报 `invalid_selector`，不静默回落。
-- 编号到稳定选择器：testid > 非自动 id > name > aria-label > 不超过 4 段结构路径；重排后稳定选择器命中错误元素或结构校验失败时返回 `detached` + "重新 observe"，绝不点错。
-- 旧 `type` 用 `Fill`（保留"清空再输入"）；旧 `select` 先按 label、再按 value 匹配；无目标 `press_key` 仍可用。
+- 编号到稳定选择器：testid > 非自动 id > name > aria-label > 不超过 64 段结构路径；重排后稳定选择器命中错误元素或结构校验失败时返回 `detached` + "重新 observe"，绝不点错。
+- 旧 `type` 用 `Fill`（保留"清空再输入"）；旧 `select` 按 option 文档顺序单遍历，依次匹配 `trim(text)`、`value`、`text` 子串（首个命中即选中，仅派发 `change`）；无目标 `press_key` 仍可用。
 - readonly 拦截仍由 tools 层 `InspectTarget` + Confirm 负责，错误文案不变；新页面连接也安装 Fetch guard（只读/白名单双保险）。
 - 编号映射每次 observe 重建（关闭原未决项），不持久化到 session。
 
@@ -117,7 +117,13 @@ go test ./internal/browser -run TestSnapshot -count=1
 - `CloseTarget` 统一 HTTP 优先并保留响应正文，与 `Tabs close` 行为一致。
 - CI 零 skip 白名单加入本轮新增回归测试；`role=...[name = "..."]` 支持空格写法。
 
-**已知遗留（本轮未修，需单独立项）**：
+**已知遗留（第二轮未修，第三轮已修复）**：
 
 - `browser_act{action:"select"}` 的子串匹配在迁移后丢失（旧实现支持 `option.text` 包含匹配）。
 - 无 testid/id/name/aria-label 且结构路径超过 4 段的元素没有稳定选择器，`element` 动作返回 `detached`；`stableSelector` 的深度上限需重新设计。
+
+## 修订（2026-12-13，第三轮）
+
+- `inject.js` v4 为旧 `browser_act select` 增加 `legacy` 单遍历匹配：按 option 文档顺序依次比较 `trim(text)`、`value`、原始 `text` 子串，首个命中即选中；仅派发 `change`（标准 `Locator.Select` 仍为 `input` + `change`）。
+- 稳定结构路径上限由 4 段提升到 64 段；65 段及以上返回空选择器并保持 `detached` fail closed，不生成截断路径。
+- 回归：`TestCoreE2ELegacySelect`（子串、文档顺序、事件、v3→v4 升级）与 `TestCoreE2EDeepElementRef`（14 段可点击、72 段 detached）已加入 CI `e2e-browser` required 列表。
