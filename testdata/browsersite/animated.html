@@ -20,12 +20,21 @@
 <button id="static-btn" type="button">静止按钮</button>
 <pre id="animated-status">未点击</pre>
 <script>
+  var mover = document.getElementById('mover');
+  window.__moverClicks = 0;
+  window.__moverClickAt = 0;
+  window.__animationEndedAt = 0;
+  mover.addEventListener('click', function () {
+    window.__moverClicks += 1;
+    window.__moverClickAt = Date.now();
+  });
   document.getElementById('static-btn').addEventListener('click', function () {
     document.getElementById('animated-status').textContent = 'static clicked';
     window.__staticClicked = true;
   });
   window.__animationDone = false;
-  document.getElementById('mover').addEventListener('animationend', function () {
+  mover.addEventListener('animationend', function () {
+    window.__animationEndedAt = Date.now();
     window.__animationDone = true;
     document.getElementById('animated-status').textContent = '动画结束';
   });

@@ -29,12 +29,28 @@ M1 的完成定义是"30/30 通过 + P95 < 150ms + flake < 1% + 旧工具不退�
   - CI 接入：`ci.yml` 增加 `internal/browser` 测试（仅在有 Chromium 的 job 上跑，其它 skip）
 - 不包含：M2 以后场景、视觉回归、HAR
 
+## 拆分决议（2026-12-13）
+
+**状态仍为 `draft`。本决议只调整交付顺序；AC-1/AC-4 的勾选依据 SPEC-033 的实测证据（2026-12-13），AC-2/AC-3 仍待传输层定稿后重测。**
+
+| AC | 归属 | 原因 |
+| --- | --- | --- |
+| AC-1（30 fixture）、AC-4（7 个工具回归） | **M2 前置（WP-1）**，约 2 天 | 行为回归网在 M2 改传输层/定位后依然有效，先补才能兜住退化 |
+| AC-2（flake 0%）、AC-3（P95 < 150ms） | **M2 传输层定稿后重测** | 这两条测的是 page 级直连的性能。M2 WP1 会把传输层换成 browser 级 sessionId 路由，现在测的数据在切换后作废 |
+| AC-5、AC-6、AC-7 | 保持原位（随 M2 收尾一起验） | 与传输层无关 |
+
+约束：
+
+- AC-2/AC-3 的**原数据不得用于判定 M2 完成**，M2 自身的 `-count=20` 稳定性压测是独立门槛（见 `docs/browser-core-m2-plan.md` §6）。
+- 重测时必须在新传输层上重新采集 ≥200 次 click/fill 样本，硬件信息一并记录；不得把旧数据改个日期复用。
+- 本票在 AC-1/AC-2/AC-3/AC-4 全部勾选前保持 `draft`。
+
 ## 验收标准
 
-- [ ] AC-1：`go test ./internal/browser/page -run TestFixtures -count=1` 30/30 通过（无 Chromium 时整包 `t.Skip` 并打印原因）
-- [ ] AC-2：连续 20 轮 `-count=1` 重跑，失败轮数 ≤0（flake 0%），且报告中给出统计
-- [ ] AC-3：`docs/browser-core-perf.md` 含 P50/P95/P99 与样本数、硬件信息；P95 < 150ms
-- [ ] AC-4：`internal.tools` 的 7 个浏览器工具回归用例全通过（NFR-5）
+- [x] AC-1：`go test ./internal/browser/page -run TestFixtures -count=1` 30/30 通过（无 Chromium 时整包 `t.Skip` 并打印原因）→ **M2 前置**（由 SPEC-033 交付，2026-12-13 本机 30/30 复核通过）
+- [ ] AC-2：连续 20 轮 `-count=1` 重跑，失败轮数 ≤0（flake 0%），且报告中给出统计 → **传输层定稿后重测**
+- [ ] AC-3：`docs/browser-core-perf.md` 含 P50/P95/P99 与样本数、硬件信息；P95 < 150ms → **传输层定稿后重测**
+- [x] AC-4：`internal.tools` 的 7 个浏览器工具回归用例全通过（NFR-5）→ **M2 前置**（由 SPEC-033 交付，2026-12-13 `TestBrowserToolsRegression` 7/7 复核通过）
 - [ ] AC-5：`selftest_run` 总数增加且新 case 在无 Chromium 环境返回 `skip` 而非 `fail`
 - [ ] AC-6：`go build ./...` 与 `GOARCH=386 go build ./...` 通过
 - [ ] AC-7：CI 在 ubuntu 上不因缺 Chromium 失败（skip 逻辑被断言）

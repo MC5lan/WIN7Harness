@@ -1,6 +1,6 @@
 # 浏览器核心 Spec 索引 / Browser Core Spec Index
 
-状态：**SPEC-015/016/017/018/020/021/022/023/024/025/027 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）；SPEC-019 为 ready；SPEC-028 保持 draft（fixture/性能基线未完成）；M2–M7 待拆解**
+状态：**SPEC-015/016/017/018/020/021/022/023/024/025/027 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）；SPEC-019 为 ready；SPEC-028 仍为 draft（2026-12-13 已拆分：AC-1 的 30 fixture 与 AC-4 旧工具回归已由 SPEC-033 承接并完成，SPEC-028 对应 AC 已勾选；AC-2 flake 与 AC-3 P95 基线延至传输层定稿后重测）；M2 已拆票（SPEC-033 done，SPEC-034…041 draft）；M3–M7 待拆解**
 需求来源：[../browser-core-requirements.md](../browser-core-requirements.md)
 实施路径：[../browser-core-implementation-path.md](../browser-core-implementation-path.md)
 决策记录：[../browser-core-decisions.md](../browser-core-decisions.md)
@@ -26,7 +26,16 @@
 | SPEC-025 | 支持导航与等待条件 | done | P1 | 020, 024 | FR-1.16 | [SPEC-025](SPEC-025-navigation-waiting.md) |
 | SPEC-026 | 将 browser_observe/act 迁移到 Locator 且保持参数兼容 | done（WebView2 待复测） | P1 | 023, 025 | FR-1.17/1.18；NFR-5 | [SPEC-026](SPEC-026-tools-migration.md) |
 | SPEC-027 | 动作失败时归档截图与 DOM 摘要 | done | P2 | 026 | FR-1.19；NFR-6（部分） | [SPEC-027](SPEC-027-failure-artifacts.md) |
-| SPEC-028 | 交付 30 个 fixture 场景与性能基线 | draft | P1 | 021…027 | FR-1.1/1.20；NFR-1/2/5 | [SPEC-028](SPEC-028-fixture-suite-perf-baseline.md) |
+| SPEC-028 | 交付 30 个 fixture 场景与性能基线 | draft（AC-1/AC-4 由 SPEC-033 完成） | P1 | 021…027 | FR-1.1/1.20；NFR-1/2/5 | [SPEC-028](SPEC-028-fixture-suite-perf-baseline.md) |
+| SPEC-033 | 交付 30 个 fixture 与旧工具回归网，作为 M2 开工资格 | done | P1 | 021…027 | SPEC-028 AC-1/AC-4；FR-1.20；NFR-5 | [SPEC-033](SPEC-033-m2-baseline-fixture-net.md) |
+| SPEC-034 | 建立 browser 级 CDP 会话路由 | draft | P1 | 033 | FR-2.2（M2-04/05）；NFR-8 | [SPEC-034](SPEC-034-browser-level-session-routing.md) |
+| SPEC-035 | 支持隔离 BrowserContext 的创建、列举与销毁 | draft | P1 | 034 | FR-2.1（M2-01..03/14）；NFR-9 | [SPEC-035](SPEC-035-isolated-browser-context.md) |
+| SPEC-036 | 支持 frame tree、OOPIF 纳管与每 frame isolated world | draft | P1 | 035 | FR-2.2（M2-06/07）、FR-2.3（M2-08/09） | [SPEC-036](SPEC-036-frame-tree-oopif-isolated-world.md) |
+| SPEC-037 | 管理元素句柄生命周期并在失效后重试 | draft | P1 | 036 | FR-2.3（M2-12/13） | [SPEC-037](SPEC-037-element-handle-lifecycle.md) |
+| SPEC-038 | 支持 closed shadow root 内元素定位 | draft | P1 | 036, 037 | FR-2.4（M2-11） | [SPEC-038](SPEC-038-closed-shadow-root.md) |
+| SPEC-039 | 将 tabs/close/export_table/downloads 迁移到 core 接口 | draft | P1 | 035 | NFR-5 | [SPEC-039](SPEC-039-legacy-tools-migration.md) |
+| SPEC-040 | 交付 M2 回归套件与并行稳定性验证 | draft | P1 | 037, 038, 039 | M2-15；NFR-9 | [SPEC-040](SPEC-040-m2-regression-suite.md) |
+| SPEC-041 | 完成 M2 收尾：能力声明、CI 与文档一致性 | draft | P2 | 040 | NFR-4；NFR-8；C-01..C-07 | [SPEC-041](SPEC-041-m2-closeout.md) |
 
 ## 2. 需求覆盖表
 
@@ -66,28 +75,38 @@
 | FR-1.17 observe 带 role/name/testid | SPEC-026 | 覆盖 |
 | FR-1.18 act 支持 locator | SPEC-026 | 覆盖 |
 | FR-1.19 失败产物 | SPEC-027 | 覆盖 |
-| FR-1.20 30 个 fixture | SPEC-028 | 覆盖 |
+| FR-1.20 30 个 fixture | SPEC-028（拆分后 AC-1 在 SPEC-033） | 覆盖 |
 
 ### 2.3 非功能需求
 
 | 需求 | 票据 | 状态 |
 | :--- | :--- | :--- |
-| NFR-1 P95 < 150ms | SPEC-028 | 覆盖（开发机基线） |
-| NFR-2 flake < 1% | SPEC-028 | 覆盖 |
+| NFR-1 P95 < 150ms | SPEC-028 | 覆盖（开发机基线，延后重测） |
+| NFR-2 flake < 1% | SPEC-028 | 覆盖（延后重测） |
 | NFR-3 Win7 兼容 | SPEC-019（release gate） | 部分覆盖；M0–M7 全量待 M2+ |
-| NFR-4 amd64/386 构建 | SPEC-015/018/028 | 覆盖 |
-| NFR-5 旧工具不退化 | SPEC-026、SPEC-028 | 覆盖 |
+| NFR-4 amd64/386 构建 | SPEC-015/018/028、SPEC-041 | 覆盖 |
+| NFR-5 旧工具不退化 | SPEC-026、SPEC-028、SPEC-033、SPEC-039 | 覆盖 |
 | NFR-6 无明文密钥 | SPEC-027（DOM 摘要脱敏） | 部分覆盖；HAR 脱敏待 M4 |
 | NFR-7 上传下载白名单 | — | **延期到 M3** |
-| NFR-8 结构化日志 | SPEC-020（Observer）、SPEC-027 | 覆盖 |
-| NFR-9 并行资源上限 | — | **延期到 M2** |
+| NFR-8 结构化日志 | SPEC-020（Observer）、SPEC-027、SPEC-034、SPEC-036 | 覆盖 |
+| NFR-9 并行资源上限 | SPEC-035、SPEC-040 | 覆盖（M2） |
 | NFR-10 引擎可替换 | SPEC-020 | 覆盖 |
 
-### 2.4 M2–M7（待拆解，暂不建票）
+### 2.4 M2 功能需求
+
+| 需求 | 票据 | 状态 |
+| :--- | :--- | :--- |
+| FR-2.1 Context 创建/列举/销毁与四项隔离 | SPEC-035、SPEC-040 | 覆盖 |
+| FR-2.2 多 target、sessionId 路由、OOPIF | SPEC-034、SPEC-036 | 覆盖 |
+| FR-2.3 FrameLocator、每 frame isolated world、句柄生命周期 | SPEC-036、SPEC-037 | 覆盖 |
+| FR-2.4 closed shadow root | SPEC-038 | 覆盖 |
+| M2-10 open shadow（已有能力） | SPEC-021（实现）、SPEC-040（回归） | 覆盖 |
+| M2-15 跨域/隔离/shadow/并行测试 | SPEC-040 | 覆盖 |
+
+### 2.5 M3–M7（待拆解，暂不建票）
 
 | 里程碑 | 需求 | 为什么暂不建票 |
 | :--- | :--- | :--- |
-| M2 | FR-2.1…FR-2.4 | 依赖 SPEC-016 的能力矩阵结论；`storageState`/`Permissions` 字段虽在 SPEC-020 预留，但隔离实现需要先知道 `createBrowserContext` 是否可用 |
 | M3 | FR-3.1…FR-3.3 | `Page.printToPDF`/`setDownloadBehavior` 在 109 的支持情况由 SPEC-016 决定 |
 | M4 | FR-4.1…FR-4.3 | 需先确认 `Fetch`/`Network` 矩阵，且要与现有只读 guard 共存方案定稿 |
 | M5 | FR-5.1…FR-5.2 | 依赖 M2 的 Context 与 M4 的网络事件（storageState 保存时机） |
@@ -111,6 +130,11 @@ M1（接口先行，行为串行）    ╲（fixture 站被 M1 集成测试使�
                                               SPEC-027              │
                                                  │                  │
                                               SPEC-028 <────────────┘（全量）
+
+M2（回归网先行，单链串行）
+  SPEC-033 ──> SPEC-034 ──> SPEC-035 ─┬─> SPEC-036 ──> SPEC-037 ──> SPEC-038 ─┐
+                                      └─> SPEC-039 ───────────────────────────┤
+                                                                              └──> SPEC-040 ──> SPEC-041
 ```
 
 拓扑序（同层可交错）：
@@ -119,9 +143,13 @@ M1（接口先行，行为串行）    ╲（fixture 站被 M1 集成测试使�
 2. `SPEC-016`、`SPEC-018`、`SPEC-019`、`SPEC-021`
 3. `SPEC-022` → `SPEC-023` → `SPEC-024` → `SPEC-025`
 4. `SPEC-026` → `SPEC-027`
-5. `SPEC-028`（收口）
+5. `SPEC-028`（M1 收口，AC-2/AC-3 延后至传输层定稿）
+6. `SPEC-033` → `SPEC-034` → `SPEC-035` → `SPEC-036`
+7. `SPEC-037`、`SPEC-039`（可交错）
+8. `SPEC-038`（依赖 037）
+9. `SPEC-040` → `SPEC-041`
 
-无循环依赖。`SPEC-019` 是唯一 P2 且仅 release gate 使用，可最后补。
+无循环依赖。`SPEC-019` 与 `SPEC-041` 是 P2：前者仅 release gate 使用，后者只做收尾声明，均可最后补。
 
 ## 4. 就绪条件检查
 
@@ -140,17 +168,31 @@ M1（接口先行，行为串行）    ╲（fixture 站被 M1 集成测试使�
 | 025 | 是 | 是 | 是 | 否 | done |
 | 026 | 是 | 是 | 是 | WebView2 待复测 | done（Chromium109） |
 | 027 | 是 | 是 | 是 | 否（默认写 LocalDataDir + 3 天保留，已可配置） | done |
-| 028 | 是 | 是 | 是 | 已解决：e2e-browser job；30 fixture 与性能基线仍未完成 | draft |
+| 028 | 是 | 是 | 是 | 30 fixture 与旧工具回归已由 SPEC-033 完成；性能/flake 基线待传输层定稿后重测 | draft |
+| 033 | 是 | 是 | 是 | 否 | done |
+| 034 | 是 | 是 | 是 | `setAutoAttach.filter` 待探测，非阻断 | draft |
+| 035 | 是 | 是 | 是 | 否 | draft |
+| 036 | 是 | 是 | 是 | `--site-per-process` 为测试前置，非阻断 | draft |
+| 037 | 是 | 是 | 是 | 否 | draft |
+| 038 | 是 | 是 | 是 | 非 css 选择器覆盖面待列明，非阻断 | draft |
+| 039 | 是 | 是 | 是 | downloads 读路径字段受 M3 限制，非阻断 | draft |
+| 040 | 是 | 是 | 是 | CI 时长待观察，非阻断 | draft |
+| 041 | 是 | 是 | 是 | selftest 版本文件待定，非阻断 | draft |
 
 ## 5. 与需求文档的差异
 
 - 需求文档 Q1–Q6 仍开放，票据中对应写成"未决问题"，未被当作事实。
-- NFR-7、NFR-9 明确延后到 M3/M2，不建票。
+- NFR-7 明确延后到 M3，不建票；NFR-9 已由 SPEC-035/040 覆盖。
 - WebView2 矩阵本机采集于常青版 158（`docs/cdp-capability-matrix-webview2.md`）；Fixed 109 的 host 复测留给 SPEC-019 的 Win7 release gate。
+- SPEC-028 于 2026-12-13 拆分：AC-1/AC-4 移入 SPEC-033（M2 前置），AC-2/AC-3 延后至传输层定稿后重测。
+
 ## 6. 状态变更记录
 
 | 日期 | 变更 |
 | :--- | :--- |
+| 2026-12-13（SPEC-033） | M2 前置回归网落地：新增 `internal/browser/page/fixtures_test.go`（30 场景表驱动，缺 Chromium 整包 skip）与 `internal/tools/browser_regression_test.go`（7 个旧工具各 ≥1 条回归）；`e2e-browser` job 扩展测试范围并把 `TestFixtures`、`TestBrowserToolsRegression` 纳入 required，skip 仍判红。30/30 fixture 与 7/7 工具回归本机通过；amd64/386 build 通过；12 条基线复核写入票据附录。 |
+| 2026-12-13（M2 拆票） | 按 `docs/browser-core-m2-plan.md` v1.1 拆出 SPEC-033…041（9 票，覆盖 FR-2.1…2.4、M2-15、NFR-4/5/8/9）。SPEC-033 为 M2 开工资格（承接 SPEC-028 AC-1/AC-4），置 `ready`；其余保持 `draft`，按依赖推进。SPEC-028 仍为 `draft` |
+| 2026-12-13（SPEC-033 复核） | 依 SPEC-033 实现记录勾选 SPEC-028 的 AC-1（30/30 fixture）与 AC-4（7/7 旧工具回归）；AC-2/AC-3 仍延后，SPEC-028 保持 `draft` |
 | 2026-12-12 | SPEC-021/022/023/024/025/026 实现并验收：选择器引擎、actionability、点击/输入、多 Page/dialog、四档导航、open/observe/act 切 core。Chromium 109 本机 E2E 全通过；`go test ./internal/browser/... ./internal/tools`、`-race`、amd64/386 build 通过。SPEC-024 由 draft 定稿为 page 级直连（≤4 连接）。SPEC-026 AC-7 的 WebView2 一半待 Fixed 109 运行时复测。 |
 | 2026-12-12（复查） | 修复阻断 2 项（写操作守卫只认 CSS、守卫与动作目标优先级相反）、重要 8 项、次要 11 项；新增 `e2e-browser` CI job（缺运行时/任意 skip/关键用例未跑都会红）；`internal/browser/page` 新增协议测试，Linux 侧也执行 |
 | 2026-12-13（第二轮复核） | 修复重要/次要项：iframe/shadow/自定义元素宿主 click 按写操作处理、`input type=image`、元素引用文本校验、`Tabs switch` guard 实时快照、`SetGuardPolicy` 对已安装页面生效、`CloseTarget` HTTP 优先、role name 空格解析；CI 白名单补 5 个回归测试。两个阻断遗留（select 子串匹配、深 DOM 稳定选择器）未修，待单独立项 |
