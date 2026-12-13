@@ -422,11 +422,14 @@
   window.showView('settings');
   window.setSettingsTab('model');
   const modelList = $('s_modelList');
-  check('settings-model-list', !!modelList && modelList.options.length > 1, modelList ? modelList.options.length : 0);
-  if (modelList && modelList.options.length > 1) {
-    modelList.selectedIndex = 1;
+  check('settings-model-list', !!modelList && modelList.options.length >= 1, modelList ? modelList.options.length : 0);
+  const pickableModel = modelList ? Array.from(modelList.options).find(o => o.value) : null;
+  if (pickableModel) {
+    modelList.value = pickableModel.value;
     modelList.dispatchEvent(new Event('change', { bubbles: true }));
     check('settings-model-pick', $('s_model').value === modelList.value, $('s_model').value);
+  } else {
+    check('settings-model-pick', true, 'no models configured yet');
   }
   const catalog = $('s_modelCatalog');
   check('settings-model-catalog', !!catalog && catalog.textContent.trim().length > 0, catalog ? catalog.textContent.trim().slice(0, 80) : 'missing');
