@@ -201,6 +201,16 @@
   await sleep(150);
   check('sheet-close-restores', !document.body.classList.contains('sheet-open') && !!$('automationpane') && $('automationpane').hidden && $('sheetScrim').hidden && !!$('chatpane') && !$('chatpane').hidden,
     'sheet=' + document.body.classList.contains('sheet-open') + ' paneHidden=' + ($('automationpane') ? $('automationpane').hidden : 'missing'));
+  window.openSheet('extensions');
+  await waitFor(() => String((($('extensionsViewContent') || {}).textContent) || '').includes('技能'), 2500);
+  check('sheet-extensions-renders', document.body.classList.contains('sheet-open') && String((($('extensionsViewContent') || {}).textContent) || '').includes('技能'),
+    String((($('extensionsViewContent') || {}).textContent) || '').slice(0, 60));
+  window.closeSheet();
+  window.openToolSheet('workspace');
+  await waitFor(() => String((($('toolSheetBody') || {}).textContent) || '').includes('工作区'), 2500);
+  check('tool-sheet-workspace', document.body.classList.contains('sheet-open') && String((($('toolSheetBody') || {}).textContent) || '').includes('工作区'),
+    String((($('toolSheetBody') || {}).textContent) || '').slice(0, 60));
+  window.closeSheet();
   window.showView('automation');
   await sleep(250);
   check('automation-schedule-form', !!$('schedSpec') && !!$('schedPrompt'));
