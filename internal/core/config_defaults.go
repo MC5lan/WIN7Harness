@@ -101,9 +101,10 @@ func DefaultConfig() *Config {
 		SubTaskMaxChars: 8000,
 		ReasoningOn:     false,
 		Browser: BrowserConfig{
-			Engine:         "auto",
-			Mode:           "readonly",
-			IdleTimeoutSec: 300,
+			Engine:                 "auto",
+			Mode:                   "readonly",
+			IdleTimeoutSec:         300,
+			ArtifactsRetentionDays: 3,
 		},
 	}
 }

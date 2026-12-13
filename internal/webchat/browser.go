@@ -13,16 +13,18 @@ import (
 )
 
 type browserForm struct {
-	Enabled             bool   `json:"enabled"`
-	Engine              string `json:"engine"`
-	ExecutablePath      string `json:"executable_path"`
-	CDPURL              string `json:"cdp_url"`
-	Mode                string `json:"mode"`
-	BlockPostInReadOnly bool   `json:"block_post_in_readonly"`
-	AllowedHostsText    string `json:"allowed_hosts_text"`
-	IgnoreCertErrors    bool   `json:"ignore_cert_errors"`
-	ScreenshotDefault   bool   `json:"screenshot_default"`
-	IdleTimeoutSec      int    `json:"idle_timeout_sec"`
+	Enabled                bool   `json:"enabled"`
+	Engine                 string `json:"engine"`
+	ExecutablePath         string `json:"executable_path"`
+	CDPURL                 string `json:"cdp_url"`
+	Mode                   string `json:"mode"`
+	BlockPostInReadOnly    bool   `json:"block_post_in_readonly"`
+	AllowedHostsText       string `json:"allowed_hosts_text"`
+	IgnoreCertErrors       bool   `json:"ignore_cert_errors"`
+	ScreenshotDefault      bool   `json:"screenshot_default"`
+	IdleTimeoutSec         int    `json:"idle_timeout_sec"`
+	ArtifactsDir           string `json:"artifacts_dir"`
+	ArtifactsRetentionDays int    `json:"artifacts_retention_days"`
 }
 
 func (b *Backend) browserStatus() browser.Status {
@@ -42,16 +44,18 @@ func (b *Backend) browserSave(f browserForm) (browser.Status, error) {
 	}
 
 	next := core.BrowserConfig{
-		Enabled:             f.Enabled,
-		Engine:              f.Engine,
-		ExecutablePath:      f.ExecutablePath,
-		CDPURL:              f.CDPURL,
-		Mode:                f.Mode,
-		BlockPostInReadOnly: f.BlockPostInReadOnly,
-		AllowedHosts:        browser.ParseAllowedHosts(f.AllowedHostsText),
-		IgnoreCertErrors:    f.IgnoreCertErrors,
-		ScreenshotDefault:   f.ScreenshotDefault,
-		IdleTimeoutSec:      f.IdleTimeoutSec,
+		Enabled:                f.Enabled,
+		Engine:                 f.Engine,
+		ExecutablePath:         f.ExecutablePath,
+		CDPURL:                 f.CDPURL,
+		Mode:                   f.Mode,
+		BlockPostInReadOnly:    f.BlockPostInReadOnly,
+		AllowedHosts:           browser.ParseAllowedHosts(f.AllowedHostsText),
+		IgnoreCertErrors:       f.IgnoreCertErrors,
+		ScreenshotDefault:      f.ScreenshotDefault,
+		IdleTimeoutSec:         f.IdleTimeoutSec,
+		ArtifactsDir:           f.ArtifactsDir,
+		ArtifactsRetentionDays: f.ArtifactsRetentionDays,
 	}
 	// SPEC-018 AC-1：非法 engine（如 chromium108）直接拒绝并列出合法取值，
 	// 而不是静默回落 auto 让用户以为生效了。
