@@ -166,7 +166,7 @@
         getComputedStyle(document.querySelector('.side')).display);
     }
     if (view === 'settings') {
-      check('nav-settings-hides-sidebar', getComputedStyle(document.querySelector('.side')).display === 'none',
+      check('nav-settings-keeps-sidebar', document.body.classList.contains('sheet-open') && getComputedStyle(document.querySelector('.side')).display !== 'none',
         getComputedStyle(document.querySelector('.side')).display);
     }
   }
@@ -183,12 +183,14 @@
   check('nav-chat', !!$('chatpane') && !$('chatpane').hidden);
   check('nav-chat-single-item', document.querySelectorAll('.navitem[data-view="chat"]').length === 1, document.querySelectorAll('.navitem[data-view="chat"]').length);
   const railGroupBtns = Array.from(document.querySelectorAll('#railExtraGroup button'));
-  check('rail-extra-icons', railGroupBtns.length === 4
+  check('rail-extra-icons', railGroupBtns.length === 6
     && !!document.querySelector('#railExtraGroup button[data-view="automation"]')
     && !!document.querySelector('#railExtraGroup button[data-view="extensions"]')
     && railGroupBtns.some(b => b.getAttribute('data-onclick') === 'openResearchModal()')
     && railGroupBtns.some(b => b.getAttribute('data-onclick') === "openSheet('extensions')")
     && railGroupBtns.some(b => b.getAttribute('data-onclick') === "openSheet('knowledge')")
+    && railGroupBtns.some(b => b.getAttribute('data-onclick') === "openToolSheet('usage')")
+    && railGroupBtns.some(b => b.getAttribute('data-onclick') === "openToolSheet('workspace')")
     && railGroupBtns.every(b => !!b.querySelector('svg use')),
     railGroupBtns.length + ' icons');
   document.querySelector('#railExtraGroup button[data-view="automation"]').click();
@@ -248,13 +250,8 @@
   const skillsPanel = document.querySelector('#extensionsViewContent .ext-panel[data-ext-panel="skills"]');
   check('extensions-view-skills', !!skillsPanel && !skillsPanel.hidden && !!skillsPanel.querySelector('[data-onclick="startSkillFromButton()"]'),
     skillsPanel ? 'rows=' + skillsPanel.querySelectorAll('tbody tr').length : 'missing');
-  window.openSettingsTab('extensions');
-  await waitFor(() => {
-    const c = document.querySelector('#settingsContent [data-section="extensionsContent"]');
-    return !!c && String(c.textContent || '').includes('技能');
-  }, 2500);
   check('extensions-settings-shared-page', document.querySelectorAll('[data-section="extensionsContent"]').length === 1
-    && !!document.querySelector('#settingsContent [data-section="extensionsContent"]'));
+    && !!document.querySelector('#extensionsViewContent [data-section="extensionsContent"]'));
   window.showView('extensions');
   await waitFor(() => {
     const c = $('extensionsViewContent');
@@ -279,11 +276,11 @@
   window.showView('settings');
   const sideStyle = getComputedStyle(document.querySelector('.side'));
   const settingsRect = $('settingspane').getBoundingClientRect();
-  check('settings-full-window', sideStyle.display === 'none' && settingsRect.width >= innerWidth - 2,
-    sideStyle.display + '/' + settingsRect.width + '/' + innerWidth);
+  check('settings-sheet-overlay', document.body.classList.contains('sheet-open') && $('settingspane').classList.contains('as-sheet') && settingsRect.width > 600 && settingsRect.width <= innerWidth && sideStyle.display !== 'none',
+    sideStyle.display + '/' + Math.round(settingsRect.width) + '/' + innerWidth);
   check('settings-brand', !!document.querySelector('.snav-brand'), !!document.querySelector('.snav-brand'));
   const tabs = Array.from(document.querySelectorAll('.snavitem'));
-  check('settings-tabs-count', tabs.length >= 10, tabs.length);
+  check('settings-tabs-count', tabs.length === 8, tabs.length);
   // 跳转入口统一在 Ctrl+K（置顶「工作台直达」），设置导航只放设置分区。
   check('settings-nav-has-no-jump-block', !document.querySelector('#settingsNav .snav-quick') && !document.querySelector('#settingsNav [data-onclick="showView(\'assistants\')"]'));
   // 合并后 11 个物理页承载 18 个逻辑分区：逐逻辑分区保留原有断言。
@@ -347,7 +344,7 @@
   window.openSettingsTab('knowledge');
   // 设置中心里的工具分区由 ensureToolSection 生成（只有 data-section，没有 id），用父容器等待渲染完成。
   await waitFor(() => {
-    const t = String(($('settingsContent') || {}).textContent || '');
+    const t = String((($('knowledgeViewContent') || {}).textContent) || '');
     return t.includes('资料库') && !t.includes('正在读取');
   }, 2500);
   const kbData = btoa('probe knowledge searchable');
@@ -357,10 +354,10 @@
   check('knowledge-search-hit', !!kbHits && kbHits.length === 1, kbHits ? kbHits.length : 'missing');
   const kbCtx = await call('backend.context-list-kb', () => window.contextList());
   check('context-knowledge-list', !!kbCtx && (kbCtx.knowledge || []).length === 1, kbCtx ? (kbCtx.knowledge || []).length : 'missing');
-  await window.renderKnowledge();
+  await window.renderKnowledgeView();
   // 列表渲染是异步的：等到文件名真正出现再断言，避免高负载下 200ms 固定等待误判。
-  await waitFor(() => String(($('settingsContent') || {}).textContent || '').includes('probe-kb.txt'), 2500);
-  check('knowledge-row-render', String(($('settingsContent') || {}).textContent || '').includes('probe-kb.txt'));
+  await waitFor(() => String((($('knowledgeViewContent') || {}).textContent) || '').includes('probe-kb.txt'), 2500);
+  check('knowledge-row-render', String((($('knowledgeViewContent') || {}).textContent) || '').includes('probe-kb.txt'));
   input.value = '@probe-kb';
   input.dispatchEvent(new Event('input', { bubbles: true }));
   await waitFor(() => $('assistPanel') && !$('assistPanel').hidden && String($('assistPanel').textContent || '').indexOf('probe-kb.txt') >= 0, 2500);
@@ -539,8 +536,8 @@
     window.showView('settings');
     await sleep(150);
     const settingsWhileDrawer = $('settingspane').getBoundingClientRect();
-    check('drawer-collapsed-settings-full', settingsWhileDrawer.width >= innerWidth - 2,
-      settingsWhileDrawer.width + '/' + innerWidth);
+    check('drawer-collapsed-settings-sheet', document.body.classList.contains('sheet-open') && settingsWhileDrawer.width > 600 && settingsWhileDrawer.width <= innerWidth,
+      Math.round(settingsWhileDrawer.width) + '/' + innerWidth);
     window.showView('chat');
     await sleep(120);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true }));
@@ -732,27 +729,28 @@
   await call('backend.usage', () => window.usage());
   const ov = await call('backend.usage-overview', () => window.usageOverview('30d', 'all'));
   check('usage-overview-shape', !!ov && !!ov.summary && Array.isArray(ov.sessions) && Array.isArray(ov.days), ov ? Object.keys(ov).join(',') : 'missing');
-  window.openSettingsTab('usage');
+  window.openToolSheet('usage');
   await waitFor(() => {
-    const c = $('settingsContent');
+    const c = $('toolSheetBody');
     return !!c && !!c.querySelector('.uc-core') && !!c.querySelector('.uc-donut');
   }, 2500);
-  check('usage-session-dashboard', !!document.querySelector('#settingsContent .uc-core') && !!document.querySelector('#settingsContent .uc-donut'));
+  check('usage-session-dashboard', !!document.querySelector('#toolSheetBody .uc-core') && !!document.querySelector('#toolSheetBody .uc-donut'));
   window.setUsageMode('overview');
-  await waitFor(() => !!document.querySelector('#settingsContent .uc-ov-first') && !!document.querySelector('#settingsContent .uc-ov-kpis'), 2500);
-  check('usage-overview-dashboard', !!document.querySelector('#settingsContent .uc-ov-first') && !!document.querySelector('#settingsContent .uc-ov-kpis'));
-  const r7 = document.querySelector('#settingsContent [data-range="7d"]');
+  await waitFor(() => !!document.querySelector('#toolSheetBody .uc-ov-first') && !!document.querySelector('#toolSheetBody .uc-ov-kpis'), 2500);
+  check('usage-overview-dashboard', !!document.querySelector('#toolSheetBody .uc-ov-first') && !!document.querySelector('#toolSheetBody .uc-ov-kpis'));
+  const r7 = document.querySelector('#toolSheetBody [data-range="7d"]');
   if (r7) {
     r7.click();
-    await waitFor(() => !!document.querySelector('#settingsContent [data-range="7d"].active'), 2500);
+    await waitFor(() => !!document.querySelector('#toolSheetBody [data-range="7d"].active'), 2500);
   }
-  check('usage-dataset-range-switch', !!document.querySelector('#settingsContent [data-range="7d"].active'));
+  check('usage-dataset-range-switch', !!document.querySelector('#toolSheetBody [data-range="7d"].active'));
   window.setUsageCurrency('cny');
-  await waitFor(() => String(($('settingsContent') || {}).textContent || '').includes('¥'), 2500);
-  check('usage-currency-cny', String(($('settingsContent') || {}).textContent || '').includes('¥'));
+  await waitFor(() => String((($('toolSheetBody') || {}).textContent) || '').includes('¥'), 2500);
+  check('usage-currency-cny', String((($('toolSheetBody') || {}).textContent) || '').includes('¥'));
   window.setUsageCurrency('usd');
   window.setUsageMode('session');
-  await waitFor(() => !!document.querySelector('#settingsContent .uc-core'), 2500);
+  await waitFor(() => !!document.querySelector('#toolSheetBody .uc-core'), 2500);
+  window.closeSheet();
   await call('backend.workspace', () => window.workspace());
   await call('backend.extensions', () => window.extensions());
   await call('backend.automation', () => window.automation());
@@ -1081,7 +1079,7 @@
       wasCollapsed + ' -> ' + $('heroActivity').classList.contains('is-collapsed') + ' / ' + $('heroGrid').querySelectorAll('.hero-cell').length + ' cells');
     check('hero-month-axis', !!$('heroMonths') && $('heroMonths').children.length >= 12 && /\d+ 个会话 · [\d.]+[kMB]? tokens/.test(($('heroGrid').querySelector('.hero-cell[title]') || {}).title || ''), $('heroMonths') ? $('heroMonths').children.length : 0);
     check('hero-scroll-wrapper', !!document.querySelector('#heroActivity .hero-scroll #heroGrid') && !!document.querySelector('#heroActivity .hero-scroll #heroMonths'));
-    check('hero-grid-click-navigates', String((document.querySelector('#heroActivity .hero-scroll') || {}).getAttribute ? document.querySelector('#heroActivity .hero-scroll').getAttribute('data-onclick') : '').indexOf('openSettingsTab') >= 0);
+    check('hero-grid-click-navigates', String((document.querySelector('#heroActivity .hero-scroll') || {}).getAttribute ? document.querySelector('#heroActivity .hero-scroll').getAttribute('data-onclick') : '').indexOf('openToolSheet') >= 0);
     $('heroActToggle').click();
     const restoredHeight = $('heroActivity').getBoundingClientRect().height;
     check('hero-collapse-restore', $('heroActivity').classList.contains('is-collapsed') === wasCollapsed && $('heroGrid').children.length === 0);
