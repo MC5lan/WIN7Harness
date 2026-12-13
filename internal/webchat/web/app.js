@@ -79,9 +79,18 @@ document.addEventListener('mouseover', e => {
 const $=id=>document.getElementById(id);
 function lsGet(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+// 前端串行化配置写入：自动保存、浏览器配置、端点增删都走同一条队列，避免并发写 config.json。
+function queueSave(fn){
+  const p=saveQueue.then(fn,fn);
+  saveQueue=p.catch(()=>{});
+  return p;
+}
 window.onerror=(m,s,l,c,e)=>{try{window.uiError(String(m)+' @'+l+':'+c)}catch(_){}};
 const chat=$('chat'), input=$('input'), sendBtn=$('send'), stopBtn=$('stop');
 let appState={}, appSettings={}, busy=false, assistantEl=null, currentTool={}, historyLimit=120, toolOpenState={}, currentView='chat', settingsTab='model', mcpCatalog=[], sessionManagerQuery='', autoScroll=true, updateInfo=null, settingsDirty=false, settingsBaseline=null, settingsChanged=[], sideOpen=false, elapsedTimer=null, elapsedStart=0, attachments=[], attachSessionID='';
+let settingsAutoTimer=null, settingsAutoInFlight=false, settingsAutoQueued=false, settingsAutoPromise=null, settingsAutoError='';
+let browserAutoTimer=null, browserAutoInFlight=false, browserAutoQueued=false, browserAutoPending=false, browserAutoPendingPayload=null, browserBaseline=null;
+let saveQueue=Promise.resolve();
 let genStartAt=0, firstTokenAt=0, genChars=0, genTok=0, runtimeMenuOpen=false;
 let dragSessionId='', dragSessionGroup='', sessionDragMovedAt=0;
 let heroCache=null, heroCacheAt=0, heroLoading=false;
@@ -100,6 +109,7 @@ let pwdMode='unlock', pwdAfterSave=false, pwdVisible=false, paletteOpen=false, p
 let groupID='', defaultGroup=lsGet('win7h.default.group'), contextCache=null, assistSeq=0, assistMode='', assistItems=[], assistIndex=0, assistStart=0, mentions=[];
 let noticeData=null, noticePopOpen=false;
 let kbDocs=[], kbResults=null, kbQuery='';
+let kbvDocs=[], kbvResults=null, kbvQuery='';
 let assistantCache={skills:[],agents:[],mcp:[]};
 let taskTimer=null, taskPanelOpen=false, taskData=null, taskPollCounter=0, lastSessionsSig='';
 let researchReports=[], currentResearchID='', researchPoll=null;
@@ -112,7 +122,7 @@ const TOOL_SETTINGS={
   workspace:{title:'工作区',content:'workspaceContent',sub:'当前工作目录、顶层文件、修改快照与工作区分组',render:()=>renderWorkspace()},
   knowledge:{title:'资料库与研究',content:'knowledgeContent',extra:['researchContent'],sub:'本机资料库文档与后台研究报告',render:()=>{renderKnowledge();renderResearch()}},
   sessions:{title:'会话与比较',content:'sessionManagerContent',extra:['compareContent'],sub:'已归档会话管理与两个会话的并列比较',render:()=>{renderSessionManager();renderCompare()}},
-  extensions:{title:'扩展与插件',content:'extensionsContent',sub:'插件市场、已装插件、技能、子代理与 MCP 连接',render:()=>renderExtensions()},
+  extensions:{title:'扩展与插件',content:'extensionsContent',sub:'技能、子代理、MCP 连接与插件；与图标轨共用同一页面',render:()=>renderExtensions()},
   usage:{title:'用量与预算',content:'usageContent',extra:['budgetContent'],sub:'本会话上下文、Token、成本、预算上限与单价',save:true,render:()=>{ensureToolSection('budgetContent').innerHTML=settingsBudgetHTML();renderUsage()}},
   network:{title:'网络、更新与通知',content:'networkContent',extra:['noticesContent'],sub:'代理、证书、更新源与通知',save:true,render:()=>{ensureToolSection('networkContent').innerHTML=settingsNetworkHTML();renderNotices()}},
   diagnostics:{title:'诊断与关于',content:'diagnosticsContent',extra:['toolsContent'],sub:'离线自检、版本与配置文件',render:()=>{ensureToolSection('toolsContent').innerHTML=settingsToolsHTML();renderDiagnosticIntro()}}
@@ -130,7 +140,7 @@ const THEME_CATALOG=[
   {id:'dark',name:'深色 · Studio Dark',desc:'纯粹石墨炭黑与暖橙强调，低噪护眼',primary:true,swatch:['#121316','#0D0E11','#E08A6B']}
 ];
 const THEME_NAMES={light:'浅色 · Studio Light',dark:'深色 · Studio Dark',hc:'高对比'};
-let extSubTab='market', autoSubTab='sched', assistFilter='all';
+let extSubTab='market', autoSubTab='sched';
 // 图标全部走 SVG 精灵：Win7 SP1 没有彩色 emoji 字体，Unicode 符号也会缺字。
 function ico(name,cls){return '<svg class="ico'+(cls?' '+cls:'')+'" aria-hidden="true"><use href="#'+name+'"/></svg>'}
 function toolIcon(name){
@@ -163,7 +173,7 @@ function setBusy(v){
   const chip=$('runtimeChip');if(chip)chip.disabled=!!v;
   const pane=$('chatpane');if(pane)pane.classList.toggle('working',!!v);
   if(v){elapsedStart=Date.now();genStartAt=Date.now();firstTokenAt=0;genChars=0;genTok=0;renderBusyTelemetry();if(!elapsedTimer)elapsedTimer=setInterval(tickElapsed,1000);startTaskPolling()}
-  else{if(elapsedTimer){clearInterval(elapsedTimer);elapsedStart=0;elapsedTimer=null}genStartAt=0;stopTaskPolling();refreshTaskBoard();focusComposer()}
+  else{if(elapsedTimer){clearInterval(elapsedTimer);elapsedStart=0;elapsedTimer=null}genStartAt=0;stopTaskPolling();refreshTaskBoard();focusComposer();if(browserAutoPending){browserAutoPending=false;setTimeout(()=>saveBrowserCfg(),120)}}
 }
 function tickElapsed(){
   if(!busy||!elapsedStart)return;
@@ -1323,12 +1333,13 @@ async function cycleTheme(){
   syncThemeCards();
   if(appSettings)appSettings.theme=next;
   try{
-    await window.saveLookPrefs({theme:next});
+    await queueSave(()=>window.saveLookPrefs({theme:next}));
     resetSettingsBaseline();
     showToast('主题：'+THEME_NAMES[next]+'（已立即保存）');
   }catch(e){
     if(appSettings)markSettingsDirty();
-    showToast('主题：'+THEME_NAMES[next]+'（保存设置后固定）');
+    if(settingsDirty)scheduleSettingsAutoSave(250);
+    showToast('主题：'+THEME_NAMES[next]+'（将自动保存）');
   }
 }
 function selectThemeCard(id){
@@ -1337,7 +1348,7 @@ function selectThemeCard(id){
   previewTheme(t);
   const sel=$('s_theme');if(sel)sel.value=t;
   syncThemeCards();
-  if(changed)markSettingsDirty();
+  if(changed){markSettingsDirty();scheduleSettingsAutoSave(250)}
 }
 function syncThemeCards(){
   const cur=document.body.dataset.theme||'light';
@@ -1416,17 +1427,21 @@ function updateDirtyUI(){
   if(b){
     b.hidden=!settingsDirty;
     if(settingsDirty){
-      const names=settingsChanged.map(k=>SETTING_LABELS[k]||k);
-      const txt=names.length?('已修改：'+names.join('、')):'有未保存的修改';
+      const txt=settingsAutoError?'自动保存失败':(settingsAutoInFlight?'正在自动保存…':'待自动保存…');
       b.innerHTML=ico('i-alert','ico-sm')+' '+esc(txt);
-      b.title=txt;
+      b.title=settingsAutoError||(settingsChanged.map(k=>SETTING_LABELS[k]||k).join('、')||txt);
     }else b.title='';
   }
   document.querySelectorAll('#settingsContent .sfield.is-dirty').forEach(el=>el.classList.remove('is-dirty'));
   if(settingsDirty)settingsChanged.forEach(k=>{
     const el=$(SETTING_CTRL[k]);if(el&&el.closest){const f=el.closest('.sfield');if(f)f.classList.add('is-dirty')}
   });
-  syncSaveButton();
+}
+function setAutoSaveStatus(kind,text){
+  const el=$('autosaveStatus');if(!el)return;
+  el.textContent=text||'';
+  const cls=kind==='saved'?'ok':kind==='error'?'bad':(kind==='pending'||kind==='saving')?'warn':kind;
+  el.className='settings-foot settings-headmsg autosave-status'+(cls?' '+cls:'');
 }
 function syncSettingsDirty(){
   if(!settingsBaseline){settingsDirty=!!settingsDirty;updateDirtyUI();return}
@@ -1438,20 +1453,159 @@ function syncSettingsDirty(){
 function markSettingsDirty(){syncSettingsDirty()}
 function resetSettingsBaseline(){settingsBaseline=cloneSettings(appSettings);settingsChanged=[];settingsDirty=false;updateDirtyUI()}
 // 保存/删除提供方等真正落盘后的收尾：把当前值设为新基准。
-function clearSettingsDirty(){resetSettingsBaseline()}
+function clearSettingsDirty(){settingsAutoError='';resetSettingsBaseline()}
 function discardSettingsChanges(){
   appSettings=cloneSettings(settingsBaseline);
   resetSettingsBaseline();
   applyTheme(appSettings.theme);applyUiPrefs();renderSettings();
   setMsg('已丢弃未保存的修改','ok');
 }
-// 没改动就不让点保存：保存会重建当前会话，空点一次纯属折腾。
-function syncSaveButton(){
-  const b=$('settingsSave');if(!b)return;
-  b.disabled=!settingsDirty;
-  b.title=settingsDirty?'保存当前修改（Ctrl+S）':'还没有改动，改了再保存';
+// ── 自动保存：防抖、串行化、敏感项确认 ──
+const ENGINE_SETTING_KEYS=new Set(['provider_id','base_url','model','api_key','clear_key','no_auth','work_dir','tool_profile','prompt_cache','system_prompt','reasoning_effort','reasoning_on','low_memory','perm_mode','auto_approve','sandbox_mode','perm_rules','perm_dirs','trusted_unc','proxy_mode','proxy_url','tls_extra_ca','tls_insecure','timeout_sec','offline_mode','web_fetch_allow_intranet','verify_mode','router_on','fast_model','max_tokens','context_window','max_tool_rounds','subagent_timeout_sec','max_sub_tasks']);
+const SENSITIVE_SETTING_IDS=new Set(['s_clear_key','s_remote','s_remote_lan','s_remotehttps','s_offline','s_disablegpu','s_tlsinsecure','s_updauto','s_autoapprove','s_sandbox']);
+const SENSITIVE_CONFIRM={
+  s_clear_key:'确定清除已保存的 API Key？清除后需要重新填写才能连接模型。',
+  s_remote:'启用远程指挥台会开放本机监听端口，确定继续？',
+  s_remote_lan:'允许局域网访问后，同一网络内的设备可以访问远程指挥台，确定继续？',
+  s_remotehttps:'启用自签 HTTPS 后，客户端需要接受自签证书，确定继续？',
+  s_offline:'启用离线模式会禁用公网搜索和联网检查更新，确定继续？',
+  s_disablegpu:'禁用 WebView2 GPU 硬件加速需要重启应用才能生效，确定继续？',
+  s_tlsinsecure:'跳过 TLS 证书校验会降低连接安全性，确定继续？',
+  s_updauto:'启用自动下载更新后，发现新版本会自动下载安装包，确定继续？',
+  s_autoapprove:'自动放行低风险操作会减少确认步骤，确定继续？',
+  s_sandbox:'Low IL 沙箱会限制写入与 Office/COM 能力，确定切换？'
+};
+const BROWSER_CFG_IDS=new Set(['b_enabled','b_shot','b_mode','b_engine','b_blockPost','b_ignoreCert','b_idle','b_exe','b_cdp','b_hosts']);
+const SENSITIVE_BROWSER_IDS=new Set(['b_enabled','b_ignoreCert','b_mode']);
+const SENSITIVE_BROWSER_CONFIRM={
+  b_enabled:'启用浏览器自动化会给模型开放 browser_* 工具，确定继续？',
+  b_ignoreCert:'允许忽略内网 HTTPS 证书错误会降低连接安全性，确定继续？',
+  b_mode:'交互模式允许在确认后提交网页操作，确定切换？'
+};
+function settingKeyById(id){for(const k in SETTING_CTRL)if(SETTING_CTRL[k]===id)return k;return ''}
+function isSettingsField(el){return !!(el&&el.closest&&el.closest('#settingsContent'))}
+function isBrowserField(el){return !!(el&&BROWSER_CFG_IDS.has(el.id))}
+function settingsAutoDelay(el){
+  if(!el)return 900;
+  if(el.id==='s_key')return 0;
+  if(el.tagName==='TEXTAREA')return 0;
+  if(el.type==='checkbox'||el.tagName==='SELECT')return 250;
+  const key=settingKeyById(el.id);
+  return ENGINE_SETTING_KEYS.has(key)?1200:900;
 }
-// 离开设置页前的闸门：有改动必须选保存 / 丢弃 / 取消。
+function browserAutoDelay(el){
+  if(!el)return 800;
+  if(el.tagName==='TEXTAREA')return 0;
+  if(el.type==='checkbox'||el.tagName==='SELECT')return 250;
+  return 800;
+}
+function sensitiveSettingNeedsConfirm(el){
+  if(!SENSITIVE_SETTING_IDS.has(el.id)||!settingsBaseline)return false;
+  const b=settingsBaseline;
+  if(el.id==='s_clear_key')return !!el.checked&&!b.clear_key;
+  if(el.id==='s_remote')return !!el.checked&&!b.remote_enabled;
+  if(el.id==='s_remote_lan')return el.value==='1'&&!b.remote_lan;
+  if(el.id==='s_remotehttps')return !!el.checked&&!b.remote_https;
+  if(el.id==='s_offline')return !!el.checked&&!b.offline_mode;
+  if(el.id==='s_disablegpu')return !!el.checked&&!b.disable_gpu;
+  if(el.id==='s_tlsinsecure')return !!el.checked&&!b.tls_insecure;
+  if(el.id==='s_updauto')return !!el.checked&&!b.auto_download_update;
+  if(el.id==='s_autoapprove')return !!el.checked&&!b.auto_approve;
+  if(el.id==='s_sandbox')return el.value==='low'&&(b.sandbox_mode||'restricted')!=='low';
+  return false;
+}
+function sensitiveBrowserNeedsConfirm(el){
+  if(!SENSITIVE_BROWSER_IDS.has(el.id)||!browserBaseline)return false;
+  if(el.id==='b_enabled')return !!el.checked&&!browserBaseline.enabled;
+  if(el.id==='b_ignoreCert')return !!el.checked&&!browserBaseline.ignore_cert_errors;
+  if(el.id==='b_mode')return el.value==='interactive'&&browserBaseline.mode!=='interactive';
+  return false;
+}
+function revertSettingField(el){
+  const key=settingKeyById(el.id);if(!key||!settingsBaseline)return;
+  const v=settingsBaseline[key];
+  if(el.type==='checkbox')el.checked=!!v;
+  else if(el.id==='s_remote_lan')el.value=v?'1':'0';
+  else el.value=v==null?'':String(v);
+  syncSettingsDirty();
+}
+function revertBrowserField(el){
+  if(!browserBaseline)return;
+  if(el.id==='b_enabled')el.checked=!!browserBaseline.enabled;
+  else if(el.id==='b_ignoreCert')el.checked=!!browserBaseline.ignore_cert_errors;
+  else if(el.id==='b_mode')el.value=browserBaseline.mode||'readonly';
+}
+function scheduleSettingsAutoSave(delay){
+  if(settingsAutoTimer){clearTimeout(settingsAutoTimer);settingsAutoTimer=null}
+  settingsAutoError='';
+  updateDirtyUI();
+  setAutoSaveStatus('pending','修改后自动保存…');
+  const wait=Math.max(0,delay||0);
+  if(wait===0){flushSettingsAutoSave();return}
+  settingsAutoTimer=setTimeout(()=>{settingsAutoTimer=null;flushSettingsAutoSave()},wait);
+}
+function scheduleBrowserAutoSave(delay){
+  if(browserAutoTimer){clearTimeout(browserAutoTimer);browserAutoTimer=null}
+  const wait=Math.max(0,delay||0);
+  if(wait===0){saveBrowserCfg();return}
+  browserAutoTimer=setTimeout(()=>{browserAutoTimer=null;saveBrowserCfg()},wait);
+}
+async function flushSettingsAutoSave(force){
+  if(settingsAutoTimer){clearTimeout(settingsAutoTimer);settingsAutoTimer=null}
+  syncSettingsDirty();
+  if(!settingsDirty){settingsAutoError='';updateDirtyUI();return true}
+  if(settingsAutoInFlight){settingsAutoQueued=true;return settingsAutoPromise||false}
+  settingsAutoInFlight=true;settingsAutoError='';updateDirtyUI();
+  setAutoSaveStatus('saving','正在自动保存…');
+  settingsAutoPromise=(async()=>{
+    try{return await saveSettingsForm({auto:true,force:!!force})}
+    catch(e){settingsAutoError=String(e||'未知错误');setAutoSaveStatus('error','自动保存失败：'+settingsAutoError);return false}
+  })();
+  try{return await settingsAutoPromise}
+  finally{
+    settingsAutoInFlight=false;settingsAutoPromise=null;
+    if(settingsAutoQueued){settingsAutoQueued=false;setTimeout(()=>flushSettingsAutoSave(),150)}
+    updateDirtyUI();
+  }
+}
+async function handleSettingsFieldInput(el){
+  if(!isSettingsField(el))return;
+  if(isBrowserField(el)){const d=browserAutoDelay(el);if(!SENSITIVE_BROWSER_IDS.has(el.id)&&d>0)scheduleBrowserAutoSave(d);return}
+  if(!settingKeyById(el.id))return;
+  syncSettingsDirty();
+  if(!settingsDirty){if(settingsAutoError){settingsAutoError='';setAutoSaveStatus('idle','修改后自动保存');updateDirtyUI()}return}
+  if(SENSITIVE_SETTING_IDS.has(el.id))return;
+  const d=settingsAutoDelay(el);
+  if(d>0)scheduleSettingsAutoSave(d);
+}
+async function handleSettingsFieldChange(el){
+  if(!isSettingsField(el))return;
+  if(isBrowserField(el)){await handleBrowserFieldChange(el);return}
+  const key=settingKeyById(el.id);if(!key)return;
+  if(sensitiveSettingNeedsConfirm(el)){
+    const ok=await openConfirmModal('确认修改',SENSITIVE_CONFIRM[el.id]||'确定应用此修改？','确认');
+    if(!ok){revertSettingField(el);settingsAutoError='';setAutoSaveStatus('idle','已取消修改');return}
+  }
+  syncSettingsDirty();
+  if(settingsDirty){
+    if(el.id==='s_key'||el.tagName==='TEXTAREA')flushSettingsAutoSave(true);
+    else scheduleSettingsAutoSave(0);
+  }else{settingsAutoError='';setAutoSaveStatus('idle','修改后自动保存');updateDirtyUI()}
+}
+async function handleBrowserFieldChange(el){
+  if(!BROWSER_CFG_IDS.has(el.id))return;
+  if(sensitiveBrowserNeedsConfirm(el)){
+    const ok=await openConfirmModal('确认修改',SENSITIVE_BROWSER_CONFIRM[el.id]||'确定应用此修改？','确认');
+    if(!ok){revertBrowserField(el);setMsg('已取消浏览器配置修改','ok');return}
+  }
+  scheduleBrowserAutoSave(0);
+}
+function handleSettingsFocusOut(el){
+  if(!isSettingsField(el))return;
+  if(isBrowserField(el)){if(el.tagName==='TEXTAREA')saveBrowserCfg(browserCfgPayload());return}
+  if(el.id==='s_key'||el.tagName==='TEXTAREA'||SENSITIVE_SETTING_IDS.has(el.id))flushSettingsAutoSave(true);
+}
+// 离开设置页前的闸门：自动保存失败时才阻止继续，避免带着未落盘的修改切走。
 let dirtyResolve=null;
 function openDirtyModal(changed){
   return new Promise(resolve=>{
@@ -1469,14 +1623,13 @@ function closeDirtyModal(choice){
   if(fn)fn(choice);
 }
 async function guardDirty(next){
-  if(!settingsDirty){await next();return true}
-  const choice=await openDirtyModal(settingsChanged);
-  if(choice==='save'){
-    const ok=await saveSettingsForm();
-    if(ok===false)return false;
-  }else if(choice==='discard'){
-    discardSettingsChanges();
-  }else return false;
+  if(settingsDirty){
+    if(settingsAutoPromise){try{await settingsAutoPromise}catch(e){}}
+    if(settingsDirty){
+      const ok=await flushSettingsAutoSave(true);
+      if(!ok&&settingsDirty){showToast('自动保存失败，请先修正设置错误',true);return false}
+    }
+  }
   await next();return true;
 }
 // 侧栏开合：桌面端 = 收起/展开（body.side-collapsed，持久化）；窄窗 = 抽屉（body.side-open）。
@@ -1647,22 +1800,26 @@ async function syncFullscreenState(){
 }
 function autoGrowInput(){if(!input)return;input.style.height='auto';input.style.height=Math.min(200,input.scrollHeight)+'px'}
 function showView(view){
-  // 设置页有未保存改动时，不允许直接跳走：弹窗选保存 / 丢弃 / 取消。
-  if(currentView==='settings'&&view!=='settings'&&settingsDirty){guardDirty(()=>showViewNow(view));return}
+  // 自动保存：离开设置页前先捕获并落盘，避免切页丢修改；保存失败会保留脏值并在下次进入时提示。
+  if(currentView==='settings'&&view!=='settings'&&settingsDirty)flushSettingsAutoSave(true);
+  if(currentView==='settings'&&view!=='settings'&&(settingsTab==='browser'||browserAutoTimer||browserAutoPending))saveBrowserCfg($('b_hosts')?browserCfgPayload():undefined);
   showViewNow(view);
 }
 function showViewNow(view){
   closeNotices();
-  if(isToolTab(view)){showView('settings');setSettingsTab(view);return}
+  // knowledge / extensions 同时是设置分区名，但这里作为首页右侧的独立视图存在；其余旧工具名仍回落到设置页。
+  if(view==='assistants')view='extensions';
+  if(view!=='knowledge'&&view!=='extensions'&&isToolTab(view)){showView('settings');setSettingsTab(view);return}
   if(view==='settings'&&appSettings&&!appSettings.model){const m=runtimeModelValue();if(m)appSettings.model=m}
   currentView=view;
   document.body.dataset.view=view;
-  const panes={chat:$('chatpane'),settings:$('settingspane'),automation:$('automationpane'),assistants:$('assistantspane')};
+  const panes={chat:$('chatpane'),settings:$('settingspane'),automation:$('automationpane'),extensions:$('extensionspane'),knowledge:$('knowledgepane')};
   for(const k in panes){if(panes[k])panes[k].hidden=(k!==view)}
   document.querySelectorAll('.navitem').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
   if(view==='settings'){renderSettings();$('title').textContent='设置'}
   else if(view==='automation'){$('title').textContent='自动化';renderAutomation()}
-  else if(view==='assistants'){$('title').textContent='助理与专家';renderAssistants()}
+  else if(view==='extensions'){$('title').textContent='扩展与插件';renderExtensionsView()}
+  else if(view==='knowledge'){$('title').textContent='资料库';renderKnowledgeView()}
   else{const list=appState.sessions||[];const a=list.find(s=>s.id===appState.session_id);$('title').textContent=(a&&a.title)||'会话'}
   if(innerWidth<=760)toggleSide(false);
   syncTop();
@@ -1678,7 +1835,16 @@ function openRemoteNetworkSettings(){
   el.classList.add('is-flash');
   setTimeout(()=>el.classList.remove('is-flash'),1400);
 }
-function setSettingsTab(tab){tab=SETTINGS_ALIASES[tab]||tab;if(settingsTab!==tab){captureSettings();settingsTab=tab}renderSettings()}
+function setSettingsTab(tab){
+  tab=SETTINGS_ALIASES[tab]||tab;
+  if(settingsTab!==tab){
+    if(settingsTab==='browser'&&tab!=='browser')saveBrowserCfg($('b_hosts')?browserCfgPayload():undefined);
+    captureSettings();
+    if(settingsDirty)flushSettingsAutoSave(true);
+    settingsTab=tab;
+  }
+  renderSettings()
+}
 function providerChanged(){
   const id=$('s_provider')&&$('s_provider').value;
   const p=(appSettings.providers||[]).find(x=>x.id===id);
@@ -1693,13 +1859,15 @@ async function selectProviderCard(id){
   const cur=$('s_provider')?$('s_provider').value:'';
   if(cur===id)return;
   if(settingsDirty){
-    const ok=await openConfirmModal('切换端点','当前有未保存的修改，切换后将丢失。继续？','切换');
-    if(!ok)return;
+    const ok=await flushSettingsAutoSave(true);
+    if(!ok&&settingsDirty){showToast('自动保存失败，请先修正设置错误',true);return}
   }
   if($('s_provider'))$('s_provider').value=id;
   document.querySelectorAll('#provList .prov-card').forEach(c=>c.classList.toggle('is-selected',c.dataset.providerId===id));
   providerChanged();
   clearSettingsDirty();
+  syncSettingsDirty();
+  if(settingsDirty)await flushSettingsAutoSave(true);
 }
 async function testProviderFromCard(id){
   const p=(appSettings.providers||[]).find(x=>x.id===id);if(!p)return;
@@ -1724,7 +1892,7 @@ async function removeProviderById(id){
   const ok=await openConfirmModal('删除端点','确定删除「'+((p&&p.name)||id)+'」吗？该端点的 Key 与模型列表会一并移除。','删除');
   if(!ok)return;
   try{
-    const next=await window.removeProvider(id);
+    const next=await queueSave(()=>window.removeProvider(id));
     appSettings=next||appSettings;
     clearSettingsDirty();renderSettings();populateRuntime();
     setMsg('已删除端点','ok');
@@ -1735,8 +1903,8 @@ function gc(id,fallback){const e=$(id);return e?!!e.checked:!!fallback}
 function nm(id,fallback){const n=parseFloat(gv(id,''));return isNaN(n)?fallback:n}
 function ni(id,fallback){const n=parseInt(gv(id,''),10);return isNaN(n)?fallback:n}
 function splitLines(s){return String(s||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}
-async function pickWorkDir(){try{const p=await window.browseWorkDir();if(p&&$('s_workdir')){$('s_workdir').value=p;markSettingsDirty()}}catch(e){setMsg('选择目录失败：'+e,'bad')}}
-async function pickCA(){try{const p=await window.browseCA();if(p&&$('s_tlsca')){$('s_tlsca').value=p;markSettingsDirty()}}catch(e){setMsg('选择证书失败：'+e,'bad')}}
+async function pickWorkDir(){try{const p=await window.browseWorkDir();if(p&&$('s_workdir')){$('s_workdir').value=p;markSettingsDirty();scheduleSettingsAutoSave(0)}}catch(e){setMsg('选择目录失败：'+e,'bad')}}
+async function pickCA(){try{const p=await window.browseCA();if(p&&$('s_tlsca')){$('s_tlsca').value=p;markSettingsDirty();scheduleSettingsAutoSave(0)}}catch(e){setMsg('选择证书失败：'+e,'bad')}}
 function captureSettings(){
  if(!appSettings)appSettings={};
  switch(SETTINGS_ALIASES[settingsTab]||settingsTab){
@@ -2199,7 +2367,7 @@ async function renderUsage(){
 }
 function setUsageMsg(s){const e=$('usageMsg');if(e)e.textContent=s||''}
 function renderDiagnosticIntro(){const c=sectionTarget('diagnosticsContent');if(!c)return;c.innerHTML='<div class="settings-card"><h2>离线自检</h2><p class="help">在客户机当前环境中运行 77 项自检，覆盖沙箱、工具、权限、索引、后台任务、远程台和更新校验。自检不会调用模型，可能创建一个临时工作区。</p><div class="settings-actions mt12" ><button id="diagBtn" class="primary" data-onclick="runDiagnostics()">运行自检</button></div></div>'}
-async function runDiagnostics(){const btn=$('diagBtn');const refresh=$('settingsRefresh');if(btn)btn.disabled=true;if(refresh)refresh.disabled=true;const c=sectionTarget('diagnosticsContent');if(c)c.innerHTML='<div class="settings-card">正在运行自检，请稍候…</div>';try{const r=await window.diagnostics()||{};if(c)c.innerHTML=`<div class="settings-card"><h2>自检结果 <small>${r.ok?'通过':'有失败'}</small></h2><div class="sgrid three"><div class="sfield"><label>通过</label><div class="aboutline stat-ok" >${r.pass}</div></div><div class="sfield"><label>失败</label><div class="aboutline stat-bad" >${r.fail}</div></div><div class="sfield"><label>跳过 / 总计</label><div class="aboutline stat" >${r.skip} / ${r.total}</div></div></div></div><div class="settings-card"><h2>明细</h2><pre class="diag-pre">${esc(r.text)}</pre></div>`}catch(e){if(c)c.innerHTML='<div class="settings-card"><h2>自检失败</h2><p class="help">'+esc(e)+'</p></div>'}finally{if(btn)btn.disabled=false;if(refresh)refresh.disabled=false}}
+async function runDiagnostics(){const btn=$('diagBtn');if(btn)btn.disabled=true;const c=sectionTarget('diagnosticsContent');if(c)c.innerHTML='<div class="settings-card">正在运行自检，请稍候…</div>';try{const r=await window.diagnostics()||{};if(c)c.innerHTML=`<div class="settings-card"><h2>自检结果 <small>${r.ok?'通过':'有失败'}</small></h2><div class="sgrid three"><div class="sfield"><label>通过</label><div class="aboutline stat-ok" >${r.pass}</div></div><div class="sfield"><label>失败</label><div class="aboutline stat-bad" >${r.fail}</div></div><div class="sfield"><label>跳过 / 总计</label><div class="aboutline stat" >${r.skip} / ${r.total}</div></div></div></div><div class="settings-card"><h2>明细</h2><pre class="diag-pre">${esc(r.text)}</pre></div>`}catch(e){if(c)c.innerHTML='<div class="settings-card"><h2>自检失败</h2><p class="help">'+esc(e)+'</p></div>'}finally{if(btn)btn.disabled=false}}
 let snapShowAll=false;
 function toggleSnapShowAll(){snapShowAll=!snapShowAll;renderWorkspace()}
 async function renderWorkspace(){const c=sectionTarget('workspaceContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取工作区…</div>';try{const w=await window.workspace()||{};const rows=(w.entries||[]).map(e=>`<tr><td>${ico(e.dir?'i-folder':'i-file','ico-sm')} ${esc(e.name)}</td><td>${e.dir?'目录':fmtNum(e.size)+' B'}</td><td>${esc(e.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">目录为空或不可读。</td></tr>';const wg=appState.workgroups||{};const wgroups=wg.groups||[];const grow=wgroups.map(g=>`<tr><td>${esc(g.name)}</td><td>${esc(g.workdir)}</td><td>${g.current?'当前':''}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">还没有工作区分组。</td></tr>';const uncWarn=w.is_unc?`<div class="settings-card"><h2>UNC 网络共享提示</h2><p class="help">当前工作区为 UNC 路径，大仓库遍历或执行脚本可能较慢；建议映射为本地盘符（如 <code>net use Z: \\\\server\\share</code>），或在「权限与安全」中添加受信任的 UNC 前缀。</p></div>`:'';const snapAll=w.snapshots||[];const snaps=((snapShowAll?snapAll:snapAll.slice(0,3)).map(s=>`<div class="snap-row"><div class="snap-meta"><div class="snap-path">${esc(s.path||'')}</div><div class="snap-sub">${esc(s.time||'')} · ${esc(s.op||'')}</div></div><button type="button" data-path="${esc(s.path||'')}" data-onclick="openSnapshotDir(this.dataset.path)">打开目录</button><button type="button" data-onclick="undoSnapshotUI('${esc(s.id)}')">撤销到此版本</button></div>`).join('')||'<p class="help">暂无文件修改快照。</p>')+(snapAll.length>3?`<div class="settings-actions mt10 snap-more"><button type="button" data-onclick="toggleSnapShowAll()">${snapShowAll?'收起':'显示全部 '+snapAll.length+' 条'}</button></div>`:'');c.innerHTML=`${uncWarn}<div class="settings-card"><h2>工作区 <small>${esc(w.workdir)}</small></h2><div class="sgrid"><div class="sfield"><label>Git</label><div class="aboutline">${w.git_ok?'已检测':'未检测到 Git 或不是仓库'}</div></div><div class="sfield"><label>配置文件</label><div class="aboutline">${esc(w.config)}</div></div></div>${w.git_ok?`<pre class="diag-pre mt12" >${esc(w.git)}</pre>`:''}</div><div class="settings-card"><h2>顶层文件 <small>最多显示 200 项</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>大小</th><th>修改</th></tr></thead><tbody>${rows}</tbody></table></div></div><div class="settings-card"><h2>文件修改快照 <small>支持按记录撤回改写</small></h2><div class="snap-list">${snaps}</div></div><div class="settings-card"><h2>工作区分组 <small>${wgroups.length} 个 · 当前 ${esc(wg.current||'未分组')}</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>分组</th><th>工作目录</th><th>状态</th></tr></thead><tbody>${grow}</tbody></table></div><div class="settings-actions mt10"><button class="primary" data-onclick="openWorkspaceManager()">管理工作区分组</button></div><p class="help">每个分组绑定一个目录；切换分组会切换引擎工作区，打开会话时自动回到对应目录。</p></div>`;setMsgTo('workspaceMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>工作区读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
@@ -2229,9 +2397,10 @@ async function renderKnowledge(){
 function knowledgeHTML(k){
   return `<div class="settings-card"><h2>资料库 <small>${(k.docs||[]).length} 个文档</small></h2><p class="help">支持 UTF-8 / GBK 纯文本、Markdown 和代码文件；单文件 ≤ ${esc(k.max_mb||4)} MB。导入会复制到本机资料库，输入 <code>@资料库:</code> 时按需读取正文。</p><div class="kb-tools"><input id="kbSearch" type="search" placeholder="搜索名称或全文" value="${esc(kbQuery)}" data-oninput="filterKnowledge(this.value)"><button data-onclick="importKnowledgeFiles()">导入文档</button><button data-onclick="kbFullSearch()">全文搜索</button><button data-onclick="openKnown('knowledge')">打开目录</button></div><input id="kbFileInput" type="file" multiple hidden data-onchange="kbFilesChanged(this)"><div class="table-wrap"><table class="usage-table"><thead><tr><th>文档</th><th>大小</th><th>字数</th><th>导入</th><th>操作</th></tr></thead><tbody id="kbRows"></tbody></table></div><p id="knowledgeMsg" class="settings-foot"></p></div>`;
 }
-function kbRow(d,snippet){
+function kbRow(d,snippet,scope){
   const desc=snippet||d.preview||'';
-  return `<tr><td><b>${esc(d.name)}</b>${desc?`<br><small class="txt-muted">${esc(desc)}</small>`:''}</td><td>${d.size!=null?fmtNum(d.size)+' B':'—'}</td><td>${d.chars!=null?fmtNum(d.chars)+' 字':'—'}</td><td>${esc(d.added||'—')}</td><td><button data-id="${esc(d.id)}" data-onclick="viewKbFromButton()">查看</button> <button class="danger" data-id="${esc(d.id)}" data-onclick="deleteKbFromButton()">删除</button></td></tr>`;
+  const view=scope==='view';
+  return `<tr><td><b>${esc(d.name)}</b>${desc?`<br><small class="txt-muted">${esc(desc)}</small>`:''}</td><td>${d.size!=null?fmtNum(d.size)+' B':'—'}</td><td>${d.chars!=null?fmtNum(d.chars)+' 字':'—'}</td><td>${esc(d.added||'—')}</td><td><button data-id="${esc(d.id)}" data-onclick="${view?'viewKbViewFromButton()':'viewKbFromButton()'}">查看</button> <button class="danger" data-id="${esc(d.id)}" data-onclick="${view?'deleteKbViewFromButton()':'deleteKbFromButton()'}">删除</button></td></tr>`;
 }
 function renderKnowledgeRows(){
   const box=$('kbRows');if(!box)return;
@@ -2249,6 +2418,56 @@ async function kbFullSearch(){
   catch(e){setMsgTo('knowledgeMsg','搜索失败：'+e,'bad')}
 }
 function importKnowledgeFiles(){const el=$('kbFileInput');if(el)el.click()}
+// ── 资料库独立视图（首页右侧）：与设置页共用后端，DOM 使用 kbv 前缀避免与设置页重复 ID。
+async function renderKnowledgeView(){
+  const c=$('knowledgeViewContent');if(!c)return;
+  c.innerHTML='<div class="settings-card">正在读取资料库…</div>';
+  try{
+    const k=await window.knowledge()||{};
+    kbvDocs=k.docs||[];kbvResults=null;c.innerHTML=knowledgeViewHTML(k);renderKnowledgeViewRows();setMsgTo('kbvMsg','');
+  }catch(e){c.innerHTML='<div class="settings-card"><h2>资料库读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
+}
+function knowledgeViewHTML(k){
+  return `<div class="settings-card"><h2>资料库 <small>${(k.docs||[]).length} 个文档</small></h2><p class="help">支持 UTF-8 / GBK 纯文本、Markdown 和代码文件；单文件 ≤ ${esc(k.max_mb||4)} MB。导入会复制到本机资料库，输入 <code>@资料库:</code> 时按需读取正文。</p><div class="kb-tools"><input id="kbvSearch" type="search" placeholder="搜索名称或全文" value="${esc(kbvQuery)}" data-oninput="filterKnowledgeView(this.value)"><button data-onclick="importKnowledgeViewFiles()">导入文档</button><button data-onclick="kbvFullSearch()">全文搜索</button><button data-onclick="openKnown('knowledge')">打开目录</button></div><input id="kbvFileInput" type="file" multiple hidden data-onchange="kbvFilesChanged(this)"><div class="table-wrap"><table class="usage-table"><thead><tr><th>文档</th><th>大小</th><th>字数</th><th>导入</th><th>操作</th></tr></thead><tbody id="kbvRows"></tbody></table></div><p id="kbvMsg" class="settings-foot"></p></div>`;
+}
+function renderKnowledgeViewRows(){
+  const box=$('kbvRows');if(!box)return;
+  const q=kbvQuery.trim().toLowerCase();
+  let list;
+  if(kbvResults)list=kbvResults;
+  else list=(kbvDocs||[]).filter(d=>!q||String(d.name||'').toLowerCase().includes(q)||String(d.preview||'').toLowerCase().includes(q));
+  box.innerHTML=list.length?list.map(d=>kbRow(d,d.snippet,'view')).join(''):`<tr><td colspan="5" class="txt-muted">${q?'没有匹配的文档':'还没有文档。点“导入文档”添加。'}</td></tr>`;
+}
+function filterKnowledgeView(v){kbvQuery=v||'';kbvResults=null;renderKnowledgeViewRows()}
+async function kbvFullSearch(){
+  const q=kbvQuery.trim();
+  if(!q){kbvResults=null;renderKnowledgeViewRows();return}
+  try{kbvResults=await window.searchKnowledge(q)||[];renderKnowledgeViewRows();setMsgTo('kbvMsg','全文搜索：'+kbvResults.length+' 条结果','ok')}
+  catch(e){setMsgTo('kbvMsg','搜索失败：'+e,'bad')}
+}
+function importKnowledgeViewFiles(){const el=$('kbvFileInput');if(el)el.click()}
+async function kbvFilesChanged(el){
+  const files=Array.from(el&&el.files||[]);if(el)el.value='';
+  if(!files.length)return;
+  const payload=[];let total=0;
+  for(const f of files){
+    if(f.size>4*1024*1024){showToast((f.name||'文件')+'：超过 4 MB',true);continue}
+    if(total+f.size>24*1024*1024){showToast('单次导入总大小不能超过 24 MB',true);break}
+    try{const data=await fileToBase64(f);payload.push({name:f.name||'document.txt',data});total+=f.size}
+    catch(e){showToast((f.name||'文件')+'：读取失败',true)}
+  }
+  if(!payload.length)return;
+  setMsgTo('kbvMsg','正在导入…');
+  try{
+    const k=await window.importKnowledge(JSON.stringify(payload))||{};
+    contextCache=null;
+    kbvDocs=k.docs||[];kbvResults=null;kbvQuery='';kbDocs=k.docs||[];kbResults=null;kbQuery='';
+    const s=$('kbvSearch');if(s)s.value='';
+    renderKnowledgeViewRows();
+    const errs=k.errors||[];
+    setMsgTo('kbvMsg','已导入 '+(k.added||0)+' 个文档'+(errs.length?'；'+errs.join('；'):''),errs.length?'bad':'ok');
+  }catch(e){setMsgTo('kbvMsg','导入失败：'+e,'bad')}
+}
 async function kbFilesChanged(el){
   const files=Array.from(el&&el.files||[]);if(el)el.value='';
   if(!files.length)return;
@@ -2272,20 +2491,29 @@ async function kbFilesChanged(el){
   }catch(e){setMsgTo('knowledgeMsg','导入失败：'+e,'bad')}
 }
 function viewKbFromButton(){return viewKb(this.dataset.id)}
-async function viewKb(id){
+function viewKbViewFromButton(){return viewKb(this.dataset.id,'kbvMsg')}
+async function viewKb(id,msgId){
   try{
     const d=await window.knowledgeDoc(id)||{};
     if($('kbTitle'))$('kbTitle').textContent='资料库 · '+(d.name||'');
     if($('kbMeta'))$('kbMeta').textContent=(d.added||'')+' · '+fmtNum(d.chars||0)+' 字';
     if($('kbText'))$('kbText').textContent=d.text||'（空文档）';
     const m=$('kbModal');if(m)m.classList.add('on');focusModal('kbModal','.actions-right button');
-  }catch(e){setMsgTo('knowledgeMsg','读取失败：'+e,'bad')}
+  }catch(e){setMsgTo(msgId||'knowledgeMsg','读取失败：'+e,'bad')}
 }
 function closeKbDoc(){const m=$('kbModal');if(m)m.classList.remove('on');releaseModalFocus()}
 function deleteKbFromButton(){return deleteKb(this.dataset.id)}
 async function deleteKb(id){
   try{const k=await window.deleteKnowledge(id)||{};contextCache=null;kbDocs=k.docs||[];kbResults=null;renderKnowledgeRows();setMsgTo('knowledgeMsg','已删除','ok')}
   catch(e){setMsgTo('knowledgeMsg','删除失败：'+e,'bad')}
+}
+function deleteKbViewFromButton(){return deleteKbView(this.dataset.id)}
+async function deleteKbView(id){
+  try{
+    const k=await window.deleteKnowledge(id)||{};contextCache=null;
+    kbvDocs=k.docs||[];kbvResults=null;kbDocs=k.docs||[];kbResults=null;
+    renderKnowledgeViewRows();setMsgTo('kbvMsg','已删除','ok');
+  }catch(e){setMsgTo('kbvMsg','删除失败：'+e,'bad')}
 }
 function taskStatusLabel(s){return ({running:'运行中',ok:'完成',partial:'部分完成',failed:'失败',denied:'被拒绝',timeout:'超时','no-model':'未配置模型',error:'错误'}[s]||s||'—')}
 function autoStatusPill(status){
@@ -2492,60 +2720,7 @@ async function deleteResearch(id){
 }
 function clipText(s,n){s=String(s||'');const r=Array.from(s);return r.length>n?r.slice(0,n).join('')+'…':s}
 
-// ── 助理 / 专家 / 连接器 ──
-function assistantCard(icon,name,desc,meta,actions){
-  return `<div class="assist-card"><div class="assist-head">${ico(icon,'ico')}<h3>${esc(name)}</h3></div><p>${esc(desc||'')}</p>${meta?`<div class="assist-meta">${esc(meta)}</div>`:''}<div class="assist-actions">${actions||''}</div></div>`;
-}
-async function renderAssistants(){
-  const c=$('assistantContent');if(!c)return;
-  c.innerHTML='<div class="settings-card">正在读取助理与专家…</div>';
-  try{
-    const x=await window.extensions()||{};
-    assistantCache={skills:x.skills||[],agents:x.agents||[],mcp:x.mcp_config||[],mcpStatus:x.mcp_status||[]};
-    const builtin=assistantCache.skills.filter(s=>s.scope==='builtin');
-    const custom=assistantCache.skills.filter(s=>s.scope!=='builtin');
-    const agents=assistantCache.agents;
-    const mcp=assistantCache.mcp;
-    const builtinCards=builtin.map(s=>{
-      const on=s.enabled!==false;
-      const startBtn=on?`<button class="primary" data-name="${esc(s.name)}" data-onclick="startBuiltinAssistantFromButton()">开始</button>`:'';
-      const togBtn=`<button data-onclick="toggleSkillUI('${esc(s.name)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>`;
-      return assistantCard('i-bot',s.name,s.desc,on?'内置技能 · 已启用':'内置技能 · 已禁用',`${startBtn} ${togBtn}`);
-    }).join('');
-    const customCards=custom.map(s=>{
-      const on=s.enabled!==false;
-      const scopeLabel=(s.scope==='project'?'项目技能':'全局技能')+(on?'':' · 已禁用');
-      const startBtn=on?`<button data-name="${esc(s.name)}" data-onclick="startCustomSkillFromButton()">开始</button>`:'';
-      const togBtn=`<button data-onclick="toggleSkillUI('${esc(s.name)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>`;
-      return assistantCard('i-spark',s.name,s.desc,scopeLabel,`${startBtn} ${togBtn}`);
-    }).join('')||assistantCard('i-spark','还没有自定义技能','把 SKILL.md 放进 .harness/skills，或在扩展页把内置技能复制出来修改。','',`<button data-onclick="openSettingsTab('extensions')">打开扩展</button>`);
-    const agentCards=agents.map(a=>assistantCard('i-bot',a.name,a.desc,'子代理'+(a.tools?(' · 工具：'+a.tools):''),`<button data-name="${esc(a.name)}" data-onclick="startAgentFromButton()">开始</button> <button class="danger" data-name="${esc(a.name)}" data-onclick="deleteAgentFromButton()">删除</button>`)).join('')||assistantCard('i-bot','还没有子代理','用 .harness/agents/*.md 固化只读审查、测试修复等角色，随项目进版本库。','',`<button data-onclick="openAgentModal()">新建子代理</button>`);
-    const mcpCards=mcp.map(m=>{
-      const st=(assistantCache.mcpStatus||[]).find(s=>s.name===m.name);
-      const state=!m.enabled?'停用':(!st?'未连接':(st.alive?('已连接 '+st.tools+' 工具'):'失败'));
-      const use=st&&st.alive?`<button data-name="${esc(m.name)}" data-onclick="startMCPFromButton()">使用</button> `:'';
-      return assistantCard('i-globe',m.name,m.target,state,`${use}<button data-onclick="openSettingsTab('extensions')">管理</button>`);
-    }).join('')||assistantCard('i-globe','还没有连接器','在扩展页安装文件系统、Git、SQLite 等 MCP 模板，或接入远程 MCP 服务。','',`<button data-onclick="openSettingsTab('extensions')">安装连接器</button>`);
-    const builtinOnCount=builtin.filter(s=>s.enabled!==false).length;
-    c.innerHTML=`<div class="assist-hero"><h2>把重复的工作交给角色</h2><p>内置助理可按需启用或禁用；自定义专家从技能和子代理里来；连接器负责外部工具。</p></div><div class="seg-tabs" role="tablist" aria-label="助理分类"><button type="button" class="seg-tab" role="tab" data-assist-tab="all" data-onclick="setAssistFilter('all')">全部<span class="seg-badge">${builtin.length+custom.length+agents.length+mcp.length}</span></button><button type="button" class="seg-tab" role="tab" data-assist-tab="builtin" data-onclick="setAssistFilter('builtin')">内置助理<span class="seg-badge">${builtin.length}</span></button><button type="button" class="seg-tab" role="tab" data-assist-tab="skills" data-onclick="setAssistFilter('skills')">自定义技能<span class="seg-badge">${custom.length}</span></button><button type="button" class="seg-tab" role="tab" data-assist-tab="agents" data-onclick="setAssistFilter('agents')">子代理<span class="seg-badge">${agents.length}</span></button><button type="button" class="seg-tab" role="tab" data-assist-tab="mcp" data-onclick="setAssistFilter('mcp')">连接器<span class="seg-badge">${mcp.length}</span></button></div><div class="assist-group" data-assist-cat="builtin"><h2 class="assist-title">助理 <small>${builtinOnCount}/${builtin.length} 个内置技能已启用</small></h2><div class="assist-grid">${builtinCards}</div></div><div class="assist-group" data-assist-cat="skills"><h2 class="assist-title">专家 <small>${custom.length} 个自定义技能</small></h2><div class="assist-grid">${customCards}</div></div><div class="assist-group" data-assist-cat="agents"><h2 class="assist-title">子代理 <small>${agents.length} 个</small></h2><div class="assist-grid">${agentCards}</div></div><div class="assist-group" data-assist-cat="mcp"><h2 class="assist-title">连接器 <small>MCP · ${mcp.length} 个</small></h2><div class="assist-grid">${mcpCards}</div></div>`;
-    applyAssistFilter();
-    setMsgTo('assistantMsg','');
-  }catch(e){c.innerHTML='<div class="settings-card"><h2>助理与专家读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
-}
-function setAssistFilter(v){
-  assistFilter=(v==='builtin'||v==='skills'||v==='agents'||v==='mcp')?v:'all';
-  applyAssistFilter();
-}
-function applyAssistFilter(){
-  document.querySelectorAll('#assistantContent .assist-group[data-assist-cat]').forEach(g=>{
-    g.hidden=assistFilter!=='all'&&g.getAttribute('data-assist-cat')!==assistFilter;
-  });
-  document.querySelectorAll('#assistantContent .seg-tab[data-assist-tab]').forEach(b=>{
-    const on=b.getAttribute('data-assist-tab')===assistFilter;
-    b.classList.toggle('active',on);
-    b.setAttribute('aria-selected',on?'true':'false');
-  });
-}
+// ── 助理 / 专家 / 连接器：统一并入扩展与插件页，这里只保留“开始”动作 ──
 async function startAssistant(prompt){
   if(busy){showToast('正在生成，先停止当前任务',true);return}
   try{
@@ -2567,6 +2742,12 @@ function startCustomSkill(name){
   if(!sk)return;
   startAssistant('请使用技能「'+sk.name+'」完成任务：'+sk.desc+'\n\n任务：\n');
 }
+function startSkillFromButton(){
+  const name=this.dataset.name;
+  const sk=(assistantCache.skills||[]).find(s=>s.name===name);
+  if(!sk)return;
+  if(sk.scope==='builtin')startBuiltinAssistant(name);else startCustomSkill(name);
+}
 function startAgentFromButton(){return startAgent(this.dataset.name)}
 function startAgent(name){
   const a=(assistantCache.agents||[]).find(x=>x.name===name);
@@ -2579,8 +2760,8 @@ function startMCP(name){
 }
 function deleteAgentFromButton(){return deleteAgentByName(this.dataset.name)}
 async function deleteAgentByName(name){
-  try{await window.deleteAgent(name);await renderAssistants();showToast('已删除子代理：'+name)}
-  catch(e){setMsgTo('assistantMsg','删除失败：'+e,'bad')}
+  try{await window.deleteAgent(name);await refreshExtensionsUI();showToast('已删除子代理：'+name)}
+  catch(e){showToast('删除失败：'+e,true)}
 }
 function openAgentModal(){
   for(const id of ['agentName','agentDesc','agentTools','agentBody']){const el=$(id);if(el)el.value=''}
@@ -2595,10 +2776,19 @@ async function submitAgent(){
   const body=($('agentBody')&&$('agentBody').value||'').trim();
   const err=$('agentError');
   if(!name||!body){if(err)err.textContent='名称和职责说明不能为空';return}
-  try{await window.saveAgent(name,desc,tools,body);closeAgentModal();await renderAssistants();showToast('已保存子代理：'+name)}
+  try{await window.saveAgent(name,desc,tools,body);closeAgentModal();await refreshExtensionsUI();showToast('已保存子代理：'+name)}
   catch(e){if(err)err.textContent='保存失败：'+e}
 }
 
+// 扩展与插件：设置页和图标轨共用同一个内容节点，避免两套列表/两套开关状态。
+async function renderExtensionsView(){
+  const host=$('extensionsViewContent');if(!host)return;
+  host.replaceChildren(ensureToolSection('extensionsContent'));
+  await renderExtensions();
+}
+async function refreshExtensionsUI(){
+  if(currentView==='extensions'||(currentView==='settings'&&settingsTab==='extensions'))await renderExtensions();
+}
 function setExtSubTab(v){extSubTab=(v==='installed'||v==='skills'||v==='mcp')?v:'market';applyExtSubTab()}
 function applyExtSubTab(){
   // 设置中心里的工具分区由 ensureToolSection 生成，只有 data-section 没有 id，不能只按 #extensionsContent 查。
@@ -2616,8 +2806,10 @@ async function renderExtensions(){
   try{
     const [x,mcpTpl]=await Promise.all([window.extensions(),window.mcpTemplates()]);
     mcpCatalog=mcpTpl||[];
+    assistantCache={skills:x.skills||[],agents:x.agents||[],mcp:x.mcp_config||[],mcpStatus:x.mcp_status||[]};
     const skills=(x.skills||[]).map(s=>{
       const on=s.enabled!==false;
+      const start=on?`<button data-name="${esc(s.name)}" data-onclick="startSkillFromButton()">开始</button>`:'';
       const tog=`<button class="iconbtn" title="${on?'禁用':'启用'}技能" aria-label="${on?'禁用':'启用'}技能" data-onclick="toggleSkillUI('${esc(s.name)}',${on?'false':'true'})">${ico(on?'i-x':'i-check','ico-sm')}</button>`;
       let copy='';
       if(s.scope!=='builtin'&&!s.readonly){
@@ -2625,21 +2817,22 @@ async function renderExtensions(){
         else{copy=`<button class="iconbtn" title="复制到项目" aria-label="复制到项目" data-onclick="copySkillForm('${esc(s.name)}','project')">${ico('i-copy','ico-sm')}</button>`}
       }
       const stLabel=on?'<span class="status-pill is-ok">已启用</span>':'<span class="status-pill is-muted">已禁用</span>';
-      return `<tr class="${on?'':'is-disabled'}"><td>${esc(s.name)}</td><td>${esc(s.scope)}</td><td>${stLabel}</td><td>${esc(s.desc)}</td><td><div class="row-actions">${tog}${copy}</div></td></tr>`;
+      return `<tr class="${on?'':'is-disabled'}"><td>${esc(s.name)}</td><td>${esc(s.scope)}</td><td>${stLabel}</td><td>${esc(s.desc)}</td><td><div class="row-actions">${start}${tog}${copy}</div></td></tr>`;
     }).join('')||'<tr><td colspan="5" class="txt-muted">没有技能。</td></tr>';
-    const agents=(x.agents||[]).map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.model||'inherit')}</td><td>${esc(a.desc)}</td><td>${esc(a.tools)}</td></tr>`).join('')||'<tr><td colspan="4" class="txt-muted">没有子代理定义。</td></tr>';
+    const agents=(x.agents||[]).map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.model||'inherit')}</td><td>${esc(a.desc)}</td><td>${esc(a.tools)}</td><td><div class="row-actions"><button data-name="${esc(a.name)}" data-onclick="startAgentFromButton()">开始</button><button class="danger" data-name="${esc(a.name)}" data-onclick="deleteAgentFromButton()">删除</button></div></td></tr>`).join('')||'<tr><td colspan="5" class="txt-muted">没有子代理定义。</td></tr>';
     const mcp=(x.mcp_config||[]).map(m=>{
       const st=(x.mcp_status||[]).find(s=>s.name===m.name);
       const cls=!m.enabled?'is-muted':(!st?'is-warn':(st.alive?'is-ok':'is-bad'));
       const state=!m.enabled?'停用':(!st?'未连接':(st.alive?('已连接 '+st.tools+' 工具'):'失败'));
-      return `<tr><td>${esc(m.name)}</td><td>${esc(m.target)}</td><td><span class="status-pill ${cls}">${esc(state)}</span></td><td>${esc(st&&st.err||'')}</td></tr>`;
-    }).join('')||'<tr><td colspan="4" class="txt-muted">未配置 MCP 服务。</td></tr>';
+      const use=(m.enabled&&st&&st.alive)?`<button data-name="${esc(m.name)}" data-onclick="startMCPFromButton()">使用</button>`:'';
+      return `<tr><td>${esc(m.name)}</td><td>${esc(m.target)}</td><td><span class="status-pill ${cls}">${esc(state)}</span></td><td>${esc(st&&st.err||'')}</td><td>${use}</td></tr>`;
+    }).join('')||'<tr><td colspan="5" class="txt-muted">未配置 MCP 服务。</td></tr>';
     const dev=(x.devices||[]).map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.created)}</td><td>${esc(d.last)}</td><td>${d.expired?'<span class="status-pill is-bad">已过期</span>':'<span class="status-pill is-ok">有效</span>'}</td></tr>`).join('')||'<tr><td colspan="4" class="txt-muted">没有已配对设备。</td></tr>';
     const tplOpts=mcpCatalog.map(t=>`<option value="${esc(t.id)}" ${t.installed?'disabled':''}>${esc(t.name)}${t.installed?'（已安装）':''}</option>`).join('');
     const mcpInstall=`<div class="settings-card"><h2>安装 MCP <small>模板</small></h2><div class="sgrid"><div class="sfield"><label>模板</label><select id="mcpTpl" data-onchange="renderMCPParams()">${tplOpts}</select></div></div><div id="mcpParams"></div><div class="settings-actions mt10" ><button class="primary" data-onclick="installMCPForm()">安装</button><span class="help" id="mcpInstallMsg"></span></div></div>`;
     const onCnt=(x.skills||[]).filter(s=>s.enabled!==false).length;
     const skillN=(x.skills||[]).length,agentN=(x.agents||[]).length,mcpN=(x.mcp_config||[]).length,instN=(x.plugins||[]).length,devN=(x.devices||[]).length;
-    c.innerHTML=`<div class="seg-tabs" role="tablist" aria-label="扩展分区"><button type="button" class="seg-tab" role="tab" data-ext-tab="market" data-onclick="setExtSubTab('market')">插件市场</button><button type="button" class="seg-tab" role="tab" data-ext-tab="installed" data-onclick="setExtSubTab('installed')">已装插件<span class="seg-badge">${instN}</span></button><button type="button" class="seg-tab" role="tab" data-ext-tab="skills" data-onclick="setExtSubTab('skills')">技能与子代理<span class="seg-badge">${skillN+agentN}</span></button><button type="button" class="seg-tab" role="tab" data-ext-tab="mcp" data-onclick="setExtSubTab('mcp')">MCP 与设备<span class="seg-badge">${mcpN+devN}</span></button></div><div class="ext-panel" data-ext-panel="market"><div id="extMarketPanel"></div></div><div class="ext-panel" data-ext-panel="installed"><div class="settings-card"><h2>已安装插件 <small>本地 ZIP / MCP</small></h2><p class="help">${esc(x.plugin_warning||'插件以当前用户权限运行，不是沙箱。')}</p><div id="extInstalledPanel"></div><div class="sgrid mt10"><div class="sfield"><label>本地插件 ZIP</label><input id="pluginZipPath" placeholder="C:\\path\\plugin.zip"></div></div><div class="settings-actions"><button class="primary" data-onclick="pluginPreviewForm()">预览安装</button><span class="help" id="pluginMsg"></span></div><div id="pluginPreviewBox"></div></div></div><div class="ext-panel" data-ext-panel="skills"><div class="settings-card"><h2>技能 <small>${onCnt}/${skillN} 个已启用</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>范围</th><th>状态</th><th>说明</th><th>操作</th></tr></thead><tbody>${skills}</tbody></table></div></div><div class="settings-card"><h2>子代理 <small>${esc(x.agent_warn||'')}</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>模型</th><th>说明</th><th>工具</th></tr></thead><tbody>${agents}</tbody></table></div></div></div><div class="ext-panel" data-ext-panel="mcp"><div class="settings-card"><h2>MCP 服务</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>目标</th><th>状态</th><th>错误</th></tr></thead><tbody>${mcp}</tbody></table></div><div class="settings-actions mt10" ><button data-onclick="reloadMCPUI()">重连 MCP</button></div></div>${mcpInstall}<div class="settings-card"><h2>已配对设备 <small>${devN} 个</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>配对</th><th>最后使用</th><th>状态</th></tr></thead><tbody>${dev}</tbody></table></div><p class="help mt10" >记忆条目：${x.memory||0}</p></div></div>`;
+    c.innerHTML=`<div class="seg-tabs" role="tablist" aria-label="扩展分区"><button type="button" class="seg-tab" role="tab" data-ext-tab="market" data-onclick="setExtSubTab('market')">插件市场</button><button type="button" class="seg-tab" role="tab" data-ext-tab="installed" data-onclick="setExtSubTab('installed')">已装插件<span class="seg-badge">${instN}</span></button><button type="button" class="seg-tab" role="tab" data-ext-tab="skills" data-onclick="setExtSubTab('skills')">技能与子代理<span class="seg-badge">${skillN+agentN}</span></button><button type="button" class="seg-tab" role="tab" data-ext-tab="mcp" data-onclick="setExtSubTab('mcp')">MCP 与设备<span class="seg-badge">${mcpN+devN}</span></button></div><div class="ext-panel" data-ext-panel="market"><div id="extMarketPanel"></div></div><div class="ext-panel" data-ext-panel="installed"><div class="settings-card"><h2>已安装插件 <small>本地 ZIP / MCP</small></h2><p class="help">${esc(x.plugin_warning||'插件以当前用户权限运行，不是沙箱。')}</p><div id="extInstalledPanel"></div><div class="sgrid mt10"><div class="sfield"><label>本地插件 ZIP</label><input id="pluginZipPath" placeholder="C:\\path\\plugin.zip"></div></div><div class="settings-actions"><button class="primary" data-onclick="pluginPreviewForm()">预览安装</button><span class="help" id="pluginMsg"></span></div><div id="pluginPreviewBox"></div></div></div><div class="ext-panel" data-ext-panel="skills"><div class="settings-card"><h2>技能 <small>${onCnt}/${skillN} 个已启用</small></h2><p class="help">点“开始”会新建会话并预填角色提示词；右侧可启用/禁用或复制技能。</p><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>范围</th><th>状态</th><th>说明</th><th>操作</th></tr></thead><tbody>${skills}</tbody></table></div></div><div class="settings-card"><h2>子代理 <small>${esc(x.agent_warn||'')}</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>模型</th><th>说明</th><th>工具</th><th>操作</th></tr></thead><tbody>${agents}</tbody></table></div><div class="settings-actions mt10"><button class="primary" data-onclick="openAgentModal()">新建子代理</button><span class="help">保存在 .harness/agents，随项目进版本库。</span></div></div></div><div class="ext-panel" data-ext-panel="mcp"><div class="settings-card"><h2>MCP 服务</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>目标</th><th>状态</th><th>错误</th><th>操作</th></tr></thead><tbody>${mcp}</tbody></table></div><div class="settings-actions mt10" ><button data-onclick="reloadMCPUI()">重连 MCP</button></div></div>${mcpInstall}<div class="settings-card"><h2>已配对设备 <small>${devN} 个</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>配对</th><th>最后使用</th><th>状态</th></tr></thead><tbody>${dev}</tbody></table></div><p class="help mt10" >记忆条目：${x.memory||0}</p></div></div>`;
     renderMCPParams();
     setMsgTo('extensionsMsg','');
     renderPluginSection(c,x);
@@ -2866,8 +3059,7 @@ async function toggleSkillUI(name,enabled){
     contextCache=null;
     const msg=(enabled?'已启用技能：':'已禁用技能：')+name+'（下轮对话立即生效）';
     showToast(msg);
-    if(currentView==='assistants')await renderAssistants();
-    else await renderExtensions();
+    await refreshExtensionsUI();
   }catch(e){showToast('切换技能失败：'+e,true)}
 }
 function taskFailCardHTML(list){
@@ -2920,6 +3112,7 @@ async function renderBrowser(){
   c.innerHTML='<div class="settings-card">正在读取浏览器自动化状态…</div>';
   try{
     const b=await window.browserStatus()||{};
+    browserBaseline={enabled:!!b.enabled,ignore_cert_errors:!!b.ignore_cert_errors,mode:b.mode||'readonly'};
     const hosts=(b.allowed_hosts||[]).join('\n');
     const stateText=b.login_open?'内网登录窗口已打开':(b.running?'后台浏览器运行中':'未启动（按需拉起）');
     const profText=b.profile_exists?'已保存本机登录态':'尚无保存的登录态';
@@ -3002,8 +3195,9 @@ async function renderBrowser(){
           <textarea id="b_hosts" rows="4" placeholder="oa.corp.local&#10;*.dev.local&#10;10.20.*&#10;192.168.10.0/24">${esc(hosts)}</textarea>
         </div>
         <div class="settings-actions mt12">
-          <button type="button" class="primary" data-onclick="saveBrowserCfg()">保存浏览器配置</button>
+          <span class="help">修改后自动保存；任务运行中会延后到任务结束。</span>
         </div>
+        <p id="browserAutoMsg" class="settings-foot"></p>
       </div>
       <div class="settings-card">
         <h2>试抓页面结构 <small>不消耗模型 Token，2 秒验证登录态、iframe 与表格识别</small></h2>
@@ -3015,7 +3209,7 @@ async function renderBrowser(){
       </div>
       <div class="settings-card">
         <h2>4 步上手（内网日报 / 周报 / Bug 统计）</h2>
-        <p class="help">1. 在上方勾选「启用浏览器自动化」，把内网日报/Bug/代码检视域名加入白名单并点击保存。<br>
+        <p class="help">1. 在上方勾选「启用浏览器自动化」，把内网日报/Bug/代码检视域名加入白名单（修改后自动保存）。<br>
         2. 点击「打开浏览器登录内网」，在弹出窗口完成登录/SSO/验证码后直接关闭窗口即可持久保存登录态。<br>
         3. 回「对话」页直接说：例如“打开 http://oa.corp.local/daily 统计本周日报与 Bug，生成 weekly_report.md”。<br>
         4. 验证无误后，前往「自动化」创建定时任务（如 <code>weekly fri 17:30</code>），即可无人值守按周生成报告。</p>
@@ -3025,8 +3219,8 @@ async function renderBrowser(){
     c.innerHTML='<div class="settings-card"><h2>浏览器状态读取失败</h2><p class="help">'+esc(e)+'</p></div>';
   }
 }
-async function saveBrowserCfg(){
-  const payload={
+function browserCfgPayload(){
+  return {
     enabled:!!($('b_enabled')&&$('b_enabled').checked),
     screenshot_default:!!($('b_shot')&&$('b_shot').checked),
     mode:($('b_mode')&&$('b_mode').value)||'readonly',
@@ -3040,11 +3234,35 @@ async function saveBrowserCfg(){
     artifacts_retention_days:parseInt(($('b_artifacts_days')&&$('b_artifacts_days').value)||'3',10)||3,
     allowed_hosts_text:(($('b_hosts')&&$('b_hosts').value)||'')
   };
+}
+function setBrowserAutoMsg(text,cls){const el=$('browserAutoMsg');if(!el)return;el.textContent=text||'';el.className='settings-foot'+(cls?' '+cls:'')}
+async function saveBrowserCfg(payloadArg){
+  if(browserAutoTimer){clearTimeout(browserAutoTimer);browserAutoTimer=null}
+  const pendingPayload=payloadArg||browserAutoPendingPayload;
+  if(!payloadArg&&!pendingPayload&&!busy){
+    const ae=document.activeElement;
+    if(ae&&ae.id==='b_hosts'){browserAutoTimer=setTimeout(()=>{browserAutoTimer=null;saveBrowserCfg()},500);return false}
+  }
+  if(!pendingPayload&&!$('b_enabled')&&!$('b_hosts'))return true;
+  if(browserAutoInFlight){browserAutoQueued=true;if(pendingPayload)browserAutoPendingPayload=pendingPayload;return false}
+  if(busy){browserAutoPending=true;browserAutoPendingPayload=pendingPayload||browserCfgPayload();setBrowserAutoMsg('任务运行中，停止后自动保存','warn');return false}
+  browserAutoInFlight=true;browserAutoPending=false;
+  setBrowserAutoMsg('正在自动保存…','');
+  const payload=pendingPayload||browserCfgPayload();
+  const nextBaseline={enabled:payload.enabled,ignore_cert_errors:payload.ignore_cert_errors,mode:payload.mode};
   try{
-    await window.browserSave(payload);
-    setMsg('浏览器配置已保存','ok');
-    await renderBrowser();
-  }catch(e){setMsg('保存失败：'+e,'bad')}
+    await queueSave(()=>window.browserSave(payload));
+    browserBaseline=nextBaseline;browserAutoPendingPayload=null;
+    setBrowserAutoMsg('已自动保存 '+new Date().toLocaleTimeString(),'ok');
+    return true;
+  }catch(e){
+    browserAutoPendingPayload=null;
+    setBrowserAutoMsg('自动保存失败：'+e,'bad');
+    return false;
+  }finally{
+    browserAutoInFlight=false;
+    if(browserAutoQueued){browserAutoQueued=false;setTimeout(()=>saveBrowserCfg(),200)}
+  }
 }
 async function openBrowserLogin(){
   const url=(($('b_loginUrl')&&$('b_loginUrl').value)||'').trim();
@@ -3124,10 +3342,12 @@ async function browserAddHostUI(host){
 function goBrowserAutomation(){showView('automation')}
 const toolSections={};
 function ensureToolSection(id){if(!toolSections[id]){toolSections[id]=document.createElement('div');toolSections[id].className='settings-content';toolSections[id].dataset.section=id}return toolSections[id]}
-function sectionTarget(id){return currentView==='settings'?ensureToolSection(id):$(id)}function updateSettingsActions(tool){
-  const save=$('settingsSave'),refresh=$('settingsRefresh'),open=$('settingsOpen');
-  if(save)save.hidden=!!tool&&!tool.save;
-  if(refresh)refresh.hidden=!tool;
+function sectionTarget(id){
+  if(currentView==='settings')return ensureToolSection(id);
+  if(currentView==='extensions'&&id==='extensionsContent')return ensureToolSection(id);
+  return $(id)
+}function updateSettingsActions(tool){
+  const open=$('settingsOpen');
   if(open){const can=settingsTab==='workspace'||settingsTab==='extensions';open.hidden=!can;if(can){open.textContent=settingsTab==='extensions'?'打开配置':'打开目录';open.onclick=()=>openKnown(settingsTab==='extensions'?'config':'workdir')}}
   const title=tool?tool.title:(SETTINGS_TITLES[settingsTab]||'设置');
   if($('settingsTitle'))$('settingsTitle').textContent=title;
@@ -3135,11 +3355,8 @@ function sectionTarget(id){return currentView==='settings'?ensureToolSection(id)
   if(sub)sub.textContent=tool?(tool.sub||'读取当前状态；此分区无需保存'):(SETTINGS_SUBS[settingsTab]||'模型、上下文、界面、安全、网络与工具');
   document.querySelectorAll('.snavitem').forEach(b=>b.classList.toggle('active',b.dataset.tab===settingsTab))
 }
-function renderSettings(){const c=$('settingsContent');if(!c)return;const tool=TOOL_SETTINGS[settingsTab];updateSettingsActions(tool);updateDirtyUI();setMsg('');if(tool){c.replaceChildren(ensureToolSection(tool.content),...((tool.extra||[]).map(ensureToolSection)));tool.render();return}if(!appSettings||!appSettings.providers){c.innerHTML='<div class="settings-card">设置加载失败。</div>';return}switch(settingsTab){case 'look':c.innerHTML=settingsLookHTML();syncThemeCards();break;default:c.innerHTML=settingsModelHTML();populateSettingsModels()}}async function refreshSettingsSection(){
-  if(settingsDirty){
-    const ok=await openConfirmModal('重新载入','当前有未保存的修改，重新载入会丢弃它们。继续？','重新载入');
-    if(!ok)return;
-  }
+function renderSettings(){const c=$('settingsContent');if(!c)return;const tool=TOOL_SETTINGS[settingsTab];updateSettingsActions(tool);updateDirtyUI();setMsg('');const editable=!tool||!!tool.save||settingsTab==='browser';if(settingsAutoError)setAutoSaveStatus('error','自动保存失败：'+settingsAutoError);else if(!settingsDirty)setAutoSaveStatus('idle',editable?'修改后自动保存':'');if(tool){c.replaceChildren(ensureToolSection(tool.content),...((tool.extra||[]).map(ensureToolSection)));tool.render();return}if(!appSettings||!appSettings.providers){c.innerHTML='<div class="settings-card">设置加载失败。</div>';return}switch(settingsTab){case 'look':c.innerHTML=settingsLookHTML();syncThemeCards();break;default:c.innerHTML=settingsModelHTML();populateSettingsModels()}}async function refreshSettingsSection(){
+  await flushSettingsAutoSave(true);
   try{appSettings=await window.settings()||appSettings;resetSettingsBaseline()}catch(e){}
   clearSettingsDirty();
   renderSettings();
@@ -3194,16 +3411,25 @@ function runtimeModelPick(){return applyRuntime(this.dataset.provider||'',this.d
 function runtimeEffortPick(){return applyRuntime((appSettings&&appSettings.provider_id)||'',runtimeModelValue(),this.dataset.effort||'auto')}
 async function applyRuntime(provider,model,effort){
   if(busy){showToast('正在生成，先停止当前任务',true);return false}
+  // 先让设置页的自动保存落盘，避免稍后保存表单时把运行时刚切换的模型/思考强度覆盖回旧值。
+  if(settingsAutoPromise){try{await settingsAutoPromise}catch(e){}}
+  if(settingsDirty){try{await flushSettingsAutoSave(true)}catch(e){}}
   closeRuntimeMenu();
   effort=effort||'auto';
   try{
     const st=await window.updateRuntime(provider||'',model,effort);
     applyState(st);
+    const eff=(st&&st.reasoning_effort)||effort;
+    const mdl=(st&&st.model)||model;
     if(appSettings){
-      appSettings.model=(st&&st.model)||model;
-      appSettings.reasoning_effort=(st&&st.reasoning_effort)||effort;
+      appSettings.model=mdl;
+      appSettings.reasoning_effort=eff;
       if(provider){appSettings.provider_id=provider;const act=(appSettings.providers||[]).find(x=>x.id===provider);if(act)act.model=appSettings.model}
       const sp=$('s_provider');if(sp&&provider)sp.value=provider;
+      const sm=$('s_model');if(sm)sm.value=mdl;
+      const se=$('s_effort');if(se)se.value=eff;
+      if(settingsBaseline){settingsBaseline.model=mdl;settingsBaseline.reasoning_effort=eff;if(provider)settingsBaseline.provider_id=provider}
+      syncSettingsDirty();
     }
     setStatus('');refreshIdleTelemetry();return true;
   }catch(e){
@@ -3282,7 +3508,7 @@ function updateModelAutoHints(){
 function modelInputChanged(){markSettingsDirty();updateModelAutoHints()}
 function populateSettingsModels(){renderSettingsModelOptions();updateModelAutoHints()}
 function filterModelsUI(){renderSettingsModelOptions()}
-function settingsModelSelected(){const sel=$('s_modelList'),input=$('s_model');if(sel&&input&&sel.value){input.value=sel.value;updateModelAutoHints();markSettingsDirty()}}
+function settingsModelSelected(){const sel=$('s_modelList'),input=$('s_model');if(sel&&input&&sel.value){input.value=sel.value;updateModelAutoHints();markSettingsDirty();scheduleSettingsAutoSave(250)}}
 function openConfirmModal(title,text,okLabel){
   return new Promise(resolve=>{
     confirmResolve=resolve;
@@ -3329,7 +3555,7 @@ async function submitProviderModal(){
   const err=$('provError');
   if(!name){if(err)err.textContent='请填写提供方名称';return}
   try{
-    const next=await window.addProvider(name,base,noAuth,key,model);
+    const next=await queueSave(()=>window.addProvider(name,base,noAuth,key,model));
     closeProviderModal();
     appSettings=next||appSettings;
     clearSettingsDirty();
@@ -3392,7 +3618,7 @@ async function refreshModelsUI(){
   if(busy)return;
   const finish=(r,err)=>{
     if(err){const cat=$('s_modelCatalog');if(cat)cat.textContent='拉取模型失败：'+err;showToast('拉取模型失败：'+err);return}
-    const n=applyProbeModels(r);markSettingsDirty();
+    const n=applyProbeModels(r);markSettingsDirty();if(settingsDirty)scheduleSettingsAutoSave(250);
     showToast(n?('已获取 '+n+' 个模型'):'端点未返回模型；请检查 Base URL / Key，或手动填写模型 ID');
   };
   if(currentView==='settings'&&settingsTab==='model'&&$('s_base')){
@@ -3401,9 +3627,59 @@ async function refreshModelsUI(){
     try{finish(await window.fetchModels()||{})}catch(e){finish({},String(e))}
   }
 }
-function addHook(){captureSettings();const ev=gv('hook_event','post_tool'),m=gv('hook_match','*').trim()||'*',cmd=gv('hook_cmd','').trim();if(!cmd){setMsg('钩子命令不能为空','bad');return}appSettings.hooks=appSettings.hooks||[];appSettings.hooks.push({event:ev,match:m,command:cmd,timeout:30});renderSettings();markSettingsDirty();setMsg('已添加钩子，保存设置后生效','ok')}
-function removeHook(i){captureSettings();if(!appSettings.hooks)return;appSettings.hooks.splice(i,1);markSettingsDirty();renderSettings()}
-async function saveSettingsForm(){captureSettings();const payload=Object.assign({},appSettings,{hooks:appSettings.hooks||[]});try{const st=await window.saveSettings(payload);appSettings=await window.settings()||appSettings;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);clearSettingsDirty();renderSettings();const msg=(st&&st.pending_settings)?'设置已保存，将在下一条消息开始时生效（当前任务不受影响）':((st&&st.restarted===false)?'已保存（未重启引擎，立即生效）':'设置已保存。注意：当前会话已重建。');setMsg(msg,'ok');showToast(msg);return true}catch(e){setMsg('保存失败：'+e,'bad');return false}}
+function addHook(){captureSettings();const ev=gv('hook_event','post_tool'),m=gv('hook_match','*').trim()||'*',cmd=gv('hook_cmd','').trim();if(!cmd){setMsg('钩子命令不能为空','bad');return}appSettings.hooks=appSettings.hooks||[];appSettings.hooks.push({event:ev,match:m,command:cmd,timeout:30});renderSettings();markSettingsDirty();scheduleSettingsAutoSave(0);setMsg('已添加钩子，将自动保存','ok')}
+function removeHook(i){captureSettings();if(!appSettings.hooks)return;appSettings.hooks.splice(i,1);markSettingsDirty();scheduleSettingsAutoSave(0);renderSettings()}
+async function saveSettingsForm(opts){
+  opts=opts||{};
+  const auto=!!opts.auto;
+  if(auto&&!opts.force){
+    const ae=document.activeElement;
+    if(ae&&isSettingsField(ae)&&!isBrowserField(ae)&&(ae.id==='s_key'||ae.tagName==='TEXTAREA')){
+      // 用户还在输入 Key / 长文本时不要保存半截内容；失焦、切页或 Ctrl+S 会带 force 立即落盘。
+      settingsAutoTimer=setTimeout(()=>{settingsAutoTimer=null;flushSettingsAutoSave()},600);
+      return false;
+    }
+  }
+  const tabAtSave=settingsTab;
+  captureSettings();
+  const savedForm=captureFormCandidate();
+  const payload=Object.assign({},appSettings,{hooks:appSettings.hooks||[]});
+  try{
+    const st=await queueSave(()=>window.saveSettings(payload));
+    appSettings=await window.settings()||appSettings;
+    applyTheme(appSettings.theme);applyUiPrefs();applyState(st);ensurePortableControls();
+    if(auto){
+      // API Key 是一次性输入：保存后清空输入框，避免后续自动保存反复提交同一把 Key；
+      // 清除 Key 的复选框也复位，避免之后输入新 Key 时被 clear_key 抢先清掉。
+      const keyEl=$('s_key');if(keyEl&&savedForm.api_key&&keyEl.value===savedForm.api_key)keyEl.value='';
+      if(savedForm.clear_key){const ck=$('s_clear_key');if(ck&&ck.checked===savedForm.clear_key)ck.checked=false;savedForm.clear_key=false}
+      savedForm.api_key='';
+      if(currentView==='settings'&&settingsTab===tabAtSave){
+        settingsBaseline=cloneSettings(savedForm);
+        settingsChanged=[];settingsDirty=false;
+        updateDirtyUI();
+        syncSettingsDirty();
+      }else{
+        resetSettingsBaseline();
+        syncSettingsDirty();
+      }
+      settingsAutoError='';
+      const msg=(st&&st.pending_settings)?'已暂存，下次会话生效':((st&&st.restarted===false)?'已自动保存':'已自动保存（引擎已重建）');
+      setAutoSaveStatus('saved',msg+' · '+new Date().toLocaleTimeString());
+      if(settingsDirty)scheduleSettingsAutoSave(300);
+      return true;
+    }
+    settingsAutoError='';
+    clearSettingsDirty();renderSettings();
+    const msg=(st&&st.pending_settings)?'设置已保存，将在下一条消息开始时生效（当前任务不受影响）':((st&&st.restarted===false)?'已保存（未重启引擎，立即生效）':'设置已保存。注意：当前会话已重建。');
+    setMsg(msg,'ok');showToast(msg);return true;
+  }catch(e){
+    settingsAutoError=String(e||'未知错误');
+    if(auto){setAutoSaveStatus('error','自动保存失败：'+settingsAutoError);updateDirtyUI()}
+    else setMsg('保存失败：'+e,'bad');
+    return false;
+  }
+}
 async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};resetSettingsBaseline();const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(st.running||st.last_error)restoreSessionLive(st);else if(!st.ready)setStatus(st.note||'模型尚未配置');else setStatus('');showView('chat');refreshIdleTelemetry();refreshBell();refreshTaskBoard();syncFullscreenState();const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();closePermMenu();openSettingsTab('perm')})}catch(e){setStatus('初始化失败：'+e)}}
 async function newSession(groupName){
   if(!(await guardDirty(()=>{})))return appState;
@@ -3781,10 +4057,12 @@ input.addEventListener('paste',e=>{
 })();
 $('renameInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submitRename()}if(e.key==='Escape'){e.preventDefault();closeRename()}});
 // 设置页脏值：每次输入/选择后按基准重新比对，改回原值会自动熄灭提示。
-document.addEventListener('input',e=>{if(e.target&&e.target.closest&&e.target.closest('#settingsContent'))syncSettingsDirty()},true);
-document.addEventListener('change',e=>{if(e.target&&e.target.closest&&e.target.closest('#settingsContent'))syncSettingsDirty()},true);
+document.addEventListener('input',e=>{if(isSettingsField(e.target))handleSettingsFieldInput(e.target)},true);
+document.addEventListener('change',e=>{if(isSettingsField(e.target))handleSettingsFieldChange(e.target)},true);
+document.addEventListener('focusout',e=>{if(isSettingsField(e.target))handleSettingsFocusOut(e.target)},true);
 // 关窗/刷新也拦一道，避免未保存的设置被直接丢掉。
-window.addEventListener('beforeunload',e=>{if(settingsDirty){e.preventDefault();e.returnValue=''}});
+window.addEventListener('beforeunload',e=>{if(settingsDirty||browserAutoPending||browserAutoTimer){e.preventDefault();e.returnValue=''}});
+window.addEventListener('pagehide',()=>{if(settingsDirty)flushSettingsAutoSave(true);if(browserAutoTimer||browserAutoPending)saveBrowserCfg($('b_hosts')?browserCfgPayload():undefined)});
 function toggleKeyVisible(){const el=$('s_key'),b=$('s_keyToggle');if(!el)return;const show=el.type==='password';el.type=show?'text':'password';if(b)b.textContent=show?'隐藏':'显示'}
 // 模态框焦点陷阱：Tab 只在当前对话框内循环。
 function trapFocus(e){
@@ -3883,8 +4161,8 @@ function closeOnboard(openSettings){
 }
 function paletteCommands(){
   return [
-    // Ctrl+K 是全局命令 / 跳转入口：「工作台直达」置顶；助理与自动化不占图标轨和设置导航。
-    {label:'助理与专家',hint:'技能 / 子代理 / MCP',group:'工作台直达',run:()=>showView('assistants')},
+    // Ctrl+K 是全局命令 / 跳转入口：「工作台直达」置顶；扩展与自动化不占设置导航的重复入口。
+    {label:'扩展与插件',hint:'技能 / 子代理 / MCP / 插件',group:'工作台直达',run:()=>showView('extensions')},
     {label:'定时任务与自动化',hint:'定时任务 / 目录守护',group:'工作台直达',run:()=>showView('automation')},
     {label:'新建会话',hint:'新会话',group:'快捷操作',run:()=>newSession()},
     {label:'对话',hint:'返回当前会话',group:'快捷操作',run:()=>showView('chat')},
@@ -3892,9 +4170,8 @@ function paletteCommands(){
     {label:'切换主题',hint:'浅色 / 深色',group:'快捷操作',run:()=>cycleTheme()},
     {label:'切换全屏',hint:'F11',group:'快捷操作',run:()=>toggleFullscreen()},
     {label:'工作区',hint:'文件 / Git',group:'工作台',run:()=>openSettingsTab('workspace')},
-    {label:'资料库',hint:'导入 / 搜索 / @ 引用文档',group:'工作台',run:()=>openSettingsTab('knowledge')},
+    {label:'资料库',hint:'导入 / 搜索 / @ 引用文档',group:'工作台',run:()=>showView('knowledge')},
     {label:'深度研究',hint:'搜索 / 核对 / 生成报告',group:'工作台',run:()=>openSettingsTab('research')},
-    {label:'扩展与插件',hint:'技能 / MCP / 设备',group:'工作台',run:()=>openSettingsTab('extensions')},
     {label:'用量与成本',hint:'token / 工具耗时',group:'工作台',run:()=>openSettingsTab('usage')},
     {label:'会话归档',hint:'恢复 / 导出 / 删除',group:'工作台',run:()=>openSettingsTab('sessions')},
     {label:'远程指挥台',hint:'手机配对',group:'工作台',run:()=>openSettingsTab('remote')},
@@ -3942,21 +4219,12 @@ async function afterStartup(){
   try{const ps=await window.portableStatus()||{};if(ps.mode&&ps.locked){portablePrompt('unlock');return}}catch(e){}
   if(!appSettings.onboarded)showOnboard();
 }
-const _saveSettingsForm=saveSettingsForm;
-saveSettingsForm=async function(){
-  try{await _saveSettingsForm()}
-  catch(e){setMsg('保存失败：'+e,'bad')}
-  await new Promise(r=>setTimeout(r,60));
-  try{appSettings=await window.settings()||appSettings;ensurePortableControls()}catch(e){}
-};
 document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&String(e.key||'').toLowerCase()==='s'){
     e.preventDefault();
-    if(currentView!=='settings'){showToast('只有设置页需要保存');return}
-    if(settingsTab==='browser'){saveBrowserCfg();return}
-    const _pg=TOOL_SETTINGS[settingsTab];if(_pg&&!_pg.save){showToast('这个分区是只读的，刷新即可');return}
-    if(!settingsDirty){showToast('没有需要保存的修改');return}
-    saveSettingsForm();
+    if(currentView!=='settings'){showToast('设置页修改后会自动保存');return}
+    if(settingsTab==='browser'){saveBrowserCfg($('b_hosts')?browserCfgPayload():undefined);return}
+    if(settingsDirty)flushSettingsAutoSave(true);else showToast('没有需要保存的修改');
     return;
   }
   if((e.ctrlKey||e.metaKey)&&String(e.key||'').toLowerCase()==='k'){e.preventDefault();if(paletteOpen)closePalette();else openPalette();return}
