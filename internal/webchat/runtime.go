@@ -20,6 +20,9 @@ func (b *Backend) updateRuntime(providerID, model, effort string) (map[string]in
 	if cfg == nil {
 		return nil, errors.New("配置未加载")
 	}
+	if len(cfg.Providers) == 0 {
+		return nil, errors.New("还没有配置任何端点")
+	}
 	idx := cfg.ActiveProvider
 	if pid := strings.TrimSpace(providerID); pid != "" {
 		for i, cand := range cfg.Providers {

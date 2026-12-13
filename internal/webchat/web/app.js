@@ -2096,21 +2096,23 @@ function switchRowHTML(label,id,checked,help){
 }
 function settingsModelHTML(){
   const p=appSettings||{};
-  const curProv=(p.providers||[]).find(x=>x.id===p.provider_id)||((p.providers||[])[0]||{});
-  const noAuth=(p.no_auth!=null)?!!p.no_auth:!!curProv.no_auth;
+  // 表单显示的是“正在编辑的端点”（可能是非活动端点），而不是始终显示活动端点。
+  const editID=($('s_provider')&&$('s_provider').value)||p.provider_id;
+  const curProv=(p.providers||[]).find(x=>x.id===editID)||((p.providers||[])[0]||{});
+  const noAuth=!!curProv.no_auth;
   const provCards=(p.providers||[]).map(x=>{
-    const on=x.id===p.provider_id;
+    const active=x.id===p.provider_id, selected=x.id===editID;
     const meta=[x.has_key?'Key 已配置':'无 Key',((x.models||[]).length)+' 个模型'].join(' · ');
-    return `<div class="prov-card${on?' is-active is-selected':''}" data-provider-id="${esc(x.id)}"><button type="button" class="prov-main" data-onclick="selectProviderCard('${esc(x.id)}')" title="选择此端点进行编辑"><span class="prov-name">${esc(x.name)}${on?'<em class="prov-badge">当前</em>':''}</span><span class="prov-url">${esc(x.base_url||'（未填写 Base URL）')}</span><span class="prov-meta">${meta}</span></button><span class="prov-actions"><button type="button" data-onclick="testProviderFromCard('${esc(x.id)}')" ${x.base_url?'':'disabled'}>测试</button><button type="button" data-onclick="fetchProviderModelsFromCard('${esc(x.id)}')" ${x.base_url?'':'disabled'}>拉取</button>${((p.providers||[]).length>1)?`<button type="button" class="danger" data-onclick="removeProviderById('${esc(x.id)}')">删除</button>`:''}</span></div>`;
+    return `<div class="prov-card${active?' is-active':''}${selected?' is-selected':''}" data-provider-id="${esc(x.id)}"><button type="button" class="prov-main" data-onclick="selectProviderCard('${esc(x.id)}')" title="选择此端点进行编辑"><span class="prov-name">${esc(x.name)}${active?'<em class="prov-badge">当前</em>':''}</span><span class="prov-url">${esc(x.base_url||'（未填写 Base URL）')}</span><span class="prov-meta">${meta}</span></button><span class="prov-actions"><button type="button" data-onclick="testProviderFromCard('${esc(x.id)}')" ${x.base_url?'':'disabled'}>测试</button><button type="button" data-onclick="fetchProviderModelsFromCard('${esc(x.id)}')" ${x.base_url?'':'disabled'}>拉取</button>${((p.providers||[]).length>1)?`<button type="button" class="danger" data-onclick="removeProviderById('${esc(x.id)}')">删除</button>`:''}</span></div>`;
   }).join('');
   const providers=setGroupHTML('端点 / 提供方',[
     setBlockRowHTML('已保存的端点',`<div class="prov-list" id="provList">${provCards}</div>`,'支持内网网关、Ollama、vLLM、LM Studio 等 OpenAI 兼容服务；点卡片切换编辑对象，保存后生效。'),
-    setRowHTML('',`<button type="button" class="primary" data-onclick="openProviderModal()">新增端点</button><input type="hidden" id="s_provider" value="${esc(p.provider_id||'')}">`)
+    setRowHTML('',`<button type="button" class="primary" data-onclick="openProviderModal()">新增端点</button><input type="hidden" id="s_provider" value="${esc(editID||'')}">`)
   ]);
   const endpoint=setGroupHTML(`端点与模型接入 <small>当前编辑：<span id="s_editProvName">${esc(curProv.name||'未选择')}</span></small>`,[
-    setBlockRowHTML('API Key',`<div class="srow"><input id="s_key" type="password" autocomplete="off" class="flex1" placeholder="${noAuth?'当前提供方免鉴权，可留空':(p.has_key?'已保存；留空保持不变，填写即覆盖':'尚未配置')}"><button type="button" id="s_keyToggle" class="ghost" data-onclick="toggleKeyVisible()">显示</button></div><div class="srow mt10"><label class="check p0"><input id="s_noauth" type="checkbox" ${noAuth?'checked':''}>无需 API Key（免鉴权内网网关 / 本地模型）</label></div>`,'已保存的 Key 留空不变，填写即覆盖。'),
-    setBlockRowHTML('Base URL',`<div class="srow"><input id="s_base" class="flex1" value="${esc(p.base_url)}" placeholder="https://api.example.com/v1" data-oninput="modelInputChanged()"><button type="button" id="s_doctorBtn" data-onclick="runEndpointDoctor()">测试连接</button></div><div id="s_doctorOut" class="diag-out mt10" hidden></div>`),
-    setBlockRowHTML('模型 ID',`<div class="model-picker"><div class="srow"><input id="s_model" value="${esc(p.model)}" placeholder="模型 ID（可直接手输）" class="flex1" data-oninput="modelInputChanged()"><button data-onclick="refreshModelsUI()">拉取模型</button></div><div class="srow mt10"><input id="s_modelFilter" type="search" autocomplete="off" placeholder="过滤模型…" data-oninput="filterModelsUI()" class="flex1"><select id="s_modelList" title="已获取的模型：选择即填入上方模型 ID" data-onchange="settingsModelSelected()"></select></div><div id="s_modelCatalog" class="help mt10"></div></div>`,'可从端点的 /models 拉取列表；下拉选择会填入上方模型 ID，仍可手输自定义 ID。'),
+    setBlockRowHTML('API Key',`<div class="srow"><input id="s_key" type="password" autocomplete="off" class="flex1" placeholder="${noAuth?'当前提供方免鉴权，可留空':(curProv.has_key?'已保存；留空保持不变，填写即覆盖':'尚未配置')}"><button type="button" id="s_keyToggle" class="ghost" data-onclick="toggleKeyVisible()">显示</button></div><div class="srow mt10"><label class="check p0"><input id="s_noauth" type="checkbox" ${noAuth?'checked':''}>无需 API Key（免鉴权内网网关 / 本地模型）</label></div>`,'已保存的 Key 留空不变，填写即覆盖。'),
+    setBlockRowHTML('Base URL',`<div class="srow"><input id="s_base" class="flex1" value="${esc(curProv.base_url)}" placeholder="https://api.example.com/v1" data-oninput="modelInputChanged()"><button type="button" id="s_doctorBtn" data-onclick="runEndpointDoctor()">测试连接</button></div><div id="s_doctorOut" class="diag-out mt10" hidden></div>`),
+    setBlockRowHTML('模型 ID',`<div class="model-picker"><div class="srow"><input id="s_model" value="${esc(curProv.model)}" placeholder="模型 ID（可直接手输）" class="flex1" data-oninput="modelInputChanged()"><button data-onclick="refreshModelsUI()">拉取模型</button></div><div class="srow mt10"><input id="s_modelFilter" type="search" autocomplete="off" placeholder="过滤模型…" data-oninput="filterModelsUI()" class="flex1"><select id="s_modelList" title="已获取的模型：选择即填入上方模型 ID" data-onchange="settingsModelSelected()"></select></div><div id="s_modelCatalog" class="help mt10"></div></div>`,'可从端点的 /models 拉取列表；下拉选择会填入上方模型 ID，仍可手输自定义 ID。'),
     setRowHTML('默认工作目录',`<div class="srow"><input id="s_workdir" value="${esc(p.work_dir)}" placeholder="C:\\Users\\me\\project" class="flex1"><button data-onclick="pickWorkDir()">选择</button></div>`,'新会话 / Agent 的默认工作区；会同步到当前分组。')
   ]);
   const generation=setGroupHTML('生成偏好与指令',[
