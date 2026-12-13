@@ -1334,7 +1334,8 @@ async function cycleTheme(){
   }
 }
 // ── 自定义强调色：覆盖 --accent 系列令牌，存 localStorage（尽力持久化） ──
-function customAccent(){return lsGet('win7h.accent')||''}
+let customAccentValue='';
+function customAccent(){return customAccentValue||lsGet('win7h.accent')||''}
 function hexToRgb(h){const s=String(h||'').replace('#','');if(s.length!==6)return null;const n=parseInt(s,16);return [(n>>16)&255,(n>>8)&255,n&255]}
 function mixHex(a,b,ratio){
   const A=hexToRgb(a),B=hexToRgb(b);if(!A||!B)return a;
@@ -1354,11 +1355,13 @@ function applyAccentVars(hex){
 function applyCustomAccent(v){
   const hex=String(v||'').trim();
   if(!/^#[0-9a-fA-F]{6}$/.test(hex))return;
+  customAccentValue=hex;
   lsSet('win7h.accent',hex);
   applyAccentVars(hex);
   syncThemeCards();
 }
 function resetCustomAccent(){
+  customAccentValue='';
   try{localStorage.removeItem('win7h.accent')}catch(e){}
   const st=document.body.style;
   ['--accent','--accent-hover','--accent-soft','--accent-border'].forEach(k=>st.removeProperty(k));
