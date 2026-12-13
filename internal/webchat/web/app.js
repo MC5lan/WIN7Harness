@@ -117,18 +117,19 @@ let confirmResolve=null, currentRunID='', currentRunRaw='', runShowRaw=false;
 let usageMode='session', usageCurrency=lsGet('win7h.usage.currency')||'usd', usageRange='30d', usageCoverage='all', usageHeatMetric='tokens', usageDay='', usageGroup='', usagePick=null, usageQuery='', usageSort='recent', usageOverviewCache=null;
 const sessionsEl=$('sessions'), sessionMenu=$('sessionMenu'), sessionSearch=$('sessionSearch');
 const TOOL_SETTINGS={
-  perm:{title:'权限与自动化',content:'permContent',extra:['autoContent'],sub:'审批模式、沙箱、权限规则、执行策略与工具钩子',save:true,render:()=>{ensureToolSection('permContent').innerHTML=settingsPermHTML();ensureToolSection('autoContent').innerHTML=settingsAutoHTML()}},
+  perm:{title:'权限与执行',content:'permContent',extra:['autoContent'],sub:'审批模式、沙箱、权限规则、执行策略与工具钩子',save:true,render:()=>{ensureToolSection('permContent').innerHTML=settingsPermHTML();ensureToolSection('autoContent').innerHTML=settingsAutoHTML()}},
   browser:{title:'浏览器',content:'browserContent',sub:'内网浏览器配置、登录态与抓取',render:()=>renderBrowser()},
+  remote:{title:'远程指挥台',content:'remoteContent',sub:'手机配对、监听范围与远程审批',render:()=>renderRemote()},
   workspace:{title:'工作区',content:'workspaceContent',sub:'当前工作目录、顶层文件、修改快照与工作区分组',render:()=>renderWorkspace()},
   knowledge:{title:'资料库与研究',content:'knowledgeContent',extra:['researchContent'],sub:'本机资料库文档与后台研究报告',render:()=>{renderKnowledge();renderResearch()}},
   sessions:{title:'会话与比较',content:'sessionManagerContent',extra:['compareContent'],sub:'已归档会话管理与两个会话的并列比较',render:()=>{renderSessionManager();renderCompare()}},
   extensions:{title:'扩展与插件',content:'extensionsContent',sub:'技能、子代理、MCP 连接与插件；与图标轨共用同一页面',render:()=>renderExtensions()},
   usage:{title:'预算与单价',content:'budgetContent',sub:'花费上限、单价与子代理超时',save:true,render:()=>{ensureToolSection('budgetContent').innerHTML=settingsBudgetHTML()}},
-  network:{title:'网络、更新与通知',content:'networkContent',extra:['noticesContent'],sub:'代理、证书、更新源与通知',save:true,render:()=>{ensureToolSection('networkContent').innerHTML=settingsNetworkHTML();renderNotices()}},
+  network:{title:'网络与通知',content:'networkContent',extra:['noticesContent'],sub:'代理、证书与通知',save:true,render:()=>{ensureToolSection('networkContent').innerHTML=settingsNetworkHTML();renderNotices()}},
   diagnostics:{title:'诊断与关于',content:'diagnosticsContent',extra:['toolsContent'],sub:'离线自检、版本与配置文件',render:()=>{ensureToolSection('toolsContent').innerHTML=settingsToolsHTML();renderDiagnosticIntro()}}
 };
 // 旧入口名 → 合并后的页面；openSettingsTab / showView 仍接受旧名字。
-const SETTINGS_ALIASES={auto:'perm',remote:'browser',research:'knowledge',compare:'sessions',budget:'usage',notices:'network',tools:'diagnostics'};
+const SETTINGS_ALIASES={auto:'perm',research:'knowledge',compare:'sessions',budget:'usage',notices:'network',tools:'diagnostics'};
 const SETTINGS_TITLES={model:'模型与端点',look:'外观与交互'};
 const SETTINGS_SUBS={
   model:'多个端点、API Key、模型与生成参数',
@@ -1908,6 +1909,9 @@ function providerChanged(){
   if($('s_base'))$('s_base').value=p.base_url||'';
   if($('s_model'))$('s_model').value=p.model||'';
   if($('s_noauth'))$('s_noauth').checked=!!p.no_auth;
+  // 表单跟着所选端点走：标题、Key 占位符都要同步，避免“卡片说已配置、输入框说未配置”。
+  if($('s_editProvName'))$('s_editProvName').textContent=p.name||p.id;
+  if($('s_key'))$('s_key').placeholder=p.no_auth?'当前提供方免鉴权，可留空':(p.has_key?'已配置；留空保持，填写覆盖':'尚未配置');
   populateSettingsModels();updateModelAutoHints();
 }
 // 端点卡片：点主体切换编辑对象；测试 / 拉取 / 删除各自独立，避免嵌套按钮。
@@ -1999,7 +2003,7 @@ function settingsModelHTML(){
     setBlockRowHTML('已保存的端点',`<div class="prov-list" id="provList">${provCards}</div>`,'支持内网网关、Ollama、vLLM、LM Studio 等 OpenAI 兼容服务；点卡片切换编辑对象，保存后生效。'),
     setRowHTML('',`<button type="button" class="primary" data-onclick="openProviderModal()">新增端点</button><input type="hidden" id="s_provider" value="${esc(p.provider_id||'')}">`)
   ]);
-  const endpoint=setGroupHTML('端点与模型接入',[
+  const endpoint=setGroupHTML(`端点与模型接入 <small>当前编辑：<span id="s_editProvName">${esc(curProv.name||'未选择')}</span></small>`,[
     setRowHTML('API Key',`<div class="srow"><input id="s_key" type="password" autocomplete="off" class="flex1" placeholder="${noAuth?'当前提供方免鉴权，可留空':(p.has_key?'已配置；留空保持，填写覆盖':'尚未配置')}"><button type="button" id="s_keyToggle" data-onclick="toggleKeyVisible()">显示</button></div><div class="srow mt10"><label class="check p0"><input id="s_noauth" type="checkbox" ${noAuth?'checked':''}>无需 API Key</label></div>`,'内网免密网关或本地模型可勾选无需 Key；已保存的 Key 留空不变、填写即覆盖。'),
     setRowHTML('Base URL',`<div class="srow"><input id="s_base" class="flex1" value="${esc(p.base_url)}" placeholder="https://api.example.com/v1" data-oninput="modelInputChanged()"><button type="button" id="s_doctorBtn" data-onclick="runEndpointDoctor()">测试连接</button></div><div id="s_doctorOut" class="diag-out mt10" hidden></div>`),
     setBlockRowHTML('模型 ID',`<div class="srow"><input id="s_model" value="${esc(p.model)}" placeholder="模型 ID" class="flex1" data-oninput="modelInputChanged()"><button data-onclick="refreshModelsUI()">拉取模型</button></div><input id="s_modelFilter" class="mt10" type="search" autocomplete="off" placeholder="过滤已获取的模型 ID…" data-oninput="filterModelsUI()"><select id="s_modelList" class="mt10" title="已获取的模型：选择即可填入模型 ID" data-onchange="settingsModelSelected()"></select><div id="s_modelCatalog" class="help mt10"></div>`,'可从端点的 /models 拉取列表；下拉选择会填入上方模型 ID，仍可手输自定义 ID。'),
@@ -2718,9 +2722,9 @@ function renderAutomationData(a){
   const watchPanel=`<div class="settings-card"><h2>目录守护 <small>${esc(a.watch_err||'')}</small></h2><div class="sgrid"><div class="sfield"><label>目录</label><div class="srow"><input id="watchPath" class="flex1" placeholder="要守护的本地目录"><button data-onclick="pickWatchDir()">选择</button></div></div><div class="sfield"><label>文件过滤（可空）</label><input id="watchPatterns" placeholder="*.go, src/**"></div></div><div class="sfield mt10"><label>提示词</label><textarea id="watchPrompt" rows="2" placeholder="目录有变化后要做什么"></textarea></div><div class="settings-actions mt10"><button class="primary" data-onclick="addWatchForm()">添加守护规则</button></div><div class="table-wrap mt12"><table class="usage-table"><thead><tr><th>目录</th><th>提示</th><th>状态</th><th>触发</th><th>操作</th></tr></thead><tbody>${watch}</tbody></table></div></div>`;
   const runsPanel=`<div class="settings-card"><h2>最近运行 <small>${a.busy?'有任务运行中':'空闲'}</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>时间</th><th>来源</th><th>任务</th><th>状态</th><th>耗时</th><th>操作</th></tr></thead><tbody>${runs}</tbody></table></div></div><div class="settings-card"><h2>任务队列</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>任务</th><th>来源</th><th>入队</th><th>备注</th><th>操作</th></tr></thead><tbody>${queue}</tbody></table></div><div class="settings-actions mt10" ><button data-onclick="autoAction('clearQueue')">清空队列</button></div></div><div class="settings-card"><h2>后台任务</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>命令</th><th>状态</th><th>开始</th><th>备注</th><th>操作</th></tr></thead><tbody>${bg}</tbody></table></div></div>`;
   const schedN=(a.schedules||[]).length,watchN=(a.watches||[]).length,runN=(a.runs||[]).length;
-  c.innerHTML=`<div class="settings-card"><div class="auto-browser-bar"><div><h2>内网浏览器状态 <span class="status-pill ${br.enabled?'is-ok':'is-muted'}">${esc(brState)}</span></h2><p class="help">${esc(brHint)}</p></div><div class="settings-actions"><button type="button" class="primary" data-onclick="openAutomationBrowserLogin()">登录内网</button><button type="button" class="ghost" data-onclick="setAutoSubTab('browser')">浏览器设置</button></div></div></div><div class="seg-tabs" role="tablist" aria-label="自动化分区"><button type="button" class="seg-tab ${autoSubTab==='sched'?'active':''}" role="tab" data-auto-tab="sched" data-onclick="setAutoSubTab('sched')">定时任务<span class="seg-badge">${schedN}</span></button><button type="button" class="seg-tab ${autoSubTab==='watch'?'active':''}" role="tab" data-auto-tab="watch" data-onclick="setAutoSubTab('watch')">目录守护<span class="seg-badge">${watchN}</span></button><button type="button" class="seg-tab ${autoSubTab==='runs'?'active':''}" role="tab" data-auto-tab="runs" data-onclick="setAutoSubTab('runs')">运行记录与队列<span class="seg-badge">${runN}</span></button><button type="button" class="seg-tab ${autoSubTab==='browser'?'active':''}" role="tab" data-auto-tab="browser" data-onclick="setAutoSubTab('browser')">内网浏览器</button></div><div class="auto-panel" data-auto-panel="sched" ${autoSubTab!=='sched'?'hidden':''}>${schedPanel}</div><div class="auto-panel" data-auto-panel="watch" ${autoSubTab!=='watch'?'hidden':''}>${watchPanel}</div><div class="auto-panel" data-auto-panel="runs" ${autoSubTab!=='runs'?'hidden':''}>${runsPanel}</div><div class="auto-panel" data-auto-panel="browser" ${autoSubTab!=='browser'?'hidden':''}><div id="browserContent"></div><div id="remoteContent"></div></div>`;
+  c.innerHTML=`<div class="settings-card"><div class="auto-browser-bar"><div><h2>内网浏览器状态 <span class="status-pill ${br.enabled?'is-ok':'is-muted'}">${esc(brState)}</span></h2><p class="help">${esc(brHint)}</p></div><div class="settings-actions"><button type="button" class="primary" data-onclick="openAutomationBrowserLogin()">登录内网</button><button type="button" class="ghost" data-onclick="setAutoSubTab('browser')">浏览器设置</button></div></div></div><div class="seg-tabs" role="tablist" aria-label="自动化分区"><button type="button" class="seg-tab ${autoSubTab==='sched'?'active':''}" role="tab" data-auto-tab="sched" data-onclick="setAutoSubTab('sched')">定时任务<span class="seg-badge">${schedN}</span></button><button type="button" class="seg-tab ${autoSubTab==='watch'?'active':''}" role="tab" data-auto-tab="watch" data-onclick="setAutoSubTab('watch')">目录守护<span class="seg-badge">${watchN}</span></button><button type="button" class="seg-tab ${autoSubTab==='runs'?'active':''}" role="tab" data-auto-tab="runs" data-onclick="setAutoSubTab('runs')">运行记录与队列<span class="seg-badge">${runN}</span></button><button type="button" class="seg-tab ${autoSubTab==='browser'?'active':''}" role="tab" data-auto-tab="browser" data-onclick="setAutoSubTab('browser')">内网浏览器</button></div><div class="auto-panel" data-auto-panel="sched" ${autoSubTab!=='sched'?'hidden':''}>${schedPanel}</div><div class="auto-panel" data-auto-panel="watch" ${autoSubTab!=='watch'?'hidden':''}>${watchPanel}</div><div class="auto-panel" data-auto-panel="runs" ${autoSubTab!=='runs'?'hidden':''}>${runsPanel}</div><div class="auto-panel" data-auto-panel="browser" ${autoSubTab!=='browser'?'hidden':''}><div id="browserContent"></div></div>`;
   setMsgTo('automationMsg','');
-  renderBrowser();renderRemote();
+  renderBrowser();
 }
 function schedBuilderChanged(){
   const kind=($('schedKind')&&$('schedKind').value)||'weekly';
@@ -2753,7 +2757,19 @@ async function openAutomationBrowserLogin(){
   try{await window.browserLogin('');showToast('已打开内网登录窗口；登录完成后关闭该窗口即可')}
   catch(e){setMsgTo('automationMsg','打开登录窗口失败：'+e,'bad')}
 }
-async function renderAutomation(){const c=$('automationContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取自动化状态…</div>';try{renderAutomationData(await window.automation()||{})}catch(e){c.innerHTML='<div class="settings-card"><h2>自动化读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
+async function renderAutomation(){
+  const c=$('automationContent');if(!c)return;
+  c.innerHTML='<div class="settings-card">正在读取自动化状态…</div>';
+  try{
+    renderAutomationData(await window.automation()||{});
+    // 后台任务失败明细属于自动化：并入「运行记录与队列」面板，不再散落在设置页。
+    try{
+      const n=await window.notices()||{};
+      const panel=document.querySelector('#automationContent .auto-panel[data-auto-panel="runs"]');
+      if(panel){const box=document.createElement('div');box.innerHTML=taskFailCardHTML(n.task_failures||[]);while(box.firstChild)panel.appendChild(box.firstChild)}
+    }catch(e){}
+  }catch(e){c.innerHTML='<div class="settings-card"><h2>自动化读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
+}
 async function autoAction(name,id,on){try{let a;if(name==='toggleSchedule'||name==='toggleWatch')a=await window[name](id,!!on);else if(name==='clearQueue')a=await window.clearQueue();else a=await window[name](id);renderAutomationData(a||{})}catch(e){setMsgTo('automationMsg','操作失败：'+e,'bad')}}
 async function addScheduleForm(){
   const spec=($('schedSpec')&&$('schedSpec').value||'').trim();
@@ -3229,9 +3245,9 @@ async function toggleSkillUI(name,enabled){
 }
 function taskFailCardHTML(list){
   const rows=(list||[]).map(t=>`<tr><td>${esc(t.started)}</td><td>${esc(t.title)}</td><td>${esc(taskStatusLabel(t.status))}</td><td>${esc(t.error||'')}</td></tr>`).join('')||'<tr><td colspan="4" class="txt-muted">没有失败的后台任务。</td></tr>';
-  return `<div class="settings-card"><h2>后台任务失败</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>时间</th><th>任务</th><th>状态</th><th>原因</th></tr></thead><tbody>${rows}</tbody></table></div><div class="settings-actions mt10"><button data-onclick="openSheet('automation')">打开自动化</button></div></div>`;
+  return `<div class="settings-card"><h2>后台任务失败</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>时间</th><th>任务</th><th>状态</th><th>原因</th></tr></thead><tbody>${rows}</tbody></table></div><div class="settings-actions mt10"><button data-onclick="renderAutomation()">刷新</button></div></div>`;
 }
-async function renderNotices(){const c=sectionTarget('noticesContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取通知…</div>';try{const n=await window.notices()||{};const crashes=(n.crashes||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${fmtNum(x.size)} B</td><td>${esc(x.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">没有异常报告。</td></tr>';c.innerHTML=`<div class="settings-card"><h2>启动与配置</h2>${n.startup?`<p class="help txt-bad" >${esc(n.startup)}</p>`:'<p class="help">没有未处理的启动恢复提示。</p>'}${n.config_error?`<p class="help txt-bad" >配置错误：${esc(n.config_error)}</p>`:''}</div>${taskFailCardHTML(n.task_failures||[])}<div class="settings-card"><h2>异常报告</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>文件</th><th>大小</th><th>时间</th></tr></thead><tbody>${crashes}</tbody></table></div><div class="settings-actions mt10" ><button class="primary" data-onclick="exportDiagnosticsUI()">导出诊断包</button><label class="check"><input id="diagDump" type="checkbox" checked>包含 minidump（可能含内存片段）</label><button data-onclick="openKnown('crash')">打开报告目录</button><button data-onclick="openKnown('logs')">打开日志</button></div><p id="noticesMsg" class="settings-foot"></p></div>`;setMsgTo('noticesMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>通知读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}async function exportDiagnosticsUI(){const dump=!!($('diagDump')&&$('diagDump').checked);setMsgTo('noticesMsg','正在导出诊断包…');try{const p=await window.exportDiagnostics(dump);setMsgTo('noticesMsg','已导出：'+p+'（已打开所在目录）','ok')}catch(e){setMsgTo('noticesMsg','导出失败：'+e,'bad')}}
+async function renderNotices(){const c=sectionTarget('noticesContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取通知…</div>';try{const n=await window.notices()||{};const crashes=(n.crashes||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${fmtNum(x.size)} B</td><td>${esc(x.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">没有异常报告。</td></tr>';c.innerHTML=`<div class="settings-card"><h2>启动与配置</h2>${n.startup?`<p class="help txt-bad" >${esc(n.startup)}</p>`:'<p class="help">没有未处理的启动恢复提示。</p>'}${n.config_error?`<p class="help txt-bad" >配置错误：${esc(n.config_error)}</p>`:''}</div><div class="settings-card"><h2>异常报告</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>文件</th><th>大小</th><th>时间</th></tr></thead><tbody>${crashes}</tbody></table></div><div class="settings-actions mt10" ><button class="primary" data-onclick="exportDiagnosticsUI()">导出诊断包</button><label class="check"><input id="diagDump" type="checkbox" checked>包含 minidump（可能含内存片段）</label><button data-onclick="openKnown('crash')">打开报告目录</button><button data-onclick="openKnown('logs')">打开日志</button></div><p id="noticesMsg" class="settings-foot"></p></div>`;setMsgTo('noticesMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>通知读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}async function exportDiagnosticsUI(){const dump=!!($('diagDump')&&$('diagDump').checked);setMsgTo('noticesMsg','正在导出诊断包…');try{const p=await window.exportDiagnostics(dump);setMsgTo('noticesMsg','已导出：'+p+'（已打开所在目录）','ok')}catch(e){setMsgTo('noticesMsg','导出失败：'+e,'bad')}}
 function updateCardHTML(){
   const u=updateInfo||{},p=appSettings||{};
   const repo=String(p.update_repo||'').trim()||'MC5lan/WIN7Harness';
@@ -4368,7 +4384,7 @@ function paletteCommands(){
     {label:'浏览器自动化',hint:'内网抓取 / 登录态 / 白名单',group:'工作台',run:()=>openSettingsTab('browser')},
     {label:'设置 · 模型与端点',hint:'端点 / Key / 模型',group:'系统设置',run:()=>openSettingsTab('model')},
     {label:'设置 · 外观与交互',hint:'主题 / 字号',group:'系统设置',run:()=>openSettingsTab('look')},
-    {label:'设置 · 权限与自动化',hint:'审批 / 沙箱 / 钩子',group:'系统设置',run:()=>openSettingsTab('perm')},
+    {label:'设置 · 权限与执行',hint:'审批 / 沙箱 / 钩子',group:'系统设置',run:()=>openSettingsTab('perm')},
     {label:'设置 · 网络与通知',hint:'代理 / 证书',group:'系统设置',run:()=>openSettingsTab('network')},
     {label:'设置 · 预算与单价',hint:'价格 / 预算',group:'系统设置',run:()=>openSettingsTab('budget')},
     {label:'自检与诊断',hint:'离线自检 / 关于',group:'系统设置',run:()=>openSettingsTab('diagnostics')},
