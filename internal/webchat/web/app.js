@@ -2695,7 +2695,7 @@ function statusPillText(text){
   else if(/启用|已连接|正常|成功|完成|已安装|可安装|有效|就绪|已结束|空闲/.test(t))cls='is-ok';
   return `<span class="status-pill ${cls}">${esc(t)}</span>`;
 }
-function setAutoSubTab(v){autoSubTab=(v==='watch'||v==='runs')?v:'sched';applyAutoSubTab()}
+function setAutoSubTab(v){autoSubTab=(v==='watch'||v==='runs'||v==='browser')?v:'sched';applyAutoSubTab()}
 function applyAutoSubTab(){
   document.querySelectorAll('#automationContent .auto-panel[data-auto-panel]').forEach(p=>{p.hidden=p.getAttribute('data-auto-panel')!==autoSubTab});
   document.querySelectorAll('#automationContent .seg-tab[data-auto-tab]').forEach(b=>{
