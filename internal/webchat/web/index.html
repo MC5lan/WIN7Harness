@@ -36,6 +36,8 @@
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.5 17.5h11l-1.4-2.2V10a4.1 4.1 0 0 0-8.2 0v5.3z"/><path d="M10 20h4"/></symbol>
     <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h10M9 12h10M9 18h10"/><path d="M4.5 6h.1M4.5 12h.1M4.5 18h.1"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="18.5" cy="12" r="1.1"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4.5H4.5V9M15 4.5h4.5V9M9 19.5H4.5V15M15 19.5h4.5V15"/></symbol>
+    <symbol id="i-contract" viewBox="0 0 24 24"><path d="M4.5 9H9V4.5M19.5 9H15V4.5M4.5 15H9v4.5M19.5 15H15v4.5"/></symbol>
     <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4.5" y="7.5" width="15" height="11" rx="2.6"/><path d="M12 4v3.5M8.8 12.2v.1M15.2 12.2v.1M9.8 15.6h4.4"/></symbol>
     <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7.4 10.2l2.3 2-2.3 2M12.4 14.2h4.2"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3.8h7.6L18 8.2v12H6z"/><path d="M13.6 3.8v4.4H18"/><path d="M9 13h6M9 16.4h4"/></symbol>
@@ -114,6 +116,7 @@
       <button class="cmdbtn" data-onclick="openPalette()" title="命令/跳转（Ctrl+K）" aria-label="命令/跳转（Ctrl+K）"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg><span class="cmdlabel">命令/跳转</span><kbd>Ctrl+K</kbd></button>
       <button class="iconbtn taskbtn" id="taskBtn" data-onclick="toggleTaskPanel()" title="任务看板" aria-label="任务看板"><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg><span class="taskbadge" id="taskBadge" hidden></span></button>
       <button class="iconbtn bellbtn" id="bellBtn" data-onclick="toggleNotices()" title="通知" aria-label="通知"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span class="bellbadge" id="bellBadge" hidden></span></button>
+      <button class="iconbtn fsbtn" id="fsBtn" data-onclick="toggleFullscreen()" title="全屏（F11）" aria-label="全屏"><svg class="ico" aria-hidden="true"><use href="#i-expand"/></svg></button>
     </div>
     <div class="notice-scrim" id="noticeScrim" hidden></div>
     <div class="noticepop" id="noticePop" hidden></div>
