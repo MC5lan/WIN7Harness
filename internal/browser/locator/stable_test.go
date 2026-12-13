@@ -9,10 +9,14 @@ import (
 // autoIDRe 匹配框架自动生成的 id（React useId、MUI、Ant Design 等常见形态）。
 var autoIDRe = regexp.MustCompile(`^(?::r[0-9a-z]+:?|react-select-[0-9]+|mui-[0-9]+|[0-9]+|ext-[a-z]?[0-9]+|ember[0-9]+|__[A-Za-z0-9_-]+)$`)
 
+// maxStructuralPathDepth 是结构路径的段数上限。现实页面很少超过几十层；
+// 超限时返回空串，由调用方 fail closed，绝不返回截断路径。
+const maxStructuralPathDepth = 64
+
 // StableSelector 生成"优先稳定属性、其次结构路径"的选择器（SPEC-026 技术说明）。
 //
 // 规则：data-testid > id（排除自动生成）> name > aria-label > 结构路径
-// （tag:nth-of-type 组合，最多 4 段）。无法生成稳定选择器时返回空串，
+// （tag:nth-of-type 组合，最多 64 段）。无法生成稳定选择器时返回空串，
 // 调用方退回"编号 + 结构校验"。
 func StableSelector(n *Node) string {
 	if n == nil {
@@ -30,8 +34,8 @@ func StableSelector(n *Node) string {
 	if v := n.Attr("aria-label"); v != "" {
 		return escapeCSSTag(n.Tag) + "[aria-label=" + quoteAttr(v) + "]"
 	}
-	segs := structuralPath(n, 4)
-	if len(segs) == 0 || len(segs) > 4 {
+	segs := structuralPath(n, maxStructuralPathDepth)
+	if len(segs) == 0 {
 		return ""
 	}
 	return strings.Join(segs, " > ")
@@ -41,10 +45,13 @@ func StableSelector(n *Node) string {
 func structuralPath(n *Node, max int) []string {
 	var rev []string
 	cur := n
-	for cur != nil && len(rev) < max+1 {
+	for cur != nil {
 		parent := parentOf(cur)
 		if parent == nil {
 			break
+		}
+		if len(rev) >= max {
+			return nil
 		}
 		idx := 0
 		for _, sib := range parent.Children {
@@ -57,9 +64,6 @@ func structuralPath(n *Node, max int) []string {
 		}
 		rev = append(rev, fmt.Sprintf("%s:nth-of-type(%d)", escapeCSSTag(cur.Tag), idx))
 		cur = parent
-	}
-	if len(rev) > max {
-		return nil
 	}
 	// 反转为从根到叶。
 	out := make([]string, len(rev))

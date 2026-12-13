@@ -34,24 +34,26 @@ var ErrChromium109NotFound = chromium.ErrNotFound
 
 // Status 描述浏览器自动化当前的配置与运行态。
 type Status struct {
-	Enabled             bool     `json:"enabled"`
-	Running             bool     `json:"running"`
-	LoginOpen           bool     `json:"login_open"`
-	Engine              string   `json:"engine"`
-	EngineDetected      string   `json:"engine_detected"`
-	ExecutablePath      string   `json:"executable_path"`
-	CDPURL              string   `json:"cdp_url"`
-	Mode                string   `json:"mode"`
-	BlockPostInReadOnly bool     `json:"block_post_in_readonly"`
-	AllowedHosts        []string `json:"allowed_hosts"`
-	IgnoreCertErrors    bool     `json:"ignore_cert_errors"`
-	ScreenshotDefault   bool     `json:"screenshot_default"`
-	IdleTimeoutSec      int      `json:"idle_timeout_sec"`
-	ProfileDir          string   `json:"profile_dir"`
-	ProfileExists       bool     `json:"profile_exists"`
-	LastURL             string   `json:"last_url"`
-	LastError           string   `json:"last_error"`
-	LastBlockedHost     string   `json:"last_blocked_host,omitempty"`
+	Enabled                bool     `json:"enabled"`
+	Running                bool     `json:"running"`
+	LoginOpen              bool     `json:"login_open"`
+	Engine                 string   `json:"engine"`
+	EngineDetected         string   `json:"engine_detected"`
+	ExecutablePath         string   `json:"executable_path"`
+	CDPURL                 string   `json:"cdp_url"`
+	Mode                   string   `json:"mode"`
+	BlockPostInReadOnly    bool     `json:"block_post_in_readonly"`
+	AllowedHosts           []string `json:"allowed_hosts"`
+	IgnoreCertErrors       bool     `json:"ignore_cert_errors"`
+	ScreenshotDefault      bool     `json:"screenshot_default"`
+	IdleTimeoutSec         int      `json:"idle_timeout_sec"`
+	ArtifactsDir           string   `json:"artifacts_dir"`
+	ArtifactsRetentionDays int      `json:"artifacts_retention_days"`
+	ProfileDir             string   `json:"profile_dir"`
+	ProfileExists          bool     `json:"profile_exists"`
+	LastURL                string   `json:"last_url"`
+	LastError              string   `json:"last_error"`
+	LastBlockedHost        string   `json:"last_blocked_host,omitempty"`
 }
 
 // PreviewResult 是「试抓页面结构」返回给 UI 的轻量结构化摘要（不消耗模型 Token）。
@@ -132,6 +134,8 @@ type Manager struct {
 	coreMu      sync.Mutex
 	coreEngine  *page.Engine
 	coreBaseURL string
+	// coreOpts 是创建 coreEngine 时的选项；产物目录/保留天数变化时必须重建。
+	coreOpts pwcore.EngineOptions
 
 	// guard* 是只读/白名单守卫的实时配置，独立锁保护。
 	// guard 回调在页面加载/发请求时被调用，不能去抢 m.mu（管理器锁）。
@@ -264,24 +268,26 @@ func (m *Manager) Status(cfg core.BrowserConfig) Status {
 	}
 
 	return Status{
-		Enabled:             cfg.Enabled,
-		Running:             m.conn != nil && m.conn.Alive(),
-		LoginOpen:           m.loginProc != nil && m.loginProc.Alive(),
-		Engine:              cfg.Engine,
-		EngineDetected:      detectEngineLabel(cfg),
-		ExecutablePath:      cfg.ExecutablePath,
-		CDPURL:              cfg.CDPURL,
-		Mode:                cfg.Mode,
-		BlockPostInReadOnly: cfg.BlockPostInReadOnly,
-		AllowedHosts:        append([]string(nil), cfg.AllowedHosts...),
-		IgnoreCertErrors:    cfg.IgnoreCertErrors,
-		ScreenshotDefault:   cfg.ScreenshotDefault,
-		IdleTimeoutSec:      cfg.IdleTimeoutSec,
-		ProfileDir:          profileDir,
-		ProfileExists:       profileExists,
-		LastURL:             m.lastURL,
-		LastError:           m.lastError,
-		LastBlockedHost:     m.lastBlockedHost,
+		Enabled:                cfg.Enabled,
+		Running:                m.conn != nil && m.conn.Alive(),
+		LoginOpen:              m.loginProc != nil && m.loginProc.Alive(),
+		Engine:                 cfg.Engine,
+		EngineDetected:         detectEngineLabel(cfg),
+		ExecutablePath:         cfg.ExecutablePath,
+		CDPURL:                 cfg.CDPURL,
+		Mode:                   cfg.Mode,
+		BlockPostInReadOnly:    cfg.BlockPostInReadOnly,
+		AllowedHosts:           append([]string(nil), cfg.AllowedHosts...),
+		IgnoreCertErrors:       cfg.IgnoreCertErrors,
+		ScreenshotDefault:      cfg.ScreenshotDefault,
+		IdleTimeoutSec:         cfg.IdleTimeoutSec,
+		ArtifactsDir:           cfg.ArtifactsDir,
+		ArtifactsRetentionDays: cfg.ArtifactsRetentionDays,
+		ProfileDir:             profileDir,
+		ProfileExists:          profileExists,
+		LastURL:                m.lastURL,
+		LastError:              m.lastError,
+		LastBlockedHost:        m.lastBlockedHost,
 	}
 }
 
@@ -655,7 +661,9 @@ func (m *Manager) InspectTarget(ctx context.Context, cfg core.BrowserConfig, req
 		}
 		if el.Tag == "" {
 			if req.ElementID > 0 {
-				return ElementInfo{}, false, fmt.Errorf("未找到元素编号 #%d（页面可能已刷新，请先调用 browser_observe 重新获取元素列表）", req.ElementID)
+				pe := pwcore.NewDetached("inspect", fmt.Sprintf("#%d", req.ElementID), "未找到元素编号（页面可能已刷新，请先调用 browser_observe 重新获取元素列表）")
+				pe.Hint = "先 browser_observe 重新获取元素列表，或改用 selector"
+				return ElementInfo{}, false, pe
 			}
 			return ElementInfo{}, false, nil
 		}

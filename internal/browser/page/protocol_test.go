@@ -312,6 +312,53 @@ func TestProtocolTypeUsesKeyEvents(t *testing.T) {
 	}
 }
 
+// SPEC-026：旧 browser_act select 必须一次 selectOption 完成单遍历匹配，
+// 不能退化成 label/value 多轮试探。
+func TestProtocolLegacySelectUsesSinglePass(t *testing.T) {
+	p, conn := newProtoPage(t, core.EngineOptions{})
+	if err := p.Locator("#a").(*Locator).SelectLegacyText(context.Background(), "京", core.ActionOptions{}); err != nil {
+		t.Fatalf("SelectLegacyText: %v", err)
+	}
+	var selects []string
+	var findAll int
+	for _, call := range conn.callsBy("Runtime.evaluate") {
+		expr, _ := call.Params["expression"].(string)
+		if strings.Contains(expr, "__w7h_sel.selectOption") {
+			selects = append(selects, expr)
+		}
+		if strings.Contains(expr, "__w7h_sel.findAll") {
+			findAll++
+		}
+	}
+	if len(selects) != 1 {
+		t.Fatalf("selectOption 调用 %d 次，期望 1 次：%+v", len(selects), selects)
+	}
+	if !strings.Contains(selects[0], `"legacy"`) || !strings.Contains(selects[0], `"京"`) {
+		t.Fatalf("selectOption 未使用 legacy 单遍历参数：%s", selects[0])
+	}
+	if findAll == 0 {
+		t.Fatal("legacy select 绕过了 Locator 定位链")
+	}
+}
+
+// SPEC-021 严格模式同样约束 legacy select：多匹配时不得执行 selectOption。
+func TestProtocolLegacySelectStrictMode(t *testing.T) {
+	p, conn := newProtoPage(t, core.EngineOptions{})
+	conn.mu.Lock()
+	conn.matches = []map[string]interface{}{protoMatch(conn.rect), protoMatch(conn.rect)}
+	conn.mu.Unlock()
+	err := p.Locator("#a").(*Locator).SelectLegacyText(context.Background(), "京", core.ActionOptions{})
+	if !core.IsCode(err, core.CodeStrictMode) {
+		t.Fatalf("多匹配应报 strict_mode_violation，实际 %v", err)
+	}
+	for _, call := range conn.callsBy("Runtime.evaluate") {
+		expr, _ := call.Params["expression"].(string)
+		if strings.Contains(expr, "__w7h_sel.selectOption") {
+			t.Fatalf("严格模式失败后不应执行 selectOption：%s", expr)
+		}
+	}
+}
+
 // guardProtoConn 记录 Page 安装的守卫策略，用于验证策略是"每次读取"而非启动快照。
 type guardProtoConn struct {
 	*protoConn
