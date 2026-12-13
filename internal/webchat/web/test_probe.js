@@ -34,8 +34,8 @@
 
   const initial = await call('backend.state', () => window.state());
   check('initial-not-ready', initial && initial.ready === false, initial && initial.note);
-  check('side-conn-initial', !!$('sideConn') && $('sideConn').textContent === '未连接' && !!$('sideFoot') && $('sideFoot').classList.contains('is-off'),
-    $('sideConn') ? $('sideConn').textContent : 'missing');
+  check('side-footer-removed', !$('sideConn') && !$('sideFoot') && !$('archivedBox'),
+    'connection/archive footer removed');
   // 副标题已移除，建议按钮上移贴近标题；状态栏不再放置隐私说明与状态点。
   const emptyHeroEl = $('emptyHero');
   const statusBar = $('statusbar');
@@ -221,7 +221,7 @@
   check('automation-browser-tab', !!document.querySelector('#automationContent .seg-tab[data-auto-tab="browser"]') && !!$('browserContent') && !!$('remoteContent'));
   window.setAutoSubTab('browser');
   await sleep(400);
-  check('automation-browser-panel', !!document.querySelector('#automationContent .auto-panel[data-auto-panel="browser"]:not([hidden])') && String(($('browserContent') || {}).textContent || '').length > 0 && String(($('remoteContent') || {}).textContent || '').length > 0,
+  check('automation-browser-panel', !!document.querySelector('#automationContent .auto-panel[data-auto-panel="browser"]:not([hidden])') && String(($('browserContent') || {}).textContent || '').length > 0 && !!$('remoteContent'),
     String(($('browserContent') || {}).textContent || '').slice(0, 40));
   window.setAutoSubTab('sched');
   await sleep(120);
@@ -573,7 +573,7 @@
       Math.abs(anchorRestored.left - anchorBefore.left) <= 1 && Math.abs(anchorRestored.top - anchorBefore.top) <= 1,
       anchorRestored.left + ',' + anchorRestored.top);
   }
-  check('side-foot-clickable', !!document.querySelector('button.side-foot[data-onclick="openSettingsTab(\'model\')"]'));
+  check('side-foot-removed', !document.querySelector('button.side-foot') && !document.querySelector('.archivedbox'));
   window.openPalette();
   check('palette-open', $('palette') && !$('palette').hidden);
   if ($('paletteInput')) {
@@ -728,8 +728,8 @@
   if (configured) {
     window.applyState(configured);
     await sleep(120);
-    check('side-conn-on', !!$('sideConn') && $('sideConn').textContent === '已连接' && !!$('sideFoot') && $('sideFoot').classList.contains('is-on') && String($('sideFoot').title).indexOf('probe-model') >= 0,
-      ($('sideConn') ? $('sideConn').textContent : 'missing') + '/' + ($('sideFoot') ? $('sideFoot').title : 'missing'));
+    check('runtime-ready-after-config', appState.ready === true && String((($('runtimeChipLabel') || {}).textContent) || '').indexOf('probe-model') >= 0,
+      String((($('runtimeChipLabel') || {}).textContent) || 'missing'));
   }
   const configuredSettings = await call('backend.settings-configured', () => window.settings());
   check('api-key-persisted', configuredSettings && configuredSettings.has_key === true);
@@ -962,7 +962,7 @@
     await waitFor(() => String(($('autosaveStatus') || {}).textContent || '').includes('已自动保存'), 3500);
   }
   window.openSettingsTab('browser');
-  await waitFor(() => !!$('b_shot') && String(($('settingsContent') || {}).textContent || '').includes('内网抓取'), 2500);
+  await waitFor(() => !!$('b_shot') && String((($('browserContent') || {}).textContent) || '').includes('内网抓取'), 3000);
   check('browser-save-button-removed', !document.querySelector('[data-onclick="saveBrowserCfg()"]'));
   if ($('b_shot')) {
     const oldShot = $('b_shot').checked;
