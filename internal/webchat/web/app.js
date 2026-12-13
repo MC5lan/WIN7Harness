@@ -115,10 +115,10 @@ let taskTimer=null, taskPanelOpen=false, taskData=null, taskPollCounter=0, lastS
 let researchReports=[], currentResearchID='', researchPoll=null;
 let confirmResolve=null, currentRunID='', currentRunRaw='', runShowRaw=false;
 let usageMode='session', usageCurrency=lsGet('win7h.usage.currency')||'usd', usageRange='30d', usageCoverage='all', usageHeatMetric='tokens', usageDay='', usageGroup='', usagePick=null, usageQuery='', usageSort='recent', usageOverviewCache=null;
-const sessionsEl=$('sessions'), archivedBox=$('archivedBox'), archivedSessionsEl=$('archivedSessions'), archivedCount=$('archivedCount'), archiveSearch=$('archiveSearch'), sessionMenu=$('sessionMenu'), sessionSearch=$('sessionSearch');
+const sessionsEl=$('sessions'), sessionMenu=$('sessionMenu'), sessionSearch=$('sessionSearch');
 const TOOL_SETTINGS={
   perm:{title:'权限与自动化',content:'permContent',extra:['autoContent'],sub:'审批模式、沙箱、权限规则、执行策略与工具钩子',save:true,render:()=>{ensureToolSection('permContent').innerHTML=settingsPermHTML();ensureToolSection('autoContent').innerHTML=settingsAutoHTML()}},
-  browser:{title:'浏览器与远程',content:'browserContent',extra:['remoteContent'],sub:'内网浏览器配置、登录态与远程指挥台',render:()=>{renderBrowser();renderRemote()}},
+  browser:{title:'浏览器',content:'browserContent',sub:'内网浏览器配置、登录态与抓取',render:()=>renderBrowser()},
   workspace:{title:'工作区',content:'workspaceContent',sub:'当前工作目录、顶层文件、修改快照与工作区分组',render:()=>renderWorkspace()},
   knowledge:{title:'资料库与研究',content:'knowledgeContent',extra:['researchContent'],sub:'本机资料库文档与后台研究报告',render:()=>{renderKnowledge();renderResearch()}},
   sessions:{title:'会话与比较',content:'sessionManagerContent',extra:['compareContent'],sub:'已归档会话管理与两个会话的并列比较',render:()=>{renderSessionManager();renderCompare()}},
@@ -137,7 +137,8 @@ const SETTINGS_SUBS={
 // 主题注册表：主力双主题（Studio Light / Studio Dark）；后续新增主题只需追加条目。
 const THEME_CATALOG=[
   {id:'light',name:'浅色 · Studio Light',desc:'极净中性灰与暖橙强调，明朗通透',primary:true,swatch:['#FFFFFF','#F4F5F7','#D97757']},
-  {id:'dark',name:'深色 · Studio Dark',desc:'纯粹石墨炭黑与暖橙强调，低噪护眼',primary:true,swatch:['#121316','#0D0E11','#E08A6B']}
+  {id:'dark',name:'深色 · Studio Dark',desc:'纯粹石墨炭黑与暖橙强调，低噪护眼',primary:true,swatch:['#121316','#0D0E11','#E08A6B']},
+  {id:'hc',name:'高对比',desc:'纯黑底与高对比描边，兼容保留',primary:false,swatch:['#000000','#0A0A0A','#FF9E7A']}
 ];
 const THEME_NAMES={light:'浅色 · Studio Light',dark:'深色 · Studio Dark',hc:'高对比'};
 let extSubTab='market', autoSubTab='sched';
@@ -807,12 +808,11 @@ function toggleGroupCollapse(name){
 function sessionsSignature(){
   const list=appState.sessions||[];
   const sq=(sessionSearch&&sessionSearch.value||'');
-  const aq=(archiveSearch&&archiveSearch.value||'');
   const wg=((appState.workgroups&&appState.workgroups.groups)||[]).map(g=>g.name+':'+(g.workdir||'')).join(',');
   const cur=(appState.workgroups&&appState.workgroups.current)||'';
   const coll=Object.keys(collapsedGroups).filter(k=>collapsedGroups[k]).sort().join(',');
   const rows=list.map(s=>[s.id,s.title,s.updated,s.group,s.archived?1:0,s.running?1:0].join('|')).join(';');
-  return [appState.session_id,sq,aq,wg,cur,defaultGroup,coll,rows].join('\u0001');
+  return [appState.session_id,sq,wg,cur,defaultGroup,coll,rows].join('\u0001');
 }
 function renderSessions(){
   const sig=sessionsSignature();
@@ -821,10 +821,8 @@ function renderSessions(){
   const list=appState.sessions||[];
   const active=list.filter(s=>!s.archived);
   const archived=list.filter(s=>s.archived);
-  const aq=(archiveSearch&&archiveSearch.value||'').trim().toLowerCase();
   const sq=(sessionSearch&&sessionSearch.value||'').trim().toLowerCase();
   const shownActive=sq?active.filter(s=>String(s.title||'').toLowerCase().includes(sq)):active;
-  const shown=archived.filter(s=>!aq||String(s.title||'').toLowerCase().includes(aq));
   const groups=new Map();
   if(!sq){for(const g of ((appState.workgroups&&appState.workgroups.groups)||[]))if(g.name)groups.set(g.name,[])}
   for(const s of shownActive){
@@ -870,11 +868,6 @@ function renderSessions(){
   }else{
     const empty=document.createElement('div');empty.className='side-empty';empty.textContent=sq?'没有匹配的会话':'还没有会话。点上方「新会话」开始。';sessionsEl.appendChild(empty)
   }
-  archivedSessionsEl.textContent='';
-  for(const s of shown)archivedSessionsEl.appendChild(sessionRow(s,true));
-  if(aq&&shown.length===0){const empty=document.createElement('div');empty.className='archive-empty';empty.textContent='没有匹配的已归档会话';archivedSessionsEl.appendChild(empty)}
-  archivedBox.hidden=archived.length===0;
-  archivedCount.textContent=archived.length?'('+archived.length+')':'';
   renderGroupOptions(active);
   const cur=list.find(s=>s.id===appState.session_id);
   if(currentView==='chat')$('title').textContent=(cur&&cur.title)||'会话'
@@ -1229,10 +1222,6 @@ async function archiveSession(id,archived){hideSessionMenu();const before=appSta
   if(st&&st.session_id&&attachSessionID&&st.session_id!==attachSessionID)clearAttachments();
   if(st&&st.session_id)attachSessionID=st.session_id;
   appState=st||{};
-  const sideFoot=$('sideFoot'), sideConn=$('sideConn');
-  if(sideFoot){const on=!!appState.ready;sideFoot.classList.toggle('is-on',on);sideFoot.classList.toggle('is-off',!on)}
-  if(sideConn){const txt=appState.ready?'已连接':'未连接';if(sideConn.textContent!==txt)sideConn.textContent=txt}
-  if(sideFoot)sideFoot.title=(appState.model?('模型：'+appState.model+' · '):'')+(appState.ready?'已连接':'未连接')+' · 点击打开模型设置';
   if($('sideWork')){const p=String(appState.workdir||'').replace(/[\\/]+$/,'');$('sideWork').textContent=p?p.split(/[\\/]/).pop():'未设置工作区';$('sideWork').title=appState.workdir||'点击设置工作区'}
   applyPermChip();
   if(prevWD&&appState.workdir!==prevWD){contextCache=null;closeAssist()}
@@ -1353,7 +1342,7 @@ function selectThemeCard(id){
 function syncThemeCards(){
   const cur=document.body.dataset.theme||'light';
   document.querySelectorAll('.theme-card[data-theme-id]').forEach(b=>{
-    const on=cur!=='hc'&&b.getAttribute('data-theme-id')===cur;
+    const on=b.getAttribute('data-theme-id')===cur;
     b.classList.toggle('is-active',on);
     b.setAttribute('aria-pressed',on?'true':'false');
   });
@@ -1362,7 +1351,7 @@ function syncThemeCards(){
 // 之前的实现是单向锁存器，任何 input/change（包括改回原值）都会永久点亮"未保存"，
 // 这里改成真正的 diff：100%→90%→100% 归零，并且明确列出改了哪些字段。
 const SETTING_CTRL={
-  provider_id:'s_provider',base_url:'s_base',model:'s_model',work_dir:'s_workdir',api_key:'s_key',clear_key:'s_clear_key',no_auth:'s_noauth',temperature:'s_temp',max_tokens:'s_maxtok',context_window:'s_ctx',tool_profile:'s_toolprofile',prompt_cache:'s_promptcache',reasoning_effort:'s_effort',system_prompt:'s_sysprompt',max_tool_rounds:'s_maxrounds',
+  provider_id:'s_provider',base_url:'s_base',model:'s_model',work_dir:'s_workdir',api_key:'s_key',no_auth:'s_noauth',temperature:'s_temp',max_tokens:'s_maxtok',context_window:'s_ctx',tool_profile:'s_toolprofile',prompt_cache:'s_promptcache',reasoning_effort:'s_effort',system_prompt:'s_sysprompt',max_tool_rounds:'s_maxrounds',
   theme:'s_theme',font_scale:'s_fontscale',send_on_enter:'s_sendenter',show_thinking:'s_think',show_inspector:'s_insp',cost_board:'s_costboard',low_memory:'s_lowmem',reasoning_on:'s_reasoning',no_fold_tools:'s_nofold',vm_mode:'s_vmmode',disable_gpu:'s_disablegpu',diff_preview:'s_diff',
   perm_mode:'s_permmode',auto_approve:'s_autoapprove',sandbox_mode:'s_sandbox',perm_rules:'s_permrules',perm_dirs:'s_permdirs',trusted_unc:'s_trustedunc',
   proxy_mode:'s_proxymode',proxy_url:'s_proxyurl',tls_extra_ca:'s_tlsca',tls_insecure:'s_tlsinsecure',offline_mode:'s_offline',web_fetch_allow_intranet:'s_webfetch_intra',timeout_sec:'s_timeout',update_source:'s_updsource',update_repo:'s_updrepo',update_url:'s_updurl',check_update_on_start:'s_updcheck',auto_download_update:'s_updauto',remote_enabled:'s_remote',remote_port:'s_remoteport',remote_lan:'s_remotelan',remote_https:'s_remotehttps',remote_approval:'s_remoteapproval',
@@ -1370,7 +1359,7 @@ const SETTING_CTRL={
   verify_mode:'s_verify',max_sub_tasks:'s_maxtasks'
 };
 const SETTING_LABELS={
-  provider_id:'提供方',base_url:'Base URL',model:'模型 ID',work_dir:'工作目录',api_key:'API Key',clear_key:'清除 Key',no_auth:'免鉴权',temperature:'温度',max_tokens:'最大输出',context_window:'上下文窗口',tool_profile:'工具档位',prompt_cache:'提示词缓存',reasoning_effort:'思考强度',system_prompt:'系统提示词',max_tool_rounds:'最大工具轮次',
+  provider_id:'提供方',base_url:'Base URL',model:'模型 ID',work_dir:'工作目录',api_key:'API Key',no_auth:'免鉴权',temperature:'温度',max_tokens:'最大输出',context_window:'上下文窗口',tool_profile:'工具档位',prompt_cache:'提示词缓存',reasoning_effort:'思考强度',system_prompt:'系统提示词',max_tool_rounds:'最大工具轮次',
   theme:'主题',font_scale:'字号',send_on_enter:'Enter 发送',show_thinking:'显示思考',show_inspector:'检查器',cost_board:'成本看板',low_memory:'低内存',reasoning_on:'推理内容',no_fold_tools:'工具折叠',vm_mode:'虚拟机模式',disable_gpu:'禁用 GPU',diff_preview:'差异预览',
   perm_mode:'审批模式',auto_approve:'低风险自动放行',sandbox_mode:'沙箱',perm_rules:'权限规则',perm_dirs:'可写目录',trusted_unc:'UNC 前缀',
   proxy_mode:'代理',proxy_url:'代理地址',tls_extra_ca:'根证书',tls_insecure:'跳过证书校验',offline_mode:'离线模式',web_fetch_allow_intranet:'内网抓取',timeout_sec:'超时',update_source:'更新源',update_repo:'GitHub 仓库',update_url:'清单地址',check_update_on_start:'启动检查更新',auto_download_update:'自动下载更新',remote_enabled:'远程指挥台',remote_port:'远程端口',remote_lan:'局域网监听',remote_https:'远程 HTTPS',remote_approval:'远程审批',
@@ -1461,10 +1450,9 @@ function discardSettingsChanges(){
   setMsg('已丢弃未保存的修改','ok');
 }
 // ── 自动保存：防抖、串行化、敏感项确认 ──
-const ENGINE_SETTING_KEYS=new Set(['provider_id','base_url','model','api_key','clear_key','no_auth','work_dir','tool_profile','prompt_cache','system_prompt','reasoning_effort','reasoning_on','low_memory','perm_mode','auto_approve','sandbox_mode','perm_rules','perm_dirs','trusted_unc','proxy_mode','proxy_url','tls_extra_ca','tls_insecure','timeout_sec','offline_mode','web_fetch_allow_intranet','verify_mode','router_on','fast_model','max_tokens','context_window','max_tool_rounds','subagent_timeout_sec','max_sub_tasks']);
-const SENSITIVE_SETTING_IDS=new Set(['s_clear_key','s_remote','s_remote_lan','s_remotehttps','s_offline','s_disablegpu','s_tlsinsecure','s_updauto','s_autoapprove','s_sandbox']);
+const ENGINE_SETTING_KEYS=new Set(['provider_id','base_url','model','api_key','no_auth','work_dir','tool_profile','prompt_cache','system_prompt','reasoning_effort','reasoning_on','low_memory','perm_mode','auto_approve','sandbox_mode','perm_rules','perm_dirs','trusted_unc','proxy_mode','proxy_url','tls_extra_ca','tls_insecure','timeout_sec','offline_mode','web_fetch_allow_intranet','verify_mode','router_on','fast_model','max_tokens','context_window','max_tool_rounds','subagent_timeout_sec','max_sub_tasks']);
+const SENSITIVE_SETTING_IDS=new Set(['s_remote','s_remote_lan','s_remotehttps','s_offline','s_disablegpu','s_tlsinsecure','s_updauto','s_autoapprove','s_sandbox']);
 const SENSITIVE_CONFIRM={
-  s_clear_key:'确定清除已保存的 API Key？清除后需要重新填写才能连接模型。',
   s_remote:'启用远程指挥台会开放本机监听端口，确定继续？',
   s_remote_lan:'允许局域网访问后，同一网络内的设备可以访问远程指挥台，确定继续？',
   s_remotehttps:'启用自签 HTTPS 后，客户端需要接受自签证书，确定继续？',
@@ -1502,7 +1490,6 @@ function browserAutoDelay(el){
 function sensitiveSettingNeedsConfirm(el){
   if(!SENSITIVE_SETTING_IDS.has(el.id)||!settingsBaseline)return false;
   const b=settingsBaseline;
-  if(el.id==='s_clear_key')return !!el.checked&&!b.clear_key;
   if(el.id==='s_remote')return !!el.checked&&!b.remote_enabled;
   if(el.id==='s_remote_lan')return el.value==='1'&&!b.remote_lan;
   if(el.id==='s_remotehttps')return !!el.checked&&!b.remote_https;
@@ -1802,7 +1789,7 @@ function autoGrowInput(){if(!input)return;input.style.height='auto';input.style.
 function showView(view){
   // 自动保存：离开设置页前先捕获并落盘，避免切页丢修改；保存失败会保留脏值并在下次进入时提示。
   if(currentView==='settings'&&view!=='settings'&&settingsDirty)flushSettingsAutoSave(true);
-  if(currentView==='settings'&&view!=='settings'&&(settingsTab==='browser'||browserAutoTimer||browserAutoPending))saveBrowserCfg($('b_hosts')?browserCfgPayload():undefined);
+  if(currentView==='settings'&&view!=='settings'&&(browserAutoTimer||browserAutoPending))saveBrowserCfg($('b_hosts')?browserCfgPayload():undefined);
   showViewNow(view);
 }
 function showViewNow(view){
@@ -1812,6 +1799,7 @@ function showViewNow(view){
   // knowledge / extensions 同时是设置分区名，但这里作为首页右侧的独立视图存在；其余旧工具名仍回落到设置页。
   if(view==='assistants')view='extensions';
   if(view==='settings'){openSettingsSheet();return}
+  if(view==='browser'){if(!(sheetOpen()&&sheetView==='automation'))openSheet('automation');setAutoSubTab('browser');return}
   if(view!=='knowledge'&&view!=='extensions'&&isToolTab(view)){showView('settings');setSettingsTab(view);return}
   if(view==='settings'&&appSettings&&!appSettings.model){const m=runtimeModelValue();if(m)appSettings.model=m}
   currentView=view;
@@ -1897,24 +1885,16 @@ function openSettingsTab(tab){
   tab=SETTINGS_ALIASES[tab]||tab;
   if(tab==='workspace'){openToolSheet('workspace');return}
   if(tab==='knowledge'||tab==='extensions'){openSheet(tab);return}
+  if(tab==='browser'){if(!(sheetOpen()&&sheetView==='automation'))openSheet('automation');setAutoSubTab('browser');return}
   showView('settings');setSettingsTab(tab);
-}
-// 从远程指挥台跳到网络页的端口 / 监听卡片：滚到卡片并短暂高亮，避免“点了没反应”的错觉。
-function openRemoteNetworkSettings(){
-  openSettingsTab('network');
-  const el=$('remoteSettingsCard');
-  if(!el)return;
-  el.scrollIntoView({block:'center'});
-  el.classList.add('is-flash');
-  setTimeout(()=>el.classList.remove('is-flash'),1400);
 }
 function setSettingsTab(tab){
   tab=SETTINGS_ALIASES[tab]||tab;
   if(tab==='workspace'){openToolSheet('workspace');return}
   if(tab==='knowledge'||tab==='extensions'){openSheet(tab);return}
+  if(tab==='browser'){if(!(sheetOpen()&&sheetView==='automation'))openSheet('automation');setAutoSubTab('browser');return}
   if(!(sheetOpen()&&sheetView==='settings'))openSettingsSheet();
   if(settingsTab!==tab){
-    if(settingsTab==='browser'&&tab!=='browser')saveBrowserCfg($('b_hosts')?browserCfgPayload():undefined);
     captureSettings();
     if(settingsDirty)flushSettingsAutoSave(true);
     settingsTab=tab;
@@ -1984,10 +1964,11 @@ async function pickCA(){try{const p=await window.browseCA();if(p&&$('s_tlsca')){
 function captureSettings(){
  if(!appSettings)appSettings={};
  switch(SETTINGS_ALIASES[settingsTab]||settingsTab){
-  case 'model': appSettings.provider_id=gv('s_provider',appSettings.provider_id||'');appSettings.base_url=gv('s_base',appSettings.base_url||'');appSettings.model=gv('s_model',appSettings.model||'');appSettings.work_dir=gv('s_workdir',appSettings.work_dir||'');appSettings.api_key=gv('s_key','');appSettings.clear_key=gc('s_clear_key');appSettings.no_auth=gc('s_noauth');appSettings.temperature=nm('s_temp',appSettings.temperature||0);appSettings.max_tokens=ni('s_maxtok',appSettings.max_tokens||0);appSettings.context_window=ni('s_ctx',appSettings.context_window||0);appSettings.tool_profile=gv('s_toolprofile',appSettings.tool_profile||'auto');appSettings.prompt_cache=gv('s_promptcache',appSettings.prompt_cache||'auto');appSettings.reasoning_effort=gv('s_effort',appSettings.reasoning_effort||'auto');appSettings.system_prompt=gv('s_sysprompt',appSettings.system_prompt||'');appSettings.max_tool_rounds=ni('s_maxrounds',appSettings.max_tool_rounds||0);break;
+  case 'model': appSettings.provider_id=gv('s_provider',appSettings.provider_id||'');appSettings.base_url=gv('s_base',appSettings.base_url||'');appSettings.model=gv('s_model',appSettings.model||'');appSettings.work_dir=gv('s_workdir',appSettings.work_dir||'');appSettings.api_key=gv('s_key','');appSettings.no_auth=gc('s_noauth');appSettings.temperature=nm('s_temp',appSettings.temperature||0);appSettings.max_tokens=ni('s_maxtok',appSettings.max_tokens||0);appSettings.context_window=ni('s_ctx',appSettings.context_window||0);appSettings.tool_profile=gv('s_toolprofile',appSettings.tool_profile||'auto');appSettings.prompt_cache=gv('s_promptcache',appSettings.prompt_cache||'auto');appSettings.reasoning_effort=gv('s_effort',appSettings.reasoning_effort||'auto');appSettings.system_prompt=gv('s_sysprompt',appSettings.system_prompt||'');appSettings.max_tool_rounds=ni('s_maxrounds',appSettings.max_tool_rounds||0);break;
   case 'look': appSettings.theme=gv('s_theme',appSettings.theme||'light');appSettings.font_scale=ni('s_fontscale',appSettings.font_scale||100);appSettings.send_on_enter=gc('s_sendenter');appSettings.show_thinking=gc('s_think');appSettings.show_inspector=gc('s_insp',appSettings.show_inspector);appSettings.cost_board=gc('s_costboard');appSettings.low_memory=gc('s_lowmem');appSettings.reasoning_on=gc('s_reasoning');appSettings.no_fold_tools=gc('s_nofold',appSettings.no_fold_tools);appSettings.vm_mode=gc('s_vmmode');appSettings.disable_gpu=gc('s_disablegpu');appSettings.diff_preview=gv('s_diff',appSettings.diff_preview||'large');break;
   case 'perm': appSettings.perm_mode=gv('s_permmode',appSettings.perm_mode||'ask');appSettings.auto_approve=gc('s_autoapprove');appSettings.sandbox_mode=gv('s_sandbox',appSettings.sandbox_mode||'restricted');appSettings.perm_rules=gv('s_permrules',appSettings.perm_rules||'');appSettings.perm_dirs=gv('s_permdirs',appSettings.perm_dirs||'');appSettings.trusted_unc=gv('s_trustedunc',appSettings.trusted_unc||'');appSettings.verify_mode=gv('s_verify',appSettings.verify_mode||'auto');appSettings.max_sub_tasks=ni('s_maxtasks',appSettings.max_sub_tasks||3);break;
-  case 'network': appSettings.proxy_mode=gv('s_proxymode',appSettings.proxy_mode||'system');appSettings.proxy_url=gv('s_proxyurl',appSettings.proxy_url||'');appSettings.tls_extra_ca=gv('s_tlsca',appSettings.tls_extra_ca||'');appSettings.tls_insecure=gc('s_tlsinsecure');appSettings.offline_mode=gc('s_offline');appSettings.web_fetch_allow_intranet=gc('s_webfetch_intra');appSettings.timeout_sec=ni('s_timeout',appSettings.timeout_sec||0);appSettings.update_source=gv('s_updsource',appSettings.update_source||'github');appSettings.update_repo=gv('s_updrepo',appSettings.update_repo||'');appSettings.update_url=gv('s_updurl',appSettings.update_url||'');appSettings.check_update_on_start=gc('s_updcheck');appSettings.auto_download_update=gc('s_updauto');appSettings.remote_enabled=gc('s_remote');appSettings.remote_port=ni('s_remoteport',appSettings.remote_port||8765);appSettings.remote_lan=gv('s_remotelan','0')==='1';appSettings.remote_https=gc('s_remotehttps');appSettings.remote_approval=gc('s_remoteapproval');break;
+  case 'network': appSettings.proxy_mode=gv('s_proxymode',appSettings.proxy_mode||'system');appSettings.proxy_url=gv('s_proxyurl',appSettings.proxy_url||'');appSettings.tls_extra_ca=gv('s_tlsca',appSettings.tls_extra_ca||'');appSettings.tls_insecure=gc('s_tlsinsecure');appSettings.offline_mode=gc('s_offline');appSettings.web_fetch_allow_intranet=gc('s_webfetch_intra');appSettings.timeout_sec=ni('s_timeout',appSettings.timeout_sec||0);appSettings.remote_enabled=gc('s_remote');appSettings.remote_port=ni('s_remoteport',appSettings.remote_port||8765);appSettings.remote_lan=gv('s_remotelan','0')==='1';appSettings.remote_https=gc('s_remotehttps');appSettings.remote_approval=gc('s_remoteapproval');break;
+  case 'diagnostics': appSettings.update_source=gv('s_updsource',appSettings.update_source||'github');appSettings.update_repo=gv('s_updrepo',appSettings.update_repo||'');appSettings.update_url=gv('s_updurl',appSettings.update_url||'');appSettings.check_update_on_start=gc('s_updcheck');appSettings.auto_download_update=gc('s_updauto');break;
   case 'usage': appSettings.max_cost=nm('s_maxcost',appSettings.max_cost||0);appSettings.budget_tokens=ni('s_budget',appSettings.budget_tokens||0);appSettings.budget_warn=gc('s_budgetwarn');appSettings.price_in=nm('s_pricein',appSettings.price_in||0);appSettings.price_out=nm('s_priceout',appSettings.price_out||0);appSettings.subagent_timeout_sec=ni('s_subto',appSettings.subagent_timeout_sec||0);appSettings.router_on=gc('s_router');appSettings.fast_model=gv('s_fastmodel',appSettings.fast_model||'');break;
  }
 }
@@ -2012,14 +1993,14 @@ function settingsModelHTML(){
   const provCards=(p.providers||[]).map(x=>{
     const on=x.id===p.provider_id;
     const meta=[x.has_key?'Key 已配置':'无 Key',((x.models||[]).length)+' 个模型'].join(' · ');
-    return `<div class="prov-card${on?' is-active is-selected':''}" data-provider-id="${esc(x.id)}"><button type="button" class="prov-main" data-onclick="selectProviderCard('${esc(x.id)}')" title="选择此端点进行编辑"><span class="prov-name">${esc(x.name)}${on?'<em class="prov-badge">当前</em>':''}</span><span class="prov-url">${esc(x.base_url||'（未填写 Base URL）')}</span><span class="prov-meta">${meta}</span></button><span class="prov-actions"><button type="button" data-onclick="testProviderFromCard('${esc(x.id)}')" ${x.base_url?'':'disabled'}>测试</button><button type="button" data-onclick="fetchProviderModelsFromCard('${esc(x.id)}')" ${x.base_url?'':'disabled'}>拉取</button>${x.builtin?'':`<button type="button" class="danger" data-onclick="removeProviderById('${esc(x.id)}')">删除</button>`}</span></div>`;
+    return `<div class="prov-card${on?' is-active is-selected':''}" data-provider-id="${esc(x.id)}"><button type="button" class="prov-main" data-onclick="selectProviderCard('${esc(x.id)}')" title="选择此端点进行编辑"><span class="prov-name">${esc(x.name)}${on?'<em class="prov-badge">当前</em>':''}</span><span class="prov-url">${esc(x.base_url||'（未填写 Base URL）')}</span><span class="prov-meta">${meta}</span></button><span class="prov-actions"><button type="button" data-onclick="testProviderFromCard('${esc(x.id)}')" ${x.base_url?'':'disabled'}>测试</button><button type="button" data-onclick="fetchProviderModelsFromCard('${esc(x.id)}')" ${x.base_url?'':'disabled'}>拉取</button>${((p.providers||[]).length>1)?`<button type="button" class="danger" data-onclick="removeProviderById('${esc(x.id)}')">删除</button>`:''}</span></div>`;
   }).join('');
   const providers=setGroupHTML('端点 / 提供方',[
     setBlockRowHTML('已保存的端点',`<div class="prov-list" id="provList">${provCards}</div>`,'支持内网网关、Ollama、vLLM、LM Studio 等 OpenAI 兼容服务；点卡片切换编辑对象，保存后生效。'),
     setRowHTML('',`<button type="button" class="primary" data-onclick="openProviderModal()">新增端点</button><input type="hidden" id="s_provider" value="${esc(p.provider_id||'')}">`)
   ]);
   const endpoint=setGroupHTML('端点与模型接入',[
-    setRowHTML('API Key',`<div class="srow"><input id="s_key" type="password" autocomplete="off" class="flex1" placeholder="${noAuth?'当前提供方免鉴权，可留空':(p.has_key?'已配置；留空保持，填写覆盖':'尚未配置')}"><button type="button" id="s_keyToggle" data-onclick="toggleKeyVisible()">显示</button></div><div class="srow mt10"><label class="check p0"><input id="s_noauth" type="checkbox" ${noAuth?'checked':''}>无需 API Key</label><label class="check p0"><input id="s_clear_key" type="checkbox">清除已保存的 Key</label></div>`,'内网免密网关或本地模型可勾选无需 Key。'),
+    setRowHTML('API Key',`<div class="srow"><input id="s_key" type="password" autocomplete="off" class="flex1" placeholder="${noAuth?'当前提供方免鉴权，可留空':(p.has_key?'已配置；留空保持，填写覆盖':'尚未配置')}"><button type="button" id="s_keyToggle" data-onclick="toggleKeyVisible()">显示</button></div><div class="srow mt10"><label class="check p0"><input id="s_noauth" type="checkbox" ${noAuth?'checked':''}>无需 API Key</label></div>`,'内网免密网关或本地模型可勾选无需 Key；已保存的 Key 留空不变、填写即覆盖。'),
     setRowHTML('Base URL',`<div class="srow"><input id="s_base" class="flex1" value="${esc(p.base_url)}" placeholder="https://api.example.com/v1" data-oninput="modelInputChanged()"><button type="button" id="s_doctorBtn" data-onclick="runEndpointDoctor()">测试连接</button></div><div id="s_doctorOut" class="diag-out mt10" hidden></div>`),
     setBlockRowHTML('模型 ID',`<div class="srow"><input id="s_model" value="${esc(p.model)}" placeholder="模型 ID" class="flex1" data-oninput="modelInputChanged()"><button data-onclick="refreshModelsUI()">拉取模型</button></div><input id="s_modelFilter" class="mt10" type="search" autocomplete="off" placeholder="过滤已获取的模型 ID…" data-oninput="filterModelsUI()"><select id="s_modelList" class="mt10" title="已获取的模型：选择即可填入模型 ID" data-onchange="settingsModelSelected()"></select><div id="s_modelCatalog" class="help mt10"></div>`,'可从端点的 /models 拉取列表；下拉选择会填入上方模型 ID，仍可手输自定义 ID。'),
     setRowHTML('默认工作目录',`<div class="srow"><input id="s_workdir" value="${esc(p.work_dir)}" placeholder="C:\\Users\\me\\project" class="flex1"><button data-onclick="pickWorkDir()">选择</button></div>`,'新会话 / Agent 的默认工作区；会同步到当前分组。')
@@ -2028,7 +2009,7 @@ function settingsModelHTML(){
     setRowHTML('创造力（温度）',`<select id="s_temp">${presetOpts([[0,'0.0 · 稳定精确'],[0.2,'0.2 · 很稳健'],[0.3,'0.3 · 稳健'],[0.5,'0.5 · 平衡'],[0.7,'0.7 · 稍微灵活'],[1,'1.0 · 发散'],[1.3,'1.3 · 很有创意'],[1.5,'1.5 · 高创意'],[2,'2.0 · 最大发散']],p.temperature)}</select>`,'越低越稳定，越高越发散；不确定就选 0.5–0.7。'),
     setRowHTML('思考强度',`<select id="s_effort">${selOpts([['auto','自动'],['low','低'],['medium','中'],['high','高']],p.reasoning_effort||'auto')}</select>`,'与输入框运行胶囊联动；这里设置的是默认值。'),
     setBlockRowHTML('用户全局指令',`<textarea id="s_sysprompt" placeholder="回答用中文，先给结论，不要寒暄…">${esc(p.system_prompt)}</textarea>`),
-    setBlockRowHTML('高级参数',`<details class="settings-advanced"><summary>回复长度、上下文窗口、工具档位、提示缓存与轮数</summary><div class="sgrid"><div class="sfield"><label>单次回复长度</label><select id="s_maxtok" data-onchange="updateModelAutoHints()">${presetOpts([[0,'自动（按模型）'],[1024,'1,024 · 短回答'],[2048,'2,048 · 简短'],[4096,'4,096 · 常规'],[8192,'8,192 · 较长'],[16384,'16,384 · 长回答'],[32768,'32,768 · 很长'],[65536,'65,536 · 超长']],p.max_tokens)}</select><span id="s_maxtokHint" class="help">选「自动」会根据所选模型自动决定；手动选择则优先按你的设置。</span></div><div class="sfield"><label>记忆窗口（上下文）</label><select id="s_ctx" data-onchange="updateModelAutoHints()">${presetOpts([[0,'自动（按模型）'],[32768,'32K · 轻量'],[65536,'64K · 常规'],[128000,'128K · DeepSeek/GLM'],[131072,'128K · Qwen'],[200000,'200K · Claude'],[262144,'256K · Kimi'],[524288,'512K'],[1048576,'1M · Gemini/GPT']],p.context_window)}</select><span id="s_ctxHint" class="help">选「自动」会根据 /models 元数据或模型名自动适配。</span></div><div class="sfield"><label>工具定义 profile</label><select id="s_toolprofile" data-onchange="updateModelAutoHints()">${selOpts([['auto','auto（按窗口）'],['core','core（精简）'],['full','full（全部）'],['plan','plan（只读）']],p.tool_profile)}</select><span id="s_toolprofileHint" class="help"></span></div><div class="sfield"><label>提示缓存</label><select id="s_promptcache">${selOpts([['auto','auto'],['off','off'],['anthropic','anthropic cache_control']],p.prompt_cache)}</select></div><div class="sfield"><label>工具调用最大轮次</label><select id="s_maxrounds">${presetOpts([[0,'自动（120 轮）'],[20,'20 · 短任务'],[40,'40 · 常规'],[60,'60'],[80,'80'],[120,'120 · 推荐'],[160,'160'],[240,'240 · 长任务']],p.max_tool_rounds)}</select><span class="help">一次对话最多允许「模型 → 工具 → 模型」的循环轮次。</span></div></div></details>`)
+    setBlockRowHTML('高级参数',`<details class="settings-advanced"><summary>回复长度、上下文窗口、工具档位、提示缓存与轮数</summary><div class="setgroup-box">${setRowHTML('单次回复长度',`<select id="s_maxtok" data-onchange="updateModelAutoHints()">${presetOpts([[0,'自动（按模型）'],[1024,'1,024 · 短回答'],[2048,'2,048 · 简短'],[4096,'4,096 · 常规'],[8192,'8,192 · 较长'],[16384,'16,384 · 长回答'],[32768,'32,768 · 很长'],[65536,'65,536 · 超长']],p.max_tokens)}</select>`,'<span id="s_maxtokHint">选「自动」会根据所选模型自动决定；手动选择则优先按你的设置。</span>')}${setRowHTML('记忆窗口（上下文）',`<select id="s_ctx" data-onchange="updateModelAutoHints()">${presetOpts([[0,'自动（按模型）'],[32768,'32K · 轻量'],[65536,'64K · 常规'],[128000,'128K · DeepSeek/GLM'],[131072,'128K · Qwen'],[200000,'200K · Claude'],[262144,'256K · Kimi'],[524288,'512K'],[1048576,'1M · Gemini/GPT']],p.context_window)}</select>`,'<span id="s_ctxHint">选「自动」会根据 /models 元数据或模型名自动适配。</span>')}${setRowHTML('工具定义 profile',`<select id="s_toolprofile" data-onchange="updateModelAutoHints()">${selOpts([['auto','auto（按窗口）'],['core','core（精简）'],['full','full（全部）'],['plan','plan（只读）']],p.tool_profile)}</select>`,'<span id="s_toolprofileHint"></span>')}${setRowHTML('提示缓存',`<select id="s_promptcache">${selOpts([['auto','auto'],['off','off'],['anthropic','anthropic cache_control']],p.prompt_cache)}</select>`)}${setRowHTML('工具调用最大轮次',`<select id="s_maxrounds">${presetOpts([[0,'自动（120 轮）'],[20,'20 · 短任务'],[40,'40 · 常规'],[60,'60'],[80,'80'],[120,'120 · 推荐'],[160,'160'],[240,'240 · 长任务']],p.max_tool_rounds)}</select>`,'一次对话最多允许「模型 → 工具 → 模型」的循环轮次。')}</div></details>`)
   ]);
   return providers+endpoint+generation;
 }
@@ -2036,7 +2017,7 @@ function settingsLookHTML(){
   const p=appSettings||{};
   const themeCards=THEME_CATALOG.map(t=>`<button type="button" class="theme-card" data-theme-id="${t.id}" data-onclick="selectThemeCard('${t.id}')" aria-pressed="false"><span class="theme-swatch"><i></i><i></i><i></i></span><b>${esc(t.name)}</b><small>${esc(t.desc)}</small></button>`).join('');
   const theme=[
-    setBlockRowHTML('主题',`<div class="theme-grid">${themeCards}</div><div class="theme-select-row"><label for="s_theme">配色</label><select id="s_theme" data-onchange="previewTheme(this.value);syncThemeCards()">${selOpts([['light','浅色 · Studio Light'],['dark','深色 · Studio Dark'],['hc','高对比（兼容保留）']],p.theme)}</select></div>`,'主题令牌集中在 app.css 的 tokens 层；切换主题只改配色，不重建会话引擎。')
+    setBlockRowHTML('主题',`<div class="theme-grid">${themeCards}</div><input type="hidden" id="s_theme" value="${esc(p.theme||'light')}">`,'主题令牌集中在 app.css 的 tokens 层；切换主题只改配色，不重建会话引擎。')
   ];
   const ui=[
     setRowHTML('对话字号',`<select id="s_fontscale">${presetOpts([[80,'80% · 紧凑'],[90,'90%'],[100,'100% · 默认'],[110,'110%'],[125,'125% · 舒适'],[150,'150%'],[175,'175%'],[200,'200% · 最大']],p.font_scale)}</select>`,'只调整聊天内容字号，不改变 Windows 系统 DPI。'),
@@ -2078,21 +2059,7 @@ function settingsNetworkHTML(){
     switchRowHTML('纯内网/离线模式','s_offline',p.offline_mode,'禁用公网搜索与联网检查更新'),
     switchRowHTML('允许 web_fetch 访问内网域名','s_webfetch_intra',p.web_fetch_allow_intranet,'支持自定义 CA 与 GBK 解码')
   ];
-  const update=[
-    setRowHTML('更新源',`<select id="s_updsource">${selOpts([['github','GitHub Releases'],['manifest','签名清单']],p.update_source)}</select>`),
-    setRowHTML('GitHub 仓库',`<input id="s_updrepo" value="${esc(p.update_repo)}" placeholder="owner/repo">`),
-    setRowHTML('清单地址',`<input id="s_updurl" value="${esc(p.update_url)}" placeholder="https://…/latest.json">`),
-    switchRowHTML('启动时检查更新','s_updcheck',p.check_update_on_start),
-    switchRowHTML('发现新版本时自动下载','s_updauto',p.auto_download_update)
-  ];
-  const remote=[
-    setRowHTML('端口',`<input id="s_remoteport" type="number" min="1" max="65535" value="${esc(p.remote_port)}">`),
-    setRowHTML('访问范围',`<select id="s_remotelan">${selOpts([['0','仅本机 127.0.0.1'],['1','局域网（手机可访问）']],p.remote_lan?'1':'0')}</select>`),
-    switchRowHTML('启用远程指挥台','s_remote',p.remote_enabled),
-    switchRowHTML('使用自签 HTTPS','s_remotehttps',p.remote_https),
-    switchRowHTML('把高危确认同步推到手机','s_remoteapproval',p.remote_approval)
-  ];
-  return setGroupHTML('网络与证书',proxy)+setGroupHTML('更新',update)+`<div id="remoteSettingsCard">${setGroupHTML('远程指挥台',remote,'默认关闭；打开局域网监听前请确认 Wi-Fi 与防火墙环境。')}</div>`;
+  return setGroupHTML('网络与证书',proxy);
 }
 function settingsBudgetHTML(){
   const p=appSettings||{};
@@ -2125,7 +2092,14 @@ function settingsAutoHTML(){
 }
 function settingsToolsHTML(){
   const p=appSettings||{};
-  return `${updateCardHTML()}<div class="setgroup"><div class="setgroup-title">关于</div><div class="setgroup-box">${setRowHTML('版本',`<span class="aboutline">WIN7 Harness v${esc(p.version)}</span>`)}${setRowHTML('WebView2 运行时',`<span class="aboutline">${esc(p.runtime)}</span>`)}${setRowHTML('配置文件',`<span class="aboutline">${esc(p.config_path)}</span>`)}</div></div><div class="settings-actions"><button data-onclick="showView('chat')">返回对话</button></div>`;
+  const update=[
+    setRowHTML('更新源',`<select id="s_updsource">${selOpts([['github','GitHub Releases'],['manifest','签名清单']],p.update_source)}</select>`),
+    setRowHTML('GitHub 仓库',`<input id="s_updrepo" value="${esc(p.update_repo)}" placeholder="owner/repo">`),
+    setRowHTML('清单地址',`<input id="s_updurl" value="${esc(p.update_url)}" placeholder="https://…/latest.json">`),
+    switchRowHTML('启动时检查更新','s_updcheck',p.check_update_on_start),
+    switchRowHTML('发现新版本时自动下载','s_updauto',p.auto_download_update)
+  ];
+  return `${updateCardHTML()}${setGroupHTML('更新',update)}<div class="setgroup"><div class="setgroup-title">关于</div><div class="setgroup-box">${setRowHTML('版本',`<span class="aboutline">WIN7 Harness v${esc(p.version)}</span>`)}${setRowHTML('WebView2 运行时',`<span class="aboutline">${esc(p.runtime)}</span>`)}${setRowHTML('配置文件',`<span class="aboutline">${esc(p.config_path)}</span>`)}</div></div><div class="settings-actions"><button data-onclick="showView('chat')">返回对话</button></div>`;
 }
 function fmtNum(n){n=Number(n||0);if(n>=1e9)return (n/1e9).toFixed(1)+'B';if(n>=1e6)return (n/1e6).toFixed(1)+'M';if(n>=1e3)return (n/1e3).toFixed(1)+'k';return String(n)}
 function money(n){return '$'+(Number(n||0)).toFixed(4)}
@@ -2744,8 +2718,9 @@ function renderAutomationData(a){
   const watchPanel=`<div class="settings-card"><h2>目录守护 <small>${esc(a.watch_err||'')}</small></h2><div class="sgrid"><div class="sfield"><label>目录</label><div class="srow"><input id="watchPath" class="flex1" placeholder="要守护的本地目录"><button data-onclick="pickWatchDir()">选择</button></div></div><div class="sfield"><label>文件过滤（可空）</label><input id="watchPatterns" placeholder="*.go, src/**"></div></div><div class="sfield mt10"><label>提示词</label><textarea id="watchPrompt" rows="2" placeholder="目录有变化后要做什么"></textarea></div><div class="settings-actions mt10"><button class="primary" data-onclick="addWatchForm()">添加守护规则</button></div><div class="table-wrap mt12"><table class="usage-table"><thead><tr><th>目录</th><th>提示</th><th>状态</th><th>触发</th><th>操作</th></tr></thead><tbody>${watch}</tbody></table></div></div>`;
   const runsPanel=`<div class="settings-card"><h2>最近运行 <small>${a.busy?'有任务运行中':'空闲'}</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>时间</th><th>来源</th><th>任务</th><th>状态</th><th>耗时</th><th>操作</th></tr></thead><tbody>${runs}</tbody></table></div></div><div class="settings-card"><h2>任务队列</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>任务</th><th>来源</th><th>入队</th><th>备注</th><th>操作</th></tr></thead><tbody>${queue}</tbody></table></div><div class="settings-actions mt10" ><button data-onclick="autoAction('clearQueue')">清空队列</button></div></div><div class="settings-card"><h2>后台任务</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>命令</th><th>状态</th><th>开始</th><th>备注</th><th>操作</th></tr></thead><tbody>${bg}</tbody></table></div></div>`;
   const schedN=(a.schedules||[]).length,watchN=(a.watches||[]).length,runN=(a.runs||[]).length;
-  c.innerHTML=`<div class="settings-card"><div class="auto-browser-bar"><div><h2>内网浏览器状态 <span class="status-pill ${br.enabled?'is-ok':'is-muted'}">${esc(brState)}</span></h2><p class="help">${esc(brHint)}</p></div><div class="settings-actions"><button type="button" class="primary" data-onclick="openAutomationBrowserLogin()">登录内网</button><button type="button" class="ghost" data-onclick="openSettingsTab('browser')">浏览器设置</button></div></div></div><div class="seg-tabs" role="tablist" aria-label="自动化分区"><button type="button" class="seg-tab ${autoSubTab==='sched'?'active':''}" role="tab" data-auto-tab="sched" data-onclick="setAutoSubTab('sched')">定时任务<span class="seg-badge">${schedN}</span></button><button type="button" class="seg-tab ${autoSubTab==='watch'?'active':''}" role="tab" data-auto-tab="watch" data-onclick="setAutoSubTab('watch')">目录守护<span class="seg-badge">${watchN}</span></button><button type="button" class="seg-tab ${autoSubTab==='runs'?'active':''}" role="tab" data-auto-tab="runs" data-onclick="setAutoSubTab('runs')">运行记录与队列<span class="seg-badge">${runN}</span></button></div><div class="auto-panel" data-auto-panel="sched" ${autoSubTab!=='sched'?'hidden':''}>${schedPanel}</div><div class="auto-panel" data-auto-panel="watch" ${autoSubTab!=='watch'?'hidden':''}>${watchPanel}</div><div class="auto-panel" data-auto-panel="runs" ${autoSubTab!=='runs'?'hidden':''}>${runsPanel}</div>`;
+  c.innerHTML=`<div class="settings-card"><div class="auto-browser-bar"><div><h2>内网浏览器状态 <span class="status-pill ${br.enabled?'is-ok':'is-muted'}">${esc(brState)}</span></h2><p class="help">${esc(brHint)}</p></div><div class="settings-actions"><button type="button" class="primary" data-onclick="openAutomationBrowserLogin()">登录内网</button><button type="button" class="ghost" data-onclick="setAutoSubTab('browser')">浏览器设置</button></div></div></div><div class="seg-tabs" role="tablist" aria-label="自动化分区"><button type="button" class="seg-tab ${autoSubTab==='sched'?'active':''}" role="tab" data-auto-tab="sched" data-onclick="setAutoSubTab('sched')">定时任务<span class="seg-badge">${schedN}</span></button><button type="button" class="seg-tab ${autoSubTab==='watch'?'active':''}" role="tab" data-auto-tab="watch" data-onclick="setAutoSubTab('watch')">目录守护<span class="seg-badge">${watchN}</span></button><button type="button" class="seg-tab ${autoSubTab==='runs'?'active':''}" role="tab" data-auto-tab="runs" data-onclick="setAutoSubTab('runs')">运行记录与队列<span class="seg-badge">${runN}</span></button><button type="button" class="seg-tab ${autoSubTab==='browser'?'active':''}" role="tab" data-auto-tab="browser" data-onclick="setAutoSubTab('browser')">内网浏览器</button></div><div class="auto-panel" data-auto-panel="sched" ${autoSubTab!=='sched'?'hidden':''}>${schedPanel}</div><div class="auto-panel" data-auto-panel="watch" ${autoSubTab!=='watch'?'hidden':''}>${watchPanel}</div><div class="auto-panel" data-auto-panel="runs" ${autoSubTab!=='runs'?'hidden':''}>${runsPanel}</div><div class="auto-panel" data-auto-panel="browser" ${autoSubTab!=='browser'?'hidden':''}><div id="browserContent"></div><div id="remoteContent"></div></div>`;
   setMsgTo('automationMsg','');
+  renderBrowser();renderRemote();
 }
 function schedBuilderChanged(){
   const kind=($('schedKind')&&$('schedKind').value)||'weekly';
@@ -3295,8 +3270,40 @@ async function installUpdateUI(confirmed){if(!updateInfo||!updateInfo.staged)ret
 async function renderCompare(left,right){const c=sectionTarget('compareContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取会话…</div>';try{const d=await window.compareSessions(left||'',right||'')||{};const opts=(d.sessions||[]).map(s=>`<option value="${esc(s.id)}" ${s.id===(left||d.active)?'selected':''}>${esc(s.title||'新会话')} · ${esc(s.updated)}</option>`).join('');const rightID=right||(d.right&&d.right.id)||'';const optsR=(d.sessions||[]).map(s=>`<option value="${esc(s.id)}" ${s.id===rightID?'selected':''}>${esc(s.title||'新会话')} · ${esc(s.updated)}</option>`).join('');const pane=(x,label)=>{if(!x)return `<div class="settings-card compare-col"><h2>${label}</h2><p class="help">没有选择会话。</p></div>`;const msgs=(x.messages||[]).map(m=>`<div class="compare-msg"><b>${esc(m.role)}</b>${esc(m.text)}</div>`).join('')||'<p class="help">空会话。</p>';return `<div class="settings-card compare-col"><h2>${esc(x.title||'新会话')} <small>${esc(label)}</small></h2>${msgs}</div>`};c.innerHTML=`<div class="settings-card"><div class="sgrid"><div class="sfield"><label>左侧会话</label><select id="cmpLeft">${opts}</select></div><div class="sfield"><label>右侧会话</label><select id="cmpRight">${optsR}</select></div></div><div class="settings-actions mt10" ><button class="primary" data-onclick="cmpLoad()">比较</button></div></div><div class="compare-grid">${pane(d.left,'左侧')}${pane(d.right,'右侧')}</div>`}catch(e){c.innerHTML='<div class="settings-card"><h2>会话读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
 async function cmpLoad(){const l=$('cmpLeft')?$('cmpLeft').value:'';const r=$('cmpRight')?$('cmpRight').value:'';await renderCompare(l,r)}
 function qrHTML(q){if(!q||!q.length)return '';return `<div class="qr">${q.map(row=>`<div class="qrrow">${row.map(on=>`<div class="qrcell ${on?'on':'off'}"></div>`).join('')}</div>`).join('')}</div>`}
-async function renderRemote(){const c=sectionTarget('remoteContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取远程指挥台…</div>';try{const r=await window.remoteState()||{};const btn=r.running?`<button data-onclick="remoteAction('remoteStop')">停止指挥台</button>`:`<button class="primary" data-onclick="remoteAction('remoteStart')">启动指挥台</button>`;const info=r.running?`<div class="sgrid"><div class="sfield"><label>地址</label><div class="aboutline">${esc(r.url)}</div></div><div class="sfield"><label>配对码</label><div class="aboutline stat-code" >${esc(r.code)}</div></div><div class="sfield"><label>配对链接</label><div class="aboutline">${esc(r.pair)}</div></div></div><p class="help">手机与电脑需在同一局域网；高危操作仍会回到电脑前的 WebView2 确认框。</p>${qrHTML(r.qr)}`:`<p class="help">当前未启动。配置端口 ${r.port}，监听范围：${r.lan?'局域网':'仅本机'}，协议：${r.https?'HTTPS':'HTTP'}。</p>`;c.innerHTML=`<div class="settings-card"><h2>远程指挥台 <small>${r.running?'运行中':'已停止'}</small></h2>${info}<div class="settings-actions mt12" >${btn}<button data-onclick="openRemoteNetworkSettings()">修改端口与监听设置</button></div></div><div class="settings-card"><h2>安全边界</h2><p class="help">远程端只能查看状态、发送一句话、停止任务；不能直接改配置或绕过电脑端审批。默认关闭，开启前确认 Wi-Fi 与防火墙环境。</p></div>`;setMsgTo('remoteMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>远程状态读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
-async function remoteAction(name){try{const r=await window[name]();setMsgTo('remoteMsg','');await renderRemote();if(r&&r.running)setMsgTo('remoteMsg','指挥台已启动：'+r.pair,'ok')}catch(e){setMsgTo('remoteMsg','操作失败：'+e,'bad')}}
+async function renderRemote(){
+  const c=sectionTarget('remoteContent');if(!c)return;
+  c.innerHTML='<div class="settings-card">正在读取远程指挥台…</div>';
+  try{
+    const r=await window.remoteState()||{};
+    const p=appSettings||{};
+    const btn=r.running?`<button data-onclick="remoteAction('remoteStop')">停止指挥台</button>`:`<button class="primary" data-onclick="remoteAction('remoteStart')">启动指挥台</button>`;
+    const info=r.running?`<div class="sgrid"><div class="sfield"><label>地址</label><div class="aboutline">${esc(r.url)}</div></div><div class="sfield"><label>配对码</label><div class="aboutline stat-code" >${esc(r.code)}</div></div><div class="sfield"><label>配对链接</label><div class="aboutline">${esc(r.pair)}</div></div></div><p class="help">手机与电脑需在同一局域网：用手机浏览器打开上面的地址（或扫码），输入配对码即可连接；高危操作仍会回到电脑前的 WebView2 确认框。</p>${qrHTML(r.qr)}`:`<p class="help">当前未启动。配置端口 ${r.port}，监听范围：${r.lan?'局域网':'仅本机'}，协议：${r.https?'HTTPS':'HTTP'}。启动后用手机扫码或打开配对链接即可连接。</p>`;
+    c.innerHTML=`<div class="settings-card"><h2>远程指挥台 <small>${r.running?'运行中':'已停止'}</small></h2>${info}<div class="settings-actions mt12" >${btn}</div></div><div class="settings-card" id="remoteSettingsCard"><h2>连接与监听</h2>${setGroupHTML('',[
+      setRowHTML('端口',`<input id="s_remoteport" type="number" min="1" max="65535" value="${esc(p.remote_port)}">`),
+      setRowHTML('访问范围',`<select id="s_remotelan">${selOpts([['0','仅本机 127.0.0.1'],['1','局域网（手机可访问）']],p.remote_lan?'1':'0')}</select>`),
+      switchRowHTML('启用远程指挥台','s_remote',p.remote_enabled),
+      switchRowHTML('使用自签 HTTPS','s_remotehttps',p.remote_https),
+      switchRowHTML('把高危确认同步推到手机','s_remoteapproval',p.remote_approval)
+    ],'默认关闭；打开局域网监听前请确认 Wi-Fi 与防火墙环境。')}<div class="settings-actions mt12"><button class="primary" data-onclick="saveRemoteSettings()">保存远程设置</button><span id="remoteSettingsMsg" class="help"></span></div></div><div class="settings-card"><h2>安全边界</h2><p class="help">远程端只能查看状态、发送一句话、停止任务；不能直接改配置或绕过电脑端审批。</p></div>`;
+    setMsgTo('remoteMsg','');
+  }catch(e){c.innerHTML='<div class="settings-card"><h2>远程状态读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
+}
+async function saveRemoteSettings(){
+  const p=appSettings||{};
+  p.remote_enabled=gc('s_remote');
+  p.remote_port=ni('s_remoteport',p.remote_port||8765);
+  p.remote_lan=gv('s_remotelan','0')==='1';
+  p.remote_https=gc('s_remotehttps');
+  p.remote_approval=gc('s_remoteapproval');
+  try{
+    const st=await window.saveSettings(Object.assign({},p,{hooks:p.hooks||[]}));
+    appSettings=await window.settings()||appSettings;
+    applyState(st||{});
+    await renderRemote();
+    setMsgTo('remoteSettingsMsg','已保存；重启指挥台后生效','ok');
+  }catch(e){setMsgTo('remoteSettingsMsg','保存失败：'+e,'bad')}
+}
+async function remoteAction(name){try{const r=await window[name]();setMsgTo('remoteMsg','');await renderRemote();if(r&&r.running)setMsgTo('remoteMsg','指挥台已启动，配对码：'+r.pair,'ok')}catch(e){setMsgTo('remoteMsg','操作失败：'+e,'bad')}}
 async function renderBrowser(){
   const c=sectionTarget('browserContent');if(!c)return;
   c.innerHTML='<div class="settings-card">正在读取浏览器自动化状态…</div>';
@@ -3531,12 +3538,9 @@ async function browserAddHostUI(host){
 }
 function goBrowserAutomation(){showView('automation')}
 const toolSections={};
-function ensureToolSection(id){if(!toolSections[id]){toolSections[id]=document.createElement('div');toolSections[id].className='settings-content';toolSections[id].dataset.section=id}return toolSections[id]}
-function sectionTarget(id){
-  if(currentView==='settings'||sheetOpen())return ensureToolSection(id);
-  if(currentView==='extensions'&&id==='extensionsContent')return ensureToolSection(id);
-  return $(id)
-}function updateSettingsActions(tool){
+function ensureToolSection(id){if(!toolSections[id]){toolSections[id]=document.createElement('div');toolSections[id].className='settings-content';toolSections[id].id=id;toolSections[id].dataset.section=id}return toolSections[id]}
+// 静态 id 优先（同一分区可能同时存在于主页或 Sheet 里），否则按需创建。
+function sectionTarget(id){return $(id)||ensureToolSection(id)}function updateSettingsActions(tool){
   const open=$('settingsOpen');
   if(open){const can=settingsTab==='workspace'||settingsTab==='extensions';open.hidden=!can;if(can){open.textContent=settingsTab==='extensions'?'打开配置':'打开目录';open.onclick=()=>openKnown(settingsTab==='extensions'?'config':'workdir')}}
   const title=tool?tool.title:(SETTINGS_TITLES[settingsTab]||'设置');
@@ -3545,7 +3549,7 @@ function sectionTarget(id){
   if(sub)sub.textContent=tool?(tool.sub||'读取当前状态；此分区无需保存'):(SETTINGS_SUBS[settingsTab]||'模型、上下文、界面、安全、网络与工具');
   document.querySelectorAll('.snavitem').forEach(b=>b.classList.toggle('active',b.dataset.tab===settingsTab))
 }
-function renderSettings(){const c=$('settingsContent');if(!c)return;const tool=TOOL_SETTINGS[settingsTab];updateSettingsActions(tool);updateDirtyUI();setMsg('');const editable=!tool||!!tool.save||settingsTab==='browser';if(settingsAutoError)setAutoSaveStatus('error','自动保存失败：'+settingsAutoError);else if(!settingsDirty)setAutoSaveStatus('idle',editable?'修改后自动保存':'');if(tool){c.replaceChildren(ensureToolSection(tool.content),...((tool.extra||[]).map(ensureToolSection)));tool.render();return}if(!appSettings||!appSettings.providers){c.innerHTML='<div class="settings-card">设置加载失败。</div>';return}switch(settingsTab){case 'look':c.innerHTML=settingsLookHTML();syncThemeCards();break;default:c.innerHTML=settingsModelHTML();populateSettingsModels()}}async function refreshSettingsSection(){
+function renderSettings(){const c=$('settingsContent');if(!c)return;const tool=TOOL_SETTINGS[settingsTab];updateSettingsActions(tool);updateDirtyUI();setMsg('');const editable=!tool||!!tool.save;if(settingsAutoError)setAutoSaveStatus('error','自动保存失败：'+settingsAutoError);else if(!settingsDirty)setAutoSaveStatus('idle',editable?'修改后自动保存':'');if(tool){c.replaceChildren(ensureToolSection(tool.content),...((tool.extra||[]).map(ensureToolSection)));tool.render();return}if(!appSettings||!appSettings.providers){c.innerHTML='<div class="settings-card">设置加载失败。</div>';return}switch(settingsTab){case 'look':c.innerHTML=settingsLookHTML();syncThemeCards();break;default:c.innerHTML=settingsModelHTML();populateSettingsModels()}}async function refreshSettingsSection(){
   await flushSettingsAutoSave(true);
   try{appSettings=await window.settings()||appSettings;resetSettingsBaseline()}catch(e){}
   clearSettingsDirty();
@@ -3769,7 +3773,6 @@ function endpointForm(modelsOnly){return {
   provider_id:gv('s_provider',appSettings&&appSettings.provider_id||''),
   base_url:gv('s_base',''),
   api_key:gv('s_key',''),
-  clear_key:gc('s_clear_key'),
   no_auth:gc('s_noauth'),
   model:gv('s_model',''),
   models_only:!!modelsOnly
@@ -3839,10 +3842,8 @@ async function saveSettingsForm(opts){
     appSettings=await window.settings()||appSettings;
     applyTheme(appSettings.theme);applyUiPrefs();applyState(st);ensurePortableControls();
     if(auto){
-      // API Key 是一次性输入：保存后清空输入框，避免后续自动保存反复提交同一把 Key；
-      // 清除 Key 的复选框也复位，避免之后输入新 Key 时被 clear_key 抢先清掉。
+      // API Key 是一次性输入：保存后清空输入框，避免后续自动保存反复提交同一把 Key。
       const keyEl=$('s_key');if(keyEl&&savedForm.api_key&&keyEl.value===savedForm.api_key)keyEl.value='';
-      if(savedForm.clear_key){const ck=$('s_clear_key');if(ck&&ck.checked===savedForm.clear_key)ck.checked=false;savedForm.clear_key=false}
       savedForm.api_key='';
       if(currentView==='settings'&&settingsTab===tabAtSave){
         settingsBaseline=cloneSettings(savedForm);
@@ -4360,20 +4361,17 @@ function paletteCommands(){
     {label:'切换主题',hint:'浅色 / 深色',group:'快捷操作',run:()=>cycleTheme()},
     {label:'切换全屏',hint:'F11',group:'快捷操作',run:()=>toggleFullscreen()},
     {label:'工作区',hint:'文件 / Git',group:'工作台',run:()=>openSettingsTab('workspace')},
-    {label:'资料库',hint:'导入 / 搜索 / @ 引用文档',group:'工作台',run:()=>showView('knowledge')},
+    {label:'资料库',hint:'导入 / 搜索 / @ 引用文档',group:'工作台',run:()=>openSheet('knowledge')},
     {label:'深度研究',hint:'搜索 / 核对 / 生成报告',group:'工作台',run:()=>openResearchModal()},
     {label:'用量与成本',hint:'token / 工具耗时',group:'工作台',run:()=>openToolSheet('usage')},
-    {label:'会话归档',hint:'恢复 / 导出 / 删除',group:'工作台',run:()=>openSettingsTab('sessions')},
     {label:'远程指挥台',hint:'手机配对',group:'工作台',run:()=>openSettingsTab('remote')},
     {label:'浏览器自动化',hint:'内网抓取 / 登录态 / 白名单',group:'工作台',run:()=>openSettingsTab('browser')},
-    {label:'并列比较',hint:'比较两个会话',group:'工作台',run:()=>openSettingsTab('compare')},
-    {label:'设置 · 模型与上下文',hint:'端点 / Key / 模型',group:'系统设置',run:()=>openSettingsTab('model')},
-    {label:'设置 · 界面与体验',hint:'主题 / 字号',group:'系统设置',run:()=>openSettingsTab('look')},
-    {label:'设置 · 权限与安全',hint:'审批 / 沙箱',group:'系统设置',run:()=>openSettingsTab('perm')},
-    {label:'设置 · 网络与更新',hint:'代理 / 更新源',group:'系统设置',run:()=>openSettingsTab('network')},
-    {label:'设置 · 预算与成本',hint:'价格 / 预算',group:'系统设置',run:()=>openSettingsTab('budget')},
-    {label:'设置 · 执行策略与钩子',hint:'验证 / 钩子',group:'系统设置',run:()=>openSettingsTab('auto')},
-    {label:'自检与诊断',hint:'离线自检',group:'系统设置',run:()=>openSettingsTab('diagnostics')},
+    {label:'设置 · 模型与端点',hint:'端点 / Key / 模型',group:'系统设置',run:()=>openSettingsTab('model')},
+    {label:'设置 · 外观与交互',hint:'主题 / 字号',group:'系统设置',run:()=>openSettingsTab('look')},
+    {label:'设置 · 权限与自动化',hint:'审批 / 沙箱 / 钩子',group:'系统设置',run:()=>openSettingsTab('perm')},
+    {label:'设置 · 网络与通知',hint:'代理 / 证书',group:'系统设置',run:()=>openSettingsTab('network')},
+    {label:'设置 · 预算与单价',hint:'价格 / 预算',group:'系统设置',run:()=>openSettingsTab('budget')},
+    {label:'自检与诊断',hint:'离线自检 / 关于',group:'系统设置',run:()=>openSettingsTab('diagnostics')},
     {label:'通知与更新',hint:'更新 / 异常报告',group:'系统设置',run:()=>openSettingsTab('notices')},
     {label:'关于与工具',hint:'版本 / 运行时',group:'系统设置',run:()=>openSettingsTab('tools')}
   ];
@@ -4413,7 +4411,6 @@ document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&String(e.key||'').toLowerCase()==='s'){
     e.preventDefault();
     if(currentView!=='settings'){showToast('设置页修改后会自动保存');return}
-    if(settingsTab==='browser'){saveBrowserCfg($('b_hosts')?browserCfgPayload():undefined);return}
     if(settingsDirty)flushSettingsAutoSave(true);else showToast('没有需要保存的修改');
     return;
   }

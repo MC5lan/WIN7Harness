@@ -508,10 +508,10 @@ func (b *Backend) removeProvider(id string) (map[string]interface{}, error) {
 	if b.cfg == nil {
 		return nil, errors.New("配置未加载")
 	}
-	id = strings.TrimSpace(id)
-	if isBuiltinProviderID(id) {
-		return nil, errors.New("内置提供方不能删除")
+	if len(b.cfg.Providers) <= 1 {
+		return nil, errors.New("至少保留一个提供方")
 	}
+	id = strings.TrimSpace(id)
 	idx := -1
 	for i, p := range b.cfg.Providers {
 		if p.ID == id {
@@ -523,12 +523,17 @@ func (b *Backend) removeProvider(id string) (map[string]interface{}, error) {
 		return nil, errors.New("未找到该提供方")
 	}
 	b.cfg.Providers = append(b.cfg.Providers[:idx], b.cfg.Providers[idx+1:]...)
+	// 删除当前项之前的一项时，活动索引要跟着前移，否则会切到别的端点。
+	if idx < b.cfg.ActiveProvider {
+		b.cfg.ActiveProvider--
+	}
 	if b.cfg.ActiveProvider >= len(b.cfg.Providers) {
+		b.cfg.ActiveProvider = len(b.cfg.Providers) - 1
+	}
+	if b.cfg.ActiveProvider < 0 {
 		b.cfg.ActiveProvider = 0
 	}
-	if len(b.cfg.Providers) > 0 {
-		b.cfg.Model = b.cfg.Providers[b.cfg.ActiveProvider].Model
-	}
+	b.cfg.Model = b.cfg.Providers[b.cfg.ActiveProvider].Model
 	if err := b.cfg.Save(); err != nil {
 		return nil, err
 	}

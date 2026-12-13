@@ -139,8 +139,8 @@ func TestAddRemoveProviderAndNoAuth(t *testing.T) {
 	if view["model"] != "qwen2.5" {
 		t.Fatalf("new provider model = %v", view["model"])
 	}
-	if _, err := b.removeProvider("custom"); err == nil {
-		t.Fatal("builtin provider should not be removable")
+	if _, err := b.removeProvider("custom"); err != nil {
+		t.Fatal("preset provider should be removable while others remain:", err)
 	}
 	if _, err := b.removeProvider(pid); err != nil {
 		t.Fatal(err)

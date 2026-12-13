@@ -216,8 +216,15 @@
   check('automation-schedule-form', !!$('schedSpec') && !!$('schedPrompt'));
   check('automation-watch-form', !!$('watchPath') && !!$('watchPrompt') && !!$('watchPatterns'));
   check('automation-runs-card', String($('automationContent').textContent || '').indexOf('最近运行') >= 0);
-  check('automation-seg-tabs', document.querySelectorAll('#automationContent .seg-tab[data-auto-tab]').length === 3, document.querySelectorAll('#automationContent .seg-tab[data-auto-tab]').length);
-  check('automation-panels-retained', document.querySelectorAll('#automationContent .auto-panel[data-auto-panel]').length === 3);
+  check('automation-seg-tabs', document.querySelectorAll('#automationContent .seg-tab[data-auto-tab]').length === 4, document.querySelectorAll('#automationContent .seg-tab[data-auto-tab]').length);
+  check('automation-panels-retained', document.querySelectorAll('#automationContent .auto-panel[data-auto-panel]').length === 4);
+  check('automation-browser-tab', !!document.querySelector('#automationContent .seg-tab[data-auto-tab="browser"]') && !!$('browserContent') && !!$('remoteContent'));
+  window.setAutoSubTab('browser');
+  await sleep(400);
+  check('automation-browser-panel', !!document.querySelector('#automationContent .auto-panel[data-auto-panel="browser"]:not([hidden])') && String(($('browserContent') || {}).textContent || '').length > 0 && String(($('remoteContent') || {}).textContent || '').length > 0,
+    String(($('browserContent') || {}).textContent || '').slice(0, 40));
+  window.setAutoSubTab('sched');
+  await sleep(120);
   check('automation-taskrun-binding', typeof window.taskRun === 'function' && typeof window.runScheduleNow === 'function');
   if ($('schedSpec') && $('schedPrompt')) {
     $('schedSpec').value = '30m';
@@ -290,7 +297,7 @@
     sideStyle.display + '/' + Math.round(settingsRect.width) + '/' + innerWidth);
   check('settings-brand', !!document.querySelector('.snav-brand'), !!document.querySelector('.snav-brand'));
   const tabs = Array.from(document.querySelectorAll('.snavitem'));
-  check('settings-tabs-count', tabs.length === 8, tabs.length);
+  check('settings-tabs-count', tabs.length === 6, tabs.length);
   // 跳转入口统一在 Ctrl+K（置顶「工作台直达」），设置导航只放设置分区。
   check('settings-nav-has-no-jump-block', !document.querySelector('#settingsNav .snav-quick') && !document.querySelector('#settingsNav [data-onclick="showView(\'assistants\')"]'));
   // 合并后 11 个物理页承载 18 个逻辑分区：逐逻辑分区保留原有断言。
@@ -443,7 +450,7 @@
   check('settings-fontscale-select', ddl('s_fontscale') >= 5, ddl('s_fontscale'));
   check('settings-look-split-cards', document.querySelectorAll('#settingsContent .setgroup').length === 3 && !!$('s_theme') && !!$('s_lowmem') && !!$('s_vmmode') && !!$('s_disablegpu'),
     document.querySelectorAll('#settingsContent .setgroup').length);
-  check('settings-theme-grid', document.querySelectorAll('#settingsContent .theme-card[data-theme-id]').length === 2, document.querySelectorAll('#settingsContent .theme-card[data-theme-id]').length);
+  check('settings-theme-grid', document.querySelectorAll('#settingsContent .theme-card[data-theme-id]').length === 3, document.querySelectorAll('#settingsContent .theme-card[data-theme-id]').length);
   const activeThemeCards = document.querySelectorAll('#settingsContent .theme-card.is-active');
   check('settings-theme-active-initial', activeThemeCards.length === 1 && activeThemeCards[0].getAttribute('data-theme-id') === (document.body.dataset.theme === 'dark' ? 'dark' : 'light'),
     activeThemeCards.length + '/' + (activeThemeCards[0] ? activeThemeCards[0].getAttribute('data-theme-id') : 'none'));
@@ -691,22 +698,18 @@
   }
 
   window.openSettingsTab('look');
-  const theme = $('s_theme');
-  if (theme) {
-    theme.value = 'dark';
-    theme.dispatchEvent(new Event('change', { bubbles: true }));
+  const themeCard = id => document.querySelector('#settingsContent .theme-card[data-theme-id="' + id + '"]');
+  if (themeCard('dark')) {
+    themeCard('dark').click();
     check('theme-dark-preview', document.body.dataset.theme === 'dark', document.body.dataset.theme);
-    theme.value = 'light';
-    theme.dispatchEvent(new Event('change', { bubbles: true }));
+    themeCard('light').click();
     check('theme-light-preview', document.body.dataset.theme === 'light', document.body.dataset.theme);
-    theme.value = 'hc';
-    theme.dispatchEvent(new Event('change', { bubbles: true }));
-    check('theme-hc-no-card-active', document.body.dataset.theme === 'hc' && document.querySelectorAll('#settingsContent .theme-card.is-active').length === 0,
+    themeCard('hc').click();
+    check('theme-hc-card-active', document.body.dataset.theme === 'hc' && document.querySelectorAll('#settingsContent .theme-card.is-active').length === 1 && themeCard('hc').classList.contains('is-active'),
       document.body.dataset.theme + '/' + document.querySelectorAll('#settingsContent .theme-card.is-active').length);
-    theme.value = 'light';
-    theme.dispatchEvent(new Event('change', { bubbles: true }));
+    themeCard('light').click();
   } else {
-    check('theme-control', false, 'missing s_theme');
+    check('theme-control', false, 'missing theme cards');
   }
 
   window.openSettingsTab('model');

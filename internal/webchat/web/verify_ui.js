@@ -92,7 +92,7 @@ ok('动态生成的设置控件 ID 齐全', missDyn.length === 0, missDyn.join('
 ok('.app 仍是 grid', /\.app\s*\{[^}]*display:\s*grid/.test(css));
 ok('设置页隐藏侧栏', /body\[data-view="settings"\] \.side \{ display: none; \}/.test(css));
 ok('自动化/扩展保留侧栏', !/body\[data-view="automation"\] \.side/.test(css));
-ok('.snavitem 共 8 个（合并后）', (html.match(/class="snavitem/g) || []).length === 8, (html.match(/class="snavitem/g) || []).length + ' 个');
+ok('.snavitem 共 6 个（精简后）', (html.match(/class="snavitem/g) || []).length === 6, (html.match(/class="snavitem/g) || []).length + ' 个');
 ok('.snav-brand 存在', /class="snav-brand"/.test(html));
 ok('设置品牌为静态标识', /<span[^>]+class="snav-logo"/.test(html) && !/snav-logo[^>]*data-onclick/.test(html));
 ok('设置页隐藏死侧栏按钮', /body\[data-view="settings"\] button\.side-open-btn/.test(css));
@@ -103,8 +103,8 @@ const railGroupBlock = (html.match(/<div class="rail-group"[\s\S]*?<\/div>/) || 
 ok('.navitem 核心视图（会话 / 设置）', ['chat', 'settings'].every(v => new RegExp('class="[^"]*navitem[^"]*"[^>]*data-view="' + v + '"').test(html)) && !/data-view="assistants"/.test(html.replace(railGroupBlock, '')) && !/data-view="automation"/.test(html.replace(railGroupBlock, '')));
 ok('极窄图标轨结构', /class="side-rail"/.test(html) && /class="rail-logo"/.test(html) && /id="railToggleBtn"/.test(html) && /id="railExtraGroup"/.test(html) && /class="rail-bottom"/.test(html) && !/id="railExpandBtn"/.test(html) && /id="side-drawer"|class="side-drawer"/.test(html));
 ok('图标轨常用入口', !!railGroupBlock && /data-view="automation"/.test(railGroupBlock) && /data-view="extensions"/.test(railGroupBlock) && /openResearchModal\(\)/.test(railGroupBlock) && /data-view="knowledge"/.test(railGroupBlock) && /openSheet\('knowledge'\)/.test(railGroupBlock) && /i-clock/.test(railGroupBlock) && /i-tool/.test(railGroupBlock) && /i-globe/.test(railGroupBlock) && /i-archive/.test(railGroupBlock) && /id="sheetScrim"/.test(html) && /function openSheet/.test(js) && /function closeSheet/.test(js));
-ok('五域设置导航', /class="snav-domain"/.test(html) && (html.match(/class="snav-domain"/g) || []).length === 5);
-ok('会话栏底部连接状态', /id="sideConn"/.test(html) && /\.side-foot\.is-on \.side-dot \{ background: var\(--status-ok\)/.test(css) && /\.side-foot\.is-off \.side-dot \{ background: var\(--status-bad\)/.test(css) && /已连接/.test(js));
+ok('扁平设置导航（无域标题）', !/class="snav-domain"/.test(html));
+ok('会话栏底部已精简', !/id="sideConn"/.test(html) && !/id="sideFoot"/.test(html) && !/id="archivedBox"/.test(html) && !/class="archivedbox"/.test(html));
 ok('图标轨悬停气泡', /data-label="会话"/.test(html) && /data-label="设置"/.test(html) && /\[data-label\]:hover::after/.test(css));
 ok('图标轨展开显示文字', /class="rail-logo"[^>]*data-onclick="toggleRailExpanded\(\)"/.test(html) && /body\.rail-expanded \{ --rail-w: 132px/.test(css) && /body\.rail-expanded \.side-rail \.rail-btn\[data-label\]::after/.test(css) && /function toggleRailExpanded/.test(js) && /win7h\.rail\.expanded/.test(js) && /rail-expanded-labels/.test(probe));
 ok('Logo 即开关且位置固定', /id="railToggleBtn"/.test(html) && /\.rail-logo \{[^}]*align-self: flex-start;[^}]*margin-left: 6px/.test(css) && /body\.rail-expanded \.rail-logo \{ background:/.test(css) && /function syncRailToggle/.test(js) && /rail-toggle-anchor/.test(probe));
@@ -115,7 +115,7 @@ ok('收起/展开按钮位置固定', /button\.session-toggle-btn \{[^}]*positio
 ok('收起会话不压垮设置/整栏收起', /body\.drawer-collapsed:not\(\.side-collapsed\):not\(\[data-view="settings"\]\) \.app/.test(css));
 ok('主色悬停锁定前景色', /button\.primary:hover \{[^}]*color: var\(--text-on-accent\)/.test(css) && /\.drawer-head \.newchat\.primary:hover/.test(css));
 ok('热力图收起用内存态', /let heroActCollapsed=lsGet/.test(js) && /heroActCollapsed=!heroActCollapsed/.test(js));
-ok('浏览器分区 Ctrl+S 直接保存', /settingsTab==='browser'\)\{saveBrowserCfg\(/.test(js));
+ok('浏览器内容在自动化 Sheet', !/settingsTab==='browser'/.test(js) && /data-auto-panel="browser"/.test(js));
 const heroBlock = (html.match(/<div class="emptyhero"[\s\S]*?<div class="emptychips"/) || [''])[0];
 ok('工作台直达统一由 Ctrl+K 置顶', !/class="snav-quick"/.test(html) && !/snav-quick/.test(css) && /group:'工作台直达'/.test(js) && js.indexOf("group:'工作台直达'") < js.indexOf("group:'快捷操作'") && /label:'定时任务与自动化'/.test(js));
 ok('副标题已移除，状态栏无隐私说明与状态点', !!heroBlock && !/只存在这台电脑/.test(heroBlock) && !/<p>读代码、改文件/.test(heroBlock) && !/\.emptyhero p \{/.test(css) && /\.emptychips \{[\s\S]*?margin-top: var\(--sp-3\)/.test(css) && !/id="statusPrivacy"/.test(html) && !/class="statusdot"/.test(html) && !/\.status-privacy/.test(css) && !/\.statusdot\s*\{/.test(css));
