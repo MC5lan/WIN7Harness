@@ -1,0 +1,16 @@
+function settingsAutoHTML(){
+  const p=appSettings||{},hooks=p.hooks||[];
+  const hookRows=hooks.map((h,i)=>`<div class="hookrow"><code>${esc(h.event)}</code><span>${esc(h.match)}</span><span title="${esc(h.command)}">${esc(h.command)}</span><button class="iconbtn" title="删除钩子" aria-label="删除钩子" data-onclick="removeHook(${i})">${ico('i-x','ico-sm')}</button></div>`).join('');
+  const exec=[
+    setRowHTML('自动验证',`<select id="s_verify">${selOpts([['auto','auto（改完跑构建/测试）'],['off','off']],p.verify_mode)}</select>`),
+    setRowHTML('子任务并行上限',`<select id="s_maxtasks">${presetOpts([[1,'1 · 串行'],[2,'2'],[3,'3 · 推荐'],[4,'4'],[6,'6'],[8,'8 · 最多']],p.max_sub_tasks)}</select>`,'并行越多越快，但也更吃网络与 token 预算。')
+  ];
+  const hooksGroup=[
+    setBlockRowHTML('已配置的钩子',hooks.length?`<div class="hooks">${hookRows}</div>`:'<span class="help">还没有钩子。钩子可以在工具执行前后自动跑本地命令，例如 gofmt。</span>','pre_tool 非零退出会阻止本次调用；默认超时 30 秒。'),
+    setRowHTML('事件',`<select id="hook_event">${selOpts([['post_tool','post_tool'],['pre_tool','pre_tool'],['turn_end','turn_end']],'post_tool')}</select>`),
+    setRowHTML('工具匹配',`<input id="hook_match" placeholder="write_file,edit_file" value="*">`),
+    setRowHTML('命令',`<input id="hook_cmd" placeholder="gofmt -w .">`),
+    setRowHTML('',`<button data-onclick="addHook()">添加钩子</button>`)
+  ];
+  return setGroupHTML('执行策略',exec)+setGroupHTML('工具钩子',hooksGroup);
+}

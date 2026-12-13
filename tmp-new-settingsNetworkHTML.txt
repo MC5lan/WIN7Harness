@@ -1,0 +1,27 @@
+function settingsNetworkHTML(){
+  const p=appSettings||{};
+  const proxy=[
+    setRowHTML('代理',`<select id="s_proxymode">${selOpts([['system','跟随系统'],['direct','直连'],['manual','手动']],p.proxy_mode)}</select>`),
+    setRowHTML('手动代理地址',`<input id="s_proxyurl" value="${esc(p.proxy_url)}" placeholder="http://127.0.0.1:7890">`),
+    setRowHTML('补充根证书（PEM）',`<div class="srow"><input id="s_tlsca" value="${esc(p.tls_extra_ca)}" placeholder="C:\\certs\\corp-root.pem" class="flex1"><button data-onclick="pickCA()">选择证书</button></div>`),
+    setRowHTML('网络超时',`<select id="s_timeout">${presetOpts([[30,'30 秒 · 快速失败'],[60,'1 分钟'],[120,'2 分钟'],[300,'5 分钟 · 默认'],[600,'10 分钟'],[900,'15 分钟']],p.timeout_sec)}</select>`,'连接模型端点或下载资源的超时时间；网络慢可适当调高。'),
+    switchRowHTML('跳过 TLS 证书校验','s_tlsinsecure',p.tls_insecure,'仅排障时使用'),
+    switchRowHTML('纯内网/离线模式','s_offline',p.offline_mode,'禁用公网搜索与联网检查更新'),
+    switchRowHTML('允许 web_fetch 访问内网域名','s_webfetch_intra',p.web_fetch_allow_intranet,'支持自定义 CA 与 GBK 解码')
+  ];
+  const update=[
+    setRowHTML('更新源',`<select id="s_updsource">${selOpts([['github','GitHub Releases'],['manifest','签名清单']],p.update_source)}</select>`),
+    setRowHTML('GitHub 仓库',`<input id="s_updrepo" value="${esc(p.update_repo)}" placeholder="owner/repo">`),
+    setRowHTML('清单地址',`<input id="s_updurl" value="${esc(p.update_url)}" placeholder="https://…/latest.json">`),
+    switchRowHTML('启动时检查更新','s_updcheck',p.check_update_on_start),
+    switchRowHTML('发现新版本时自动下载','s_updauto',p.auto_download_update)
+  ];
+  const remote=[
+    setRowHTML('端口',`<input id="s_remoteport" type="number" min="1" max="65535" value="${esc(p.remote_port)}">`),
+    setRowHTML('访问范围',`<select id="s_remotelan">${selOpts([['0','仅本机 127.0.0.1'],['1','局域网（手机可访问）']],p.remote_lan?'1':'0')}</select>`),
+    switchRowHTML('启用远程指挥台','s_remote',p.remote_enabled),
+    switchRowHTML('使用自签 HTTPS','s_remotehttps',p.remote_https),
+    switchRowHTML('把高危确认同步推到手机','s_remoteapproval',p.remote_approval)
+  ];
+  return setGroupHTML('网络与证书',proxy)+setGroupHTML('更新',update)+`<div id="remoteSettingsCard">${setGroupHTML('远程指挥台',remote,'默认关闭；打开局域网监听前请确认 Wi-Fi 与防火墙环境。')}</div>`;
+}

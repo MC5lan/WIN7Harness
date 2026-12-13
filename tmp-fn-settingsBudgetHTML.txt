@@ -1,0 +1,38 @@
+function settingsBudgetHTML(){const p=appSettings||{};
+return `<div class="settings-card">
+<h2>预算与成本</h2>
+<div class="sgrid">
+<div class="sfield">
+<label>单会话花费上限（美元，0=不限）</label>
+<input id="s_maxcost" type="number" min="0" step="0.01" value="${esc(p.max_cost)}">
+</div>
+<div class="sfield">
+<label>单会话 token 上限</label>
+<select id="s_budget">${presetOpts([[0,'不限'],[100000,'100K · 轻量'],[250000,'250K'],[500000,'500K · 常规'],[1000000,'1M · 长会话'],[2000000,'2M'],[5000000,'5M · 超大']],p.budget_tokens)}</select>
+<span class="help">达到上限会停止本轮并提示；不确定就选不限。</span>
+</div>
+<div class="sfield">
+<label>输入单价（美元/百万 token）</label>
+<input id="s_pricein" type="number" min="0" step="0.01" value="${esc(p.price_in)}">
+</div>
+<div class="sfield">
+<label>输出单价（美元/百万 token）</label>
+<input id="s_priceout" type="number" min="0" step="0.01" value="${esc(p.price_out)}">
+</div>
+<div class="sfield">
+<label>子代理超时</label>
+<select id="s_subto">${presetOpts([[0,'自动（20 分钟）'],[300,'5 分钟'],[600,'10 分钟'],[1200,'20 分钟 · 默认'],[1800,'30 分钟'],[3600,'60 分钟'],[7200,'120 分钟']],p.subagent_timeout_sec)}</select>
+<span class="help">单个子代理任务的最长运行时间；超过后自动终止。</span>
+</div>
+<div class="sfield">
+<label>快速模型 ID（可空）</label>
+<input id="s_fastmodel" value="${esc(p.fast_model)}" placeholder="用于压缩/只读子代理">
+</div>
+</div>
+<div class="sgrid mt12" >
+<label class="check">
+<input id="s_budgetwarn" type="checkbox" ${p.budget_warn?'checked':''}>达到 80% 时提示</label>
+<label class="check">
+<input id="s_router" type="checkbox" ${p.router_on?'checked':''}>启用轻任务模型路由</label>
+</div>
+</div>`}

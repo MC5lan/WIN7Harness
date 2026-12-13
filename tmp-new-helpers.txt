@@ -1,0 +1,14 @@
+// ── 设置页统一组件：分组 + 行（标题/说明在左，控件在右，行间细分隔线） ──
+function setRowHTML(label,control,help,cls){
+  return `<div class="setrow${cls?' '+cls:''}"><div class="setrow-main">${label?`<div class="setrow-label">${label}</div>`:''}${help?`<div class="setrow-help">${help}</div>`:''}</div><div class="setrow-control">${control||''}</div></div>`;
+}
+function setBlockRowHTML(label,control,help){
+  return `<div class="setrow setrow-block"><div class="setrow-main">${label?`<div class="setrow-label">${label}</div>`:''}${help?`<div class="setrow-help">${help}</div>`:''}</div><div class="setrow-control setrow-control-wide">${control||''}</div></div>`;
+}
+function setGroupHTML(title,rows,foot){
+  const body=(rows||[]).filter(Boolean).join('');
+  return `<div class="setgroup">${title?`<div class="setgroup-title">${title}</div>`:''}<div class="setgroup-box">${body}${foot?`<div class="setgroup-foot">${foot}</div>`:''}</div></div>`;
+}
+function switchRowHTML(label,id,checked,help){
+  return setRowHTML(label,`<input id="${id}" type="checkbox" role="switch" aria-label="${esc(label)}" ${checked?'checked':''}>`,help);
+}
