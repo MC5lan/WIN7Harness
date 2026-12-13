@@ -1,0 +1,4 @@
+function settingsToolsHTML(){
+  const p=appSettings||{};
+  return `${updateCardHTML()}<div class="setgroup"><div class="setgroup-title">关于</div><div class="setgroup-box">${setRowHTML('版本',`<span class="aboutline">WIN7 Harness v${esc(p.version)}</span>`)}${setRowHTML('WebView2 运行时',`<span class="aboutline">${esc(p.runtime)}</span>`)}${setRowHTML('配置文件',`<span class="aboutline">${esc(p.config_path)}</span>`)}</div></div><div class="settings-actions"><button data-onclick="showView('chat')">返回对话</button></div>`;
+}

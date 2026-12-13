@@ -1,0 +1,24 @@
+function settingsToolsHTML(){const p=appSettings||{};
+return `${updateCardHTML()}<div class="settings-card">
+<h2>关于</h2>
+<div class="sgrid">
+<div class="sfield">
+<label>版本</label>
+<div class="aboutline">WIN7 Harness v${esc(p.version)}</div>
+</div>
+<div class="sfield">
+<label>WebView2 运行时</label>
+<div class="aboutline">${esc(p.runtime)}</div>
+</div>
+<div class="sfield">
+<label>配置文件</label>
+<div class="aboutline">${esc(p.config_path)}</div>
+</div>
+</div>
+<div class="divider">
+</div>
+<p class="help">工作区、扩展、用量、诊断、通知、并列比较和远程指挥台都在左侧「工作台与运维」域中。</p>
+<div class="settings-actions mt12" >
+<button data-onclick="showView('chat')">返回对话</button>
+</div>
+</div>`}

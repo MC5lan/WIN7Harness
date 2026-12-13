@@ -2415,6 +2415,52 @@
   .dialog .actions-right button:not(.primary):not(.danger) { border-radius: 9px; }
   /* 远程卡片高亮：从远程指挥台跳转时定位（outline 不引起布局抖动） */
   .settings-card.is-flash { box-shadow: var(--shadow-1), 0 0 0 3px var(--accent-soft); }
+
+  /* ── 设置分组行（iOS / DSH 风格）：标题+说明在左，控件在右 ── */
+  .setgroup { margin-bottom: var(--sp-5); }
+  .setgroup-title {
+    padding: 0 var(--sp-2) var(--sp-2);
+    color: var(--text-tertiary);
+    font-size: var(--fs-micro);
+    font-weight: 600;
+    letter-spacing: .06em;
+  }
+  .setgroup-box {
+    border-radius: 14px;
+    background: var(--surface-raised);
+    box-shadow: var(--shadow-1);
+    overflow: hidden;
+  }
+  .setrow {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-4);
+    padding: var(--sp-3) var(--sp-4);
+  }
+  .setrow + .setrow { border-top: 1px solid var(--border-subtle); }
+  .setrow-main { flex: 1; min-width: 0; }
+  .setrow-label { color: var(--text-primary); font-size: var(--fs-base); line-height: 1.45; }
+  .setrow-help { margin-top: 2px; color: var(--text-tertiary); font-size: var(--fs-micro); line-height: 1.5; }
+  .setrow-control { flex: 0 1 auto; display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); min-width: 0; max-width: 60%; }
+  .setrow-control select { width: auto; min-width: 150px; max-width: 260px; }
+  .setrow-control input:not([type="checkbox"]):not([type="radio"]) { width: auto; min-width: 150px; max-width: 280px; }
+  .setrow-control .srow { flex: 1; width: 100%; }
+  .setrow-control .srow input, .setrow-control .srow select { max-width: none; }
+  .setrow-block { flex-direction: column; align-items: stretch; gap: var(--sp-2); }
+  .setrow-control-wide { justify-content: stretch; max-width: none; }
+  .setrow-control-wide > * { flex: 1; max-width: none; }
+  .setrow-control-wide textarea { width: 100%; min-height: 68px; }
+  .setgroup-foot {
+    padding: var(--sp-2) var(--sp-4) var(--sp-3);
+    color: var(--text-tertiary);
+    font-size: var(--fs-micro);
+    line-height: 1.5;
+  }
+  @media (max-width: 760px) {
+    .setrow { flex-wrap: wrap; }
+    .setrow-control { width: 100%; max-width: none; justify-content: flex-end; }
+    .setrow-control select, .setrow-control input:not([type="checkbox"]):not([type="radio"]) { flex: 1; max-width: none; }
+  }
   /* 保存反馈放在顶部操作区，避免悬浮遮挡表单 */
   .settings-headmsg {
     max-width: 360px;

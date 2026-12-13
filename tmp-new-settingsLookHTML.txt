@@ -1,0 +1,21 @@
+function settingsLookHTML(){
+  const p=appSettings||{};
+  const themeCards=THEME_CATALOG.map(t=>`<button type="button" class="theme-card" data-theme-id="${t.id}" data-onclick="selectThemeCard('${t.id}')" aria-pressed="false"><span class="theme-swatch"><i></i><i></i><i></i></span><b>${esc(t.name)}</b><small>${esc(t.desc)}</small></button>`).join('');
+  const theme=[
+    setBlockRowHTML('主题',`<div class="theme-grid">${themeCards}</div><div class="theme-select-row"><label for="s_theme">配色</label><select id="s_theme" data-onchange="previewTheme(this.value);syncThemeCards()">${selOpts([['light','浅色 · Studio Light'],['dark','深色 · Studio Dark'],['hc','高对比（兼容保留）']],p.theme)}</select></div>`,'主题令牌集中在 app.css 的 tokens 层；切换主题只改配色，不重建会话引擎。')
+  ];
+  const ui=[
+    setRowHTML('对话字号',`<select id="s_fontscale">${presetOpts([[80,'80% · 紧凑'],[90,'90%'],[100,'100% · 默认'],[110,'110%'],[125,'125% · 舒适'],[150,'150%'],[175,'175%'],[200,'200% · 最大']],p.font_scale)}</select>`,'只调整聊天内容字号，不改变 Windows 系统 DPI。'),
+    setRowHTML('差异预览',`<select id="s_diff">${selOpts([['off','关闭'],['large','大块变更'],['always','始终']],p.diff_preview)}</select>`),
+    switchRowHTML('Enter 发送，Shift+Enter 换行','s_sendenter',p.send_on_enter),
+    switchRowHTML('显示思考过程','s_think',p.show_thinking),
+    switchRowHTML('在状态栏显示成本','s_costboard',p.cost_board),
+    switchRowHTML('默认开启推理内容','s_reasoning',p.reasoning_on)
+  ];
+  const compat=[
+    switchRowHTML('低内存模式','s_lowmem',p.low_memory,'压缩历史保留并降低缓存占用'),
+    switchRowHTML('虚拟机低资源模式','s_vmmode',p.vm_mode,'禁用动画、模糊与阴影，并自动启用软件渲染'),
+    switchRowHTML('禁用 WebView2 GPU 硬件加速','s_disablegpu',p.disable_gpu,'--disable-gpu，重启生效')
+  ];
+  return setGroupHTML('主题与外观',theme)+setGroupHTML('界面与交互',ui)+setGroupHTML('性能与 Win7 兼容',compat);
+}

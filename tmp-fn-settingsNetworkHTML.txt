@@ -1,0 +1,75 @@
+function settingsNetworkHTML(){const p=appSettings||{};
+return `<div class="settings-card">
+<h2>网络与证书</h2>
+<div class="sgrid">
+<div class="sfield">
+<label>代理</label>
+<select id="s_proxymode">${selOpts([['system','跟随系统'],['direct','直连'],['manual','手动']],p.proxy_mode)}</select>
+</div>
+<div class="sfield">
+<label>手动代理</label>
+<input id="s_proxyurl" value="${esc(p.proxy_url)}" placeholder="http://127.0.0.1:7890">
+</div>
+<div class="sfield">
+<label>补充根证书（PEM）</label>
+<div class="srow">
+<input id="s_tlsca" value="${esc(p.tls_extra_ca)}" placeholder="C:\\\\certs\\\\corp-root.pem" class="flex1">
+<button data-onclick="pickCA()">选择证书</button>
+</div>
+</div>
+<div class="sfield">
+<label>网络超时</label>
+<select id="s_timeout">${presetOpts([[30,'30 秒 · 快速失败'],[60,'1 分钟'],[120,'2 分钟'],[300,'5 分钟 · 默认'],[600,'10 分钟'],[900,'15 分钟']],p.timeout_sec)}</select>
+<span class="help">连接模型端点或下载资源的超时时间；网络慢可适当调高。</span>
+</div>
+</div>
+<label class="check pt12" >
+<input id="s_tlsinsecure" type="checkbox" ${p.tls_insecure?'checked':''}>跳过 TLS 证书校验（仅排障）</label>
+<label class="check">
+<input id="s_offline" type="checkbox" ${p.offline_mode?'checked':''}>纯内网/离线模式（禁用公网搜索与联网检查更新）</label>
+<label class="check">
+<input id="s_webfetch_intra" type="checkbox" ${p.web_fetch_allow_intranet?'checked':''}>允许 web_fetch 访问浏览器白名单中的内网域名（支持自定义 CA 与 GBK 解码）</label>
+</div>
+<div class="settings-card">
+<h2>更新</h2>
+<div class="sgrid">
+<div class="sfield">
+<label>更新源</label>
+<select id="s_updsource">${selOpts([['github','GitHub Releases'],['manifest','签名清单']],p.update_source)}</select>
+</div>
+<div class="sfield">
+<label>GitHub 仓库</label>
+<input id="s_updrepo" value="${esc(p.update_repo)}" placeholder="owner/repo">
+</div>
+<div class="sfield">
+<label>清单地址</label>
+<input id="s_updurl" value="${esc(p.update_url)}" placeholder="https://…/latest.json">
+</div>
+</div>
+<div class="sgrid mt12" >
+<label class="check">
+<input id="s_updcheck" type="checkbox" ${p.check_update_on_start?'checked':''}>启动时检查更新</label>
+<label class="check">
+<input id="s_updauto" type="checkbox" ${p.auto_download_update?'checked':''}>发现新版本时自动下载</label>
+</div>
+</div>
+<div class="settings-card" id="remoteSettingsCard">
+<h2>远程指挥台</h2>
+<div class="sgrid">
+<div class="sfield">
+<label>端口</label>
+<input id="s_remoteport" type="number" min="1" max="65535" value="${esc(p.remote_port)}">
+</div>
+<div class="sfield">
+<label>访问范围</label>
+<select id="s_remotelan">${selOpts([['0','仅本机 127.0.0.1'],['1','局域网（手机可访问）']],p.remote_lan?'1':'0')}</select>
+</div>
+</div>
+<label class="check pt12" >
+<input id="s_remote" type="checkbox" ${p.remote_enabled?'checked':''}>启用远程指挥台</label>
+<label class="check">
+<input id="s_remotehttps" type="checkbox" ${p.remote_https?'checked':''}>使用自签 HTTPS</label>
+<label class="check">
+<input id="s_remoteapproval" type="checkbox" ${p.remote_approval?'checked':''}>把高危确认同步推到手机</label>
+<p class="help">默认关闭；打开局域网监听前请确认 Wi-Fi 与防火墙环境。</p>
+</div>`}

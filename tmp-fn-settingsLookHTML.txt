@@ -1,0 +1,60 @@
+function settingsLookHTML(){
+  const p=appSettings||{};
+const themeCards=THEME_CATALOG.map(t=>`<button type="button" class="theme-card" data-theme-id="${t.id}" data-onclick="selectThemeCard('${t.id}')" aria-pressed="false">
+<span class="theme-swatch">
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+</span>
+<b>${esc(t.name)}</b>
+<small>${esc(t.desc)}</small>
+</button>`).join('');
+return `<div class="settings-card">
+<h2>外观与交互 <small>Studio Light / Studio Dark 双主力主题</small>
+</h2>
+<div class="theme-grid">${themeCards}</div>
+<div class="theme-select-row">
+<label for="s_theme">主题</label>
+<select id="s_theme" data-onchange="previewTheme(this.value);syncThemeCards()">${selOpts([['light','浅色 · Studio Light'],['dark','深色 · Studio Dark'],['hc','高对比（兼容保留）']],p.theme)}</select>
+</div>
+<div class="sgrid mt12">
+<div class="sfield">
+<label>对话字号</label>
+<select id="s_fontscale">${presetOpts([[80,'80% · 紧凑'],[90,'90%'],[100,'100% · 默认'],[110,'110%'],[125,'125% · 舒适'],[150,'150%'],[175,'175%'],[200,'200% · 最大']],p.font_scale)}</select>
+<span class="help">只调整聊天内容字号，不改变 Windows 系统 DPI。</span>
+</div>
+<div class="sfield">
+<label>差异预览</label>
+<select id="s_diff">${selOpts([['off','关闭'],['large','大块变更'],['always','始终']],p.diff_preview)}</select>
+</div>
+</div>
+<div class="sgrid mt12">
+<label class="check">
+<input id="s_sendenter" type="checkbox" ${p.send_on_enter?'checked':''}>Enter 发送，Shift+Enter 换行</label>
+<label class="check">
+<input id="s_think" type="checkbox" ${p.show_thinking?'checked':''}>显示思考过程</label>
+<label class="check">
+<input id="s_costboard" type="checkbox" ${p.cost_board?'checked':''}>在状态栏显示成本</label>
+<label class="check">
+<input id="s_reasoning" type="checkbox" ${p.reasoning_on?'checked':''}>默认开启推理内容</label>
+</div>
+<div class="divider">
+</div>
+<p class="help">主题令牌集中在 app.css 的 tokens 层；切换主题只改配色，不重建会话引擎。</p>
+</div>
+<div class="settings-card">
+<h2>性能与 Win7 兼容 <small>面向老旧硬件、32 位进程与无 GPU 虚拟机</small>
+</h2>
+<div class="sgrid one">
+<label class="check">
+<input id="s_lowmem" type="checkbox" ${p.low_memory?'checked':''}>低内存模式（压缩历史保留并降低缓存占用）</label>
+<label class="check">
+<input id="s_vmmode" type="checkbox" ${p.vm_mode?'checked':''}>虚拟机低资源模式（禁用动画、模糊与阴影，并自动启用软件渲染）</label>
+<label class="check">
+<input id="s_disablegpu" type="checkbox" ${p.disable_gpu?'checked':''}>禁用 WebView2 GPU 硬件加速（--disable-gpu，重启生效）</label>
+</div>
+</div>`;
+}

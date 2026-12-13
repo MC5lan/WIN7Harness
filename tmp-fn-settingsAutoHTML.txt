@@ -1,0 +1,45 @@
+function settingsAutoHTML(){const p=appSettings||{},hooks=p.hooks||[];
+const rows=hooks.map((h,i)=>`<div class="hookrow">
+<code>${esc(h.event)}</code>
+<span>${esc(h.match)}</span>
+<span title="${esc(h.command)}">${esc(h.command)}</span>
+<button data-onclick="removeHook(${i})">删除</button>
+</div>`).join('');
+return `<div class="settings-card">
+<h2>执行策略与钩子 <small>验证、并行度与工具钩子</small>
+</h2>
+<div class="sgrid">
+<div class="sfield">
+<label>自动验证</label>
+<select id="s_verify">${selOpts([['auto','auto（改完跑构建/测试）'],['off','off']],p.verify_mode)}</select>
+</div>
+<div class="sfield">
+<label>子任务并行上限</label>
+<select id="s_maxtasks">${presetOpts([[1,'1 · 串行'],[2,'2'],[3,'3 · 推荐'],[4,'4'],[6,'6'],[8,'8 · 最多']],p.max_sub_tasks)}</select>
+<span class="help">并行越多越快，但也更吃网络与 token 预算。</span>
+</div>
+</div>
+</div>
+<div class="settings-card">
+<h2>工具钩子 <small>pre_tool / post_tool / turn_end</small>
+</h2>
+<div class="hooks">${rows||'<span class="help">还没有钩子。钩子可以在工具执行前后自动跑本地命令，例如 gofmt。</span>'}</div>
+<div class="sgrid three mt12" >
+<div class="sfield">
+<label>事件</label>
+<select id="hook_event">${selOpts([['post_tool','post_tool'],['pre_tool','pre_tool'],['turn_end','turn_end']],'post_tool')}</select>
+</div>
+<div class="sfield">
+<label>工具匹配</label>
+<input id="hook_match" placeholder="write_file,edit_file" value="*">
+</div>
+<div class="sfield">
+<label>命令</label>
+<input id="hook_cmd" placeholder="gofmt -w .">
+</div>
+</div>
+<div class="settings-actions mt10" >
+<button data-onclick="addHook()">添加钩子</button>
+<span class="help">pre_tool 非零退出会阻止本次调用；默认超时 30 秒。</span>
+</div>
+</div>`}

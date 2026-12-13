@@ -434,8 +434,8 @@
   }
   window.openSettingsTab('look');
   check('settings-fontscale-select', ddl('s_fontscale') >= 5, ddl('s_fontscale'));
-  check('settings-look-split-cards', document.querySelectorAll('#settingsContent .settings-card').length === 2 && !!$('s_theme') && !!$('s_lowmem') && !!$('s_vmmode') && !!$('s_disablegpu'),
-    document.querySelectorAll('#settingsContent .settings-card').length);
+  check('settings-look-split-cards', document.querySelectorAll('#settingsContent .setgroup').length === 3 && !!$('s_theme') && !!$('s_lowmem') && !!$('s_vmmode') && !!$('s_disablegpu'),
+    document.querySelectorAll('#settingsContent .setgroup').length);
   check('settings-theme-grid', document.querySelectorAll('#settingsContent .theme-card[data-theme-id]').length === 2, document.querySelectorAll('#settingsContent .theme-card[data-theme-id]').length);
   const activeThemeCards = document.querySelectorAll('#settingsContent .theme-card.is-active');
   check('settings-theme-active-initial', activeThemeCards.length === 1 && activeThemeCards[0].getAttribute('data-theme-id') === (document.body.dataset.theme === 'dark' ? 'dark' : 'light'),
