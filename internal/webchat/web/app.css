@@ -375,6 +375,8 @@
   @media (max-width: 760px) {
     .settingspane.as-sheet { top: 0; bottom: 0; width: 100vw; border: 0; border-radius: 0; }
   }
+  /* Sheet 里没有设置导航，内容居中并放宽一点，避免缩在左上角 */
+  .settingspane.as-sheet .settings-content { max-width: 920px; margin-left: auto; margin-right: auto; }
 
   /* 设置：全窗口，隐藏侧栏；自动化/助理保留侧栏，和对话页一致 */
   body[data-view="settings"] .app {

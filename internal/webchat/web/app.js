@@ -123,7 +123,7 @@ const TOOL_SETTINGS={
   knowledge:{title:'资料库与研究',content:'knowledgeContent',extra:['researchContent'],sub:'本机资料库文档与后台研究报告',render:()=>{renderKnowledge();renderResearch()}},
   sessions:{title:'会话与比较',content:'sessionManagerContent',extra:['compareContent'],sub:'已归档会话管理与两个会话的并列比较',render:()=>{renderSessionManager();renderCompare()}},
   extensions:{title:'扩展与插件',content:'extensionsContent',sub:'技能、子代理、MCP 连接与插件；与图标轨共用同一页面',render:()=>renderExtensions()},
-  usage:{title:'用量与预算',content:'usageContent',extra:['budgetContent'],sub:'本会话上下文、Token、成本、预算上限与单价',save:true,render:()=>{ensureToolSection('budgetContent').innerHTML=settingsBudgetHTML();renderUsage()}},
+  usage:{title:'预算与单价',content:'budgetContent',sub:'花费上限、单价与子代理超时',save:true,render:()=>{ensureToolSection('budgetContent').innerHTML=settingsBudgetHTML()}},
   network:{title:'网络、更新与通知',content:'networkContent',extra:['noticesContent'],sub:'代理、证书、更新源与通知',save:true,render:()=>{ensureToolSection('networkContent').innerHTML=settingsNetworkHTML();renderNotices()}},
   diagnostics:{title:'诊断与关于',content:'diagnosticsContent',extra:['toolsContent'],sub:'离线自检、版本与配置文件',render:()=>{ensureToolSection('toolsContent').innerHTML=settingsToolsHTML();renderDiagnosticIntro()}}
 };
@@ -1811,6 +1811,7 @@ function showViewNow(view){
   if(sheetView&&view!==sheetView)tearDownSheet();
   // knowledge / extensions 同时是设置分区名，但这里作为首页右侧的独立视图存在；其余旧工具名仍回落到设置页。
   if(view==='assistants')view='extensions';
+  if(view==='settings'){openSettingsSheet();return}
   if(view!=='knowledge'&&view!=='extensions'&&isToolTab(view)){showView('settings');setSettingsTab(view);return}
   if(view==='settings'&&appSettings&&!appSettings.model){const m=runtimeModelValue();if(m)appSettings.model=m}
   currentView=view;
@@ -1828,44 +1829,76 @@ function showViewNow(view){
   if(view==='chat')setTimeout(focusComposer,0)
 }
 
-// ── 快捷入口 Sheet：图标轨的自动化 / 扩展 / 资料库以浮层打开，主视图（对话）保留在背景 ──
-let sheetView='';
+// ── 浮层 Sheet：图标轨入口与设置都以浮层打开，主视图（对话）保留在背景 ──
+let sheetView='', sheetPaneEl=null;
+const TOOL_SHEETS={
+  usage:{title:'用量统计',sub:'本会话与跨会话的 Token、成本、活跃度与工具用量',sections:['usageContent'],render:()=>renderUsage()},
+  workspace:{title:'工作区',sub:'当前工作目录、顶层文件、修改快照与工作区分组',sections:['workspaceContent'],render:()=>renderWorkspace()}
+};
 function sheetOpen(){return document.body.classList.contains('sheet-open')}
 function openSheet(view){
   const pane=$(view+'pane');
   if(!pane||currentView===view)return;
   if(sheetOpen()&&sheetView===view){tearDownSheet();return}
-  if(sheetOpen()&&sheetView&&sheetView!==view)tearDownSheet();
-  sheetView=view;
+  if(sheetOpen())tearDownSheet();
+  sheetView=view;sheetPaneEl=pane;
+  document.body.classList.add('sheet-open');
+  const sc=$('sheetScrim');if(sc)sc.hidden=false;
   pane.hidden=false;
   pane.classList.add('as-sheet');
   if(view==='automation')renderAutomation();
   else if(view==='extensions')renderExtensionsView();
   else if(view==='knowledge')renderKnowledgeView();
+  else if(view==='settings')renderSettings();
   pane.querySelectorAll('.settingshead button').forEach(b=>{
     if(b.getAttribute('data-onclick')==="showView('chat')"&&!b.dataset.sheetLabel){
       b.dataset.sheetLabel=b.textContent;
       b.textContent='关闭';
     }
   });
-  document.body.classList.add('sheet-open');
-  const sc=$('sheetScrim');if(sc)sc.hidden=false;
   document.querySelectorAll('.navitem').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
 }
+function openSettingsSheet(){
+  if(sheetOpen()&&sheetView==='settings')return;
+  openSheet('settings');
+}
+function openToolSheet(kind){
+  const cfg=TOOL_SHEETS[kind];if(!cfg)return;
+  const key='tool:'+kind;
+  if(sheetOpen()&&sheetView===key){tearDownSheet();return}
+  if(sheetOpen())tearDownSheet();
+  const pane=$('toolpane');if(!pane)return;
+  sheetView=key;sheetPaneEl=pane;
+  document.body.classList.add('sheet-open');
+  const sc=$('sheetScrim');if(sc)sc.hidden=false;
+  pane.hidden=false;
+  pane.classList.add('as-sheet');
+  if($('toolSheetTitle'))$('toolSheetTitle').textContent=cfg.title;
+  if($('toolSheetSub'))$('toolSheetSub').textContent=cfg.sub;
+  const body=$('toolSheetBody');
+  if(body)body.replaceChildren(...cfg.sections.map(ensureToolSection));
+  cfg.render();
+  document.querySelectorAll('.navitem').forEach(b=>b.classList.remove('active'));
+}
 function tearDownSheet(){
-  const pane=sheetView?$(sheetView+'pane'):null;
+  const pane=sheetPaneEl;
   if(pane){
     pane.classList.remove('as-sheet');
     pane.hidden=true;
     pane.querySelectorAll('button[data-sheet-label]').forEach(b=>{b.textContent=b.dataset.sheetLabel;delete b.dataset.sheetLabel});
   }
-  sheetView='';
+  sheetView='';sheetPaneEl=null;
   document.body.classList.remove('sheet-open');
   const sc=$('sheetScrim');if(sc)sc.hidden=true;
   document.querySelectorAll('.navitem').forEach(b=>b.classList.toggle('active',b.dataset.view===currentView));
 }
 function closeSheet(){tearDownSheet()}
-function openSettingsTab(tab){showView('settings');setSettingsTab(tab)}
+function openSettingsTab(tab){
+  tab=SETTINGS_ALIASES[tab]||tab;
+  if(tab==='workspace'){openToolSheet('workspace');return}
+  if(tab==='knowledge'||tab==='extensions'){openSheet(tab);return}
+  showView('settings');setSettingsTab(tab);
+}
 // 从远程指挥台跳到网络页的端口 / 监听卡片：滚到卡片并短暂高亮，避免“点了没反应”的错觉。
 function openRemoteNetworkSettings(){
   openSettingsTab('network');
@@ -1877,6 +1910,9 @@ function openRemoteNetworkSettings(){
 }
 function setSettingsTab(tab){
   tab=SETTINGS_ALIASES[tab]||tab;
+  if(tab==='workspace'){openToolSheet('workspace');return}
+  if(tab==='knowledge'||tab==='extensions'){openSheet(tab);return}
+  if(!(sheetOpen()&&sheetView==='settings'))openSettingsSheet();
   if(settingsTab!==tab){
     if(settingsTab==='browser'&&tab!=='browser')saveBrowserCfg($('b_hosts')?browserCfgPayload():undefined);
     captureSettings();
@@ -3497,7 +3533,7 @@ function goBrowserAutomation(){showView('automation')}
 const toolSections={};
 function ensureToolSection(id){if(!toolSections[id]){toolSections[id]=document.createElement('div');toolSections[id].className='settings-content';toolSections[id].dataset.section=id}return toolSections[id]}
 function sectionTarget(id){
-  if(currentView==='settings')return ensureToolSection(id);
+  if(currentView==='settings'||sheetOpen())return ensureToolSection(id);
   if(currentView==='extensions'&&id==='extensionsContent')return ensureToolSection(id);
   return $(id)
 }function updateSettingsActions(tool){
@@ -4325,8 +4361,8 @@ function paletteCommands(){
     {label:'切换全屏',hint:'F11',group:'快捷操作',run:()=>toggleFullscreen()},
     {label:'工作区',hint:'文件 / Git',group:'工作台',run:()=>openSettingsTab('workspace')},
     {label:'资料库',hint:'导入 / 搜索 / @ 引用文档',group:'工作台',run:()=>showView('knowledge')},
-    {label:'深度研究',hint:'搜索 / 核对 / 生成报告',group:'工作台',run:()=>openSettingsTab('research')},
-    {label:'用量与成本',hint:'token / 工具耗时',group:'工作台',run:()=>openSettingsTab('usage')},
+    {label:'深度研究',hint:'搜索 / 核对 / 生成报告',group:'工作台',run:()=>openResearchModal()},
+    {label:'用量与成本',hint:'token / 工具耗时',group:'工作台',run:()=>openToolSheet('usage')},
     {label:'会话归档',hint:'恢复 / 导出 / 删除',group:'工作台',run:()=>openSettingsTab('sessions')},
     {label:'远程指挥台',hint:'手机配对',group:'工作台',run:()=>openSettingsTab('remote')},
     {label:'浏览器自动化',hint:'内网抓取 / 登录态 / 白名单',group:'工作台',run:()=>openSettingsTab('browser')},
