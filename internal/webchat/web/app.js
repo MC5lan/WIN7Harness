@@ -3229,7 +3229,7 @@ async function toggleSkillUI(name,enabled){
 }
 function taskFailCardHTML(list){
   const rows=(list||[]).map(t=>`<tr><td>${esc(t.started)}</td><td>${esc(t.title)}</td><td>${esc(taskStatusLabel(t.status))}</td><td>${esc(t.error||'')}</td></tr>`).join('')||'<tr><td colspan="4" class="txt-muted">没有失败的后台任务。</td></tr>';
-  return `<div class="settings-card"><h2>后台任务失败</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>时间</th><th>任务</th><th>状态</th><th>原因</th></tr></thead><tbody>${rows}</tbody></table></div><div class="settings-actions mt10"><button data-onclick="showView('automation')">打开自动化</button></div></div>`;
+  return `<div class="settings-card"><h2>后台任务失败</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>时间</th><th>任务</th><th>状态</th><th>原因</th></tr></thead><tbody>${rows}</tbody></table></div><div class="settings-actions mt10"><button data-onclick="openSheet('automation')">打开自动化</button></div></div>`;
 }
 async function renderNotices(){const c=sectionTarget('noticesContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取通知…</div>';try{const n=await window.notices()||{};const crashes=(n.crashes||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${fmtNum(x.size)} B</td><td>${esc(x.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">没有异常报告。</td></tr>';c.innerHTML=`<div class="settings-card"><h2>启动与配置</h2>${n.startup?`<p class="help txt-bad" >${esc(n.startup)}</p>`:'<p class="help">没有未处理的启动恢复提示。</p>'}${n.config_error?`<p class="help txt-bad" >配置错误：${esc(n.config_error)}</p>`:''}</div>${taskFailCardHTML(n.task_failures||[])}<div class="settings-card"><h2>异常报告</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>文件</th><th>大小</th><th>时间</th></tr></thead><tbody>${crashes}</tbody></table></div><div class="settings-actions mt10" ><button class="primary" data-onclick="exportDiagnosticsUI()">导出诊断包</button><label class="check"><input id="diagDump" type="checkbox" checked>包含 minidump（可能含内存片段）</label><button data-onclick="openKnown('crash')">打开报告目录</button><button data-onclick="openKnown('logs')">打开日志</button></div><p id="noticesMsg" class="settings-foot"></p></div>`;setMsgTo('noticesMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>通知读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}async function exportDiagnosticsUI(){const dump=!!($('diagDump')&&$('diagDump').checked);setMsgTo('noticesMsg','正在导出诊断包…');try{const p=await window.exportDiagnostics(dump);setMsgTo('noticesMsg','已导出：'+p+'（已打开所在目录）','ok')}catch(e){setMsgTo('noticesMsg','导出失败：'+e,'bad')}}
 function updateCardHTML(){
@@ -3536,7 +3536,7 @@ async function browserAddHostUI(host){
     await renderBrowser();
   }catch(e){setMsg('加入白名单失败：'+e,'bad')}
 }
-function goBrowserAutomation(){showView('automation')}
+function goBrowserAutomation(){setAutoSubTab('sched')}
 const toolSections={};
 function ensureToolSection(id){if(!toolSections[id]){toolSections[id]=document.createElement('div');toolSections[id].className='settings-content';toolSections[id].id=id;toolSections[id].dataset.section=id}return toolSections[id]}
 // 静态 id 优先（同一分区可能同时存在于主页或 Sheet 里），否则按需创建。
@@ -4353,8 +4353,8 @@ function closeOnboard(openSettings){
 function paletteCommands(){
   return [
     // Ctrl+K 是全局命令 / 跳转入口：「工作台直达」置顶；扩展与自动化不占设置导航的重复入口。
-    {label:'扩展与插件',hint:'技能 / 子代理 / MCP / 插件',group:'工作台直达',run:()=>showView('extensions')},
-    {label:'定时任务与自动化',hint:'定时任务 / 目录守护',group:'工作台直达',run:()=>showView('automation')},
+    {label:'扩展与插件',hint:'技能 / 子代理 / MCP / 插件',group:'工作台直达',run:()=>openSheet('extensions')},
+    {label:'定时任务与自动化',hint:'定时任务 / 目录守护',group:'工作台直达',run:()=>openSheet('automation')},
     {label:'新建会话',hint:'新会话',group:'快捷操作',run:()=>newSession()},
     {label:'对话',hint:'返回当前会话',group:'快捷操作',run:()=>showView('chat')},
     {label:'复制最后一条回答',hint:'不用鼠标选中',group:'快捷操作',run:()=>copyLastAnswer()},
