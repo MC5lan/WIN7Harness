@@ -4,12 +4,14 @@ package webchat
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"win7harness/internal/agent"
@@ -139,7 +141,7 @@ func (s *sessionStore) list() []sessionRecord {
 }
 
 func (s *sessionStore) load(id string) (*sessionRecord, error) {
-	data, err := os.ReadFile(s.path(id))
+	data, err := readFileShared(s.path(id))
 	if err != nil {
 		return nil, err
 	}
@@ -152,6 +154,25 @@ func (s *sessionStore) load(id string) (*sessionRecord, error) {
 		rec.Version = sessionFileVersion
 	}
 	return &rec, nil
+}
+
+// readFileShared 读取可能正被后台保存原子替换的会话文件：Windows 共享冲突
+// （ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION）时短暂重试，而不是直接报错。
+func readFileShared(path string) ([]byte, error) {
+	var data []byte
+	var err error
+	for i := 0; i < 12; i++ {
+		data, err = os.ReadFile(path)
+		if err == nil || !isFileBusy(err) {
+			return data, err
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	return data, err
+}
+
+func isFileBusy(err error) bool {
+	return errors.Is(err, syscall.Errno(32)) || errors.Is(err, syscall.Errno(33))
 }
 
 func (s *sessionStore) save(rec *sessionRecord) error {
