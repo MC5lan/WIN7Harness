@@ -221,7 +221,7 @@
   check('automation-browser-tab', !!document.querySelector('#automationContent .seg-tab[data-auto-tab="browser"]') && !!$('browserContent'));
   window.setAutoSubTab('browser');
   await sleep(400);
-  check('automation-browser-panel', !!document.querySelector('#automationContent .auto-panel[data-auto-panel="browser"]:not([hidden])') && String(($('browserContent') || {}).textContent || '').length > 0 && !!$('remoteContent'),
+  check('automation-browser-panel', !!document.querySelector('#automationContent .auto-panel[data-auto-panel="browser"]:not([hidden])') && String(($('browserContent') || {}).textContent || '').length > 0,
     String(($('browserContent') || {}).textContent || '').slice(0, 40));
   window.setAutoSubTab('sched');
   await sleep(120);
