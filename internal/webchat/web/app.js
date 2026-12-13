@@ -2097,7 +2097,9 @@ function switchRowHTML(label,id,checked,help){
 function settingsModelHTML(){
   const p=appSettings||{};
   // 表单显示的是“正在编辑的端点”（可能是非活动端点），而不是始终显示活动端点。
-  const editID=($('s_provider')&&$('s_provider').value)||p.provider_id;
+  // s_provider 里的旧值可能指向已删除的端点，必须校验后再用。
+  const selVal=($('s_provider')&&$('s_provider').value)||'';
+  const editID=(p.providers||[]).some(x=>x.id===selVal)?selVal:(p.provider_id||'');
   const curProv=(p.providers||[]).find(x=>x.id===editID)||((p.providers||[])[0]||{});
   const noAuth=!!curProv.no_auth;
   const provCards=(p.providers||[]).map(x=>{
@@ -2107,7 +2109,7 @@ function settingsModelHTML(){
   }).join('');
   const providers=setGroupHTML('端点 / 提供方',[
     setBlockRowHTML('已保存的端点',`<div class="prov-list" id="provList">${provCards}</div>`,'支持内网网关、Ollama、vLLM、LM Studio 等 OpenAI 兼容服务；点卡片切换编辑对象，保存后生效。'),
-    setRowHTML('',`<button type="button" class="primary" data-onclick="openProviderModal()">新增端点</button><input type="hidden" id="s_provider" value="${esc(editID||'')}">`)
+    setRowHTML('',`<button type="button" class="primary" data-onclick="openProviderModal()">新增端点</button><input type="hidden" id="s_provider" value="${esc(curProv.id||editID||'')}">`)
   ]);
   const endpoint=setGroupHTML(`端点与模型接入 <small>当前编辑：<span id="s_editProvName">${esc(curProv.name||'未选择')}</span></small>`,[
     setBlockRowHTML('API Key',`<div class="srow"><input id="s_key" type="password" autocomplete="off" class="flex1" placeholder="${noAuth?'当前提供方免鉴权，可留空':(curProv.has_key?'已保存；留空保持不变，填写即覆盖':'尚未配置')}"><button type="button" id="s_keyToggle" class="ghost" data-onclick="toggleKeyVisible()">显示</button></div><div class="srow mt10"><label class="check p0"><input id="s_noauth" type="checkbox" ${noAuth?'checked':''}>无需 API Key（免鉴权内网网关 / 本地模型）</label></div>`,'已保存的 Key 留空不变，填写即覆盖。'),
