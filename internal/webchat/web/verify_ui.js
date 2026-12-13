@@ -77,8 +77,8 @@ ok('SVG 精灵 aria-hidden', /<svg class="sprite" aria-hidden="true"/.test(html)
 // ── 6. 探针依赖 ──
 section('探针依赖的 DOM 契约');
 // 静态 ID 在 HTML；s_* 是 JS 模板动态生成的，两者都要查。
-const ids = ['input', 'send', 'stop', 'chat', 'chatpane', 'settingspane', 'automationpane', 'settingsContent', 'settingsMsg',
-  'settingsSave', 'settingsRefresh', 'settingsOpen', 'settingsTitle', 'palette', 'paletteInput', 'paletteList',
+const ids = ['input', 'send', 'stop', 'chat', 'chatpane', 'settingspane', 'automationpane', 'extensionspane', 'extensionsViewContent', 'knowledgepane', 'knowledgeViewContent', 'settingsContent', 'settingsMsg',
+  'autosaveStatus', 'settingsOpen', 'settingsTitle', 'palette', 'paletteInput', 'paletteList',
   'modal', 'mTitle', 'mDetail', 'mCancel', 'mOk', 'mSessionTool', 'mAlwaysTool', 'sessionMenu',
   'renameModal', 'renameInput', 'renameError', 'deleteModal', 'deleteText', 'pwdModal', 'pwd1', 'pwd2', 'pwdError',
   'onboardModal', 'runtimeChip', 'runtimeMenu', 'runtimeModelList', 'runtimeEffortSeg', 'heroActivity', 'heroGrid', 'heroMini', 'heroSummary',
@@ -91,7 +91,7 @@ const missDyn = dynIds.filter(id => !new RegExp('id="' + id + '"').test(js));
 ok('动态生成的设置控件 ID 齐全', missDyn.length === 0, missDyn.join(','));
 ok('.app 仍是 grid', /\.app\s*\{[^}]*display:\s*grid/.test(css));
 ok('设置页隐藏侧栏', /body\[data-view="settings"\] \.side \{ display: none; \}/.test(css));
-ok('自动化/助理保留侧栏', !/body\[data-view="automation"\] \.side/.test(css));
+ok('自动化/扩展保留侧栏', !/body\[data-view="automation"\] \.side/.test(css));
 ok('.snavitem 共 11 个（合并后）', (html.match(/class="snavitem/g) || []).length === 11, (html.match(/class="snavitem/g) || []).length + ' 个');
 ok('.snav-brand 存在', /class="snav-brand"/.test(html));
 ok('设置品牌为静态标识', /<span[^>]+class="snav-logo"/.test(html) && !/snav-logo[^>]*data-onclick/.test(html));
@@ -102,7 +102,7 @@ ok('MCP 重连入口', /reloadMCPUI/.test(js) && /window\.reloadMCP/.test(js));
 const railGroupBlock = (html.match(/<div class="rail-group"[\s\S]*?<\/div>/) || [''])[0];
 ok('.navitem 核心视图（会话 / 设置）', ['chat', 'settings'].every(v => new RegExp('class="[^"]*navitem[^"]*"[^>]*data-view="' + v + '"').test(html)) && !/data-view="assistants"/.test(html.replace(railGroupBlock, '')) && !/data-view="automation"/.test(html.replace(railGroupBlock, '')));
 ok('极窄图标轨结构', /class="side-rail"/.test(html) && /class="rail-logo"/.test(html) && /id="railToggleBtn"/.test(html) && /id="railExtraGroup"/.test(html) && /class="rail-bottom"/.test(html) && !/id="railExpandBtn"/.test(html) && /id="side-drawer"|class="side-drawer"/.test(html));
-ok('图标轨常用入口', !!railGroupBlock && /data-view="automation"/.test(railGroupBlock) && /data-view="assistants"/.test(railGroupBlock) && /openResearchModal\(\)/.test(railGroupBlock) && /openSettingsTab\('knowledge'\)/.test(railGroupBlock) && /i-clock/.test(railGroupBlock) && /i-bot/.test(railGroupBlock) && /i-globe/.test(railGroupBlock) && /i-archive/.test(railGroupBlock));
+ok('图标轨常用入口', !!railGroupBlock && /data-view="automation"/.test(railGroupBlock) && /data-view="extensions"/.test(railGroupBlock) && /openResearchModal\(\)/.test(railGroupBlock) && /data-view="knowledge"/.test(railGroupBlock) && /showView\('knowledge'\)/.test(railGroupBlock) && /i-clock/.test(railGroupBlock) && /i-tool/.test(railGroupBlock) && /i-globe/.test(railGroupBlock) && /i-archive/.test(railGroupBlock));
 ok('四域设置导航', /class="snav-domain"/.test(html) && (html.match(/class="snav-domain"/g) || []).length === 4);
 ok('会话栏底部连接状态', /id="sideConn"/.test(html) && /\.side-foot\.is-on \.side-dot \{ background: var\(--status-ok\)/.test(css) && /\.side-foot\.is-off \.side-dot \{ background: var\(--status-bad\)/.test(css) && /已连接/.test(js));
 ok('图标轨悬停气泡', /data-label="会话"/.test(html) && /data-label="设置"/.test(html) && /\[data-label\]:hover::after/.test(css));
@@ -115,7 +115,7 @@ ok('收起/展开按钮位置固定', /button\.session-toggle-btn \{[^}]*positio
 ok('收起会话不压垮设置/整栏收起', /body\.drawer-collapsed:not\(\.side-collapsed\):not\(\[data-view="settings"\]\) \.app/.test(css));
 ok('主色悬停锁定前景色', /button\.primary:hover \{[^}]*color: var\(--text-on-accent\)/.test(css) && /\.drawer-head \.newchat\.primary:hover/.test(css));
 ok('热力图收起用内存态', /let heroActCollapsed=lsGet/.test(js) && /heroActCollapsed=!heroActCollapsed/.test(js));
-ok('浏览器分区 Ctrl+S 直接保存', /settingsTab==='browser'\)\{saveBrowserCfg\(\)/.test(js));
+ok('浏览器分区 Ctrl+S 直接保存', /settingsTab==='browser'\)\{saveBrowserCfg\(/.test(js));
 const heroBlock = (html.match(/<div class="emptyhero"[\s\S]*?<div class="emptychips"/) || [''])[0];
 ok('工作台直达统一由 Ctrl+K 置顶', !/class="snav-quick"/.test(html) && !/snav-quick/.test(css) && /group:'工作台直达'/.test(js) && js.indexOf("group:'工作台直达'") < js.indexOf("group:'快捷操作'") && /label:'定时任务与自动化'/.test(js));
 ok('副标题已移除，状态栏无隐私说明与状态点', !!heroBlock && !/只存在这台电脑/.test(heroBlock) && !/<p>读代码、改文件/.test(heroBlock) && !/\.emptyhero p \{/.test(css) && /\.emptychips \{[\s\S]*?margin-top: var\(--sp-3\)/.test(css) && !/id="statusPrivacy"/.test(html) && !/class="statusdot"/.test(html) && !/\.status-privacy/.test(css) && !/\.statusdot\s*\{/.test(css));
@@ -147,6 +147,7 @@ ok('命令/跳转键帽提示', /<kbd>Ctrl\+K<\/kbd>/.test(html) && /<span class
 ok('空态起手建议', /class="emptychips"/.test(html) && /function fillPrompt/.test(js));
 ok('API Key 显示切换', /function toggleKeyVisible/.test(js) && /id="s_keyToggle"/.test(js));
 ok('设置脏值指示', /id="dirtyBadge"/.test(html) && /markSettingsDirty/.test(js));
+ok('设置自动保存', /function flushSettingsAutoSave/.test(js) && /function saveBrowserCfg/.test(js) && /id="autosaveStatus"/.test(html));
 ok('始终允许二次确认', /alwaysArmed/.test(js));
 ok('diff 片段计数', /diffCountUpdate/.test(js) && /id="diffCount"/.test(js) || /diffCountUpdate/.test(js));
 ok('焦点陷阱', /function trapFocus/.test(js));
@@ -177,7 +178,7 @@ ok('设置页 2 张外观卡', /settings-look-split-cards|theme-grid/.test(js) &
 ok('分段 Tab / 状态徽标 / 表格容器', /\.seg-tabs \{/.test(css) && /\.status-pill \{/.test(css) && /\.table-wrap \{/.test(css) && /\.settings-advanced \{/.test(css));
 ok('扩展 4 段 Tab 保留 DOM', /data-ext-panel="market"/.test(js) && /data-ext-panel="installed"/.test(js) && /data-ext-panel="skills"/.test(js) && /data-ext-panel="mcp"/.test(js));
 ok('自动化 3 段 Tab 保留 DOM', /data-auto-panel="sched"/.test(js) && /data-auto-panel="watch"/.test(js) && /data-auto-panel="runs"/.test(js));
-ok('助理分类筛选', /data-assist-tab="all"/.test(js) && /function setAssistFilter/.test(js));
+ok('扩展页合并助理入口', /startSkillFromButton/.test(js) && /startMCPFromButton/.test(js) && /openAgentModal/.test(js));
 ok('无原生 window.confirm', !/window\.confirm\(/.test(js));
 ok('空态 Logo 无 drop-shadow 滤镜', !/filter:\s*drop-shadow/.test(css) && /body\.vm-mode \.hero-logo \{ box-shadow: none; \}/.test(css));
 ok('热力图可收起', /function toggleHeroActivity/.test(js) && /win7h\.hero\.act\.collapsed/.test(js));
