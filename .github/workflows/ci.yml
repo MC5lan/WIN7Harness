@@ -258,9 +258,12 @@ jobs:
           "E2E 通过：$($passed.Count) 个用例，0 skip"
 
       - name: Win7 验证脚本浏览器冒烟（非 Win7，只验证脚本链路）
-        # 真正的 Win7 证据仍由用户侧 release gate 产出；这里只保证
+        # 真正的 Win7 证据仍由用户侧 release gate 产出；这里保证
         # scripts/win7_validation.ps1 -BrowserSmoke 在 PR 上可跑通、
-        # 能生成合法报告和 1280x800 截图。selftest 的独立门禁在 selftest job。
+        # 报告字段闭环（browser_smoke / smoke_ok / 109.x / 截图）。
+        # 用 always() 让 E2E 变红时也能暴露脚本链路问题；smoke_ok 含 selftest，
+        # 因此本步骤与 selftest job 有重叠，但报告断言才是这里的判定依据。
+        if: always()
         shell: pwsh
         run: |
           Remove-Item -Recurse -Force dist/win7val -ErrorAction SilentlyContinue
@@ -291,14 +294,27 @@ jobs:
             & ./scripts/win7_validation.ps1 -AllowNonWin7 -BrowserSmoke `
               -Selftest (Join-Path $env:GITHUB_WORKSPACE 'dist\selftest_run.exe') `
               -OutDir $outDir
+            $validationExit = $LASTEXITCODE
 
             $reportPath = Join-Path $outDir 'win7-validation.json'
-            if (-not (Test-Path $reportPath)) { throw "报告未生成：$reportPath" }
+            if (-not (Test-Path $reportPath)) { throw "报告未生成：$reportPath（exit=$validationExit）" }
             $report = Get-Content $reportPath -Raw | ConvertFrom-Json
             if ($report.browser_smoke -ne 'pass') {
               throw "browser_smoke=$($report.browser_smoke)：$($report.browser_smoke_detail)"
             }
-            "browser_smoke=pass version=$($report.browser_smoke_version) ($($report.browser_smoke_version_source)) screenshot=$($report.browser_smoke_screenshot)"
+            if (-not $report.smoke_ok) {
+              throw "smoke_ok=false：selftest_ok=$($report.selftest_ok) bench_ok=$($report.bench_ok) browser_smoke=$($report.browser_smoke)"
+            }
+            if ($report.browser_smoke_version -notlike '109.*') {
+              throw "browser_smoke_version=$($report.browser_smoke_version)（期望 109.x）"
+            }
+            if (-not (Test-Path -LiteralPath $report.browser_smoke_screenshot)) {
+              throw "截图不存在：$($report.browser_smoke_screenshot)"
+            }
+            if ($validationExit -ne 0) {
+              throw "win7_validation.ps1 exit=$validationExit，但报告字段为 pass/smoke_ok；检查脚本退出码"
+            }
+            "browser_smoke=pass version=$($report.browser_smoke_version) ($($report.browser_smoke_version_source)) screenshot=$($report.browser_smoke_screenshot) smoke_ok=$($report.smoke_ok)"
           } finally {
             if ($site -and -not $site.HasExited) { Stop-Process -Id $site.Id -Force }
           }
