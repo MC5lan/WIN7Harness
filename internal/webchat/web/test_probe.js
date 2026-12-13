@@ -712,6 +712,18 @@
   } else {
     check('theme-control', false, 'missing theme cards');
   }
+  const customAccentInput = $('s_accent');
+  if (customAccentInput) {
+    const accentBefore = getComputedStyle(document.body).getPropertyValue('--accent').trim();
+    window.applyCustomAccent('#22AA66');
+    const accentAfter = getComputedStyle(document.body).getPropertyValue('--accent').trim();
+    check('theme-custom-accent', accentAfter.toLowerCase() === '#22aa66' && $('themeCustomCard').classList.contains('is-active'), accentBefore + ' -> ' + accentAfter);
+    window.resetCustomAccent();
+    check('theme-custom-reset', !$('themeCustomCard').classList.contains('is-active'), getComputedStyle(document.body).getPropertyValue('--accent').trim());
+  } else {
+    check('theme-custom-accent', false, 'missing s_accent');
+    check('theme-custom-reset', false, 'missing s_accent');
+  }
 
   window.openSettingsTab('model');
   await sleep(150);
