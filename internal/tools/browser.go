@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -137,7 +138,8 @@ func runBrowserOpen(ctx *Context, args map[string]interface{}) (Result, error) {
 	}
 	res, err := browser.Default().OpenCore(baseContext(ctx), currentBrowserCfg(), rawURL)
 	if err != nil {
-		return Result{}, err
+		arts, _ := browser.ArtifactsFromError(err)
+		return browserFailureResult(err, arts)
 	}
 	return Result{
 		Output:  fmt.Sprintf("已打开页面：\n标题: %s\nURL: %s\n\n下一步请调用 browser_observe 读取正文、表格和元素编号。", res.Title, res.URL),
@@ -211,7 +213,13 @@ func runBrowserAct(ctx *Context, args map[string]interface{}) (Result, error) {
 
 	el, mutating, err := browser.Default().InspectTarget(baseContext(ctx), bcfg, req)
 	if err != nil {
-		return Result{}, err
+		// AC-1 的“不存在的 selector”会在 InspectTarget 的 fail-closed 守卫处先失败，
+		// 此时动作尚未进入 Locator；用同一 page 实现补抓一次产物。
+		var arts *browser.FailureArtifacts
+		if bcfg.Enabled && browser.IsBrowserError(err) && !browser.IsParameterError(err) {
+			arts = browser.Default().CaptureFailureArtifacts(bcfg, req.Selector)
+		}
+		return browserFailureResult(err, arts)
 	}
 	if err := confirmBrowserWrite(ctx, bcfg, req, el, mutating); err != nil {
 		return Result{}, err
@@ -222,12 +230,63 @@ func runBrowserAct(ctx *Context, args map[string]interface{}) (Result, error) {
 	}
 	res, err := browser.Default().ActCore(baseContext(ctx), bcfg, req)
 	if err != nil {
-		return Result{}, err
+		arts, _ := browser.ArtifactsFromError(err)
+		if arts == nil && bcfg.Enabled && browser.IsBrowserError(err) && !browser.IsParameterError(err) {
+			// 目标解析/守卫前置错误没有进入 Locator，补抓一次。
+			arts = browser.Default().CaptureFailureArtifacts(bcfg, req.Selector)
+		}
+		return browserFailureResult(err, arts)
 	}
 	return Result{
 		Output: fmt.Sprintf("%s\n当前标题: %s\n当前 URL: %s\n（如需查看变化后的内容，请调用 browser_observe）", res.Message, res.Title, res.URL),
 		Title:  "网页交互",
 	}, nil
+}
+
+// toolFailureArtifactBudget 是失败产物回灌给模型的字符预算。
+// 完整 DOM/console 仍保留在 artifacts.json，这里只压缩可变长摘要字段。
+const toolFailureArtifactBudget = 8 * 1024
+
+func browserFailurePayload(arts *browser.FailureArtifacts) (string, error) {
+	view := arts.CompactForTool()
+	if view == nil {
+		return "", nil
+	}
+	for {
+		b, err := json.Marshal(map[string]interface{}{"failure_artifacts": view})
+		if err != nil {
+			return "", err
+		}
+		if len(b) <= toolFailureArtifactBudget {
+			return string(b), nil
+		}
+		// 不截断整段 JSON（会破坏结构），按可丢弃的诊断字段逐级收缩。
+		switch {
+		case len(view.ConsoleTail) > 0:
+			view.ConsoleTail = nil
+		case view.TargetHTML != "":
+			view.TargetHTML = ""
+		case view.DOMExcerpt != "":
+			view.DOMExcerpt = ""
+		default:
+			return string(b), nil
+		}
+	}
+}
+
+// browserFailureResult 把失败产物挂到工具结果上。
+//
+// 仍然返回原 error（调用方/日志语义不变），agent 会在错误文本后追加
+// Result.FailureArtifacts；没有产物时保持旧行为，不伪造结果。
+func browserFailureResult(err error, arts *browser.FailureArtifacts) (Result, error) {
+	if err == nil || arts == nil {
+		return Result{}, err
+	}
+	payload, merr := browserFailurePayload(arts)
+	if merr != nil || payload == "" {
+		return Result{}, err
+	}
+	return Result{FailureArtifacts: payload, Title: "网页交互失败"}, err
 }
 
 // confirmBrowserWrite 落实只读拦截与人工确认（SPEC-026 AC-6）。

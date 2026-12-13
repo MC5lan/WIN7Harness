@@ -187,11 +187,13 @@ func (t *managerTransport) CheckURL(rawURL string) error {
 
 func coreEngineOptions(cfg core.BrowserConfig) pwcore.EngineOptions {
 	return pwcore.EngineOptions{
-		Name:         cfg.Engine,
-		Headless:     true,
-		AllowedHosts: append([]string(nil), cfg.AllowedHosts...),
-		ReadOnly:     cfg.Mode != "interactive",
-		BlockPost:    cfg.BlockPostInReadOnly,
+		Name:                   cfg.Engine,
+		Headless:               true,
+		AllowedHosts:           append([]string(nil), cfg.AllowedHosts...),
+		ReadOnly:               cfg.Mode != "interactive",
+		BlockPost:              cfg.BlockPostInReadOnly,
+		ArtifactsDir:           core.BrowserArtifactsDir(cfg.ArtifactsDir),
+		ArtifactsRetentionDays: cfg.ArtifactsRetentionDays,
 	}
 }
 
@@ -230,7 +232,10 @@ func (m *Manager) CoreEngine(ctx context.Context, cfg core.BrowserConfig) (*page
 
 	m.coreMu.Lock()
 	defer m.coreMu.Unlock()
-	if m.coreEngine != nil && m.coreBaseURL == baseURL {
+	opts := coreEngineOptions(cfg)
+	if m.coreEngine != nil && m.coreBaseURL == baseURL &&
+		m.coreOpts.ArtifactsDir == opts.ArtifactsDir &&
+		m.coreOpts.ArtifactsRetentionDays == opts.ArtifactsRetentionDays {
 		// 复用引擎时刷新策略：切换只读/交互或改白名单不需要重启浏览器。
 		m.coreEngine.SetGuardPolicy(m.guardSnapshot())
 		return m.coreEngine, nil
@@ -241,8 +246,9 @@ func (m *Manager) CoreEngine(ctx context.Context, cfg core.BrowserConfig) (*page
 		_ = old.Close(ctx)
 	}
 	tr := &managerTransport{mgr: m, baseURL: baseURL}
-	m.coreEngine = page.NewEngineWithGuardPolicy(coreEngineOptions(cfg), tr, m.guardSnapshot())
+	m.coreEngine = page.NewEngineWithGuardPolicy(opts, tr, m.guardSnapshot())
 	m.coreBaseURL = baseURL
+	m.coreOpts = opts
 	return m.coreEngine, nil
 }
 
@@ -435,7 +441,8 @@ func (m *Manager) ActCore(ctx context.Context, cfg core.BrowserConfig, req ActRe
 			expr = "window.scrollBy(0, Math.round((window.innerHeight||700)*0.75))"
 		}
 		if err := p.EvalJS(ctx, expr, nil); err != nil {
-			return nil, err
+			// 无目标 scroll 没有 Locator 层钩子，这里补一次最终失败产物。
+			return nil, page.WithArtifacts(err, p.CaptureFailureArtifacts(""))
 		}
 		msg = "页面已向 " + dir + " 滚动"
 	case "back":
@@ -480,7 +487,12 @@ func (m *Manager) ActCore(ctx context.Context, cfg core.BrowserConfig, req ActRe
 			return nil, errors.New("select 需要提供有效的 element 编号或 selector")
 		}
 		if err := m.selectByLegacyText(ctx, loc, req.Text); err != nil {
-			return nil, err
+			// SelectLegacyText 内部的 perform 已抓过产物；这里只兜底没有产物的前置失败，
+			// 避免参数求值阶段又截图一次（SPEC-027 AC-5）。
+			if _, ok := page.ArtifactsFromError(err); ok {
+				return nil, err
+			}
+			return nil, page.WithArtifacts(err, p.CaptureFailureArtifacts(req.Selector))
 		}
 		time.Sleep(300 * time.Millisecond)
 		msg = fmt.Sprintf("已选择选项 %q", req.Text)
@@ -653,13 +665,53 @@ func (e evalAdapter) Eval(ctx context.Context, expr string, out interface{}) err
 }
 
 // selectByLegacyText 保留旧 select 的 "label/value/子串" 匹配语义。
+//
+// 必须由具体 Locator 实现完成单次遍历；分成 label、value 两轮 Select 会
+// 改变匹配优先级（例如 option A 的 value 与 option B 的 label 同时命中）。
 func (m *Manager) selectByLegacyText(ctx context.Context, loc pwcore.Locator, text string) error {
-	// 先按 label 精确，再按 value；旧版本还会做 label 子串匹配，这里保留为最后一步。
-	if err := loc.Select(ctx, pwcore.SelectOptions{Labels: []string{text}}, pwcore.ActionOptions{}); err == nil {
+	legacy, ok := loc.(interface {
+		SelectLegacyText(context.Context, string, pwcore.ActionOptions) error
+	})
+	if !ok {
+		return pwcore.NewUnsupported("select", "当前 Locator 不支持旧文本选择")
+	}
+	return legacy.SelectLegacyText(ctx, text, pwcore.ActionOptions{})
+}
+
+// FailureArtifacts 是 page.Artifacts 的别名，工具层不需要直接 import page。
+type FailureArtifacts = page.Artifacts
+
+// ArtifactsFromError 从错误链里取失败产物。
+func ArtifactsFromError(err error) (*FailureArtifacts, bool) {
+	return page.ArtifactsFromError(err)
+}
+
+// IsBrowserError 判断错误是否来自浏览器内核的稳定错误模型。
+// 工具层用它区分“动作失败”和参数/配置错误，避免给后者也抓产物。
+func IsBrowserError(err error) bool {
+	_, ok := pwcore.AsPwError(err)
+	return ok
+}
+
+// IsParameterError 判断是否为调用参数错误（例如 selector 语法非法）。
+// 这类错误在动作开始前就能确定，不应生成失败产物。
+func IsParameterError(err error) bool {
+	return pwcore.IsCode(err, pwcore.CodeInvalidSelector)
+}
+
+// CaptureFailureArtifacts 供 InspectTarget 等“动作尚未进入 Locator”的前置失败路径抓证据。
+// 没有活动页面或浏览器未启用时返回 nil，原错误保持不变。
+func (m *Manager) CaptureFailureArtifacts(cfg core.BrowserConfig, selector string) *FailureArtifacts {
+	cfg.Normalize()
+	if !cfg.Enabled {
 		return nil
 	}
-	if err := loc.Select(ctx, pwcore.SelectOptions{Values: []string{text}}, pwcore.ActionOptions{}); err == nil {
+	// 前置失败时调用方 ctx 可能已超时/取消；产物捕获用独立短超时。
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	p, err := m.CorePage(ctx, cfg)
+	if err != nil {
 		return nil
 	}
-	return pwcore.NewInvalidSelector("select", text, fmt.Sprintf("未在下拉框中找到选项 %q", text))
+	return p.CaptureFailureArtifacts(selector)
 }

@@ -7,7 +7,7 @@
  */
 (function () {
   'use strict';
-  var VERSION = 3;
+  var VERSION = 4;
   if (window.__w7h_sel && window.__w7h_sel.version === VERSION) {
     return { injected: false, version: VERSION };
   }
@@ -292,6 +292,10 @@
     return keep;
   }
 
+  // 结构路径的段数上限。现实页面很少超过几十层；超限时返回空串，
+  // 由调用方按 "元素缺少稳定选择器" fail closed，绝不返回截断路径。
+  var MAX_STABLE_PATH_DEPTH = 64;
+
   function stableSelector(el) {
     var v = el.getAttribute('data-testid');
     if (v) return '[data-testid="' + String(v).replace(/"/g, '\\"') + '"]';
@@ -306,7 +310,8 @@
     if (aria) return tag + '[aria-label="' + String(aria).replace(/"/g, '\\"') + '"]';
     var path = [];
     var cur = el;
-    while (cur && cur.parentElement && path.length < 5) {
+    while (cur && cur.parentElement) {
+      if (path.length >= MAX_STABLE_PATH_DEPTH) return '';
       var p = cur.parentElement;
       var idx = 0;
       for (var i = 0; i < p.children.length; i++) {
@@ -318,7 +323,6 @@
       path.unshift((cur.tagName || '*').toLowerCase() + ':nth-of-type(' + idx + ')');
       cur = p;
     }
-    if (path.length > 4) return '';
     return path.join(' > ');
   }
 
@@ -488,15 +492,30 @@
     var el = pick(spec, index);
     if (!el || (el.tagName || '').toLowerCase() !== 'select') return { ok: false, error: 'not_select' };
     var target = -1;
+    var wanted = String(want);
     for (var i = 0; i < el.options.length; i++) {
       var opt = el.options[i];
+      if (by === 'legacy') {
+        // 旧 browser_act{action:"select"} 的单遍历语义：文档顺序优先，
+        // 每个 option 依次比较 trim(text) / value / 原始 text 子串。
+        var rawText = String(opt.text || '');
+        var trimmedText = rawText.replace(/^\s+|\s+$/g, '');
+        if (trimmedText === wanted || String(opt.value) === wanted || rawText.indexOf(wanted) >= 0) {
+          target = i;
+          break;
+        }
+        continue;
+      }
       if (by === 'index' && i === Number(want)) { target = i; break; }
-      if (by === 'value' && String(opt.value) === String(want)) { target = i; break; }
+      if (by === 'value' && String(opt.value) === wanted) { target = i; break; }
       if (by === 'label' && norm(opt.text) === norm(want)) { target = i; break; }
     }
     if (target < 0) return { ok: false, error: 'option_not_found' };
     el.selectedIndex = target;
-    try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+    // 标准 Locator.Select 仍派发 input + change；旧工具链路只派发 change。
+    if (by !== 'legacy') {
+      try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+    }
     try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
     return { ok: true, value: el.value, label: norm(el.options[target].text) };
   }

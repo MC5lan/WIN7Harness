@@ -39,6 +39,10 @@ func (l *Locator) perform(ctx context.Context, op string, act core.ActionOptions
 		ev.ErrorCode = core.CodeUnknown
 	}
 	obs.OnAction(ev)
+	if err != nil && !act.SkipFailureArtifacts {
+		// 只对最终失败抓一次；select 试探等中间失败必须传 SkipFailureArtifacts。
+		err = l.page.withFailureArtifacts(op, l.raw, err)
+	}
 	return err
 }
 
@@ -305,7 +309,7 @@ func (l *Locator) Click(ctx context.Context, opt core.ActionOptions) error {
 			return err
 		}
 		m.Rect = rect
-		if err := l.page.ClickPoint(ctx, x, y, opt); err != nil {
+		if err := l.page.clickPoint(ctx, x, y, opt); err != nil {
 			return clickError(err, l.raw)
 		}
 		return nil
@@ -406,6 +410,17 @@ func (l *Locator) Select(ctx context.Context, sel core.SelectOptions, opt core.A
 	})
 }
 
+// SelectLegacyText 仅供 browser_act 兼容旧 select 语义。
+//
+// 与 Locator.Select 的 Playwright 精确匹配契约不同：它按 option 文档顺序
+// 单次遍历，依次比较 trim(text)、value、text 子串，首个匹配即选中。
+func (l *Locator) SelectLegacyText(ctx context.Context, text string, opt core.ActionOptions) error {
+	return l.perform(ctx, "select", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
+		_, _, err := locator.SelectBy(ctx, l.page.conn, spec, idx, "legacy", text)
+		return err
+	})
+}
+
 // Check 幂等勾选：已勾选时不产生 change 事件（SPEC-023 AC-9）。
 func (l *Locator) Check(ctx context.Context, opt core.ActionOptions) error {
 	return l.setChecked(ctx, true, opt)
@@ -433,7 +448,7 @@ func (l *Locator) setChecked(ctx context.Context, want bool, opt core.ActionOpti
 		if err != nil {
 			return err
 		}
-		return l.page.ClickPoint(ctx, x, y, core.ActionOptions{})
+		return l.page.clickPoint(ctx, x, y, core.ActionOptions{})
 	})
 }
 
@@ -481,7 +496,13 @@ func (l *Locator) Scroll(ctx context.Context, opt core.ScrollOptions, act core.A
 }
 
 // Wait 等待元素进入指定状态。
-func (l *Locator) Wait(ctx context.Context, state core.WaitState, opt core.ActionOptions) error {
+func (l *Locator) Wait(ctx context.Context, state core.WaitState, opt core.ActionOptions) (err error) {
+	defer func() {
+		// 参数/能力错误没有可复现的页面状态，不落产物；运行时失败才抓。
+		if err != nil && !opt.SkipFailureArtifacts && waitArtifactEligible(err) {
+			err = l.page.withFailureArtifacts("wait", l.raw, err)
+		}
+	}()
 	if err := l.page.checkOpen("wait"); err != nil {
 		return err
 	}
@@ -543,6 +564,15 @@ func (l *Locator) Wait(ctx context.Context, state core.WaitState, opt core.Actio
 	}
 	obs.OnAction(core.ActionEvent{Phase: core.PhaseActionEnd, Action: "wait", StepName: opt.StepName, Selector: l.raw, TargetID: l.page.target.ID, PageID: l.page.target.ID, Duration: time.Since(start), ErrorCode: code, Meta: opt.Meta})
 	return lastErr
+}
+
+// waitArtifactEligible 排除参数/能力错误，避免非法 selector、未知 WaitState
+// 或跨 frame 不支持也生成无意义的失败产物。
+func waitArtifactEligible(err error) bool {
+	if err == nil {
+		return false
+	}
+	return !core.IsCode(err, core.CodeInvalidSelector) && !core.IsCode(err, core.CodeUnsupported)
 }
 
 func (l *Locator) waitMet(state core.WaitState, matches []locator.Match) (bool, error) {

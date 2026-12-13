@@ -174,6 +174,7 @@
 | 浏览器 profile（持久登录态） | `core.LocalDataDir()` 下 profile 目录（沿用现有 `ProfileDir`） | 用户手动清理 / `ClearProfile` |
 | 下载隔离目录 | 沿用 `DownloadsDir()`，新增按 context 子目录 | 空闲回收可选 |
 | trace/HAR/截图/视频 | 运行目录（`exports/` 或报告目录） | 保留策略由 M6 定义 |
+| 浏览器失败产物（截图/DOM 摘要/console 尾巴） | `<LocalDataDir>/browser-artifacts/`（`browser.artifacts_dir` 可配置；相对路径相对 `LocalDataDir`） | 默认保留 3 个自然日（`browser.artifacts_retention_days`；负数=不自动清理） |
 | storageState | 显式导出文件；可选 DPAPI 加密（M5-06） | 用户管理 |
 
 ### 6.2 权限

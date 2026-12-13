@@ -13,9 +13,10 @@ import (
 // Version 是注入脚本的版本号；改动 inject.js 时必须同步递增。
 //
 // 幂等判定以它为准：页面里已有同版本 __w7h_sel 就跳过注入。
+// v4：legacy select 单遍历文本/value/子串兼容；稳定结构路径上限提升到 64 段。
 // v3：describeTarget 返回 is_frame/has_shadow（只读守卫识别嵌套点击目标）。
 // v2：text= 只保留最深匹配、新增 describeTarget（守卫用）。
-const Version = 3
+const Version = 4
 
 //go:embed inject.js
 var injectionSource string
@@ -237,7 +238,10 @@ func CheckedState(ctx context.Context, ev Evaluator, spec Spec, index int) (bool
 	return res.Checked, nil
 }
 
-// SelectBy 按 value/label/index 选中 option。
+// SelectBy 按 value/label/index/legacy 选中 option。
+//
+// legacy 仅供 browser_act 兼容旧 select 语义：单次遍历 options，
+// 依次比较 trim(text)、value、原始 text 子串，文档顺序优先。
 func SelectBy(ctx context.Context, ev Evaluator, spec Spec, index int, by, want string) (value, label string, err error) {
 	var res struct {
 		OK    bool   `json:"ok"`

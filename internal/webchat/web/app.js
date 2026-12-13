@@ -3180,6 +3180,14 @@ async function renderBrowser(){
               <label for="b_cdp">本机 CDP 地址（仅引擎为“已有 CDP 端口”时使用）</label>
               <input id="b_cdp" placeholder="http://127.0.0.1:9222" value="${esc(b.cdp_url||'')}">
             </div>
+            <div class="sfield">
+              <label for="b_artifacts_dir">失败产物目录（留空=本地数据目录下的 browser-artifacts）</label>
+              <input id="b_artifacts_dir" placeholder="留空使用默认目录" value="${esc(b.artifacts_dir||'')}">
+            </div>
+            <div class="sfield">
+              <label for="b_artifacts_days">失败产物保留天数（0=默认 3 天，负数=不自动清理）</label>
+              <input id="b_artifacts_days" type="number" value="${esc(String(b.artifacts_retention_days||3))}">
+            </div>
           </div>
         </details>
         <div class="sfield mt12">
@@ -3222,6 +3230,8 @@ function browserCfgPayload(){
     ignore_cert_errors:!!($('b_ignoreCert')&&$('b_ignoreCert').checked),
     executable_path:(($('b_exe')&&$('b_exe').value)||'').trim(),
     cdp_url:(($('b_cdp')&&$('b_cdp').value)||'').trim(),
+    artifacts_dir:(($('b_artifacts_dir')&&$('b_artifacts_dir').value)||'').trim(),
+    artifacts_retention_days:parseInt(($('b_artifacts_days')&&$('b_artifacts_days').value)||'3',10)||3,
     allowed_hosts_text:(($('b_hosts')&&$('b_hosts').value)||'')
   };
 }

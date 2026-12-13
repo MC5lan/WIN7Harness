@@ -70,6 +70,10 @@ func NewEngine(opts core.EngineOptions, tr Transport) *Engine {
 // policy 为空时退回 EngineOptions 里的静态值（测试/无 Manager 的场景）。
 func NewEngineWithGuardPolicy(opts core.EngineOptions, tr Transport, policy GuardPolicy) *Engine {
 	opts = opts.Normalize()
+	if opts.ArtifactsDir != "" {
+		// 启动时先清一次过期产物：即使之后没有新的失败，也不会无限累积。
+		pruneArtifactDirs(opts.ArtifactsDir, opts.ArtifactsRetentionDays, time.Now())
+	}
 	name := opts.Name
 	if name == "" {
 		name = "cdp"

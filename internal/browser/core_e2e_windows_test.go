@@ -50,6 +50,8 @@ func fixtureServer(t *testing.T) *httptest.Server {
 
 func e2eManager(t *testing.T) *Manager {
 	t.Helper()
+	// 默认产物目录来自 LocalDataDir；测试改到临时 home，避免把失败证据写进用户目录。
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
 	m := &Manager{stopIdle: make(chan struct{}), profileDirOverride: t.TempDir()}
 	t.Cleanup(m.CloseAll)
 	return m
@@ -79,6 +81,73 @@ func e2ePage(t *testing.T, srv *httptest.Server) (*Manager, *page.Page) {
 		t.Fatalf("Goto: %v", err)
 	}
 	return m, p
+}
+
+// SPEC-027 AC-1/AC-2 的真实 Chromium 109 验收：selector 超时产出截图与 DOM 摘要。
+func TestFailureArtifactsChromium109E2E(t *testing.T) {
+	srv := fixtureServer(t)
+	requireChromium109(t)
+	m := e2eManager(t)
+	cfg := e2eConfig()
+	cfg.ArtifactsDir = t.TempDir()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	t.Cleanup(cancel)
+	p, err := m.CorePage(ctx, cfg)
+	if err != nil {
+		t.Fatalf("CorePage: %v", err)
+	}
+	if err := p.Goto(ctx, srv.URL+"/form.html", pwcore.GotoOptions{WaitUntil: pwcore.WaitUntilLoad}); err != nil {
+		t.Fatalf("Goto: %v", err)
+	}
+
+	err = p.Locator("#w7h-no-such-element").Click(ctx, pwcore.ActionOptions{Timeout: 500 * time.Millisecond})
+	if err == nil {
+		t.Fatal("不存在的 selector 应超时失败")
+	}
+	if !pwcore.IsCode(err, pwcore.CodeTimeout) {
+		t.Fatalf("错误码不是 timeout：%v", err)
+	}
+	arts, ok := page.ArtifactsFromError(err)
+	if !ok || arts == nil {
+		t.Fatalf("错误未携带失败产物：%v", err)
+	}
+	st, serr := os.Stat(arts.ScreenshotPath)
+	if serr != nil || st.Size() <= 0 {
+		t.Fatalf("截图文件异常：path=%q err=%v", arts.ScreenshotPath, serr)
+	}
+	if !strings.Contains(arts.URL, "/form.html") || arts.Title == "" {
+		t.Fatalf("URL/title 与页面不一致：url=%q title=%q", arts.URL, arts.Title)
+	}
+	if len(arts.DOMExcerpt) == 0 || len(arts.DOMExcerpt) > 8*1024 {
+		t.Fatalf("DOM 摘要长度异常：%d", len(arts.DOMExcerpt))
+	}
+	if !strings.HasPrefix(arts.Dir, cfg.ArtifactsDir) {
+		t.Fatalf("产物目录未落在配置 root：%q", arts.Dir)
+	}
+
+	// AC-1 的真实工具前置路径：InspectTarget 的 fail-closed 守卫先报 not_visible。
+	if _, _, ierr := m.InspectTarget(ctx, cfg, ActRequest{Action: "click", Selector: "#w7h-no-such-element"}); ierr == nil {
+		t.Fatal("InspectTarget 应对不存在的 selector fail closed")
+	}
+	guardArts := m.CaptureFailureArtifacts(cfg, "#w7h-no-such-element")
+	if guardArts == nil || guardArts.ScreenshotPath == "error" {
+		t.Fatalf("InspectTarget 前置失败未产出截图：%+v", guardArts)
+	}
+
+	// SPEC-027 重要修复：element 编号失效属于动作失败，必须归为 detached，
+	// 工具层才会进入现有补抓分支。
+	_, _, ierr := m.InspectTarget(ctx, cfg, ActRequest{Action: "click", ElementID: 999999})
+	if !pwcore.IsCode(ierr, pwcore.CodeDetached) {
+		t.Fatalf("element 编号失效应为 detached，实际 %v", ierr)
+	}
+	if !IsBrowserError(ierr) {
+		t.Fatalf("element 编号失效应被识别为浏览器动作错误：%v", ierr)
+	}
+	staleArts := m.CaptureFailureArtifacts(cfg, "")
+	if staleArts == nil || staleArts.ScreenshotPath == "error" {
+		t.Fatalf("element 编号失效未产出截图：%+v", staleArts)
+	}
 }
 
 func evalValue[T any](t *testing.T, p *page.Page, expr string) T {
@@ -377,6 +446,254 @@ func TestCoreE2EActions(t *testing.T) {
 	}
 	if checked := evalValue[bool](t, p, "(document.getElementById('agree')||{}).checked"); checked {
 		t.Fatal("uncheck 后仍勾选")
+	}
+}
+
+// SPEC-027 重要修复：legacy select 失败在 ActCore 里只能产生一个产物目录，
+// 不能在 perform 已抓取后再抓一次。
+func TestCoreE2ELegacySelectFailureArtifactsOnce(t *testing.T) {
+	srv := fixtureServer(t)
+	requireChromium109(t)
+	m := e2eManager(t)
+	cfg := e2eConfig()
+	cfg.ArtifactsDir = t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	p, err := m.CorePage(ctx, cfg)
+	if err != nil {
+		t.Fatalf("CorePage: %v", err)
+	}
+	if err := p.Goto(ctx, srv.URL+"/form.html", pwcore.GotoOptions{WaitUntil: pwcore.WaitUntilLoad}); err != nil {
+		t.Fatalf("Goto: %v", err)
+	}
+	_, err = m.ActCore(ctx, cfg, ActRequest{Action: "select", Selector: "#city", Text: "不存在的选项"})
+	if !pwcore.IsCode(err, pwcore.CodeInvalidSelector) {
+		t.Fatalf("select 无匹配应报 invalid_selector，实际 %v", err)
+	}
+	arts, ok := page.ArtifactsFromError(err)
+	if !ok || arts == nil {
+		t.Fatalf("select 失败未携带产物：%v", err)
+	}
+	if got := countArtifactDirs(cfg.ArtifactsDir); got != 1 {
+		t.Fatalf("select 失败产物目录数=%d，期望 1（dir=%s）", got, arts.Dir)
+	}
+}
+
+func countArtifactDirs(root string) int {
+	days, err := os.ReadDir(root)
+	if err != nil {
+		return 0
+	}
+	count := 0
+	for _, day := range days {
+		if !day.IsDir() {
+			continue
+		}
+		subs, err := os.ReadDir(filepath.Join(root, day.Name()))
+		if err != nil {
+			continue
+		}
+		for _, sub := range subs {
+			if sub.IsDir() {
+				count++
+			}
+		}
+	}
+	return count
+}
+
+// SPEC-026 兼容：旧 browser_act select 的 label/value/子串单遍历语义。
+func TestCoreE2ELegacySelect(t *testing.T) {
+	srv := fixtureServer(t)
+	m, p := e2ePage(t, srv)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	// 模拟已注入 v3 的旧页面，并追加一个与“北京”的 value 冲突的 option：
+	// 旧实现按文档顺序会选中“北京”（value=bj），不能先做全局 label 精确匹配。
+	if err := p.EvalJS(ctx, `(function(){
+  window.__w7h_sel={version:3};
+  var c=document.getElementById('city');
+  var o=document.createElement('option');
+  o.value='label-bj'; o.text='bj'; c.appendChild(o);
+  window.__events=[];
+})()`, nil); err != nil {
+		t.Fatal(err)
+	}
+	if v := evalValue[int](t, p, "(window.__w7h_sel||{}).version"); v != 3 {
+		t.Fatalf("旧页面版本模拟失败：%d", v)
+	}
+
+	cityValue := func() string {
+		return evalValue[string](t, p, "(document.getElementById('city')||{}).value")
+	}
+	resetEvents := func() {
+		if err := p.EvalJS(ctx, "window.__events=[]", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	eventCount := func(kind string) int {
+		return evalValue[int](t, p, "(window.__events||[]).filter(function(e){return e.type==='"+kind+"'&&e.target==='city'}).length")
+	}
+	assertEvents := func(wantChange, wantInput int) {
+		t.Helper()
+		if got := eventCount("change"); got != wantChange {
+			t.Fatalf("legacy select change 次数=%d，期望 %d", got, wantChange)
+		}
+		if got := eventCount("input"); got != wantInput {
+			t.Fatalf("legacy select input 次数=%d，期望 %d", got, wantInput)
+		}
+	}
+
+	// 子串：海 → 上海。
+	resetEvents()
+	if _, err := m.ActCore(ctx, e2eConfig(), ActRequest{Action: "select", Selector: "#city", Text: "海"}); err != nil {
+		t.Fatalf("子串选择失败：%v", err)
+	}
+	if v := cityValue(); v != "sh" {
+		t.Fatalf("子串选择结果=%q，期望 sh", v)
+	}
+	assertEvents(1, 0)
+
+	// 文档顺序：bj 同时命中“北京”的 value 和追加 option 的 text，必须选前者。
+	resetEvents()
+	if _, err := m.ActCore(ctx, e2eConfig(), ActRequest{Action: "select", Selector: "#city", Text: "bj"}); err != nil {
+		t.Fatalf("value 精确选择失败：%v", err)
+	}
+	if v := cityValue(); v != "bj" {
+		t.Fatalf("value 冲突选择结果=%q，期望 bj（文档顺序优先）", v)
+	}
+	assertEvents(1, 0)
+
+	// 精确文本。
+	resetEvents()
+	if _, err := m.ActCore(ctx, e2eConfig(), ActRequest{Action: "select", Selector: "#city", Text: "北京"}); err != nil {
+		t.Fatalf("文本精确选择失败：%v", err)
+	}
+	if v := cityValue(); v != "bj" {
+		t.Fatalf("文本精确选择结果=%q，期望 bj", v)
+	}
+	assertEvents(1, 0)
+
+	// 精确 value。
+	resetEvents()
+	if _, err := m.ActCore(ctx, e2eConfig(), ActRequest{Action: "select", Selector: "#city", Text: "gz"}); err != nil {
+		t.Fatalf("value 选择失败：%v", err)
+	}
+	if v := cityValue(); v != "gz" {
+		t.Fatalf("value 选择结果=%q，期望 gz", v)
+	}
+	assertEvents(1, 0)
+
+	// 无匹配：invalid_selector，且不改变选中值/不派发事件。
+	resetEvents()
+	if _, err := m.ActCore(ctx, e2eConfig(), ActRequest{Action: "select", Selector: "#city", Text: "不存在的选项"}); !pwcore.IsCode(err, pwcore.CodeInvalidSelector) {
+		t.Fatalf("无匹配应报 invalid_selector，实际 %v", err)
+	}
+	if v := cityValue(); v != "gz" {
+		t.Fatalf("失败后选中值被改变：%q", v)
+	}
+	assertEvents(0, 0)
+
+	// 标准 Locator.Select 的 input + change 语义不受 legacy 影响。
+	resetEvents()
+	if err := p.Locator("#city").Select(ctx, pwcore.SelectOptions{Labels: []string{"北京"}}, pwcore.ActionOptions{}); err != nil {
+		t.Fatalf("标准 Select 回归失败：%v", err)
+	}
+	if v := cityValue(); v != "bj" {
+		t.Fatalf("标准 Select 结果=%q，期望 bj", v)
+	}
+	if got := eventCount("input"); got != 1 {
+		t.Fatalf("标准 Select input 次数=%d，期望 1", got)
+	}
+	if got := eventCount("change"); got != 1 {
+		t.Fatalf("标准 Select change 次数=%d，期望 1", got)
+	}
+
+	// 旧 v3 页面必须在第一次动作时升级到 v4。
+	if v := evalValue[int](t, p, "(window.__w7h_sel||{}).version"); v != 4 {
+		t.Fatalf("注入版本未升级到 4：%d", v)
+	}
+}
+
+// SPEC-026 兼容：无稳定属性且结构路径超过 4 段的元素，仍可用编号动作。
+func TestCoreE2EDeepElementRef(t *testing.T) {
+	srv := fixtureServer(t)
+	m, p := e2ePage(t, srv)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	// 动态构造三组 DOM：十几段（普通深层）、64 段（边界）、超过上限。
+	if err := p.EvalJS(ctx, `(function(){
+  window.__deepClicks=0; window.__tooDeepClicks=0; window.__edgeClicks=0;
+  function chain(depth,text,counter){
+    var host=document.createElement('div');
+    var cur=host;
+    for(var i=0;i<depth;i++){var d=document.createElement('div');cur.appendChild(d);cur=d;}
+    var b=document.createElement('button');
+    b.type='button'; b.textContent=text;
+    b.addEventListener('click',function(){window[counter]=(window[counter]||0)+1;});
+    cur.appendChild(b);
+    document.body.insertBefore(host,document.body.firstChild);
+  }
+  chain(12,'深层目标','__deepClicks');
+  chain(61,'边界目标','__edgeClicks');
+  chain(70,'超深目标','__tooDeepClicks');
+})()`, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	obs, err := m.ObserveCore(ctx, e2eConfig(), ObserveOptions{IncludeElements: true, MaxChars: 12000}, false)
+	if err != nil {
+		t.Fatalf("ObserveCore: %v", err)
+	}
+	var deepID, tooDeepID, edgeID int
+	var deepStable, tooDeepStable, edgeStable string
+	for _, el := range obs.Snapshot.Elements {
+		switch el.Label {
+		case "深层目标":
+			deepID, deepStable = el.ID, el.Stable
+		case "边界目标":
+			edgeID, edgeStable = el.ID, el.Stable
+		case "超深目标":
+			tooDeepID, tooDeepStable = el.ID, el.Stable
+		}
+	}
+	if deepID == 0 || tooDeepID == 0 || edgeID == 0 {
+		t.Fatalf("观察结果缺少深层元素：deep=%d edge=%d tooDeep=%d", deepID, edgeID, tooDeepID)
+	}
+	if deepStable == "" || strings.Count(deepStable, ">") < 4 {
+		t.Fatalf("深层元素未生成超过 4 段的结构路径：%q", deepStable)
+	}
+	if edgeStable == "" || strings.Count(edgeStable, ">") != 63 {
+		t.Fatalf("64 段边界应生成完整路径，实际 %q", edgeStable)
+	}
+	if tooDeepStable != "" {
+		t.Fatalf("超过 64 段不应生成截断路径，实际 %q", tooDeepStable)
+	}
+
+	if res, err := m.ActCore(ctx, e2eConfig(), ActRequest{Action: "click", ElementID: deepID}); err != nil {
+		t.Fatalf("深层元素编号点击失败：%v", err)
+	} else if res.Message == "" {
+		t.Fatal("缺少返回消息")
+	}
+	if clicks := evalValue[int](t, p, "window.__deepClicks||0"); clicks != 1 {
+		t.Fatalf("深层元素点击次数=%d，期望 1（稳定选择器=%q）", clicks, deepStable)
+	}
+
+	if _, err := m.ActCore(ctx, e2eConfig(), ActRequest{Action: "click", ElementID: edgeID}); err != nil {
+		t.Fatalf("64 段边界元素点击失败：%v", err)
+	}
+	if clicks := evalValue[int](t, p, "window.__edgeClicks||0"); clicks != 1 {
+		t.Fatalf("64 段边界元素点击次数=%d，期望 1", clicks)
+	}
+
+	if _, err := m.ActCore(ctx, e2eConfig(), ActRequest{Action: "click", ElementID: tooDeepID}); !pwcore.IsCode(err, pwcore.CodeDetached) {
+		t.Fatalf("超深元素应报 detached，实际 %v", err)
+	}
+	if clicks := evalValue[int](t, p, "window.__tooDeepClicks||0"); clicks != 0 {
+		t.Fatalf("超深元素不应被点击，实际 %d 次", clicks)
 	}
 }
 
