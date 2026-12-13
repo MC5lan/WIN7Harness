@@ -1,6 +1,6 @@
 # 浏览器核心 Spec 索引 / Browser Core Spec Index
 
-状态：**SPEC-015/016/017/018/020/021/022/023/024/025 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）；SPEC-019 为 ready；SPEC-027/028 保持 draft（各含未决项）；M2–M7 待拆解**
+状态：**SPEC-015/016/017/018/020/021/022/023/024/025/027 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）；SPEC-019 为 ready；SPEC-028 保持 draft（fixture/性能基线未完成）；M2–M7 待拆解**
 需求来源：[../browser-core-requirements.md](../browser-core-requirements.md)
 实施路径：[../browser-core-implementation-path.md](../browser-core-implementation-path.md)
 决策记录：[../browser-core-decisions.md](../browser-core-decisions.md)
@@ -25,7 +25,7 @@
 | SPEC-024 | 支持多 Page、页面事件与弹窗处理 | done | P1 | 023 | FR-1.13/1.14/1.15 | [SPEC-024](SPEC-024-multi-page-events-dialog.md) |
 | SPEC-025 | 支持导航与等待条件 | done | P1 | 020, 024 | FR-1.16 | [SPEC-025](SPEC-025-navigation-waiting.md) |
 | SPEC-026 | 将 browser_observe/act 迁移到 Locator 且保持参数兼容 | done（WebView2 待复测） | P1 | 023, 025 | FR-1.17/1.18；NFR-5 | [SPEC-026](SPEC-026-tools-migration.md) |
-| SPEC-027 | 动作失败时归档截图与 DOM 摘要 | draft | P2 | 026 | FR-1.19；NFR-6（部分） | [SPEC-027](SPEC-027-failure-artifacts.md) |
+| SPEC-027 | 动作失败时归档截图与 DOM 摘要 | done | P2 | 026 | FR-1.19；NFR-6（部分） | [SPEC-027](SPEC-027-failure-artifacts.md) |
 | SPEC-028 | 交付 30 个 fixture 场景与性能基线 | draft | P1 | 021…027 | FR-1.1/1.20；NFR-1/2/5 | [SPEC-028](SPEC-028-fixture-suite-perf-baseline.md) |
 
 ## 2. 需求覆盖表
@@ -139,7 +139,7 @@ M1（接口先行，行为串行）    ╲（fixture 站被 M1 集成测试使�
 | 024 | 是 | 是 | 是 | 否（page 级直连 ≤4，已实测定稿） | done |
 | 025 | 是 | 是 | 是 | 否 | done |
 | 026 | 是 | 是 | 是 | WebView2 待复测 | done（Chromium109） |
-| 027 | 是 | 是 | 是 | DOM 摘要落盘策略待定 | draft |
+| 027 | 是 | 是 | 是 | 否（默认写 LocalDataDir + 3 天保留，已可配置） | done |
 | 028 | 是 | 是 | 是 | 已解决：e2e-browser job；30 fixture 与性能基线仍未完成 | draft |
 
 ## 5. 与需求文档的差异
@@ -153,4 +153,7 @@ M1（接口先行，行为串行）    ╲（fixture 站被 M1 集成测试使�
 | :--- | :--- |
 | 2026-12-12 | SPEC-021/022/023/024/025/026 实现并验收：选择器引擎、actionability、点击/输入、多 Page/dialog、四档导航、open/observe/act 切 core。Chromium 109 本机 E2E 全通过；`go test ./internal/browser/... ./internal/tools`、`-race`、amd64/386 build 通过。SPEC-024 由 draft 定稿为 page 级直连（≤4 连接）。SPEC-026 AC-7 的 WebView2 一半待 Fixed 109 运行时复测。 |
 | 2026-12-12（复查） | 修复阻断 2 项（写操作守卫只认 CSS、守卫与动作目标优先级相反）、重要 8 项、次要 11 项；新增 `e2e-browser` CI job（缺运行时/任意 skip/关键用例未跑都会红）；`internal/browser/page` 新增协议测试，Linux 侧也执行 |
-| 2026-12-13（第二轮复核） | 修复重要/次要项：iframe/shadow/自定义元素宿主 click 按写操作处理、`input type=image`、元素引用文本校验、`Tabs switch` guard 实时快照、`SetGuardPolicy` 对已安装页面生效、`CloseTarget` HTTP 优先、role name 空格解析；CI 白名单补 5 个回归测试。SPEC-027 保持 draft。两个阻断遗留（select 子串匹配、深 DOM 稳定选择器）未修，待单独立项 |
+| 2026-12-13（第二轮复核） | 修复重要/次要项：iframe/shadow/自定义元素宿主 click 按写操作处理、`input type=image`、元素引用文本校验、`Tabs switch` guard 实时快照、`SetGuardPolicy` 对已安装页面生效、`CloseTarget` HTTP 优先、role name 空格解析；CI 白名单补 5 个回归测试。两个阻断遗留（select 子串匹配、深 DOM 稳定选择器）未修，待单独立项 |
+| 2026-12-13（SPEC-027） | 失败产物落地：`page/artifacts.go`、动作失败钩子、默认 `<LocalDataDir>/browser-artifacts` + 3 天保留（可配置）、DOM/console 双层脱敏、`failure_artifacts` 工具结果；新增 page 单测与 Chromium 109 E2E，AC-1～AC-7 通过 |
+| 2026-12-13（第三轮） | 修复两个阻断：`inject.js` v4 增加 legacy select 单遍历（`trim(text)`/`value`/`text` 子串，仅 `change`）；结构路径上限 4→64 段，超限仍 fail closed。新增 `TestCoreE2ELegacySelect`、`TestCoreE2EDeepElementRef` 并纳入 `e2e-browser` required；CI 同款 E2E 22 pass / 0 skip / 0 fail |
+| 2026-12-13（SPEC-027 复核修复） | 脱敏改用 HTML 解析器并补 URL userinfo/`api_key`/fragment/截图错误；stale element 归为 `detached`，参数错误不抓；legacy select 只抓一次；工具回灌压缩到 8KB 预算；补齐 `Wait`/`WaitForURL`/无目标 scroll 钩子。新增密码含 `>`、URL 凭证、Wait 运行时失败、select 目录计数等回归测试，E2E required 增加 `TestCoreE2ELegacySelectFailureArtifactsOnce` |

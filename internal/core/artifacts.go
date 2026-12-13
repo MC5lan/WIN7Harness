@@ -18,6 +18,26 @@ import (
 // ArtifactsDir 返回全文仓库根目录。
 func ArtifactsDir() string { return filepath.Join(LocalDataDir(), "artifacts") }
 
+// BrowserArtifactsDir 解析浏览器失败产物根目录。
+//
+// 空值默认 LocalDataDir/browser-artifacts；相对路径相对 LocalDataDir，
+// 保证不会因为进程工作目录而在工作区生成产物（SPEC-027 AC-7）。
+func BrowserArtifactsDir(custom string) string {
+	custom = strings.TrimSpace(custom)
+	dir := ""
+	if custom == "" {
+		dir = filepath.Join(LocalDataDir(), "browser-artifacts")
+	} else if filepath.IsAbs(custom) {
+		dir = filepath.Clean(custom)
+	} else {
+		dir = filepath.Join(LocalDataDir(), custom)
+	}
+	if abs, err := filepath.Abs(dir); err == nil {
+		return abs
+	}
+	return dir
+}
+
 // SpillArtifact 把一次工具输出写到 artifacts 下，返回可读路径。
 // 文件名带工作区短哈希 + 工具名 + 时间，避免不同项目串在一起。
 func SpillArtifact(workDir, tool, text string) (string, error) {

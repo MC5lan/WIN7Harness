@@ -151,7 +151,17 @@ $env:GOOS='linux'; go vet ./internal/browser/page ./internal/browser/locator ./i
   - `Tabs switch` guard 改读实时快照；`SetGuardPolicy` 对已安装页面生效；`InstallGuard` 的 `Fetch.enable` 加 5s 超时。
   - `CloseTarget` 统一 HTTP 优先并保留响应正文；`role=...[name = "..."]` 空格写法可解析。
   - CI `$required` 补入本轮 5 个回归测试；SPEC-027 回退 draft；SPEC-026 优先级文字纠正为 `element > selector > x/y`。
-- **明确未修（阻断，需单独立项）**：
+- **明确未修（阻断，需单独立项；第三轮已修复，见文末）**：
   - `browser_act{action:"select"}` 丢失旧实现的 `option.text` 子串匹配。
   - 无 testid/id/name/aria-label 且结构路径超过 4 段的元素没有稳定选择器，`element` 动作直接 `detached`。
 - 本文档上文的“2 阻断 + 8 重要 + 11 次要已全部修复”应理解为第一轮结论；第二轮复核后两个阻断仍开放。
+
+## 第三轮修复（2026-12-13）
+
+- **select 旧语义**：`inject.js` v4 为 `browser_act{action:"select"}` 增加 `legacy` 单遍历分支，按 option 文档顺序依次比较 `trim(text)`、`value`、原始 `text` 子串，首个命中即选中；只派发 `change`。标准 `Locator.Select` 的精确 label/value/index 与 `input`+`change` 语义不变。
+- **深 DOM 稳定选择器**：结构路径上限由 4 段提升到 64 段；65 段及以上返回空选择器并保持 `detached`，不返回截断路径。
+- **回归**：
+  - `TestCoreE2ELegacySelect`：子串命中、文档顺序优先（`bj` 冲突 option）、精确文本/value、无匹配不改变状态、legacy 仅 `change`、标准 Select `input`+`change`、v3→v4 注入升级。
+  - `TestCoreE2EDeepElementRef`：14 段深层元素可观察并点击成功；72 段超深元素稳定选择器为空且 `ActCore` 返回 `detached`，不误点。
+  - 两个测试已加入 `.github/workflows/ci.yml` 的 `e2e-browser` required 列表。
+- **验证**：`go test ./internal/browser/... ./internal/tools`、`go vet ./internal/browser/... ./internal/tools`、amd64/386 `go build ./...` 通过；CI 同款 E2E **22 pass / 0 skip / 0 fail**。
