@@ -422,9 +422,9 @@
   window.showView('settings');
   window.setSettingsTab('model');
   const modelList = $('s_modelList');
-  check('settings-model-list', !!modelList && modelList.options.length > 0, modelList ? modelList.options.length : 0);
-  if (modelList && modelList.options.length) {
-    modelList.selectedIndex = 0;
+  check('settings-model-list', !!modelList && modelList.options.length > 1, modelList ? modelList.options.length : 0);
+  if (modelList && modelList.options.length > 1) {
+    modelList.selectedIndex = 1;
     modelList.dispatchEvent(new Event('change', { bubbles: true }));
     check('settings-model-pick', $('s_model').value === modelList.value, $('s_model').value);
   }
