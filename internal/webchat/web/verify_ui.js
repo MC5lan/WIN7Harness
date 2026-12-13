@@ -78,7 +78,7 @@ ok('SVG 精灵 aria-hidden', /<svg class="sprite" aria-hidden="true"/.test(html)
 section('探针依赖的 DOM 契约');
 // 静态 ID 在 HTML；s_* 是 JS 模板动态生成的，两者都要查。
 const ids = ['input', 'send', 'stop', 'chat', 'chatpane', 'settingspane', 'automationpane', 'extensionspane', 'extensionsViewContent', 'knowledgepane', 'knowledgeViewContent', 'settingsContent', 'settingsMsg',
-  'settingsSave', 'settingsRefresh', 'settingsOpen', 'settingsTitle', 'palette', 'paletteInput', 'paletteList',
+  'autosaveStatus', 'settingsOpen', 'settingsTitle', 'palette', 'paletteInput', 'paletteList',
   'modal', 'mTitle', 'mDetail', 'mCancel', 'mOk', 'mSessionTool', 'mAlwaysTool', 'sessionMenu',
   'renameModal', 'renameInput', 'renameError', 'deleteModal', 'deleteText', 'pwdModal', 'pwd1', 'pwd2', 'pwdError',
   'onboardModal', 'runtimeChip', 'runtimeMenu', 'runtimeModelList', 'runtimeEffortSeg', 'heroActivity', 'heroGrid', 'heroMini', 'heroSummary',
@@ -115,7 +115,7 @@ ok('收起/展开按钮位置固定', /button\.session-toggle-btn \{[^}]*positio
 ok('收起会话不压垮设置/整栏收起', /body\.drawer-collapsed:not\(\.side-collapsed\):not\(\[data-view="settings"\]\) \.app/.test(css));
 ok('主色悬停锁定前景色', /button\.primary:hover \{[^}]*color: var\(--text-on-accent\)/.test(css) && /\.drawer-head \.newchat\.primary:hover/.test(css));
 ok('热力图收起用内存态', /let heroActCollapsed=lsGet/.test(js) && /heroActCollapsed=!heroActCollapsed/.test(js));
-ok('浏览器分区 Ctrl+S 直接保存', /settingsTab==='browser'\)\{saveBrowserCfg\(\)/.test(js));
+ok('浏览器分区 Ctrl+S 直接保存', /settingsTab==='browser'\)\{saveBrowserCfg\(/.test(js));
 const heroBlock = (html.match(/<div class="emptyhero"[\s\S]*?<div class="emptychips"/) || [''])[0];
 ok('工作台直达统一由 Ctrl+K 置顶', !/class="snav-quick"/.test(html) && !/snav-quick/.test(css) && /group:'工作台直达'/.test(js) && js.indexOf("group:'工作台直达'") < js.indexOf("group:'快捷操作'") && /label:'定时任务与自动化'/.test(js));
 ok('副标题已移除，状态栏无隐私说明与状态点', !!heroBlock && !/只存在这台电脑/.test(heroBlock) && !/<p>读代码、改文件/.test(heroBlock) && !/\.emptyhero p \{/.test(css) && /\.emptychips \{[\s\S]*?margin-top: var\(--sp-3\)/.test(css) && !/id="statusPrivacy"/.test(html) && !/class="statusdot"/.test(html) && !/\.status-privacy/.test(css) && !/\.statusdot\s*\{/.test(css));
@@ -147,6 +147,7 @@ ok('命令/跳转键帽提示', /<kbd>Ctrl\+K<\/kbd>/.test(html) && /<span class
 ok('空态起手建议', /class="emptychips"/.test(html) && /function fillPrompt/.test(js));
 ok('API Key 显示切换', /function toggleKeyVisible/.test(js) && /id="s_keyToggle"/.test(js));
 ok('设置脏值指示', /id="dirtyBadge"/.test(html) && /markSettingsDirty/.test(js));
+ok('设置自动保存', /function flushSettingsAutoSave/.test(js) && /function saveBrowserCfg/.test(js) && /id="autosaveStatus"/.test(html));
 ok('始终允许二次确认', /alwaysArmed/.test(js));
 ok('diff 片段计数', /diffCountUpdate/.test(js) && /id="diffCount"/.test(js) || /diffCountUpdate/.test(js));
 ok('焦点陷阱', /function trapFocus/.test(js));

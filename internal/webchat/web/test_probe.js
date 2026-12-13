@@ -930,6 +930,45 @@
   check('settings-dirty-indicator', !!$('dirtyBadge') && !$('dirtyBadge').hidden);
   window.clearSettingsDirty();
   check('settings-dirty-clear', !!$('dirtyBadge') && $('dirtyBadge').hidden);
+  const tempSel = $('s_temp');
+  if (tempSel) {
+    const oldTemp = tempSel.value;
+    tempSel.value = oldTemp === '0.5' ? '0.7' : '0.5';
+    tempSel.dispatchEvent(new Event('change', { bubbles: true }));
+    await waitFor(() => String(($('autosaveStatus') || {}).textContent || '').includes('已自动保存'), 3500);
+    check('settings-autosave', String(($('autosaveStatus') || {}).textContent || '').includes('已自动保存') && !!$('dirtyBadge') && $('dirtyBadge').hidden,
+      String(($('autosaveStatus') || {}).textContent || ''));
+    tempSel.value = oldTemp;
+    tempSel.dispatchEvent(new Event('change', { bubbles: true }));
+    await waitFor(() => String(($('autosaveStatus') || {}).textContent || '').includes('已自动保存'), 3500);
+  }
+  window.openSettingsTab('browser');
+  await waitFor(() => !!$('b_shot') && String(($('settingsContent') || {}).textContent || '').includes('内网抓取'), 2500);
+  check('browser-save-button-removed', !document.querySelector('[data-onclick="saveBrowserCfg()"]'));
+  if ($('b_shot')) {
+    const oldShot = $('b_shot').checked;
+    $('b_shot').checked = !oldShot;
+    $('b_shot').dispatchEvent(new Event('change', { bubbles: true }));
+    await waitFor(() => String(($('browserAutoMsg') || {}).textContent || '').includes('已自动保存'), 3500);
+    check('browser-autosave', String(($('browserAutoMsg') || {}).textContent || '').includes('已自动保存'),
+      String(($('browserAutoMsg') || {}).textContent || ''));
+    $('b_shot').checked = oldShot;
+    $('b_shot').dispatchEvent(new Event('change', { bubbles: true }));
+    await waitFor(() => String(($('browserAutoMsg') || {}).textContent || '').includes('已自动保存'), 3500);
+  }
+  window.openSettingsTab('model');
+  window.openSettingsTab('network');
+  await waitFor(() => !!$('s_offline'), 2500);
+  if ($('s_offline') && !$('s_offline').checked) {
+    $('s_offline').checked = true;
+    $('s_offline').dispatchEvent(new Event('change', { bubbles: true }));
+    await waitFor(() => !!$('confirmModal') && $('confirmModal').classList.contains('on'), 1500);
+    check('sensitive-setting-confirm', !!$('confirmModal') && $('confirmModal').classList.contains('on'));
+    window.closeConfirmModal(false);
+    await sleep(120);
+    check('sensitive-setting-revert', !$('s_offline').checked);
+  }
+  window.openSettingsTab('model');
 
   // 全屏切换：默认普通窗口启动，F11/命令面板能切进全屏、再切回窗口，且状态可读。
   if (typeof window.toggleWindowFullscreen === 'function' && typeof window.windowFullscreenState === 'function') {

@@ -2316,6 +2316,7 @@
   .settings-foot { min-height: 20px; padding: 0 var(--sp-5); color: var(--text-tertiary); font-size: var(--fs-sm); }
   .settings-foot.ok { color: var(--status-ok); }
   .settings-foot.bad { color: var(--status-bad); }
+  .settings-foot.warn { color: var(--status-warn); }
 
   /* ── 设置页 iOS 风格精修：分组圆角卡、填充式控件、开关 ── */
   .settings-nav { border-right: 0; background: var(--surface-page); }
@@ -2402,6 +2403,9 @@
     color: var(--text-tertiary);
     font-size: var(--fs-micro);
   }
+  .autosave-status.ok { color: var(--status-ok); }
+  .autosave-status.bad { color: var(--status-bad); }
+  .autosave-status.warn { color: var(--status-warn); }
 
   .sgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4) var(--sp-5); }
   .sgrid.one { grid-template-columns: minmax(0, 1fr); }
