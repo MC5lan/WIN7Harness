@@ -11,14 +11,18 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 -AllowNonWin7
 #   powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 -AllowNonWin7 -BrowserSmoke
 #
-# -BrowserSmoke opens dist\chromium109\x64\chrome.exe to take a headless
-# screenshot of the local fixture site (http://127.0.0.1:18080/form.html).
-# Start `go run ./cmd/browsersite` first; if it is not running the report
-# records browser_smoke=skip with the reason.
+# -BrowserSmoke opens Chromium 109 to take a headless screenshot of the local
+# fixture site (http://127.0.0.1:18080/form.html). Start
+# `go run ./cmd/browsersite` first; if it is unreachable the report records
+# browser_smoke=skip with the reason, and a requested smoke is not treated as
+# passing. chrome.exe is resolved in product order: -Chromium,
+# WIN7H_CHROMIUM109_DIR, <app exe dir>\chromium109\x64,
+# dist\chromium109\x64, then third_party\chromium109\runtime.
 #
 # -Repo points at the repository root when the script is copied outside it
 # (for example C:\win7val). It is only needed for dist\version.txt, the bench
-# baseline under docs\, and dist\chromium109 when -BrowserSmoke is used.
+# baseline under docs\, and the repository Chromium fallback when
+# -BrowserSmoke is used.
 #
 # -Build uses the local Go 1.20.x toolchain to build selftest_run.exe and,
 # with -Bench, bench.exe. It does not build the GUI exe.
@@ -42,6 +46,7 @@ param(
     [switch]$Build,
     [switch]$AllowNonWin7,
     [switch]$BrowserSmoke,
+    [string]$Chromium = "",
     [switch]$Keep
 )
 
@@ -58,6 +63,8 @@ if (-not $OutDir) {
     $OutDir = Join-Path $env:TEMP ("win7h-validation-" + $stamp)
 }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+# 报告里记录绝对路径（browser_smoke_screenshot 等），相对 -OutDir 也先固化。
+$OutDir = (Resolve-Path -LiteralPath $OutDir -ErrorAction Stop).Path
 if (-not $Workspace) {
     $Workspace = Join-Path $OutDir "workspace"
 }
@@ -145,7 +152,56 @@ function Get-ChromiumVersion([string]$chrome) {
     return $result
 }
 
+function Resolve-ChromiumExe([string]$explicit, [string]$appExe) {
+    # 与 internal/browser/chromium.Resolve 的顺序保持一致（x64）：
+    # 显式路径 > WIN7H_CHROMIUM109_DIR > <exe 目录>\chromium109\x64 >
+    # dist\chromium109\x64（源码树 stage 布局）> third_party 运行时。
+    $result = @{ path = ""; attempts = @() }
+    $candidates = @()
+    if ($explicit) { $candidates += $explicit }
+    $envDir = [string]$env:WIN7H_CHROMIUM109_DIR
+    if ($envDir) { $candidates += $envDir.Trim() }
+    if ($appExe) {
+        $candidates += (Join-Path (Split-Path -Parent $appExe) "chromium109\x64")
+    }
+    $candidates += (Join-Path $repo "dist\chromium109\x64")
+    $candidates += (Join-Path $repo "third_party\chromium109\runtime\1070054\x64")
+    $candidates += (Join-Path $repo "third_party\chromium109\runtime\x64")
+    foreach ($candidate in $candidates) {
+        if (-not $candidate) { continue }
+        $candidate = [string]$candidate
+        if ($result["attempts"] -contains $candidate) { continue }
+        $result["attempts"] += $candidate
+        # 用户传入的 -Chromium/env 可能含非法字符；Test-Path 在 Stop 下会抛错，
+        # 这里按“该候选不可用”处理，继续尝试后面的默认路径。
+        $isFile = $false
+        try { $isFile = (Test-Path -LiteralPath $candidate -PathType Leaf) } catch { $isFile = $false }
+        if ($isFile) {
+            if ([System.IO.Path]::GetFileName($candidate) -ieq "chrome.exe") {
+                try {
+                    $result["path"] = (Resolve-Path -LiteralPath $candidate -ErrorAction Stop).Path
+                    return $result
+                } catch { }
+            }
+            continue
+        }
+        $child = Join-Path $candidate "chrome.exe"
+        $childExists = $false
+        try { $childExists = (Test-Path -LiteralPath $child -PathType Leaf) } catch { $childExists = $false }
+        if ($childExists) {
+            try {
+                $result["path"] = (Join-Path (Resolve-Path -LiteralPath $candidate -ErrorAction Stop).Path "chrome.exe")
+                return $result
+            } catch { }
+        }
+    }
+    return $result
+}
+
 function Test-FixtureSite([string]$url) {
+    # 返回 state=ok|http_error|down。只有“连接层失败/超时”才是 down（skip），
+    # 收到 HTTP 非 200 说明站点在跑但页面不可用（fail），不能混成 skip。
+    $result = @{ state = "down"; status = 0; reason = "" }
     try {
         $req = [System.Net.WebRequest]::Create($url)
         $req.Method = "GET"
@@ -154,12 +210,36 @@ function Test-FixtureSite([string]$url) {
         $req.Proxy = $null
         $resp = $req.GetResponse()
         try {
-            return ([int]$resp.StatusCode -eq 200)
+            $code = [int]$resp.StatusCode
+            if ($code -eq 200) {
+                $result["state"] = "ok"
+            } else {
+                $result["state"] = "http_error"
+                $result["status"] = $code
+            }
+            return $result
         } finally {
             $resp.Close()
         }
     } catch {
-        return $false
+        # PowerShell 会把方法调用异常包成 MethodInvocationException，
+        # 需要剥到内层的 WebException 才能拿到 HTTP 状态码。
+        $ex = $_.Exception
+        while ($ex -and -not ($ex -is [System.Net.WebException]) -and $ex.InnerException) {
+            $ex = $ex.InnerException
+        }
+        if (($ex -is [System.Net.WebException]) -and $ex.Response) {
+            try {
+                $result["state"] = "http_error"
+                $result["status"] = [int]$ex.Response.StatusCode
+            } finally {
+                $ex.Response.Close()
+            }
+        } else {
+            $result["state"] = "down"
+            $result["reason"] = [string]$ex.Message
+        }
+        return $result
     }
 }
 
@@ -186,9 +266,17 @@ function Invoke-BrowserSmoke([string]$chrome) {
         detail = ""
     }
     $fixtureUrl = "http://127.0.0.1:18080/form.html"
-    if (-not (Test-FixtureSite $fixtureUrl)) {
-        $result["status"] = "skip"
-        $result["detail"] = "fixture 站点未启动：$fixtureUrl（先运行 go run ./cmd/browsersite）"
+    $probe = Test-FixtureSite $fixtureUrl
+    if ($probe["state"] -ne "ok") {
+        if ($probe["state"] -eq "http_error") {
+            $result["status"] = "fail"
+            $result["detail"] = "fixture 站点返回 HTTP $($probe["status"])：$fixtureUrl（页面不可用，检查 cmd/browsersite 与 testdata/browsersite）"
+        } else {
+            $result["status"] = "skip"
+            $reason = [string]$probe["reason"]
+            if ($reason) { $reason = "（$reason）" }
+            $result["detail"] = "fixture 站点未启动：$fixtureUrl$reason（先运行 go run ./cmd/browsersite）"
+        }
         return $result
     }
 
@@ -204,7 +292,7 @@ function Invoke-BrowserSmoke([string]$chrome) {
     $profile = Join-Path $OutDir "browser-smoke-profile"
     $stdout = Join-Path $OutDir "browser-smoke.stdout.log"
     $stderr = Join-Path $OutDir "browser-smoke.stderr.log"
-    $result["screenshot"] = $shot
+    # screenshot 只在文件实际存在时写进报告，避免把目标路径当证据。
     Remove-Item $shot -Force -ErrorAction SilentlyContinue
     Remove-Item $profile -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item $stdout -Force -ErrorAction SilentlyContinue
@@ -235,6 +323,9 @@ function Invoke-BrowserSmoke([string]$chrome) {
             try { & taskkill.exe /PID $p.Id /T /F | Out-Null } catch { }
             $ErrorActionPreference = $oldEAP
             $p.WaitForExit(5000) | Out-Null
+            if (Test-Path $shot -PathType Leaf) {
+                $result["screenshot"] = $shot
+            }
             $result["detail"] = "截图超时（30s）：$fixtureUrl"
             return $result
         }
@@ -249,6 +340,7 @@ function Invoke-BrowserSmoke([string]$chrome) {
             $result["detail"] = "截图未生成：$shot；stderr: $tail"
             return $result
         }
+        $result["screenshot"] = $shot
         $size = (Get-Item $shot).Length
         if ($size -le 0) {
             $result["detail"] = "截图文件为空：$shot；stderr: $tail"
@@ -435,6 +527,7 @@ if ($Bench) {
     }
 }
 
+$browserSmokeRequested = [bool]$BrowserSmoke
 $browserSmokeStatus = "skip"
 $browserSmokeVersion = ""
 $browserSmokeVersionSource = ""
@@ -442,18 +535,26 @@ $browserSmokeScreenshot = ""
 $browserSmokeElapsed = 0
 $browserSmokeDetail = "未请求（-BrowserSmoke 未开启）"
 if ($BrowserSmoke) {
-    $chromiumExe = Join-Path $repo "dist\chromium109\x64\chrome.exe"
-    if (-not (Test-Path $chromiumExe -PathType Leaf)) {
-        $browserSmokeStatus = "fail"
-        $browserSmokeDetail = "Chromium 109 缺失：$chromiumExe（先运行 scripts\fetch_chromium109.ps1 与 scripts\stage_chromium109.ps1）"
+    if ($arch -eq "x86") {
+        $browserSmokeStatus = "skip"
+        $browserSmokeDetail = "32 位 Windows 不提供独立 Chromium（ADR-008），-BrowserSmoke 不适用；x86 的浏览器证据请走 WebView2"
     } else {
-        $browserSmokeResult = Invoke-BrowserSmoke $chromiumExe
-        $browserSmokeStatus = $browserSmokeResult["status"]
-        $browserSmokeVersion = $browserSmokeResult["version"]
-        $browserSmokeVersionSource = $browserSmokeResult["version_source"]
-        $browserSmokeScreenshot = $browserSmokeResult["screenshot"]
-        $browserSmokeElapsed = $browserSmokeResult["elapsed_ms"]
-        $browserSmokeDetail = $browserSmokeResult["detail"]
+        $resolved = Resolve-ChromiumExe $Chromium $Exe
+        if (-not $resolved["path"]) {
+            $browserSmokeStatus = "fail"
+            $tried = (@($resolved["attempts"]) | ForEach-Object { [string]$_ }) -join "；"
+            if ($tried) { $tried = "已尝试：$tried。" }
+            $browserSmokeDetail = "Chromium 109 未找到。${tried}可用 -Chromium 指定 chrome.exe 或目录，或设置 WIN7H_CHROMIUM109_DIR"
+        } else {
+            $chromiumExe = $resolved["path"]
+            $browserSmokeResult = Invoke-BrowserSmoke $chromiumExe
+            $browserSmokeStatus = $browserSmokeResult["status"]
+            $browserSmokeVersion = $browserSmokeResult["version"]
+            $browserSmokeVersionSource = $browserSmokeResult["version_source"]
+            $browserSmokeScreenshot = $browserSmokeResult["screenshot"]
+            $browserSmokeElapsed = $browserSmokeResult["elapsed_ms"]
+            $browserSmokeDetail = $browserSmokeResult["detail"]
+        }
     }
 }
 
@@ -466,8 +567,9 @@ if (Test-Path $versionFile -PathType Leaf) {
 
 $selftestOK = ($selftestRan -and $selftestExit -eq 0)
 $benchOK = ((-not $Bench) -or ($benchRan -and $benchExit -eq 0))
-# skip 表示未请求或 fixture 站未启动，不算产品失败；fail 才拉低冒烟门。
-$browserSmokeOK = ($browserSmokeStatus -ne "fail")
+# 未请求时 skip 不影响门禁；请求了 -BrowserSmoke 时只有 pass 才算满足，
+# 站点不可达（skip）/页面非 200/截图失败（fail）都不算浏览器兼容证据。
+$browserSmokeOK = (-not $BrowserSmoke) -or ($browserSmokeStatus -eq "pass")
 $evidenceOK = ($isWin7 -and $spOK -and $appOK -and $selftestOK -and $benchOK -and $browserSmokeOK)
 $smokeOK = ($selftestOK -and $benchOK -and $browserSmokeOK)
 $exitCode = 0
@@ -489,6 +591,7 @@ $md = @"
 - selftest: ran=$selftestRan exit=$selftestExit PASS=$stPass FAIL=$stFail SKIP=$stSkip TOTAL=$stTotal
 - bench: ran=$benchRan exit=$benchExit
 - browser_smoke: $browserSmokeStatus
+- browser_smoke_requested: $(JsonBool $browserSmokeRequested)
 - browser_smoke_version: $browserSmokeVersion
 - browser_smoke_version_source: $browserSmokeVersionSource
 - browser_smoke_screenshot: $browserSmokeScreenshot
@@ -527,6 +630,7 @@ $json = @"
     "log": "$(JsonEscape $benchLog)"
   },
   "browser_smoke": "$(JsonEscape $browserSmokeStatus)",
+  "browser_smoke_requested": $(JsonBool $browserSmokeRequested),
   "browser_smoke_version": "$(JsonEscape $browserSmokeVersion)",
   "browser_smoke_version_source": "$(JsonEscape $browserSmokeVersionSource)",
   "browser_smoke_screenshot": "$(JsonEscape $browserSmokeScreenshot)",
@@ -558,4 +662,5 @@ if (-not $Keep) {
     Remove-Item -Recurse -Force $Workspace -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force $homeDir -ErrorAction SilentlyContinue
 }
-if ($exitCode -ne 0) { exit $exitCode }
+# 成功也显式退出，避免 taskkill 等子进程留下的 $LASTEXITCODE 污染调用方/CI。
+exit $exitCode

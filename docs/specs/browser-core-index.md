@@ -190,6 +190,7 @@ M2（回归网先行，单链串行）
 
 | 日期 | 变更 |
 | :--- | :--- |
+| 2026-12-14（SPEC-019 复审） | 收紧浏览器冒烟门禁：请求 `-BrowserSmoke` 后只有 `pass` 满足 `smoke_ok`/`win7_verified`；fixture 非 200 归 `fail`，连接失败/超时才 `skip`；新增 `browser_smoke_requested`；新增 `-Chromium` 并支持 `WIN7H_CHROMIUM109_DIR`/产品 exe 同级解析；CI 断言 `smoke_ok`、`109.*`、截图与退出码并加 `if: always()`；修复 Win7 示例与截图字段文档。pass/fail/skip、404、超时、32 位模拟与 JSON 解析本机复验通过 |
 | 2026-12-14（SPEC-019） | Win7 浏览器冒烟入口落地：`scripts/win7_validation.ps1` 新增 `-BrowserSmoke`（版本解析、fixture 探测、headless 截图、PNG 宽高校验、30s 超时），报告新增 `browser_smoke*` 字段；`docs/win7-validation.md` 补准备/判读/32 位限制；`e2e-browser` CI 增加非 Win7 脚本链路步骤。pass/skip/fail 与 JSON 解析本机验证通过；Win7 真机 release gate 仍待用户侧执行 |
 | 2026-12-13（SPEC-033） | M2 前置回归网落地：新增 `internal/browser/page/fixtures_test.go`（30 场景表驱动，缺 Chromium 整包 skip）与 `internal/tools/browser_regression_test.go`（7 个旧工具各 ≥1 条回归）；`e2e-browser` job 扩展测试范围并把 `TestFixtures`、`TestBrowserToolsRegression` 纳入 required，skip 仍判红。30/30 fixture 与 7/7 工具回归本机通过；amd64/386 build 通过；12 条基线复核写入票据附录。 |
 | 2026-12-13（M2 拆票） | 按 `docs/browser-core-m2-plan.md` v1.1 拆出 SPEC-033…041（9 票，覆盖 FR-2.1…2.4、M2-15、NFR-4/5/8/9）。SPEC-033 为 M2 开工资格（承接 SPEC-028 AC-1/AC-4），置 `ready`；其余保持 `draft`，按依赖推进。SPEC-028 仍为 `draft` |
