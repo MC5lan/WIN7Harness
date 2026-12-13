@@ -122,7 +122,7 @@ ok('副标题已移除，状态栏无隐私说明与状态点', !!heroBlock && !
 ok('每个工具分区都有 sub', (js.match(/sub:'[^']+'/g) || []).length >= 11);
 ok('研究/市场/后台任务状态用徽标', /\$\{autoStatusPill\(r\.status\)\}/.test(js) && /\$\{statusPillText\(state\)\}/.test(js) && /\$\{statusPillText\(t\.status\)\}/.test(js));
 ok('表格全部包 table-wrap', (js.match(/<table class="usage-table"/g) || []).length === (js.match(/table-wrap[^"]*"><table class="usage-table"/g) || []).length);
-ok('主题卡打开即同步选中态', /syncThemeCards\(\);break/.test(js));
+ok('主题卡打开即同步选中态', /syncThemeCards\(\);\s*syncCustomPreview\(\);\s*break/.test(js));
 ok('主色新建按钮图标用前景色', /\.drawer-head \.newchat\.primary \.ico \{ color: var\(--text-on-accent\); \}/.test(css));
 ok('确认框保留换行', /#confirmText \{ white-space: pre-line; \}/.test(css));
 ok('顶栏无重复分段页签', !/class="ctab/.test(html) && !/setChatTab/.test(js));
@@ -174,7 +174,7 @@ ok('设置脏值清除', /function clearSettingsDirty/.test(js) && /id="dirtyBad
 section('商用级界面重构');
 ok('双主力主题注册表', /const THEME_CATALOG=\[/.test(js) && /id:'light'/.test(js) && /id:'dark'/.test(js));
 ok('主题切换入口无顶栏图标', !/theme-ico-moon|theme-ico-sun/.test(html) && !/\.themebtn/.test(css) && /label:'切换主题'/.test(js) && /function cycleTheme/.test(js));
-ok('设置页外观卡与自定义色', /settings-look-split-cards|theme-grid/.test(js) && /theme-card-custom/.test(js) && /function applyCustomAccent/.test(js) && (js.match(/主题令牌集中在 app\.css/g) || []).length === 1);
+ok('设置页外观卡与自定义色', /settings-look-split-cards|theme-grid/.test(js) && /theme-card-custom/.test(js) && /function applyCustomAccent/.test(js) && /function applyCustomThemeFields/.test(js) && /s_accent_bg/.test(js) && (js.match(/主题令牌集中在 app\.css/g) || []).length === 1);
 ok('分段 Tab / 状态徽标 / 表格容器', /\.seg-tabs \{/.test(css) && /\.status-pill \{/.test(css) && /\.table-wrap \{/.test(css) && /\.settings-advanced \{/.test(css));
 ok('扩展 4 段 Tab 保留 DOM', /data-ext-panel="market"/.test(js) && /data-ext-panel="installed"/.test(js) && /data-ext-panel="skills"/.test(js) && /data-ext-panel="mcp"/.test(js));
 ok('自动化 3 段 Tab 保留 DOM', /data-auto-panel="sched"/.test(js) && /data-auto-panel="watch"/.test(js) && /data-auto-panel="runs"/.test(js));

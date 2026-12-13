@@ -1333,9 +1333,11 @@ async function cycleTheme(){
     showToast('主题：'+THEME_NAMES[next]+'（将自动保存）');
   }
 }
-// ── 自定义强调色：覆盖 --accent 系列令牌，存 localStorage（尽力持久化） ──
-let customAccentValue='';
-function customAccent(){return customAccentValue||lsGet('win7h.accent')||''}
+// ── 自定义主题：背景 / 面板 / 强调三色，存 localStorage（尽力持久化） ──
+const CUSTOM_THEME_KEY='win7h.theme.custom';
+const CUSTOM_VARS=['--surface-page','--surface-raised','--surface-sunken','--surface-overlay','--text-primary','--text-secondary','--text-tertiary','--border-subtle','--border-strong','--accent','--accent-hover','--accent-soft','--accent-border'];
+let customThemeValue=null;
+function isHex(v){return /^#[0-9a-fA-F]{6}$/.test(String(v||'').trim())}
 function hexToRgb(h){const s=String(h||'').replace('#','');if(s.length!==6)return null;const n=parseInt(s,16);return [(n>>16)&255,(n>>8)&255,n&255]}
 function mixHex(a,b,ratio){
   const A=hexToRgb(a),B=hexToRgb(b);if(!A||!B)return a;
@@ -1343,33 +1345,91 @@ function mixHex(a,b,ratio){
   const c=A.map((v,i)=>Math.round(v+(B[i]-v)*r));
   return '#'+c.map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();
 }
-function applyAccentVars(hex){
-  const dark=document.body.dataset.theme==='dark'||document.body.dataset.theme==='hc';
-  const base=dark?'#121316':'#FFFFFF';
+function relLum(h){
+  const r=hexToRgb(h);if(!r)return 1;
+  const c=r.map(v=>{v/=255;return v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4)});
+  return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2];
+}
+function customTheme(){
+  if(customThemeValue)return customThemeValue;
+  try{
+    const o=JSON.parse(lsGet(CUSTOM_THEME_KEY)||'null');
+    if(o&&isHex(o.bg)&&isHex(o.panel)&&isHex(o.accent)){customThemeValue=o;return o}
+  }catch(e){}
+  return null;
+}
+function customAccent(){const t=customTheme();return (t&&t.accent)||lsGet('win7h.accent')||''}
+function curToken(name,fallback){const v=getComputedStyle(document.body).getPropertyValue(name).trim();return isHex(v)?v:fallback}
+function applyAccentVars(hex,base){
+  const b=base||curToken('--surface-page','#FFFFFF');
+  const dark=relLum(b)<0.5;
   const st=document.body.style;
   st.setProperty('--accent',hex);
   st.setProperty('--accent-hover',mixHex(hex,dark?'#FFFFFF':'#000000',0.18));
-  st.setProperty('--accent-soft',mixHex(hex,base,dark?0.78:0.9));
-  st.setProperty('--accent-border',mixHex(hex,base,dark?0.55:0.62));
+  st.setProperty('--accent-soft',mixHex(hex,b,dark?0.78:0.9));
+  st.setProperty('--accent-border',mixHex(hex,b,dark?0.55:0.62));
+}
+// 把自定义主题写成 body 的内联令牌：背景/面板由用户选，文字与描边按背景明度推导，保证可读。
+function applyCustomTheme(){
+  const t=customTheme();
+  if(!t)return false;
+  const dark=relLum(t.bg)<0.5;
+  const txt=dark?'#F3F4F6':'#111827';
+  const st=document.body.style;
+  st.setProperty('--surface-page',t.bg);
+  st.setProperty('--surface-raised',t.panel);
+  st.setProperty('--surface-sunken',mixHex(t.bg,dark?'#000000':'#FFFFFF',0.05));
+  st.setProperty('--surface-overlay',t.panel);
+  st.setProperty('--text-primary',txt);
+  st.setProperty('--text-secondary',mixHex(txt,t.bg,0.32));
+  st.setProperty('--text-tertiary',mixHex(txt,t.bg,0.5));
+  st.setProperty('--border-subtle',mixHex(txt,t.bg,0.86));
+  st.setProperty('--border-strong',mixHex(txt,t.bg,0.74));
+  applyAccentVars(t.accent,t.bg);
+  syncCustomPreview();
+  return true;
 }
 function applyCustomAccent(v){
   const hex=String(v||'').trim();
-  if(!/^#[0-9a-fA-F]{6}$/.test(hex))return;
-  customAccentValue=hex;
-  lsSet('win7h.accent',hex);
-  applyAccentVars(hex);
+  if(!isHex(hex))return;
+  const t=customTheme()||{bg:curToken('--surface-page','#FFFFFF'),panel:curToken('--surface-raised','#F4F5F7'),accent:hex};
+  t.accent=hex.toLowerCase();
+  customThemeValue=t;
+  lsSet(CUSTOM_THEME_KEY,JSON.stringify(t));
+  applyCustomTheme();
   syncThemeCards();
+}
+function applyCustomThemeFields(){
+  const bg=($('s_accent_bg')||{}).value,panel=($('s_accent_panel')||{}).value,accent=($('s_accent')||{}).value;
+  if(!isHex(bg)||!isHex(panel)||!isHex(accent))return;
+  customThemeValue={bg:bg.toLowerCase(),panel:panel.toLowerCase(),accent:accent.toLowerCase()};
+  lsSet(CUSTOM_THEME_KEY,JSON.stringify(customThemeValue));
+  applyCustomTheme();
+  syncThemeCards();
+}
+function syncCustomPreview(){
+  const t=customTheme();
+  const sw=document.querySelectorAll('#themeCustomCard .theme-swatch i');
+  if(sw.length===3){
+    sw[0].style.background=t?t.bg:curToken('--surface-page','#FFFFFF');
+    sw[1].style.background=t?t.panel:curToken('--surface-raised','#F4F5F7');
+    sw[2].style.background=t?t.accent:curToken('--accent','#D97757');
+  }
+  const vals={s_accent_bg:t?t.bg:curToken('--surface-page','#FFFFFF'),s_accent_panel:t?t.panel:curToken('--surface-raised','#F4F5F7'),s_accent:t?t.accent:curToken('--accent','#D97757')};
+  for(const id in vals){const el=$(id);if(el)el.value=vals[id]}
+  const cc=$('themeCustomCard');if(cc)cc.classList.toggle('is-active',!!t);
 }
 function resetCustomAccent(){
-  customAccentValue='';
-  try{localStorage.removeItem('win7h.accent')}catch(e){}
+  customThemeValue=null;
+  try{localStorage.removeItem(CUSTOM_THEME_KEY);localStorage.removeItem('win7h.accent')}catch(e){}
   const st=document.body.style;
-  ['--accent','--accent-hover','--accent-soft','--accent-border'].forEach(k=>st.removeProperty(k));
-  const inp=$('s_accent');if(inp)inp.value='#D97757';
+  CUSTOM_VARS.forEach(k=>st.removeProperty(k));
+  syncCustomPreview();
   syncThemeCards();
 }
-function applySavedAccent(){const hex=customAccent();if(hex)applyAccentVars(hex)}
+function applySavedAccent(){applyCustomTheme()}
 function selectThemeCard(id){
+  if(customTheme())resetCustomAccent();
   const t=THEME_CATALOG.some(x=>x.id===id)?id:'light';
   const changed=(document.body.dataset.theme||'light')!==t;
   previewTheme(t);
@@ -2064,7 +2124,7 @@ function settingsModelHTML(){
 function settingsLookHTML(){
   const p=appSettings||{};
   const themeCards=THEME_CATALOG.map(t=>`<button type="button" class="theme-card" data-theme-id="${t.id}" data-onclick="selectThemeCard('${t.id}')" aria-pressed="false"><span class="theme-swatch"><i></i><i></i><i></i></span><b>${esc(t.name)}</b><small>${esc(t.desc)}</small></button>`).join('');
-  const customCard=`<div class="theme-card theme-card-custom" id="themeCustomCard"><span class="theme-swatch theme-swatch-custom"><i></i><i></i><i></i></span><b>自定义</b><small>自选强调色，立即预览</small><div class="theme-custom-controls"><input id="s_accent" type="color" value="${esc(customAccent()||'#D97757')}" data-oninput="applyCustomAccent(this.value)" title="选择强调色" aria-label="自定义强调色"><button type="button" data-onclick="resetCustomAccent()">恢复默认</button></div></div>`;
+  const customCard=`<div class="theme-card theme-card-custom" id="themeCustomCard"><span class="theme-swatch theme-swatch-custom"><i></i><i></i><i></i></span><b>自定义</b><small>背景 / 面板 / 强调色，立即预览</small><div class="theme-custom-controls"><input id="s_accent_bg" type="color" title="背景色" aria-label="自定义背景色" data-oninput="applyCustomThemeFields()"><input id="s_accent_panel" type="color" title="面板色" aria-label="自定义面板色" data-oninput="applyCustomThemeFields()"><input id="s_accent" type="color" title="强调色" aria-label="自定义强调色" data-oninput="applyCustomThemeFields()"><button type="button" data-onclick="resetCustomAccent()">恢复默认</button></div></div>`;
   const theme=[
     setBlockRowHTML('主题',`<div class="theme-grid">${themeCards}${customCard}</div><input type="hidden" id="s_theme" value="${esc(p.theme||'light')}">`,'主题令牌集中在 app.css 的 tokens 层；切换主题只改配色，不重建会话引擎。')
   ];
@@ -3610,7 +3670,7 @@ function sectionTarget(id){return $(id)||ensureToolSection(id)}function updateSe
   if(sub)sub.textContent=tool?(tool.sub||'读取当前状态；此分区无需保存'):(SETTINGS_SUBS[settingsTab]||'模型、上下文、界面、安全、网络与工具');
   document.querySelectorAll('.snavitem').forEach(b=>b.classList.toggle('active',b.dataset.tab===settingsTab))
 }
-function renderSettings(){const c=$('settingsContent');if(!c)return;const tool=TOOL_SETTINGS[settingsTab];updateSettingsActions(tool);updateDirtyUI();setMsg('');const editable=!tool||!!tool.save;if(settingsAutoError)setAutoSaveStatus('error','自动保存失败：'+settingsAutoError);else if(!settingsDirty)setAutoSaveStatus('idle',editable?'修改后自动保存':'');if(tool){c.replaceChildren(ensureToolSection(tool.content),...((tool.extra||[]).map(ensureToolSection)));tool.render();return}if(!appSettings||!appSettings.providers){c.innerHTML='<div class="settings-card">设置加载失败。</div>';return}switch(settingsTab){case 'look':c.innerHTML=settingsLookHTML();syncThemeCards();break;default:c.innerHTML=settingsModelHTML();populateSettingsModels()}}async function refreshSettingsSection(){
+function renderSettings(){const c=$('settingsContent');if(!c)return;const tool=TOOL_SETTINGS[settingsTab];updateSettingsActions(tool);updateDirtyUI();setMsg('');const editable=!tool||!!tool.save;if(settingsAutoError)setAutoSaveStatus('error','自动保存失败：'+settingsAutoError);else if(!settingsDirty)setAutoSaveStatus('idle',editable?'修改后自动保存':'');if(tool){c.replaceChildren(ensureToolSection(tool.content),...((tool.extra||[]).map(ensureToolSection)));tool.render();return}if(!appSettings||!appSettings.providers){c.innerHTML='<div class="settings-card">设置加载失败。</div>';return}switch(settingsTab){case 'look':c.innerHTML=settingsLookHTML();syncThemeCards();syncCustomPreview();break;default:c.innerHTML=settingsModelHTML();populateSettingsModels()}}async function refreshSettingsSection(){
   await flushSettingsAutoSave(true);
   try{appSettings=await window.settings()||appSettings;resetSettingsBaseline()}catch(e){}
   clearSettingsDirty();
