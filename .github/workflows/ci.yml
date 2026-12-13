@@ -181,7 +181,7 @@ jobs:
     name: e2e (chromium109, windows)
     # 真跑浏览器核心 E2E：缺运行时、出现任何 skip、关键用例没跑，都让 job 失败。
     # 没有这层门禁时 windows-2022 上 8 个 TestCoreE2E* 会全部 t.Skip，
-    # SPEC-021~026 的验收标准等于无人执行。
+    # SPEC-021~026 的验收标准等于无人执行；SPEC-033 的 30 fixture 与 7 工具回归同理。
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -223,8 +223,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist/e2e | Out-Null
           $log = "dist/e2e/e2e.jsonl"
-          go test ./internal/browser/... -count=1 -timeout 20m -v -json `
-            -run 'TestCoreE2E|TestFailureArtifacts|TestRealChromium109Open|TestLaunch|TestFormatSnapshot|TestSnapshot' |
+          go test ./internal/browser/... ./internal/tools -count=1 -timeout 20m -v -json `
+            -run 'TestCoreE2E|TestFailureArtifacts|TestRealChromium109Open|TestLaunch|TestFormatSnapshot|TestSnapshot|TestFixtures|TestBrowser' |
             Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -245,7 +245,9 @@ jobs:
             'TestCoreE2EShadowScopeLocator','TestCoreE2EElementRefReusedTestIDFailsDetached',
             'TestCoreE2ELegacySelect','TestCoreE2EDeepElementRef',
             'TestCoreE2ELegacySelectFailureArtifactsOnce',
-            'TestFailureArtifactsChromium109E2E'
+            'TestFailureArtifactsChromium109E2E',
+            'TestFixtures',
+            'TestBrowserToolsRegression'
           )
           $passed = @($events | Where-Object { $_.Action -eq 'pass' -and $_.Test } | ForEach-Object { $_.Test })
           $missing = @($required | Where-Object { $passed -notcontains $_ })
