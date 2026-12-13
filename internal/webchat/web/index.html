@@ -71,6 +71,8 @@
         <button class="rail-btn navitem" type="button" data-view="extensions" data-onclick="openSheet('extensions')" data-label="扩展与插件" aria-label="扩展与插件"><svg class="ico" aria-hidden="true"><use href="#i-tool"/></svg></button>
         <button class="rail-btn" type="button" data-onclick="openResearchModal()" data-label="深度研究" aria-label="深度研究"><svg class="ico" aria-hidden="true"><use href="#i-globe"/></svg></button>
         <button class="rail-btn navitem" type="button" data-view="knowledge" data-onclick="openSheet('knowledge')" data-label="资料库" aria-label="资料库"><svg class="ico" aria-hidden="true"><use href="#i-archive"/></svg></button>
+        <button class="rail-btn" type="button" data-onclick="openToolSheet('usage')" data-label="用量统计" aria-label="用量统计"><svg class="ico" aria-hidden="true"><use href="#i-spark"/></svg></button>
+        <button class="rail-btn" type="button" data-onclick="openToolSheet('workspace')" data-label="工作区" aria-label="工作区"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg></button>
       </div>
       <div class="rail-bottom">
         <button class="rail-btn navitem" type="button" data-view="settings" data-onclick="showView('settings')" data-label="设置" aria-label="设置中心"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg></button>
@@ -158,7 +160,7 @@
               <span class="hero-mini" id="heroMini" role="img" aria-label="最近 7 天活跃度"></span>
               <button type="button" class="hero-collapse-btn" id="heroActToggle" data-onclick="toggleHeroActivity()" title="展开全年热力图">展开</button>
             </div>
-            <div class="hero-scroll" data-onclick="openSettingsTab('usage')" title="点击查看用量与成本">
+            <div class="hero-scroll" data-onclick="openToolSheet('usage')" title="点击查看用量与成本">
               <div class="hero-grid" id="heroGrid"></div>
               <div class="hero-months" id="heroMonths"></div>
             </div>
@@ -219,7 +221,7 @@
               <button class="permchip" id="permChip" type="button" title="选择审批模式（右键打开权限设置）" aria-label="审批模式：每次确认" aria-haspopup="menu" aria-expanded="false" data-onclick="togglePermMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg><span id="permChipLabel">每次确认</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
             </div>
             <div class="composerright">
-              <button type="button" id="ctxPill" class="ctxpill" title="上下文占用：点击查看用量与成本" data-onclick="openSettingsTab('usage')" hidden></button>
+              <button type="button" id="ctxPill" class="ctxpill" title="上下文占用：点击查看用量与成本" data-onclick="openToolSheet('usage')" hidden></button>
               <button class="runtimechip" id="runtimeChip" type="button" title="切换模型与思考强度" data-onclick="toggleRuntimeMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-bot"/></svg><span id="runtimeChipLabel">未配置模型</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
               <button id="stop" class="stopcircle" title="停止" aria-label="停止" data-onclick="stopGen()" hidden><svg class="ico" aria-hidden="true"><use href="#i-stop"/></svg></button>
               <button id="send" class="sendcircle" title="发送" aria-label="发送" data-onclick="sendMsg()"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg></button>
@@ -250,24 +252,24 @@
           <div class="snav-domain"><span>模型与对话</span><i aria-hidden="true"></i></div>
           <div class="snav-group">
             <button class="snavitem active" data-tab="model" data-onclick="setSettingsTab('model')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-key"/></svg>模型与端点</button>
-            <button class="snavitem" data-tab="usage" data-onclick="setSettingsTab('usage')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-spark"/></svg>用量与预算</button>
           </div>
-          <div class="snav-domain"><span>外观与安全</span><i aria-hidden="true"></i></div>
+          <div class="snav-domain"><span>外观与交互</span><i aria-hidden="true"></i></div>
           <div class="snav-group">
             <button class="snavitem" data-tab="look" data-onclick="setSettingsTab('look')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-theme"/></svg>外观与交互</button>
+          </div>
+          <div class="snav-domain"><span>安全与自动化</span><i aria-hidden="true"></i></div>
+          <div class="snav-group">
             <button class="snavitem" data-tab="perm" data-onclick="setSettingsTab('perm')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg>权限与自动化</button>
+          </div>
+          <div class="snav-domain"><span>连接与工具</span><i aria-hidden="true"></i></div>
+          <div class="snav-group">
             <button class="snavitem" data-tab="browser" data-onclick="setSettingsTab('browser')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-globe"/></svg>浏览器与远程</button>
-          </div>
-          <div class="snav-domain"><span>工作台</span><i aria-hidden="true"></i></div>
-          <div class="snav-group">
-            <button class="snavitem" data-tab="workspace" data-onclick="setSettingsTab('workspace')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>工作区</button>
-            <button class="snavitem" data-tab="knowledge" data-onclick="setSettingsTab('knowledge')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-archive"/></svg>资料库与研究</button>
-            <button class="snavitem" data-tab="sessions" data-onclick="setSettingsTab('sessions')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-chat"/></svg>会话与比较</button>
-            <button class="snavitem" data-tab="extensions" data-onclick="setSettingsTab('extensions')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-tool"/></svg>扩展与插件</button>
-          </div>
-          <div class="snav-domain"><span>系统与运维</span><i aria-hidden="true"></i></div>
-          <div class="snav-group">
             <button class="snavitem" data-tab="network" data-onclick="setSettingsTab('network')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>网络、更新与通知</button>
+          </div>
+          <div class="snav-domain"><span>工作台与运维</span><i aria-hidden="true"></i></div>
+          <div class="snav-group">
+            <button class="snavitem" data-tab="sessions" data-onclick="setSettingsTab('sessions')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-chat"/></svg>会话与比较</button>
+            <button class="snavitem" data-tab="usage" data-onclick="setSettingsTab('usage')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-list"/></svg>预算与单价</button>
             <button class="snavitem" data-tab="diagnostics" data-onclick="setSettingsTab('diagnostics')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-flask"/></svg>诊断与关于</button>
           </div>
         </aside>
@@ -316,11 +318,20 @@
         <div><h1>资料库</h1><p>本机资料库文档：导入、搜索、查看，并在对话中用 <code>@资料库:</code> 引用。</p></div>
         <div class="settings-actions">
           <button class="ghost" data-onclick="openKnown('knowledge')">打开目录</button>
-          <button class="ghost" data-onclick="openSettingsTab('knowledge')">资料库设置</button>
           <button class="ghost" data-onclick="showView('chat')">返回对话</button>
         </div>
       </div>
       <div class="settingsbody"><div class="settings-content" id="knowledgeViewContent"></div><div class="settings-foot" id="knowledgeViewMsg"></div></div>
+    </section>
+    <section class="settingspane" id="toolpane" hidden>
+      <div class="settingshead">
+        <div><h1 id="toolSheetTitle">工具</h1><p id="toolSheetSub"></p></div>
+        <div class="settings-actions">
+          <button class="ghost" data-onclick="closeSheet()">关闭</button>
+          <button class="ghost" data-onclick="showView('chat')">返回对话</button>
+        </div>
+      </div>
+      <div class="settingsbody" id="toolSheetBody"></div>
     </section>
   </main>
   <!-- 快捷入口 Sheet 的遮罩：点空白处或 Esc 关闭 -->
