@@ -70,7 +70,7 @@
         <button class="rail-btn navitem" type="button" data-view="automation" data-onclick="showView('automation')" data-label="自动化" aria-label="自动化"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg></button>
         <button class="rail-btn navitem" type="button" data-view="assistants" data-onclick="showView('assistants')" data-label="助理" aria-label="助理与专家"><svg class="ico" aria-hidden="true"><use href="#i-bot"/></svg></button>
         <button class="rail-btn" type="button" data-onclick="openResearchModal()" data-label="深度研究" aria-label="深度研究"><svg class="ico" aria-hidden="true"><use href="#i-globe"/></svg></button>
-        <button class="rail-btn" type="button" data-onclick="openSettingsTab('knowledge')" data-label="资料库" aria-label="资料库"><svg class="ico" aria-hidden="true"><use href="#i-archive"/></svg></button>
+        <button class="rail-btn navitem" type="button" data-view="knowledge" data-onclick="showView('knowledge')" data-label="资料库" aria-label="资料库"><svg class="ico" aria-hidden="true"><use href="#i-archive"/></svg></button>
       </div>
       <div class="rail-bottom">
         <button class="rail-btn navitem" type="button" data-view="settings" data-onclick="showView('settings')" data-label="设置" aria-label="设置中心"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg></button>
@@ -312,6 +312,18 @@
         </div>
       </div>
       <div class="settingsbody"><div class="settings-content" id="assistantContent"></div><div class="settings-foot" id="assistantMsg"></div></div>
+    </section>
+
+    <section class="settingspane" id="knowledgepane" hidden>
+      <div class="settingshead">
+        <div><h1>资料库</h1><p>本机资料库文档：导入、搜索、查看，并在对话中用 <code>@资料库:</code> 引用。</p></div>
+        <div class="settings-actions">
+          <button class="ghost" data-onclick="openKnown('knowledge')">打开目录</button>
+          <button class="ghost" data-onclick="openSettingsTab('knowledge')">资料库设置</button>
+          <button class="ghost" data-onclick="showView('chat')">返回对话</button>
+        </div>
+      </div>
+      <div class="settingsbody"><div class="settings-content" id="knowledgeViewContent"></div><div class="settings-foot" id="knowledgeViewMsg"></div></div>
     </section>
   </main>
 </div>

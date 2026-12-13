@@ -100,6 +100,7 @@ let pwdMode='unlock', pwdAfterSave=false, pwdVisible=false, paletteOpen=false, p
 let groupID='', defaultGroup=lsGet('win7h.default.group'), contextCache=null, assistSeq=0, assistMode='', assistItems=[], assistIndex=0, assistStart=0, mentions=[];
 let noticeData=null, noticePopOpen=false;
 let kbDocs=[], kbResults=null, kbQuery='';
+let kbvDocs=[], kbvResults=null, kbvQuery='';
 let assistantCache={skills:[],agents:[],mcp:[]};
 let taskTimer=null, taskPanelOpen=false, taskData=null, taskPollCounter=0, lastSessionsSig='';
 let researchReports=[], currentResearchID='', researchPoll=null;
@@ -1653,16 +1654,18 @@ function showView(view){
 }
 function showViewNow(view){
   closeNotices();
-  if(isToolTab(view)){showView('settings');setSettingsTab(view);return}
+  // knowledge 同时是设置分区名，但这里作为首页右侧的独立视图存在；其余旧工具名仍回落到设置页。
+  if(view!=='knowledge'&&isToolTab(view)){showView('settings');setSettingsTab(view);return}
   if(view==='settings'&&appSettings&&!appSettings.model){const m=runtimeModelValue();if(m)appSettings.model=m}
   currentView=view;
   document.body.dataset.view=view;
-  const panes={chat:$('chatpane'),settings:$('settingspane'),automation:$('automationpane'),assistants:$('assistantspane')};
+  const panes={chat:$('chatpane'),settings:$('settingspane'),automation:$('automationpane'),assistants:$('assistantspane'),knowledge:$('knowledgepane')};
   for(const k in panes){if(panes[k])panes[k].hidden=(k!==view)}
   document.querySelectorAll('.navitem').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
   if(view==='settings'){renderSettings();$('title').textContent='设置'}
   else if(view==='automation'){$('title').textContent='自动化';renderAutomation()}
   else if(view==='assistants'){$('title').textContent='助理与专家';renderAssistants()}
+  else if(view==='knowledge'){$('title').textContent='资料库';renderKnowledgeView()}
   else{const list=appState.sessions||[];const a=list.find(s=>s.id===appState.session_id);$('title').textContent=(a&&a.title)||'会话'}
   if(innerWidth<=760)toggleSide(false);
   syncTop();
@@ -2229,9 +2232,10 @@ async function renderKnowledge(){
 function knowledgeHTML(k){
   return `<div class="settings-card"><h2>资料库 <small>${(k.docs||[]).length} 个文档</small></h2><p class="help">支持 UTF-8 / GBK 纯文本、Markdown 和代码文件；单文件 ≤ ${esc(k.max_mb||4)} MB。导入会复制到本机资料库，输入 <code>@资料库:</code> 时按需读取正文。</p><div class="kb-tools"><input id="kbSearch" type="search" placeholder="搜索名称或全文" value="${esc(kbQuery)}" data-oninput="filterKnowledge(this.value)"><button data-onclick="importKnowledgeFiles()">导入文档</button><button data-onclick="kbFullSearch()">全文搜索</button><button data-onclick="openKnown('knowledge')">打开目录</button></div><input id="kbFileInput" type="file" multiple hidden data-onchange="kbFilesChanged(this)"><div class="table-wrap"><table class="usage-table"><thead><tr><th>文档</th><th>大小</th><th>字数</th><th>导入</th><th>操作</th></tr></thead><tbody id="kbRows"></tbody></table></div><p id="knowledgeMsg" class="settings-foot"></p></div>`;
 }
-function kbRow(d,snippet){
+function kbRow(d,snippet,scope){
   const desc=snippet||d.preview||'';
-  return `<tr><td><b>${esc(d.name)}</b>${desc?`<br><small class="txt-muted">${esc(desc)}</small>`:''}</td><td>${d.size!=null?fmtNum(d.size)+' B':'—'}</td><td>${d.chars!=null?fmtNum(d.chars)+' 字':'—'}</td><td>${esc(d.added||'—')}</td><td><button data-id="${esc(d.id)}" data-onclick="viewKbFromButton()">查看</button> <button class="danger" data-id="${esc(d.id)}" data-onclick="deleteKbFromButton()">删除</button></td></tr>`;
+  const view=scope==='view';
+  return `<tr><td><b>${esc(d.name)}</b>${desc?`<br><small class="txt-muted">${esc(desc)}</small>`:''}</td><td>${d.size!=null?fmtNum(d.size)+' B':'—'}</td><td>${d.chars!=null?fmtNum(d.chars)+' 字':'—'}</td><td>${esc(d.added||'—')}</td><td><button data-id="${esc(d.id)}" data-onclick="${view?'viewKbViewFromButton()':'viewKbFromButton()'}">查看</button> <button class="danger" data-id="${esc(d.id)}" data-onclick="${view?'deleteKbViewFromButton()':'deleteKbFromButton()'}">删除</button></td></tr>`;
 }
 function renderKnowledgeRows(){
   const box=$('kbRows');if(!box)return;
@@ -2249,6 +2253,56 @@ async function kbFullSearch(){
   catch(e){setMsgTo('knowledgeMsg','搜索失败：'+e,'bad')}
 }
 function importKnowledgeFiles(){const el=$('kbFileInput');if(el)el.click()}
+// ── 资料库独立视图（首页右侧）：与设置页共用后端，DOM 使用 kbv 前缀避免与设置页重复 ID。
+async function renderKnowledgeView(){
+  const c=$('knowledgeViewContent');if(!c)return;
+  c.innerHTML='<div class="settings-card">正在读取资料库…</div>';
+  try{
+    const k=await window.knowledge()||{};
+    kbvDocs=k.docs||[];kbvResults=null;c.innerHTML=knowledgeViewHTML(k);renderKnowledgeViewRows();setMsgTo('kbvMsg','');
+  }catch(e){c.innerHTML='<div class="settings-card"><h2>资料库读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
+}
+function knowledgeViewHTML(k){
+  return `<div class="settings-card"><h2>资料库 <small>${(k.docs||[]).length} 个文档</small></h2><p class="help">支持 UTF-8 / GBK 纯文本、Markdown 和代码文件；单文件 ≤ ${esc(k.max_mb||4)} MB。导入会复制到本机资料库，输入 <code>@资料库:</code> 时按需读取正文。</p><div class="kb-tools"><input id="kbvSearch" type="search" placeholder="搜索名称或全文" value="${esc(kbvQuery)}" data-oninput="filterKnowledgeView(this.value)"><button data-onclick="importKnowledgeViewFiles()">导入文档</button><button data-onclick="kbvFullSearch()">全文搜索</button><button data-onclick="openKnown('knowledge')">打开目录</button></div><input id="kbvFileInput" type="file" multiple hidden data-onchange="kbvFilesChanged(this)"><div class="table-wrap"><table class="usage-table"><thead><tr><th>文档</th><th>大小</th><th>字数</th><th>导入</th><th>操作</th></tr></thead><tbody id="kbvRows"></tbody></table></div><p id="kbvMsg" class="settings-foot"></p></div>`;
+}
+function renderKnowledgeViewRows(){
+  const box=$('kbvRows');if(!box)return;
+  const q=kbvQuery.trim().toLowerCase();
+  let list;
+  if(kbvResults)list=kbvResults;
+  else list=(kbvDocs||[]).filter(d=>!q||String(d.name||'').toLowerCase().includes(q)||String(d.preview||'').toLowerCase().includes(q));
+  box.innerHTML=list.length?list.map(d=>kbRow(d,d.snippet,'view')).join(''):`<tr><td colspan="5" class="txt-muted">${q?'没有匹配的文档':'还没有文档。点“导入文档”添加。'}</td></tr>`;
+}
+function filterKnowledgeView(v){kbvQuery=v||'';kbvResults=null;renderKnowledgeViewRows()}
+async function kbvFullSearch(){
+  const q=kbvQuery.trim();
+  if(!q){kbvResults=null;renderKnowledgeViewRows();return}
+  try{kbvResults=await window.searchKnowledge(q)||[];renderKnowledgeViewRows();setMsgTo('kbvMsg','全文搜索：'+kbvResults.length+' 条结果','ok')}
+  catch(e){setMsgTo('kbvMsg','搜索失败：'+e,'bad')}
+}
+function importKnowledgeViewFiles(){const el=$('kbvFileInput');if(el)el.click()}
+async function kbvFilesChanged(el){
+  const files=Array.from(el&&el.files||[]);if(el)el.value='';
+  if(!files.length)return;
+  const payload=[];let total=0;
+  for(const f of files){
+    if(f.size>4*1024*1024){showToast((f.name||'文件')+'：超过 4 MB',true);continue}
+    if(total+f.size>24*1024*1024){showToast('单次导入总大小不能超过 24 MB',true);break}
+    try{const data=await fileToBase64(f);payload.push({name:f.name||'document.txt',data});total+=f.size}
+    catch(e){showToast((f.name||'文件')+'：读取失败',true)}
+  }
+  if(!payload.length)return;
+  setMsgTo('kbvMsg','正在导入…');
+  try{
+    const k=await window.importKnowledge(JSON.stringify(payload))||{};
+    contextCache=null;
+    kbvDocs=k.docs||[];kbvResults=null;kbvQuery='';kbDocs=k.docs||[];kbResults=null;kbQuery='';
+    const s=$('kbvSearch');if(s)s.value='';
+    renderKnowledgeViewRows();
+    const errs=k.errors||[];
+    setMsgTo('kbvMsg','已导入 '+(k.added||0)+' 个文档'+(errs.length?'；'+errs.join('；'):''),errs.length?'bad':'ok');
+  }catch(e){setMsgTo('kbvMsg','导入失败：'+e,'bad')}
+}
 async function kbFilesChanged(el){
   const files=Array.from(el&&el.files||[]);if(el)el.value='';
   if(!files.length)return;
@@ -2272,20 +2326,29 @@ async function kbFilesChanged(el){
   }catch(e){setMsgTo('knowledgeMsg','导入失败：'+e,'bad')}
 }
 function viewKbFromButton(){return viewKb(this.dataset.id)}
-async function viewKb(id){
+function viewKbViewFromButton(){return viewKb(this.dataset.id,'kbvMsg')}
+async function viewKb(id,msgId){
   try{
     const d=await window.knowledgeDoc(id)||{};
     if($('kbTitle'))$('kbTitle').textContent='资料库 · '+(d.name||'');
     if($('kbMeta'))$('kbMeta').textContent=(d.added||'')+' · '+fmtNum(d.chars||0)+' 字';
     if($('kbText'))$('kbText').textContent=d.text||'（空文档）';
     const m=$('kbModal');if(m)m.classList.add('on');focusModal('kbModal','.actions-right button');
-  }catch(e){setMsgTo('knowledgeMsg','读取失败：'+e,'bad')}
+  }catch(e){setMsgTo(msgId||'knowledgeMsg','读取失败：'+e,'bad')}
 }
 function closeKbDoc(){const m=$('kbModal');if(m)m.classList.remove('on');releaseModalFocus()}
 function deleteKbFromButton(){return deleteKb(this.dataset.id)}
 async function deleteKb(id){
   try{const k=await window.deleteKnowledge(id)||{};contextCache=null;kbDocs=k.docs||[];kbResults=null;renderKnowledgeRows();setMsgTo('knowledgeMsg','已删除','ok')}
   catch(e){setMsgTo('knowledgeMsg','删除失败：'+e,'bad')}
+}
+function deleteKbViewFromButton(){return deleteKbView(this.dataset.id)}
+async function deleteKbView(id){
+  try{
+    const k=await window.deleteKnowledge(id)||{};contextCache=null;
+    kbvDocs=k.docs||[];kbvResults=null;kbDocs=k.docs||[];kbResults=null;
+    renderKnowledgeViewRows();setMsgTo('kbvMsg','已删除','ok');
+  }catch(e){setMsgTo('kbvMsg','删除失败：'+e,'bad')}
 }
 function taskStatusLabel(s){return ({running:'运行中',ok:'完成',partial:'部分完成',failed:'失败',denied:'被拒绝',timeout:'超时','no-model':'未配置模型',error:'错误'}[s]||s||'—')}
 function autoStatusPill(status){
@@ -3882,7 +3945,7 @@ function paletteCommands(){
     {label:'切换主题',hint:'浅色 / 深色',group:'快捷操作',run:()=>cycleTheme()},
     {label:'切换全屏',hint:'F11',group:'快捷操作',run:()=>toggleFullscreen()},
     {label:'工作区',hint:'文件 / Git',group:'工作台',run:()=>openSettingsTab('workspace')},
-    {label:'资料库',hint:'导入 / 搜索 / @ 引用文档',group:'工作台',run:()=>openSettingsTab('knowledge')},
+    {label:'资料库',hint:'导入 / 搜索 / @ 引用文档',group:'工作台',run:()=>showView('knowledge')},
     {label:'深度研究',hint:'搜索 / 核对 / 生成报告',group:'工作台',run:()=>openSettingsTab('research')},
     {label:'扩展与插件',hint:'技能 / MCP / 设备',group:'工作台',run:()=>openSettingsTab('extensions')},
     {label:'用量与成本',hint:'token / 工具耗时',group:'工作台',run:()=>openSettingsTab('usage')},
