@@ -551,7 +551,7 @@ func (e *Engine) execToolRaw(name, rawArgs string) (out, detail string) {
 
 	res, err := t.Run(ctx, args)
 	if err != nil {
-		return toolErrorText(t, name, err), ""
+		return toolErrorText(t, name, err, res.FailureArtifacts), ""
 	}
 	e.touchIndex(name, args)
 	// apply_patch 的 dry_run 只预览不写盘，不应触发自动验证。
@@ -618,11 +618,16 @@ func wrapUntrustedToolOutput(name, out string) string {
 
 // toolErrorText 把工具错误转成回灌文本。外部工具（MCP 等）的错误同样
 // 属于不可信内容，必须和成功输出一样加边界，不能只给成功路径套壳。
-func toolErrorText(t tools.Tool, name string, err error) string {
+func toolErrorText(t tools.Tool, name string, err error, extra ...string) string {
 	if err == nil {
 		return ""
 	}
 	msg := err.Error()
+	for _, e := range extra {
+		if strings.TrimSpace(e) != "" {
+			msg += "\n\n" + e
+		}
+	}
 	if t.Trust == "external" {
 		msg = wrapUntrustedToolOutput(name, msg)
 	}

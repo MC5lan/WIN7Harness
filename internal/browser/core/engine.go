@@ -51,6 +51,11 @@ type EngineOptions struct {
 	ReadOnly       bool
 	// BlockPost 在只读模式下额外拦截 POST（与 BrowserConfig.BlockPostInReadOnly 对齐）。
 	BlockPost bool
+	// ArtifactsDir 是失败产物根目录；空表示不启用落盘（独立 page 测试默认静默）。
+	// 生产路径由装配层注入绝对路径，page 包不依赖 internal/core。
+	ArtifactsDir string
+	// ArtifactsRetentionDays 是失败产物保留天数；0 等价默认 3 天，负数表示不自动清理。
+	ArtifactsRetentionDays int
 }
 
 // Normalize 补齐默认值。
@@ -58,6 +63,9 @@ func (o EngineOptions) Normalize() EngineOptions {
 	o.Timeouts = o.Timeouts.Normalize()
 	if o.Observer == nil {
 		o.Observer = NopObserver{}
+	}
+	if o.ArtifactsRetentionDays == 0 {
+		o.ArtifactsRetentionDays = 3
 	}
 	return o
 }

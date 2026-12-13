@@ -56,6 +56,9 @@ type ActionOptions struct {
 	StepName string
 	// Meta 是附加到 trace 的自定义字段。
 	Meta map[string]string
+	// SkipFailureArtifacts 让本次动作失败时不抓产物。
+	// 仅用于 select 的 Labels/Values/Indexes 试探：中间失败、最终成功时不能落盘（SPEC-027 AC-5）。
+	SkipFailureArtifacts bool
 }
 
 // SelectOptions 描述 select 的选中目标，三种方式互斥使用。

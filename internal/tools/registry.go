@@ -74,6 +74,9 @@ type Result struct {
 	// Detail 是只给界面看的结构化细节（例如 edit_file/apply_patch 的差异），
 	// 不进入模型上下文，避免为了展示 diff 再重复喂几 KB。
 	Detail string
+	// FailureArtifacts 是失败时附带的证据 JSON（如浏览器失败截图路径）。
+	// 只有工具返回 error 时才会被 agent 合并进错误文本，成功路径忽略。
+	FailureArtifacts string
 }
 
 // Effect 描述工具对系统的影响面。权限、计划模式、并行与自动验证都从这里推导，

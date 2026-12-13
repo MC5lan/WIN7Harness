@@ -2,6 +2,7 @@ package locator
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -163,7 +164,7 @@ func TestStableSelector(t *testing.T) {
 		t.Fatalf("name 回落异常：%q", got)
 	}
 
-	// 结构路径：4 段以内可生成，超过则返回空串。
+	// 结构路径：现实深度可生成；64 段为上限，65 段必须 fail closed。
 	makeChain := func(depth int) (*Node, *Node) {
 		leaf := el("button", nil, "深层")
 		cur := leaf
@@ -176,11 +177,33 @@ func TestStableSelector(t *testing.T) {
 		RegisterRoot(r)
 		return r, leaf
 	}
-	if _, leaf4 := makeChain(2); StableSelector(leaf4) == "" {
-		t.Fatal("4 段以内应生成结构路径")
+	cases := []struct {
+		name     string
+		depth    int // body + depth 个 div + button = depth+2 段
+		wantSegs int
+	}{
+		{"5 段", 3, 5},
+		{"64 段", 62, 64},
+		{"65 段", 63, 0},
 	}
-	if _, leaf5 := makeChain(3); StableSelector(leaf5) != "" {
-		t.Fatalf("超过 4 段应返回空串，实际 %q", StableSelector(leaf5))
+	for _, tc := range cases {
+		_, leaf := makeChain(tc.depth)
+		got := StableSelector(leaf)
+		if tc.wantSegs == 0 {
+			if got != "" {
+				t.Fatalf("%s 应返回空串，实际 %q", tc.name, got)
+			}
+			continue
+		}
+		if got == "" {
+			t.Fatalf("%s 应生成结构路径", tc.name)
+		}
+		if n := strings.Count(got, ":nth-of-type("); n != tc.wantSegs {
+			t.Fatalf("%s 段数=%d，期望 %d：%q", tc.name, n, tc.wantSegs, got)
+		}
+		if _, err := Parse(got); err != nil {
+			t.Fatalf("%s 选择器不可解析：%v", tc.name, err)
+		}
 	}
 }
 
