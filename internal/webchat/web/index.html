@@ -276,9 +276,8 @@
             <div><h1 id="settingsTitle">设置</h1><p id="settingsSub">模型、上下文、界面、安全、网络与工具</p></div>
             <div class="settings-actions">
               <span class="settings-foot settings-headmsg" id="settingsMsg" role="status" aria-live="polite"></span>
+              <span class="settings-foot settings-headmsg autosave-status" id="autosaveStatus" role="status" aria-live="polite"></span>
               <span class="dirty-badge" id="dirtyBadge" hidden><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg>有未保存的修改</span>
-              <button id="settingsSave" class="primary" data-onclick="saveSettingsForm()">保存设置</button>
-              <button id="settingsRefresh" class="ghost" hidden data-onclick="refreshSettingsSection()">重新载入</button>
               <button id="settingsOpen" class="ghost" hidden data-onclick="openKnown('workdir')">打开目录</button>
             </div>
           </header>
