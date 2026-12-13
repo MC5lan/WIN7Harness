@@ -149,7 +149,7 @@
   input.value = '';
   check('composer-send-before-config-opens-settings', $('settingspane') && !$('settingspane').hidden);
 
-  for (const view of ['assistants', 'automation', 'knowledge', 'settings']) {
+  for (const view of ['extensions', 'automation', 'knowledge', 'settings']) {
     if (view === 'settings') {
       const el = document.querySelector('.navitem[data-view="settings"]');
       if (!el) { check('nav-settings', false, 'missing button'); continue; }
@@ -159,9 +159,9 @@
       window.showView(view);
     }
     await sleep(150);
-    const pane = view === 'automation' ? $('automationpane') : view === 'assistants' ? $('assistantspane') : view === 'knowledge' ? $('knowledgepane') : $('settingspane');
+    const pane = view === 'automation' ? $('automationpane') : view === 'extensions' ? $('extensionspane') : view === 'knowledge' ? $('knowledgepane') : $('settingspane');
     check('nav-' + view, !!pane && !pane.hidden);
-    if (view === 'automation' || view === 'assistants' || view === 'knowledge') {
+    if (view === 'automation' || view === 'extensions' || view === 'knowledge') {
       check('nav-' + view + '-keeps-sidebar', getComputedStyle(document.querySelector('.side')).display !== 'none',
         getComputedStyle(document.querySelector('.side')).display);
     }
@@ -185,8 +185,9 @@
   const railGroupBtns = Array.from(document.querySelectorAll('#railExtraGroup button'));
   check('rail-extra-icons', railGroupBtns.length === 4
     && !!document.querySelector('#railExtraGroup button[data-view="automation"]')
-    && !!document.querySelector('#railExtraGroup button[data-view="assistants"]')
+    && !!document.querySelector('#railExtraGroup button[data-view="extensions"]')
     && railGroupBtns.some(b => b.getAttribute('data-onclick') === 'openResearchModal()')
+    && railGroupBtns.some(b => b.getAttribute('data-onclick') === "showView('extensions')")
     && railGroupBtns.some(b => b.getAttribute('data-onclick') === "showView('knowledge')")
     && railGroupBtns.every(b => !!b.querySelector('svg use')),
     railGroupBtns.length + ' icons');
@@ -209,16 +210,19 @@
     if (probeSched) await window.autoAction('removeSchedule', probeSched.id);
   }
 
-  window.showView('assistants');
+  window.showView('extensions');
   await waitFor(() => {
-    const c = $('assistantContent');
+    const c = $('extensionsViewContent');
     const t = c ? c.textContent : '';
-    return !!c && t.length > 0 && !t.includes('正在读取');
+    return !!c && t.includes('技能') && !t.includes('正在读取');
   }, 2500);
-  const assistantText = String(($('assistantContent') || {}).textContent || '');
-  check('assistants-page', assistantText.includes('助理') && assistantText.includes('子代理') && assistantText.includes('连接器'), assistantText.slice(0, 100));
-  check('assistants-cards', document.querySelectorAll('#assistantContent .assist-card').length >= 9, document.querySelectorAll('#assistantContent .assist-card').length);
-  check('assistants-bindings', typeof window.saveAgent === 'function' && typeof window.openAgentModal === 'function');
+  const extText = String(($('extensionsViewContent') || {}).textContent || '');
+  check('extensions-view-page', extText.includes('技能') && extText.includes('子代理') && extText.includes('MCP'), extText.slice(0, 100));
+  check('extensions-view-panels', document.querySelectorAll('#extensionsViewContent .ext-panel[data-ext-panel]').length === 4,
+    document.querySelectorAll('#extensionsViewContent .ext-panel[data-ext-panel]').length);
+  check('extensions-view-start-actions', !!document.querySelector('#extensionsViewContent [data-onclick="startSkillFromButton()"]')
+    && typeof window.startMCPFromButton === 'function', 'start actions');
+  check('extensions-view-bindings', typeof window.saveAgent === 'function' && typeof window.openAgentModal === 'function');
   window.openAgentModal();
   check('agent-modal-open', !!$('agentModal') && $('agentModal').classList.contains('on'));
   $('agentName').value = 'probe-agent';
@@ -226,11 +230,31 @@
   $('agentTools').value = 'read_file';
   $('agentBody').value = '你是探针子代理。';
   await window.submitAgent();
-  await waitFor(() => String(($('assistantContent') || {}).textContent || '').includes('probe-agent'), 2500);
-  check('agent-saved', String(($('assistantContent') || {}).textContent || '').includes('probe-agent'));
+  await waitFor(() => String(($('extensionsViewContent') || {}).textContent || '').includes('probe-agent'), 2500);
+  check('agent-saved', String(($('extensionsViewContent') || {}).textContent || '').includes('probe-agent'));
   await window.deleteAgentByName('probe-agent');
-  await waitFor(() => String(($('assistantContent') || {}).textContent || '').indexOf('probe-agent') < 0, 2500);
-  check('agent-deleted', String(($('assistantContent') || {}).textContent || '').indexOf('probe-agent') < 0);
+  await waitFor(() => String(($('extensionsViewContent') || {}).textContent || '').indexOf('probe-agent') < 0, 2500);
+  check('agent-deleted', String(($('extensionsViewContent') || {}).textContent || '').indexOf('probe-agent') < 0);
+  window.setExtSubTab('skills');
+  await sleep(120);
+  const skillsPanel = document.querySelector('#extensionsViewContent .ext-panel[data-ext-panel="skills"]');
+  check('extensions-view-skills', !!skillsPanel && !skillsPanel.hidden && !!skillsPanel.querySelector('[data-onclick="startSkillFromButton()"]'),
+    skillsPanel ? 'rows=' + skillsPanel.querySelectorAll('tbody tr').length : 'missing');
+  window.openSettingsTab('extensions');
+  await waitFor(() => {
+    const c = document.querySelector('#settingsContent [data-section="extensionsContent"]');
+    return !!c && String(c.textContent || '').includes('技能');
+  }, 2500);
+  check('extensions-settings-shared-page', document.querySelectorAll('[data-section="extensionsContent"]').length === 1
+    && !!document.querySelector('#settingsContent [data-section="extensionsContent"]'));
+  window.showView('extensions');
+  await waitFor(() => {
+    const c = $('extensionsViewContent');
+    return !!c && String(c.textContent || '').includes('技能');
+  }, 2500);
+  check('extensions-view-reenter', document.querySelectorAll('[data-section="extensionsContent"]').length === 1
+    && !!document.querySelector('#extensionsViewContent [data-section="extensionsContent"]'));
+  window.setExtSubTab('market');
 
   window.showView('chat');
   await sleep(100);
@@ -432,7 +456,7 @@
   check('chat-sidebar-restored', getComputedStyle(document.querySelector('.side')).display !== 'none',
     getComputedStyle(document.querySelector('.side')).display);
   check('side-rail-layout', !!document.querySelector('.side-rail') && !!document.querySelector('.side-drawer') && !!document.querySelector('.rail-logo .brand-logo'));
-  check('side-rail-scope', document.querySelectorAll('.side-rail .navitem').length === 5 && ['chat','automation','assistants','knowledge','settings'].every(v => !!document.querySelector('.side-rail .navitem[data-view="' + v + '"]')),
+  check('side-rail-scope', document.querySelectorAll('.side-rail .navitem').length === 5 && ['chat','automation','extensions','knowledge','settings'].every(v => !!document.querySelector('.side-rail .navitem[data-view="' + v + '"]')),
     document.querySelectorAll('.side-rail .navitem').length);
   check('drawer-head-actions', !!document.querySelector('.drawer-head [data-onclick="openWorkspaceManager()"]') && !!document.querySelector('.drawer-head .newchat.primary'));
   const railChatBtn = document.querySelector('.side-rail .navitem[data-view="chat"]');
@@ -546,11 +570,11 @@
   const firstGroup = document.querySelector('#paletteList .palette-group');
   const firstItems = document.querySelectorAll('#paletteList .pitem > span');
   check('palette-pinned-workbench',
-    !!firstGroup && firstGroup.textContent === '工作台直达' && firstItems.length > 1 && firstItems[0].textContent === '助理与专家' && firstItems[1].textContent === '定时任务与自动化',
+    !!firstGroup && firstGroup.textContent === '工作台直达' && firstItems.length > 1 && firstItems[0].textContent === '扩展与插件' && firstItems[1].textContent === '定时任务与自动化',
     (firstGroup ? firstGroup.textContent : 'missing') + ' / ' + (firstItems.length > 1 ? firstItems[0].textContent + '|' + firstItems[1].textContent : 'items=' + firstItems.length));
   window.runPalette(0);
   check('palette-run', $('palette').hidden);
-  check('palette-pinned-jump-run', document.body.dataset.view === 'assistants', document.body.dataset.view);
+  check('palette-pinned-jump-run', document.body.dataset.view === 'extensions', document.body.dataset.view);
   window.showView('chat');
   await sleep(150);
   window.closePalette();

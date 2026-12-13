@@ -113,7 +113,7 @@ const TOOL_SETTINGS={
   workspace:{title:'工作区',content:'workspaceContent',sub:'当前工作目录、顶层文件、修改快照与工作区分组',render:()=>renderWorkspace()},
   knowledge:{title:'资料库与研究',content:'knowledgeContent',extra:['researchContent'],sub:'本机资料库文档与后台研究报告',render:()=>{renderKnowledge();renderResearch()}},
   sessions:{title:'会话与比较',content:'sessionManagerContent',extra:['compareContent'],sub:'已归档会话管理与两个会话的并列比较',render:()=>{renderSessionManager();renderCompare()}},
-  extensions:{title:'扩展与插件',content:'extensionsContent',sub:'插件市场、已装插件、技能、子代理与 MCP 连接',render:()=>renderExtensions()},
+  extensions:{title:'扩展与插件',content:'extensionsContent',sub:'技能、子代理、MCP 连接与插件；与图标轨共用同一页面',render:()=>renderExtensions()},
   usage:{title:'用量与预算',content:'usageContent',extra:['budgetContent'],sub:'本会话上下文、Token、成本、预算上限与单价',save:true,render:()=>{ensureToolSection('budgetContent').innerHTML=settingsBudgetHTML();renderUsage()}},
   network:{title:'网络、更新与通知',content:'networkContent',extra:['noticesContent'],sub:'代理、证书、更新源与通知',save:true,render:()=>{ensureToolSection('networkContent').innerHTML=settingsNetworkHTML();renderNotices()}},
   diagnostics:{title:'诊断与关于',content:'diagnosticsContent',extra:['toolsContent'],sub:'离线自检、版本与配置文件',render:()=>{ensureToolSection('toolsContent').innerHTML=settingsToolsHTML();renderDiagnosticIntro()}}
@@ -131,7 +131,7 @@ const THEME_CATALOG=[
   {id:'dark',name:'深色 · Studio Dark',desc:'纯粹石墨炭黑与暖橙强调，低噪护眼',primary:true,swatch:['#121316','#0D0E11','#E08A6B']}
 ];
 const THEME_NAMES={light:'浅色 · Studio Light',dark:'深色 · Studio Dark',hc:'高对比'};
-let extSubTab='market', autoSubTab='sched', assistFilter='all';
+let extSubTab='market', autoSubTab='sched';
 // 图标全部走 SVG 精灵：Win7 SP1 没有彩色 emoji 字体，Unicode 符号也会缺字。
 function ico(name,cls){return '<svg class="ico'+(cls?' '+cls:'')+'" aria-hidden="true"><use href="#'+name+'"/></svg>'}
 function toolIcon(name){
@@ -1654,17 +1654,18 @@ function showView(view){
 }
 function showViewNow(view){
   closeNotices();
-  // knowledge 同时是设置分区名，但这里作为首页右侧的独立视图存在；其余旧工具名仍回落到设置页。
-  if(view!=='knowledge'&&isToolTab(view)){showView('settings');setSettingsTab(view);return}
+  // knowledge / extensions 同时是设置分区名，但这里作为首页右侧的独立视图存在；其余旧工具名仍回落到设置页。
+  if(view==='assistants')view='extensions';
+  if(view!=='knowledge'&&view!=='extensions'&&isToolTab(view)){showView('settings');setSettingsTab(view);return}
   if(view==='settings'&&appSettings&&!appSettings.model){const m=runtimeModelValue();if(m)appSettings.model=m}
   currentView=view;
   document.body.dataset.view=view;
-  const panes={chat:$('chatpane'),settings:$('settingspane'),automation:$('automationpane'),assistants:$('assistantspane'),knowledge:$('knowledgepane')};
+  const panes={chat:$('chatpane'),settings:$('settingspane'),automation:$('automationpane'),extensions:$('extensionspane'),knowledge:$('knowledgepane')};
   for(const k in panes){if(panes[k])panes[k].hidden=(k!==view)}
   document.querySelectorAll('.navitem').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
   if(view==='settings'){renderSettings();$('title').textContent='设置'}
   else if(view==='automation'){$('title').textContent='自动化';renderAutomation()}
-  else if(view==='assistants'){$('title').textContent='助理与专家';renderAssistants()}
+  else if(view==='extensions'){$('title').textContent='扩展与插件';renderExtensionsView()}
   else if(view==='knowledge'){$('title').textContent='资料库';renderKnowledgeView()}
   else{const list=appState.sessions||[];const a=list.find(s=>s.id===appState.session_id);$('title').textContent=(a&&a.title)||'会话'}
   if(innerWidth<=760)toggleSide(false);
@@ -2555,60 +2556,7 @@ async function deleteResearch(id){
 }
 function clipText(s,n){s=String(s||'');const r=Array.from(s);return r.length>n?r.slice(0,n).join('')+'…':s}
 
-// ── 助理 / 专家 / 连接器 ──
-function assistantCard(icon,name,desc,meta,actions){
-  return `<div class="assist-card"><div class="assist-head">${ico(icon,'ico')}<h3>${esc(name)}</h3></div><p>${esc(desc||'')}</p>${meta?`<div class="assist-meta">${esc(meta)}</div>`:''}<div class="assist-actions">${actions||''}</div></div>`;
-}
-async function renderAssistants(){
-  const c=$('assistantContent');if(!c)return;
-  c.innerHTML='<div class="settings-card">正在读取助理与专家…</div>';
-  try{
-    const x=await window.extensions()||{};
-    assistantCache={skills:x.skills||[],agents:x.agents||[],mcp:x.mcp_config||[],mcpStatus:x.mcp_status||[]};
-    const builtin=assistantCache.skills.filter(s=>s.scope==='builtin');
-    const custom=assistantCache.skills.filter(s=>s.scope!=='builtin');
-    const agents=assistantCache.agents;
-    const mcp=assistantCache.mcp;
-    const builtinCards=builtin.map(s=>{
-      const on=s.enabled!==false;
-      const startBtn=on?`<button class="primary" data-name="${esc(s.name)}" data-onclick="startBuiltinAssistantFromButton()">开始</button>`:'';
-      const togBtn=`<button data-onclick="toggleSkillUI('${esc(s.name)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>`;
-      return assistantCard('i-bot',s.name,s.desc,on?'内置技能 · 已启用':'内置技能 · 已禁用',`${startBtn} ${togBtn}`);
-    }).join('');
-    const customCards=custom.map(s=>{
-      const on=s.enabled!==false;
-      const scopeLabel=(s.scope==='project'?'项目技能':'全局技能')+(on?'':' · 已禁用');
-      const startBtn=on?`<button data-name="${esc(s.name)}" data-onclick="startCustomSkillFromButton()">开始</button>`:'';
-      const togBtn=`<button data-onclick="toggleSkillUI('${esc(s.name)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>`;
-      return assistantCard('i-spark',s.name,s.desc,scopeLabel,`${startBtn} ${togBtn}`);
-    }).join('')||assistantCard('i-spark','还没有自定义技能','把 SKILL.md 放进 .harness/skills，或在扩展页把内置技能复制出来修改。','',`<button data-onclick="openSettingsTab('extensions')">打开扩展</button>`);
-    const agentCards=agents.map(a=>assistantCard('i-bot',a.name,a.desc,'子代理'+(a.tools?(' · 工具：'+a.tools):''),`<button data-name="${esc(a.name)}" data-onclick="startAgentFromButton()">开始</button> <button class="danger" data-name="${esc(a.name)}" data-onclick="deleteAgentFromButton()">删除</button>`)).join('')||assistantCard('i-bot','还没有子代理','用 .harness/agents/*.md 固化只读审查、测试修复等角色，随项目进版本库。','',`<button data-onclick="openAgentModal()">新建子代理</button>`);
-    const mcpCards=mcp.map(m=>{
-      const st=(assistantCache.mcpStatus||[]).find(s=>s.name===m.name);
-      const state=!m.enabled?'停用':(!st?'未连接':(st.alive?('已连接 '+st.tools+' 工具'):'失败'));
-      const use=st&&st.alive?`<button data-name="${esc(m.name)}" data-onclick="startMCPFromButton()">使用</button> `:'';
-      return assistantCard('i-globe',m.name,m.target,state,`${use}<button data-onclick="openSettingsTab('extensions')">管理</button>`);
-    }).join('')||assistantCard('i-globe','还没有连接器','在扩展页安装文件系统、Git、SQLite 等 MCP 模板，或接入远程 MCP 服务。','',`<button data-onclick="openSettingsTab('extensions')">安装连接器</button>`);
-    const builtinOnCount=builtin.filter(s=>s.enabled!==false).length;
-    c.innerHTML=`<div class="assist-hero"><h2>把重复的工作交给角色</h2><p>内置助理可按需启用或禁用；自定义专家从技能和子代理里来；连接器负责外部工具。</p></div><div class="seg-tabs" role="tablist" aria-label="助理分类"><button type="button" class="seg-tab" role="tab" data-assist-tab="all" data-onclick="setAssistFilter('all')">全部<span class="seg-badge">${builtin.length+custom.length+agents.length+mcp.length}</span></button><button type="button" class="seg-tab" role="tab" data-assist-tab="builtin" data-onclick="setAssistFilter('builtin')">内置助理<span class="seg-badge">${builtin.length}</span></button><button type="button" class="seg-tab" role="tab" data-assist-tab="skills" data-onclick="setAssistFilter('skills')">自定义技能<span class="seg-badge">${custom.length}</span></button><button type="button" class="seg-tab" role="tab" data-assist-tab="agents" data-onclick="setAssistFilter('agents')">子代理<span class="seg-badge">${agents.length}</span></button><button type="button" class="seg-tab" role="tab" data-assist-tab="mcp" data-onclick="setAssistFilter('mcp')">连接器<span class="seg-badge">${mcp.length}</span></button></div><div class="assist-group" data-assist-cat="builtin"><h2 class="assist-title">助理 <small>${builtinOnCount}/${builtin.length} 个内置技能已启用</small></h2><div class="assist-grid">${builtinCards}</div></div><div class="assist-group" data-assist-cat="skills"><h2 class="assist-title">专家 <small>${custom.length} 个自定义技能</small></h2><div class="assist-grid">${customCards}</div></div><div class="assist-group" data-assist-cat="agents"><h2 class="assist-title">子代理 <small>${agents.length} 个</small></h2><div class="assist-grid">${agentCards}</div></div><div class="assist-group" data-assist-cat="mcp"><h2 class="assist-title">连接器 <small>MCP · ${mcp.length} 个</small></h2><div class="assist-grid">${mcpCards}</div></div>`;
-    applyAssistFilter();
-    setMsgTo('assistantMsg','');
-  }catch(e){c.innerHTML='<div class="settings-card"><h2>助理与专家读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
-}
-function setAssistFilter(v){
-  assistFilter=(v==='builtin'||v==='skills'||v==='agents'||v==='mcp')?v:'all';
-  applyAssistFilter();
-}
-function applyAssistFilter(){
-  document.querySelectorAll('#assistantContent .assist-group[data-assist-cat]').forEach(g=>{
-    g.hidden=assistFilter!=='all'&&g.getAttribute('data-assist-cat')!==assistFilter;
-  });
-  document.querySelectorAll('#assistantContent .seg-tab[data-assist-tab]').forEach(b=>{
-    const on=b.getAttribute('data-assist-tab')===assistFilter;
-    b.classList.toggle('active',on);
-    b.setAttribute('aria-selected',on?'true':'false');
-  });
-}
+// ── 助理 / 专家 / 连接器：统一并入扩展与插件页，这里只保留“开始”动作 ──
 async function startAssistant(prompt){
   if(busy){showToast('正在生成，先停止当前任务',true);return}
   try{
@@ -2630,6 +2578,12 @@ function startCustomSkill(name){
   if(!sk)return;
   startAssistant('请使用技能「'+sk.name+'」完成任务：'+sk.desc+'\n\n任务：\n');
 }
+function startSkillFromButton(){
+  const name=this.dataset.name;
+  const sk=(assistantCache.skills||[]).find(s=>s.name===name);
+  if(!sk)return;
+  if(sk.scope==='builtin')startBuiltinAssistant(name);else startCustomSkill(name);
+}
 function startAgentFromButton(){return startAgent(this.dataset.name)}
 function startAgent(name){
   const a=(assistantCache.agents||[]).find(x=>x.name===name);
@@ -2642,8 +2596,8 @@ function startMCP(name){
 }
 function deleteAgentFromButton(){return deleteAgentByName(this.dataset.name)}
 async function deleteAgentByName(name){
-  try{await window.deleteAgent(name);await renderAssistants();showToast('已删除子代理：'+name)}
-  catch(e){setMsgTo('assistantMsg','删除失败：'+e,'bad')}
+  try{await window.deleteAgent(name);await refreshExtensionsUI();showToast('已删除子代理：'+name)}
+  catch(e){showToast('删除失败：'+e,true)}
 }
 function openAgentModal(){
   for(const id of ['agentName','agentDesc','agentTools','agentBody']){const el=$(id);if(el)el.value=''}
@@ -2658,10 +2612,19 @@ async function submitAgent(){
   const body=($('agentBody')&&$('agentBody').value||'').trim();
   const err=$('agentError');
   if(!name||!body){if(err)err.textContent='名称和职责说明不能为空';return}
-  try{await window.saveAgent(name,desc,tools,body);closeAgentModal();await renderAssistants();showToast('已保存子代理：'+name)}
+  try{await window.saveAgent(name,desc,tools,body);closeAgentModal();await refreshExtensionsUI();showToast('已保存子代理：'+name)}
   catch(e){if(err)err.textContent='保存失败：'+e}
 }
 
+// 扩展与插件：设置页和图标轨共用同一个内容节点，避免两套列表/两套开关状态。
+async function renderExtensionsView(){
+  const host=$('extensionsViewContent');if(!host)return;
+  host.replaceChildren(ensureToolSection('extensionsContent'));
+  await renderExtensions();
+}
+async function refreshExtensionsUI(){
+  if(currentView==='extensions'||(currentView==='settings'&&settingsTab==='extensions'))await renderExtensions();
+}
 function setExtSubTab(v){extSubTab=(v==='installed'||v==='skills'||v==='mcp')?v:'market';applyExtSubTab()}
 function applyExtSubTab(){
   // 设置中心里的工具分区由 ensureToolSection 生成，只有 data-section 没有 id，不能只按 #extensionsContent 查。
@@ -2679,8 +2642,10 @@ async function renderExtensions(){
   try{
     const [x,mcpTpl]=await Promise.all([window.extensions(),window.mcpTemplates()]);
     mcpCatalog=mcpTpl||[];
+    assistantCache={skills:x.skills||[],agents:x.agents||[],mcp:x.mcp_config||[],mcpStatus:x.mcp_status||[]};
     const skills=(x.skills||[]).map(s=>{
       const on=s.enabled!==false;
+      const start=on?`<button data-name="${esc(s.name)}" data-onclick="startSkillFromButton()">开始</button>`:'';
       const tog=`<button class="iconbtn" title="${on?'禁用':'启用'}技能" aria-label="${on?'禁用':'启用'}技能" data-onclick="toggleSkillUI('${esc(s.name)}',${on?'false':'true'})">${ico(on?'i-x':'i-check','ico-sm')}</button>`;
       let copy='';
       if(s.scope!=='builtin'&&!s.readonly){
@@ -2688,21 +2653,22 @@ async function renderExtensions(){
         else{copy=`<button class="iconbtn" title="复制到项目" aria-label="复制到项目" data-onclick="copySkillForm('${esc(s.name)}','project')">${ico('i-copy','ico-sm')}</button>`}
       }
       const stLabel=on?'<span class="status-pill is-ok">已启用</span>':'<span class="status-pill is-muted">已禁用</span>';
-      return `<tr class="${on?'':'is-disabled'}"><td>${esc(s.name)}</td><td>${esc(s.scope)}</td><td>${stLabel}</td><td>${esc(s.desc)}</td><td><div class="row-actions">${tog}${copy}</div></td></tr>`;
+      return `<tr class="${on?'':'is-disabled'}"><td>${esc(s.name)}</td><td>${esc(s.scope)}</td><td>${stLabel}</td><td>${esc(s.desc)}</td><td><div class="row-actions">${start}${tog}${copy}</div></td></tr>`;
     }).join('')||'<tr><td colspan="5" class="txt-muted">没有技能。</td></tr>';
-    const agents=(x.agents||[]).map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.model||'inherit')}</td><td>${esc(a.desc)}</td><td>${esc(a.tools)}</td></tr>`).join('')||'<tr><td colspan="4" class="txt-muted">没有子代理定义。</td></tr>';
+    const agents=(x.agents||[]).map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.model||'inherit')}</td><td>${esc(a.desc)}</td><td>${esc(a.tools)}</td><td><div class="row-actions"><button data-name="${esc(a.name)}" data-onclick="startAgentFromButton()">开始</button><button class="danger" data-name="${esc(a.name)}" data-onclick="deleteAgentFromButton()">删除</button></div></td></tr>`).join('')||'<tr><td colspan="5" class="txt-muted">没有子代理定义。</td></tr>';
     const mcp=(x.mcp_config||[]).map(m=>{
       const st=(x.mcp_status||[]).find(s=>s.name===m.name);
       const cls=!m.enabled?'is-muted':(!st?'is-warn':(st.alive?'is-ok':'is-bad'));
       const state=!m.enabled?'停用':(!st?'未连接':(st.alive?('已连接 '+st.tools+' 工具'):'失败'));
-      return `<tr><td>${esc(m.name)}</td><td>${esc(m.target)}</td><td><span class="status-pill ${cls}">${esc(state)}</span></td><td>${esc(st&&st.err||'')}</td></tr>`;
-    }).join('')||'<tr><td colspan="4" class="txt-muted">未配置 MCP 服务。</td></tr>';
+      const use=(m.enabled&&st&&st.alive)?`<button data-name="${esc(m.name)}" data-onclick="startMCPFromButton()">使用</button>`:'';
+      return `<tr><td>${esc(m.name)}</td><td>${esc(m.target)}</td><td><span class="status-pill ${cls}">${esc(state)}</span></td><td>${esc(st&&st.err||'')}</td><td>${use}</td></tr>`;
+    }).join('')||'<tr><td colspan="5" class="txt-muted">未配置 MCP 服务。</td></tr>';
     const dev=(x.devices||[]).map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.created)}</td><td>${esc(d.last)}</td><td>${d.expired?'<span class="status-pill is-bad">已过期</span>':'<span class="status-pill is-ok">有效</span>'}</td></tr>`).join('')||'<tr><td colspan="4" class="txt-muted">没有已配对设备。</td></tr>';
     const tplOpts=mcpCatalog.map(t=>`<option value="${esc(t.id)}" ${t.installed?'disabled':''}>${esc(t.name)}${t.installed?'（已安装）':''}</option>`).join('');
     const mcpInstall=`<div class="settings-card"><h2>安装 MCP <small>模板</small></h2><div class="sgrid"><div class="sfield"><label>模板</label><select id="mcpTpl" data-onchange="renderMCPParams()">${tplOpts}</select></div></div><div id="mcpParams"></div><div class="settings-actions mt10" ><button class="primary" data-onclick="installMCPForm()">安装</button><span class="help" id="mcpInstallMsg"></span></div></div>`;
     const onCnt=(x.skills||[]).filter(s=>s.enabled!==false).length;
     const skillN=(x.skills||[]).length,agentN=(x.agents||[]).length,mcpN=(x.mcp_config||[]).length,instN=(x.plugins||[]).length,devN=(x.devices||[]).length;
-    c.innerHTML=`<div class="seg-tabs" role="tablist" aria-label="扩展分区"><button type="button" class="seg-tab" role="tab" data-ext-tab="market" data-onclick="setExtSubTab('market')">插件市场</button><button type="button" class="seg-tab" role="tab" data-ext-tab="installed" data-onclick="setExtSubTab('installed')">已装插件<span class="seg-badge">${instN}</span></button><button type="button" class="seg-tab" role="tab" data-ext-tab="skills" data-onclick="setExtSubTab('skills')">技能与子代理<span class="seg-badge">${skillN+agentN}</span></button><button type="button" class="seg-tab" role="tab" data-ext-tab="mcp" data-onclick="setExtSubTab('mcp')">MCP 与设备<span class="seg-badge">${mcpN+devN}</span></button></div><div class="ext-panel" data-ext-panel="market"><div id="extMarketPanel"></div></div><div class="ext-panel" data-ext-panel="installed"><div class="settings-card"><h2>已安装插件 <small>本地 ZIP / MCP</small></h2><p class="help">${esc(x.plugin_warning||'插件以当前用户权限运行，不是沙箱。')}</p><div id="extInstalledPanel"></div><div class="sgrid mt10"><div class="sfield"><label>本地插件 ZIP</label><input id="pluginZipPath" placeholder="C:\\path\\plugin.zip"></div></div><div class="settings-actions"><button class="primary" data-onclick="pluginPreviewForm()">预览安装</button><span class="help" id="pluginMsg"></span></div><div id="pluginPreviewBox"></div></div></div><div class="ext-panel" data-ext-panel="skills"><div class="settings-card"><h2>技能 <small>${onCnt}/${skillN} 个已启用</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>范围</th><th>状态</th><th>说明</th><th>操作</th></tr></thead><tbody>${skills}</tbody></table></div></div><div class="settings-card"><h2>子代理 <small>${esc(x.agent_warn||'')}</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>模型</th><th>说明</th><th>工具</th></tr></thead><tbody>${agents}</tbody></table></div></div></div><div class="ext-panel" data-ext-panel="mcp"><div class="settings-card"><h2>MCP 服务</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>目标</th><th>状态</th><th>错误</th></tr></thead><tbody>${mcp}</tbody></table></div><div class="settings-actions mt10" ><button data-onclick="reloadMCPUI()">重连 MCP</button></div></div>${mcpInstall}<div class="settings-card"><h2>已配对设备 <small>${devN} 个</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>配对</th><th>最后使用</th><th>状态</th></tr></thead><tbody>${dev}</tbody></table></div><p class="help mt10" >记忆条目：${x.memory||0}</p></div></div>`;
+    c.innerHTML=`<div class="seg-tabs" role="tablist" aria-label="扩展分区"><button type="button" class="seg-tab" role="tab" data-ext-tab="market" data-onclick="setExtSubTab('market')">插件市场</button><button type="button" class="seg-tab" role="tab" data-ext-tab="installed" data-onclick="setExtSubTab('installed')">已装插件<span class="seg-badge">${instN}</span></button><button type="button" class="seg-tab" role="tab" data-ext-tab="skills" data-onclick="setExtSubTab('skills')">技能与子代理<span class="seg-badge">${skillN+agentN}</span></button><button type="button" class="seg-tab" role="tab" data-ext-tab="mcp" data-onclick="setExtSubTab('mcp')">MCP 与设备<span class="seg-badge">${mcpN+devN}</span></button></div><div class="ext-panel" data-ext-panel="market"><div id="extMarketPanel"></div></div><div class="ext-panel" data-ext-panel="installed"><div class="settings-card"><h2>已安装插件 <small>本地 ZIP / MCP</small></h2><p class="help">${esc(x.plugin_warning||'插件以当前用户权限运行，不是沙箱。')}</p><div id="extInstalledPanel"></div><div class="sgrid mt10"><div class="sfield"><label>本地插件 ZIP</label><input id="pluginZipPath" placeholder="C:\\path\\plugin.zip"></div></div><div class="settings-actions"><button class="primary" data-onclick="pluginPreviewForm()">预览安装</button><span class="help" id="pluginMsg"></span></div><div id="pluginPreviewBox"></div></div></div><div class="ext-panel" data-ext-panel="skills"><div class="settings-card"><h2>技能 <small>${onCnt}/${skillN} 个已启用</small></h2><p class="help">点“开始”会新建会话并预填角色提示词；右侧可启用/禁用或复制技能。</p><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>范围</th><th>状态</th><th>说明</th><th>操作</th></tr></thead><tbody>${skills}</tbody></table></div></div><div class="settings-card"><h2>子代理 <small>${esc(x.agent_warn||'')}</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>模型</th><th>说明</th><th>工具</th><th>操作</th></tr></thead><tbody>${agents}</tbody></table></div><div class="settings-actions mt10"><button class="primary" data-onclick="openAgentModal()">新建子代理</button><span class="help">保存在 .harness/agents，随项目进版本库。</span></div></div></div><div class="ext-panel" data-ext-panel="mcp"><div class="settings-card"><h2>MCP 服务</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>目标</th><th>状态</th><th>错误</th><th>操作</th></tr></thead><tbody>${mcp}</tbody></table></div><div class="settings-actions mt10" ><button data-onclick="reloadMCPUI()">重连 MCP</button></div></div>${mcpInstall}<div class="settings-card"><h2>已配对设备 <small>${devN} 个</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>配对</th><th>最后使用</th><th>状态</th></tr></thead><tbody>${dev}</tbody></table></div><p class="help mt10" >记忆条目：${x.memory||0}</p></div></div>`;
     renderMCPParams();
     setMsgTo('extensionsMsg','');
     renderPluginSection(c,x);
@@ -2929,8 +2895,7 @@ async function toggleSkillUI(name,enabled){
     contextCache=null;
     const msg=(enabled?'已启用技能：':'已禁用技能：')+name+'（下轮对话立即生效）';
     showToast(msg);
-    if(currentView==='assistants')await renderAssistants();
-    else await renderExtensions();
+    await refreshExtensionsUI();
   }catch(e){showToast('切换技能失败：'+e,true)}
 }
 function taskFailCardHTML(list){
@@ -3177,7 +3142,11 @@ async function browserAddHostUI(host){
 function goBrowserAutomation(){showView('automation')}
 const toolSections={};
 function ensureToolSection(id){if(!toolSections[id]){toolSections[id]=document.createElement('div');toolSections[id].className='settings-content';toolSections[id].dataset.section=id}return toolSections[id]}
-function sectionTarget(id){return currentView==='settings'?ensureToolSection(id):$(id)}function updateSettingsActions(tool){
+function sectionTarget(id){
+  if(currentView==='settings')return ensureToolSection(id);
+  if(currentView==='extensions'&&id==='extensionsContent')return ensureToolSection(id);
+  return $(id)
+}function updateSettingsActions(tool){
   const save=$('settingsSave'),refresh=$('settingsRefresh'),open=$('settingsOpen');
   if(save)save.hidden=!!tool&&!tool.save;
   if(refresh)refresh.hidden=!tool;
@@ -3936,8 +3905,8 @@ function closeOnboard(openSettings){
 }
 function paletteCommands(){
   return [
-    // Ctrl+K 是全局命令 / 跳转入口：「工作台直达」置顶；助理与自动化不占图标轨和设置导航。
-    {label:'助理与专家',hint:'技能 / 子代理 / MCP',group:'工作台直达',run:()=>showView('assistants')},
+    // Ctrl+K 是全局命令 / 跳转入口：「工作台直达」置顶；扩展与自动化不占设置导航的重复入口。
+    {label:'扩展与插件',hint:'技能 / 子代理 / MCP / 插件',group:'工作台直达',run:()=>showView('extensions')},
     {label:'定时任务与自动化',hint:'定时任务 / 目录守护',group:'工作台直达',run:()=>showView('automation')},
     {label:'新建会话',hint:'新会话',group:'快捷操作',run:()=>newSession()},
     {label:'对话',hint:'返回当前会话',group:'快捷操作',run:()=>showView('chat')},
@@ -3947,7 +3916,6 @@ function paletteCommands(){
     {label:'工作区',hint:'文件 / Git',group:'工作台',run:()=>openSettingsTab('workspace')},
     {label:'资料库',hint:'导入 / 搜索 / @ 引用文档',group:'工作台',run:()=>showView('knowledge')},
     {label:'深度研究',hint:'搜索 / 核对 / 生成报告',group:'工作台',run:()=>openSettingsTab('research')},
-    {label:'扩展与插件',hint:'技能 / MCP / 设备',group:'工作台',run:()=>openSettingsTab('extensions')},
     {label:'用量与成本',hint:'token / 工具耗时',group:'工作台',run:()=>openSettingsTab('usage')},
     {label:'会话归档',hint:'恢复 / 导出 / 删除',group:'工作台',run:()=>openSettingsTab('sessions')},
     {label:'远程指挥台',hint:'手机配对',group:'工作台',run:()=>openSettingsTab('remote')},
