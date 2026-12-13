@@ -712,17 +712,22 @@
   } else {
     check('theme-control', false, 'missing theme cards');
   }
-  const customAccentInput = $('s_accent');
-  if (customAccentInput) {
-    const accentBefore = getComputedStyle(document.body).getPropertyValue('--accent').trim();
-    window.applyCustomAccent('#22AA66');
-    const accentAfter = getComputedStyle(document.body).getPropertyValue('--accent').trim();
-    check('theme-custom-accent', accentAfter.toLowerCase() === '#22aa66' && $('themeCustomCard').classList.contains('is-active'), accentBefore + ' -> ' + accentAfter);
+  if ($('s_accent') && $('s_accent_bg') && $('s_accent_panel')) {
+    $('s_accent_bg').value = '#101820'; $('s_accent_bg').dispatchEvent(new Event('input', { bubbles: true }));
+    $('s_accent_panel').value = '#182430'; $('s_accent_panel').dispatchEvent(new Event('input', { bubbles: true }));
+    $('s_accent').value = '#22AA66'; $('s_accent').dispatchEvent(new Event('input', { bubbles: true }));
+    const cs = getComputedStyle(document.body);
+    const bg = cs.getPropertyValue('--surface-page').trim().toLowerCase();
+    const panel = cs.getPropertyValue('--surface-raised').trim().toLowerCase();
+    const accent = cs.getPropertyValue('--accent').trim().toLowerCase();
+    check('theme-custom-accent', bg === '#101820' && panel === '#182430' && accent === '#22aa66' && $('themeCustomCard').classList.contains('is-active'),
+      bg + '/' + panel + '/' + accent);
     window.resetCustomAccent();
-    check('theme-custom-reset', !$('themeCustomCard').classList.contains('is-active'), getComputedStyle(document.body).getPropertyValue('--accent').trim());
+    check('theme-custom-reset', !$('themeCustomCard').classList.contains('is-active') && getComputedStyle(document.body).getPropertyValue('--accent').trim().toLowerCase() !== '#22aa66',
+      getComputedStyle(document.body).getPropertyValue('--accent').trim());
   } else {
-    check('theme-custom-accent', false, 'missing s_accent');
-    check('theme-custom-reset', false, 'missing s_accent');
+    check('theme-custom-accent', false, 'missing color inputs');
+    check('theme-custom-reset', false, 'missing color inputs');
   }
 
   window.openSettingsTab('model');
