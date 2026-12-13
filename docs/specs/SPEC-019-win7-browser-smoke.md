@@ -1,7 +1,7 @@
 ---
 id: SPEC-019
 title: 增加 Win7 浏览器冒烟验证入口
-status: ready
+status: done
 priority: P2
 depends-on: [SPEC-015, SPEC-017]
 source:
@@ -27,11 +27,11 @@ owner: unassigned
 
 ## 验收标准
 
-- [ ] AC-1：不带 `-BrowserSmoke` 时行为与现在完全一致（报告字段不新增或为 `skip`）
-- [ ] AC-2：在 Win10/11 上 `-AllowNonWin7 -BrowserSmoke` 得到 `browser_smoke: pass` 且 `smoke_ok: true`
-- [ ] AC-3：Chromium 目录缺失时 `browser_smoke: fail`，报告写明缺失路径，且不使整份报告崩溃
-- [ ] AC-4：报告 JSON 通过现有 `ConvertTo-Json` 替代路径（脚本避开 cmdlet 的既有约束）生成，字段可被 `Get-Content | ConvertFrom-Json` 读取
-- [ ] AC-5：文档章节包含"无 Win7 环境时本开关只能证明脚本可用，不能替代 Win7 证据"的明确说明
+- [x] AC-1：不带 `-BrowserSmoke` 时行为与现在完全一致（报告字段不新增或为 `skip`）
+- [x] AC-2：在 Win10/11 上 `-AllowNonWin7 -BrowserSmoke` 得到 `browser_smoke: pass` 且 `smoke_ok: true`
+- [x] AC-3：Chromium 目录缺失时 `browser_smoke: fail`，报告写明缺失路径，且不使整份报告崩溃
+- [x] AC-4：报告 JSON 通过现有 `ConvertTo-Json` 替代路径（脚本避开 cmdlet 的既有约束）生成，字段可被 `Get-Content | ConvertFrom-Json` 读取
+- [x] AC-5：文档章节包含"无 Win7 环境时本开关只能证明脚本可用，不能替代 Win7 证据"的明确说明
 
 ## 技术说明
 
@@ -48,11 +48,47 @@ owner: unassigned
 
 ```powershell
 go build -trimpath -o dist\selftest_run.exe .\cmd\selftest_run
-powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 -AllowNonWin7 -BrowserSmoke
+# 另开窗口保持 fixture 站运行：go run ./cmd/browsersite
+powershell -ExecutionPolicy Bypass -File scripts\win7_validation.ps1 -AllowNonWin7 -BrowserSmoke -OutDir .\win7val
 # 检查报告
-Get-Content win7-validation.json | Select-String -Pattern 'browser_smoke'
+Get-Content .\win7val\win7-validation.json | Select-String -Pattern 'browser_smoke'
 ```
 
 ## 未决问题
 
-- [ ] 冒烟截图是否需要在报告里内联 base64（体积 vs 可追溯）— 建议只存路径
+- [x] 冒烟截图是否需要在报告里内联 base64（体积 vs 可追溯）— 已决定只存路径，报告记录 `browser_smoke_screenshot`。
+
+## 实现记录
+
+### 改动
+
+| 文件 | 说明 |
+| :--- | :--- |
+| `scripts/win7_validation.ps1` | 新增 `-BrowserSmoke`。解析 `dist\chromium109\x64\chrome.exe` 版本（`--headless --version` 输出优先，Windows GUI 程序无 stdout 时回退文件版本信息）；检查 `http://127.0.0.1:18080/form.html`；`--headless --screenshot=<OutDir>\browser-smoke.png --window-size=1280,800` 截图；直接解析 PNG IHDR 校验签名与宽高；30s 超时后 `taskkill /T`；报告新增 `browser_smoke`、`browser_smoke_version`、`browser_smoke_version_source`、`browser_smoke_screenshot`、`browser_smoke_elapsed_ms`、`browser_smoke_detail`。`browser_smoke=fail` 会拉低 `smoke_ok`；带开关时也拉低 `win7_verified`；`skip` 不拉低。 |
+| `docs/win7-validation.md` | 新增「浏览器冒烟（`-BrowserSmoke`）」章节：Chromium/fixture 准备、运行命令、字段与判读、32 位限制、截图人工复核；更新覆盖范围、报告示例、判定口径与发版顺序。 |
+| `.github/workflows/ci.yml` | `e2e-browser` job 新增「Win7 验证脚本浏览器冒烟（非 Win7，只验证脚本链路）」步骤：构建 selftest/browsersite、stage Chromium、启动 fixture 站、跑 `-AllowNonWin7 -BrowserSmoke`、断言 `browser_smoke=pass`；失败产物增加 `dist/win7val/**`。不新增 job，不改既有 job 名。 |
+
+### 验证
+
+本机为 Windows 10 Pro 10.0.26300（AMD64），Chromium `109.0.5414.0`，`cmd/browsersite` 监听 `127.0.0.1:18080/18081`。
+
+| 场景 | 命令/条件 | 结果 |
+| :--- | :--- | :--- |
+| AC-1 | 不带 `-BrowserSmoke`，真实 selftest | `browser_smoke=skip`、`browser_smoke_detail=未请求…`；与改动前基线 JSON 逐字段比对，除日志路径外无差异 |
+| AC-2（真实链路） | `-AllowNonWin7 -BrowserSmoke` + 真实 selftest + 运行中的 fixture | `browser_smoke=pass`，`version=109.0.5414.0`，`version_source=file_version`，`elapsed=624ms`，截图 PNG `1280x800`、29385 字节；`smoke_ok=false` 仅因本机 selftest 预置失败（见下） |
+| AC-2（隔离 wiring） | 同上，`-Selftest` 换成只打印 `PASS=1 FAIL=0 SKIP=0 TOTAL=1` 的临时 stub | `browser_smoke=pass`、`smoke_ok=true`、退出码 0 |
+| AC-3 | `-Repo <空目录> -BrowserSmoke`（Chromium 路径不存在） | `browser_smoke=fail`，detail 写明 `<空目录>\dist\chromium109\x64\chrome.exe`；JSON 完整、脚本未崩溃，退出码 1 |
+| skip 分支 | 停掉 fixture 站后 `-BrowserSmoke` | `browser_smoke=skip`，detail 写明未启动 URL；不生成 `browser-smoke.png`，`smoke_ok=true` |
+| 版本/无效截图 | 用临时 chrome.exe 打印 `Chromium 109.0.5414.0` 并写非 PNG 文件 | `version_source=headless_version`；`browser_smoke=fail`，detail 为「截图不是有效 PNG」；JSON 完整 |
+| AC-4 | 对 pass/fail/skip 三份报告执行 `Get-Content win7-validation.json -Raw \| ConvertFrom-Json` | 全部解析成功 |
+| 静态检查 | `python scripts/check.py` | `forbidden 检查通过`；其余为非阻断的既有 review 项 |
+| CI 本地校验 | PyYAML `safe_load(.github/workflows/ci.yml)` | YAML 可解析，jobs=`build,vet,meta,selftest,test,e2e-browser`；本机无 `actionlint`，未在 GitHub 上实际运行 |
+
+补充证据：`-BrowserSmoke` 生成的截图经 PNG 头解析为 `1280x800`，大小 29385 字节；`browser-smoke.stderr.log` 含 `29385 bytes written to file ...`。截图像素抽样有 8 种颜色、23/640 个非白样本，确认不是纯白空图。
+
+### 偏差与环境说明
+
+- **版本读取方式**：票面写的是 `chrome.exe --version` 输出解析。Windows 上 `chrome.exe` 是 GUI 子系统程序，裸 `--version` 不打印且会拉起浏览器进程（实测挂起）；改用 `--headless --version`（立即退出，但 stdout 仍为空），再回退到 `[System.Diagnostics.FileVersionInfo]`。报告用 `browser_smoke_version_source` 区分来源。
+- **退出码**：PowerShell 5.1 的 `Start-Process` 在「重定向 + `WaitForExit(timeout)`」组合下 `ExitCode` 为空（selftest 的 `-Wait` 路径不受影响）。截图链路改为以「进程在 30s 内退出 + 截图存在/非空/PNG 可解析」为准，失败时把 stderr 尾部写入 `browser_smoke_detail`。
+- **AC-2 的真实 selftest 限制**：本机 selftest 为 `74 PASS / 2 FAIL / 1 SKIP`，失败项是 ST53（本地 DNS 把 `.invalid` 解析成功，报「TCP 通了但 HTTPS 失败」）与 ST64（本机主机名「卡门卡斯特」无法编码为 x509 IA5String），均为既有环境问题（见 `docs/summary/2026-12-09-2221-plugin-m1-handoff.md`），与本次改动无关。因此真实链路的 `smoke_ok` 被这两项拉低；用 stub 隔离 selftest 后 `smoke_ok=true`，证明新逻辑本身满足 AC-2。在 CI/ASCII 主机名的 Win10/11 上应可直接得到 `smoke_ok=true`，但本次未在 GitHub 实跑。
+- **未在 Win7 实机运行**：本机无 Win7 环境；`-BrowserSmoke` 的 Win7 证据仍需 release gate 在用户侧执行并归档（ADR-006）。

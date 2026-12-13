@@ -257,10 +257,59 @@ jobs:
           }
           "E2E 通过：$($passed.Count) 个用例，0 skip"
 
+      - name: Win7 验证脚本浏览器冒烟（非 Win7，只验证脚本链路）
+        # 真正的 Win7 证据仍由用户侧 release gate 产出；这里只保证
+        # scripts/win7_validation.ps1 -BrowserSmoke 在 PR 上可跑通、
+        # 能生成合法报告和 1280x800 截图。selftest 的独立门禁在 selftest job。
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force dist/win7val -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path dist/win7val | Out-Null
+          go build -trimpath -o dist/selftest_run.exe ./cmd/selftest_run
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go build -trimpath -o dist/browsersite.exe ./cmd/browsersite
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/stage_chromium109.ps1 -Dist dist -Arch x64
+
+          $site = Start-Process -FilePath (Join-Path $env:GITHUB_WORKSPACE 'dist\browsersite.exe') `
+            -ArgumentList '-addr','127.0.0.1:18080','-alt','127.0.0.1:18081' `
+            -PassThru -WindowStyle Hidden `
+            -RedirectStandardOutput (Join-Path $env:GITHUB_WORKSPACE 'dist\browsersite.log') `
+            -RedirectStandardError (Join-Path $env:GITHUB_WORKSPACE 'dist\browsersite.err.log')
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 20; $i++) {
+              try {
+                $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:18080/form.html' -TimeoutSec 2
+                if ($r.StatusCode -eq 200) { $ready = $true; break }
+              } catch {}
+              Start-Sleep -Milliseconds 500
+            }
+            if (-not $ready) { throw 'browsersite 未在 127.0.0.1:18080 就绪' }
+
+            $outDir = Join-Path $env:GITHUB_WORKSPACE 'dist\win7val'
+            & ./scripts/win7_validation.ps1 -AllowNonWin7 -BrowserSmoke `
+              -Selftest (Join-Path $env:GITHUB_WORKSPACE 'dist\selftest_run.exe') `
+              -OutDir $outDir
+
+            $reportPath = Join-Path $outDir 'win7-validation.json'
+            if (-not (Test-Path $reportPath)) { throw "报告未生成：$reportPath" }
+            $report = Get-Content $reportPath -Raw | ConvertFrom-Json
+            if ($report.browser_smoke -ne 'pass') {
+              throw "browser_smoke=$($report.browser_smoke)：$($report.browser_smoke_detail)"
+            }
+            "browser_smoke=pass version=$($report.browser_smoke_version) ($($report.browser_smoke_version_source)) screenshot=$($report.browser_smoke_screenshot)"
+          } finally {
+            if ($site -and -not $site.HasExited) { Stop-Process -Id $site.Id -Force }
+          }
+
       - name: 失败上传日志
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-logs
-          path: dist/e2e/**
+          path: |
+            dist/e2e/**
+            dist/win7val/**
+            dist/browsersite*.log
           if-no-files-found: ignore
