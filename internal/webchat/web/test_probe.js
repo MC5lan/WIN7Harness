@@ -187,10 +187,18 @@
     && !!document.querySelector('#railExtraGroup button[data-view="automation"]')
     && !!document.querySelector('#railExtraGroup button[data-view="extensions"]')
     && railGroupBtns.some(b => b.getAttribute('data-onclick') === 'openResearchModal()')
-    && railGroupBtns.some(b => b.getAttribute('data-onclick') === "showView('extensions')")
-    && railGroupBtns.some(b => b.getAttribute('data-onclick') === "showView('knowledge')")
+    && railGroupBtns.some(b => b.getAttribute('data-onclick') === "openSheet('extensions')")
+    && railGroupBtns.some(b => b.getAttribute('data-onclick') === "openSheet('knowledge')")
     && railGroupBtns.every(b => !!b.querySelector('svg use')),
     railGroupBtns.length + ' icons');
+  document.querySelector('#railExtraGroup button[data-view="automation"]').click();
+  await sleep(250);
+  check('sheet-open-from-rail', document.body.classList.contains('sheet-open') && !!$('automationpane') && !$('automationpane').hidden && $('automationpane').classList.contains('as-sheet') && !$('sheetScrim').hidden && !!$('chatpane') && !$('chatpane').hidden,
+    'sheet=' + document.body.classList.contains('sheet-open') + ' chatHidden=' + ($('chatpane') ? $('chatpane').hidden : 'missing'));
+  $('sheetScrim').click();
+  await sleep(150);
+  check('sheet-close-restores', !document.body.classList.contains('sheet-open') && !!$('automationpane') && $('automationpane').hidden && $('sheetScrim').hidden && !!$('chatpane') && !$('chatpane').hidden,
+    'sheet=' + document.body.classList.contains('sheet-open') + ' paneHidden=' + ($('automationpane') ? $('automationpane').hidden : 'missing'));
   window.showView('automation');
   await sleep(250);
   check('automation-schedule-form', !!$('schedSpec') && !!$('schedPrompt'));

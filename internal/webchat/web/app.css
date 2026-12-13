@@ -354,6 +354,28 @@
     overflow: hidden;
   }
 
+  /* ── 快捷入口 Sheet：覆盖主界面的浮层，背景对话仍可见；z-index 低于 .modal(60) ── */
+  .sheet-scrim { position: fixed; inset: 0; z-index: 54; background: var(--scrim); }
+  body.sheet-open { overflow: hidden; }
+  .settingspane.as-sheet {
+    position: fixed;
+    top: 24px;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 55;
+    width: min(1100px, calc(100vw - 48px));
+    height: auto;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-panel);
+    background: var(--surface-page);
+    box-shadow: var(--shadow-3);
+    overflow: hidden;
+  }
+  @media (max-width: 760px) {
+    .settingspane.as-sheet { top: 0; bottom: 0; width: 100vw; border: 0; border-radius: 0; }
+  }
+
   /* 设置：全窗口，隐藏侧栏；自动化/助理保留侧栏，和对话页一致 */
   body[data-view="settings"] .app {
     grid-template-columns: minmax(0, 1fr);
