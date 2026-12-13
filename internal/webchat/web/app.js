@@ -2010,7 +2010,7 @@ function settingsModelHTML(){
     setRowHTML('',`<button type="button" class="primary" data-onclick="openProviderModal()">新增端点</button><input type="hidden" id="s_provider" value="${esc(p.provider_id||'')}">`)
   ]);
   const endpoint=setGroupHTML(`端点与模型接入 <small>当前编辑：<span id="s_editProvName">${esc(curProv.name||'未选择')}</span></small>`,[
-    setRowHTML('API Key',`<div class="srow"><input id="s_key" type="password" autocomplete="off" class="flex1" placeholder="${noAuth?'当前提供方免鉴权，可留空':(p.has_key?'已配置；留空保持，填写覆盖':'尚未配置')}"><button type="button" id="s_keyToggle" data-onclick="toggleKeyVisible()">显示</button></div><div class="srow mt10"><label class="check p0"><input id="s_noauth" type="checkbox" ${noAuth?'checked':''}>无需 API Key</label></div>`,'内网免密网关或本地模型可勾选无需 Key；已保存的 Key 留空不变、填写即覆盖。'),
+    setBlockRowHTML('API Key',`<div class="srow"><input id="s_key" type="password" autocomplete="off" class="flex1" placeholder="${noAuth?'当前提供方免鉴权，可留空':(p.has_key?'已保存；留空保持不变，填写即覆盖':'尚未配置')}"><button type="button" id="s_keyToggle" class="ghost" data-onclick="toggleKeyVisible()">显示</button></div><div class="srow mt10"><label class="check p0"><input id="s_noauth" type="checkbox" ${noAuth?'checked':''}>无需 API Key（免鉴权内网网关 / 本地模型）</label></div>`,'已保存的 Key 留空不变，填写即覆盖。'),
     setRowHTML('Base URL',`<div class="srow"><input id="s_base" class="flex1" value="${esc(p.base_url)}" placeholder="https://api.example.com/v1" data-oninput="modelInputChanged()"><button type="button" id="s_doctorBtn" data-onclick="runEndpointDoctor()">测试连接</button></div><div id="s_doctorOut" class="diag-out mt10" hidden></div>`),
     setBlockRowHTML('模型 ID',`<div class="srow"><input id="s_model" value="${esc(p.model)}" placeholder="模型 ID" class="flex1" data-oninput="modelInputChanged()"><button data-onclick="refreshModelsUI()">拉取模型</button></div><input id="s_modelFilter" class="mt10" type="search" autocomplete="off" placeholder="过滤已获取的模型 ID…" data-oninput="filterModelsUI()"><select id="s_modelList" class="mt10" title="已获取的模型：选择即可填入模型 ID" data-onchange="settingsModelSelected()"></select><div id="s_modelCatalog" class="help mt10"></div>`,'可从端点的 /models 拉取列表；下拉选择会填入上方模型 ID，仍可手输自定义 ID。'),
     setRowHTML('默认工作目录',`<div class="srow"><input id="s_workdir" value="${esc(p.work_dir)}" placeholder="C:\\Users\\me\\project" class="flex1"><button data-onclick="pickWorkDir()">选择</button></div>`,'新会话 / Agent 的默认工作区；会同步到当前分组。')
@@ -2019,7 +2019,7 @@ function settingsModelHTML(){
     setRowHTML('创造力（温度）',`<select id="s_temp">${presetOpts([[0,'0.0 · 稳定精确'],[0.2,'0.2 · 很稳健'],[0.3,'0.3 · 稳健'],[0.5,'0.5 · 平衡'],[0.7,'0.7 · 稍微灵活'],[1,'1.0 · 发散'],[1.3,'1.3 · 很有创意'],[1.5,'1.5 · 高创意'],[2,'2.0 · 最大发散']],p.temperature)}</select>`,'越低越稳定，越高越发散；不确定就选 0.5–0.7。'),
     setRowHTML('思考强度',`<select id="s_effort">${selOpts([['auto','自动'],['low','低'],['medium','中'],['high','高']],p.reasoning_effort||'auto')}</select>`,'与输入框运行胶囊联动；这里设置的是默认值。'),
     setBlockRowHTML('用户全局指令',`<textarea id="s_sysprompt" placeholder="回答用中文，先给结论，不要寒暄…">${esc(p.system_prompt)}</textarea>`),
-    setBlockRowHTML('高级参数',`<details class="settings-advanced"><summary>回复长度、上下文窗口、工具档位、提示缓存与轮数</summary><div class="setgroup-box">${setRowHTML('单次回复长度',`<select id="s_maxtok" data-onchange="updateModelAutoHints()">${presetOpts([[0,'自动（按模型）'],[1024,'1,024 · 短回答'],[2048,'2,048 · 简短'],[4096,'4,096 · 常规'],[8192,'8,192 · 较长'],[16384,'16,384 · 长回答'],[32768,'32,768 · 很长'],[65536,'65,536 · 超长']],p.max_tokens)}</select>`,'<span id="s_maxtokHint">选「自动」会根据所选模型自动决定；手动选择则优先按你的设置。</span>')}${setRowHTML('记忆窗口（上下文）',`<select id="s_ctx" data-onchange="updateModelAutoHints()">${presetOpts([[0,'自动（按模型）'],[32768,'32K · 轻量'],[65536,'64K · 常规'],[128000,'128K · DeepSeek/GLM'],[131072,'128K · Qwen'],[200000,'200K · Claude'],[262144,'256K · Kimi'],[524288,'512K'],[1048576,'1M · Gemini/GPT']],p.context_window)}</select>`,'<span id="s_ctxHint">选「自动」会根据 /models 元数据或模型名自动适配。</span>')}${setRowHTML('工具定义 profile',`<select id="s_toolprofile" data-onchange="updateModelAutoHints()">${selOpts([['auto','auto（按窗口）'],['core','core（精简）'],['full','full（全部）'],['plan','plan（只读）']],p.tool_profile)}</select>`,'<span id="s_toolprofileHint"></span>')}${setRowHTML('提示缓存',`<select id="s_promptcache">${selOpts([['auto','auto'],['off','off'],['anthropic','anthropic cache_control']],p.prompt_cache)}</select>`)}${setRowHTML('工具调用最大轮次',`<select id="s_maxrounds">${presetOpts([[0,'自动（120 轮）'],[20,'20 · 短任务'],[40,'40 · 常规'],[60,'60'],[80,'80'],[120,'120 · 推荐'],[160,'160'],[240,'240 · 长任务']],p.max_tool_rounds)}</select>`,'一次对话最多允许「模型 → 工具 → 模型」的循环轮次。')}</div></details>`)
+    setBlockRowHTML('高级参数',`<details class="settings-advanced"><summary>回复长度、上下文窗口、工具档位、提示缓存与轮数</summary><div class="setgroup-box">${setRowHTML('单次回复长度',`<select id="s_maxtok" data-onchange="updateModelAutoHints()">${presetOpts([[0,'自动（按模型）'],[1024,'1,024 · 短回答'],[2048,'2,048 · 简短'],[4096,'4,096 · 常规'],[8192,'8,192 · 较长'],[16384,'16,384 · 长回答'],[32768,'32,768 · 很长'],[65536,'65,536 · 超长']],p.max_tokens)}</select>`,'<span id="s_maxtokHint">选「自动」会根据所选模型自动决定；手动选择则优先按你的设置。</span>')}${setRowHTML('记忆窗口（上下文）',`<select id="s_ctx" data-onchange="updateModelAutoHints()">${presetOpts([[0,'自动（按模型）'],[32768,'32K'],[65536,'64K'],[128000,'128K'],[200000,'200K'],[262144,'256K'],[524288,'512K'],[1048576,'1M']],p.context_window)}</select>`,'<span id="s_ctxHint">选「自动」会根据 /models 元数据或模型名自动适配。</span>')}${setRowHTML('工具定义 profile',`<select id="s_toolprofile" data-onchange="updateModelAutoHints()">${selOpts([['auto','auto（按窗口）'],['core','core（精简）'],['full','full（全部）'],['plan','plan（只读）']],p.tool_profile)}</select>`,'<span id="s_toolprofileHint"></span>')}${setRowHTML('提示缓存',`<select id="s_promptcache">${selOpts([['auto','auto'],['off','off'],['anthropic','anthropic cache_control']],p.prompt_cache)}</select>`)}${setRowHTML('工具调用最大轮次',`<select id="s_maxrounds">${presetOpts([[0,'自动（120 轮）'],[20,'20 · 短任务'],[40,'40 · 常规'],[60,'60'],[80,'80'],[120,'120 · 推荐'],[160,'160'],[240,'240 · 长任务']],p.max_tool_rounds)}</select>`,'一次对话最多允许「模型 → 工具 → 模型」的循环轮次。')}</div></details>`)
   ]);
   return providers+endpoint+generation;
 }
@@ -3698,19 +3698,19 @@ function updateModelAutoHints(){
   const effMax=maxSel>0?Math.min(maxSel,Math.max(512,Math.floor(effCtx/3))):caps.max_output;
   const tpSel=gv('s_toolprofile',appSettings.tool_profile||'auto');
   const ctxOpt=$('s_ctx')&&$('s_ctx').querySelector('option[value="0"]');
-  if(ctxOpt){ctxOpt.textContent='自动（当前：'+fmtCtxTokens(caps.context_window)+' · '+caps.source+'）'}
+  if(ctxOpt){ctxOpt.textContent='自动（当前：'+fmtCtxTokens(caps.context_window)+'）'}
   const maxOpt=$('s_maxtok')&&$('s_maxtok').querySelector('option[value="0"]');
   if(maxOpt){maxOpt.textContent='自动（当前：'+fmtNum(caps.max_output)+(caps.capped?' · 软顶保护':'')+'）'}
   const tpOpt=$('s_toolprofile')&&$('s_toolprofile').querySelector('option[value="auto"]');
   if(tpOpt){tpOpt.textContent='auto（当前：'+(effCtx<64000?'core 精简':'full 全部')+'）'}
   const ch=$('s_ctxHint');
-  if(ch){ch.textContent=ctxSel===0?('当前按模型自动选用：'+fmtCtxTokens(caps.context_window)+'（'+caps.source+'）。'):('当前已手动固定为 '+fmtCtxTokens(ctxSel)+'；选「自动」可随模型变化。')}
+  if(ch){ch.textContent=ctxSel===0?('当前按模型自动选用：'+fmtCtxTokens(caps.context_window)+'（随模型自动适配）。'):('当前已手动固定为 '+fmtCtxTokens(ctxSel)+'；选「自动」可随模型变化。')}
   const mh=$('s_maxtokHint');
   if(mh){
     if(maxSel===0){
       mh.textContent=caps.capped
         ?('当前按模型自动选用：'+fmtNum(caps.max_output)+' token（已按自动软顶保护；端点声明 '+fmtNum(caps.raw_max_output)+'，如需更长可手动选择）。')
-        :('当前按模型自动选用：'+fmtNum(caps.max_output)+' token（'+caps.source+'）。');
+        :('当前按模型自动选用：'+fmtNum(caps.max_output)+' token。');
     }else{
       mh.textContent='当前已手动固定为 '+fmtNum(maxSel)+' token（受窗口/3 上限保护为 '+fmtNum(effMax)+'）；选「自动」可按模型采用 '+fmtNum(caps.max_output)+'。';
     }
