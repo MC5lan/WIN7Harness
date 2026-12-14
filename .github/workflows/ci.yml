@@ -158,6 +158,13 @@ jobs:
       - name: 单测（Linux 侧只跑可跨平台包）
         if: runner.os == 'Linux'
         run: go test ./internal/core/... ./internal/llm/... ./internal/eval/... ./internal/coreutil/... ./internal/browser/core/... ./internal/browser/cdp/... ./internal/browser/locator ./internal/browser/page -count=1
+      - name: 浏览器 Context/契约 race 测试
+        # SPEC-035 AC-8：隔离 Context 生命周期与 fake 契约需要并发安全回归。
+        # 工作流级 CGO_ENABLED=0 会让 -race 直接失败，这里只对本步骤启用 cgo。
+        if: runner.os == 'Linux'
+        env:
+          CGO_ENABLED: "1"
+        run: go test ./internal/browser/page/... ./internal/browser/core/... -race -count=1
       - name: 编译 internal/tools 测试（Linux 侧只编译）
         # tools 的运行测试大量依赖 Windows，但测试代码本身必须能在 Linux 编译；
         # 之前 hooks_env_test.go 引用已删除的 withHookEnv，直到非 Windows 开发环境才暴露。
