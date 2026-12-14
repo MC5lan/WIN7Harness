@@ -76,3 +76,5 @@ probe-run/
 
 #chace
 /.gocache/
+/.gocache-review/
+/.gotmp/

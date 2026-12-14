@@ -3,11 +3,12 @@
  *
  * 约束：ES5、单文件、无依赖、幂等注入（window.__w7h_sel.version 已存在即跳过）。
  * 由 Go 端通过 Runtime.evaluate 注入，再用 __w7h_sel.findAll(spec) 调用。
- * closed shadow root 不在本引擎范围（M2）。
+ * 普通选择器只遍历文档与 open shadow root；closed shadow root 由 CDP
+ * closedCandidate() 在目标 isolated world 内做候选精确校验（SPEC-038）。
  */
 (function () {
   'use strict';
-  var VERSION = 6;
+  var VERSION = 7;
   if (window.__w7h_sel && window.__w7h_sel.version === VERSION) {
     return { injected: false, version: VERSION };
   }
@@ -322,6 +323,296 @@
 
   // 结构路径的段数上限。现实页面很少超过几十层；超限时返回空串，
   // 由调用方按 "元素缺少稳定选择器" fail closed，绝不返回截断路径。
+  // ---- SPEC-038 closed shadow root 候选校验 ----
+  //
+  // 这里只被 CDP 旁路解析出的候选元素调用。closed root 不能通过页面脚本
+  // 遍历，因此不依赖 element.shadowRoot；用 getRootNode() 的 host 链和
+  // ShadowRoot.mode 判断候选是否位于 closed root 内。
+  function inClosedRoot(el) {
+    if (!el || el.nodeType !== 1 || !el.getRootNode) return false;
+    var root = el.getRootNode();
+    while (root && root.host) {
+      if (root.mode === 'closed') return true;
+      var host = root.host;
+      root = host.getRootNode ? host.getRootNode() : null;
+    }
+    return false;
+  }
+
+  function closedLabelFor(el) {
+    var id = el.getAttribute && el.getAttribute('id');
+    if (!id) return '';
+    var root = el.getRootNode ? el.getRootNode() : null;
+    var scope = root && root.querySelector ? root : (el.ownerDocument || document);
+    try {
+      var lbl = scope.querySelector('label[for="' + id.replace(/"/g, '\\"') + '"]');
+      if (lbl) return textOf(lbl);
+    } catch (e) {}
+    return '';
+  }
+
+  function closedLabelName(el) {
+    var v = el.getAttribute('aria-label');
+    if (v) return norm(v);
+    v = closedLabelFor(el);
+    if (v) return v;
+    return closestLabel(el);
+  }
+
+  function closedAccessibleName(el) {
+    var v = el.getAttribute('aria-label');
+    if (v) return norm(v);
+    v = closedLabelFor(el);
+    if (v) return v;
+    v = closestLabel(el);
+    if (v) return v;
+    v = el.getAttribute('alt');
+    if (v) return norm(v);
+    v = el.getAttribute('title');
+    if (v) return norm(v);
+    var tag = (el.tagName || '').toLowerCase();
+    if (tag === 'input') {
+      var tp = String(el.type || '').toLowerCase();
+      if (tp === 'button' || tp === 'submit' || tp === 'reset') return norm(el.value);
+    }
+    return textOf(el);
+  }
+
+  function closedXPathTrim(s) {
+    return String(s || '').replace(/^\s+|\s+$/g, '');
+  }
+
+  function closedXPathSplit(s, sep) {
+    var out = [], start = 0, quote = 0, brackets = 0;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i);
+      if (quote) {
+        if (c === quote) quote = 0;
+        continue;
+      }
+      if (c === '\'' || c === '"') { quote = c; continue; }
+      if (c === '[') { brackets++; continue; }
+      if (c === ']') { if (brackets > 0) brackets--; continue; }
+      if (c === sep && brackets === 0) {
+        out.push(s.slice(start, i));
+        start = i + 1;
+      }
+    }
+    out.push(s.slice(start));
+    return out;
+  }
+
+  function closedXPathTextValue(el) {
+    return el && el.textContent !== undefined && el.textContent !== null ? String(el.textContent) : '';
+  }
+
+  function closedXPathNormalizeSpace(s) {
+    return String(s || '').replace(/[\t\r\n ]+/g, ' ').replace(/^ | $/g, '');
+  }
+
+  function closedXPathFirstTextNode(el) {
+    if (!el || !el.childNodes) return null;
+    for (var i = 0; i < el.childNodes.length; i++) {
+      if (el.childNodes[i] && el.childNodes[i].nodeType === 3) return el.childNodes[i];
+    }
+    return null;
+  }
+
+  function closedXPathHasTextNodeEqual(el, want) {
+    if (!el || !el.childNodes) return false;
+    for (var i = 0; i < el.childNodes.length; i++) {
+      var n = el.childNodes[i];
+      if (n && n.nodeType === 3 && String(n.nodeValue || '') === want) return true;
+    }
+    return false;
+  }
+
+  function closedXPathPosition(el, want, wildcard) {
+    var parent = el.parentNode;
+    if (!parent || !parent.children || want < 1) return false;
+    var idx = 0;
+    for (var i = 0; i < parent.children.length; i++) {
+      var sib = parent.children[i];
+      if (wildcard || sib.tagName === el.tagName) {
+        idx++;
+        if (sib === el) return idx === want;
+      }
+    }
+    return false;
+  }
+
+  function closedXPathPredicate(el, pred) {
+    pred = closedXPathTrim(pred);
+    if (!pred) return false;
+    var m;
+    m = pred.match(/^contains\s*\(\s*text\s*\(\s*\)\s*,\s*(['"])(.*)\1\s*\)$/);
+    if (m) {
+      var first = closedXPathFirstTextNode(el);
+      return (first ? String(first.nodeValue || '') : '').indexOf(m[2]) >= 0;
+    }
+    m = pred.match(/^contains\s*\(\s*\.\s*,\s*(['"])(.*)\1\s*\)$/);
+    if (m) return closedXPathTextValue(el).indexOf(m[2]) >= 0;
+    m = pred.match(/^contains\s*\(\s*@([A-Za-z0-9_:-]+)\s*,\s*(['"])(.*)\2\s*\)$/);
+    if (m) return String(el.getAttribute(m[1]) || '').indexOf(m[3]) >= 0;
+    m = pred.match(/^normalize-space\s*\(\s*text\s*\(\s*\)\s*\)\s*=\s*(['"])(.*)\1$/);
+    if (m) {
+      var nfirst = closedXPathFirstTextNode(el);
+      return closedXPathNormalizeSpace(nfirst ? nfirst.nodeValue : '') === m[2];
+    }
+    m = pred.match(/^text\s*\(\s*\)\s*=\s*(['"])(.*)\1$/);
+    if (m) return closedXPathHasTextNodeEqual(el, m[2]);
+    m = pred.match(/^@([A-Za-z0-9_:-]+)\s*=\s*(['"])(.*)\2$/);
+    if (m) return el.hasAttribute(m[1]) && String(el.getAttribute(m[1])) === m[3];
+    m = pred.match(/^@([A-Za-z0-9_:-]+)\s*!=\s*(['"])(.*)\2$/);
+    if (m) return !el.hasAttribute(m[1]) || String(el.getAttribute(m[1])) !== m[3];
+    m = pred.match(/^@([A-Za-z0-9_:-]+)$/);
+    if (m) return el.hasAttribute(m[1]);
+    m = pred.match(/^not\s*\((.*)\)$/);
+    if (m) return !closedXPathPredicate(el, m[1]);
+    return false;
+  }
+
+  function closedXPathBranch(el, branch) {
+    branch = closedXPathTrim(branch);
+    if (!branch) return false;
+    // 支持常见 descendant step：//tag[predicate]；遇到多步路径/未知轴时失败关闭。
+    if (branch.slice(0, 2) === '//') branch = branch.slice(2);
+    else if (branch.charAt(0) === '/') branch = branch.slice(1);
+    else if (branch.slice(0, 2) === './') branch = branch.slice(2);
+    else if (branch.charAt(0) !== '*') {
+      // 非 / 开头的相对 XPath 只允许单步 tag 或 *。
+    }
+    var depth = 0, quote = 0, slash = -1;
+    for (var i = 0; i < branch.length; i++) {
+      var c = branch.charAt(i);
+      if (quote) {
+        if (c === quote) quote = 0;
+        continue;
+      }
+      if (c === '\'' || c === '"') { quote = c; continue; }
+      if (c === '[') { depth++; continue; }
+      if (c === ']') { if (depth > 0) depth--; continue; }
+      if (c === '/' && depth === 0) { slash = i; break; }
+    }
+    if (slash >= 0) return false;
+    var tag = branch, rest = '';
+    var p = branch.indexOf('[');
+    if (p >= 0) {
+      tag = branch.slice(0, p);
+      rest = branch.slice(p);
+    }
+    tag = closedXPathTrim(tag);
+    if (tag !== '*' && String(el.localName || el.tagName || '').toLowerCase() !== tag.toLowerCase()) {
+      return false;
+    }
+    var preds = [];
+    var pos = 0;
+    while (pos < rest.length) {
+      while (pos < rest.length && /\s/.test(rest.charAt(pos))) pos++;
+      if (pos >= rest.length) break;
+      if (rest.charAt(pos) !== '[') return false;
+      var start = ++pos, d = 1, q = 0;
+      for (; pos < rest.length; pos++) {
+        var ch = rest.charAt(pos);
+        if (q) {
+          if (ch === q) q = 0;
+          continue;
+        }
+        if (ch === '\'' || ch === '"') { q = ch; continue; }
+        if (ch === '[') d++;
+        else if (ch === ']') {
+          d--;
+          if (d === 0) break;
+        }
+      }
+      if (d !== 0) return false;
+      preds.push(rest.slice(start, pos));
+      pos++;
+    }
+    var numeric = /^[0-9]+$/;
+    for (var ni = 0; ni < preds.length; ni++) {
+      var ptrim = closedXPathTrim(preds[ni]);
+      if (!numeric.test(ptrim)) continue;
+      // 位置谓词只支持单步且作为唯一谓词，避免近似实现误判复合谓词。
+      if (preds.length !== 1) return false;
+      return closedXPathPosition(el, parseInt(ptrim, 10), tag === '*');
+    }
+    for (var pi = 0; pi < preds.length; pi++) {
+      if (!closedXPathPredicate(el, preds[pi])) return false;
+    }
+    return true;
+  }
+
+  function closedXPathMatches(el, expr) {
+    var branches = closedXPathSplit(String(expr || ''), '|');
+    for (var i = 0; i < branches.length; i++) {
+      if (closedXPathBranch(el, branches[i])) return true;
+    }
+    return false;
+  }
+  function matchesClosedSpec(el, spec) {
+    var kind = String(spec.kind || 'css');
+    var value = String(spec.value || '');
+    if (kind === 'css') {
+      try { return !!(el.matches && el.matches(value)); } catch (e) { return false; }
+    }
+    if (kind === 'xpath') {
+      var root = el.getRootNode ? el.getRootNode() : null;
+      if (!root) return false;
+      var got = xpathMatches(root, value);
+      for (var i = 0; i < got.length; i++) if (got[i] === el) return true;
+      return closedXPathMatches(el, value);
+    }
+    var want = lower(value);
+    if (kind === 'text') {
+      return compact(textOf(el)).indexOf(compact(value)) >= 0;
+    }
+    if (kind === 'role') {
+      if (implicitRole(el) !== lower(spec.role)) return false;
+      if (spec.name && lower(closedAccessibleName(el)) !== lower(spec.name)) return false;
+      return true;
+    }
+    if (kind === 'label') {
+      var ltag = (el.tagName || '').toLowerCase();
+      if (ltag !== 'input' && ltag !== 'select' && ltag !== 'textarea' &&
+          String(el.getAttribute('contenteditable') || '').toLowerCase() !== 'true') return false;
+      return lower(closedLabelName(el)).indexOf(want) >= 0;
+    }
+    if (kind === 'placeholder') return lower(el.getAttribute('placeholder') || '').indexOf(want) >= 0;
+    if (kind === 'alt') return lower(el.getAttribute('alt') || '').indexOf(want) >= 0;
+    if (kind === 'title') return lower(el.getAttribute('title') || '').indexOf(want) >= 0;
+    if (kind === 'testid') return lower(el.getAttribute('data-testid') || '') === want;
+    return false;
+  }
+
+  // text= 的 deepest 语义：候选有匹配后代时，它不能作为最终目标。
+  function closedHasTextDescendant(el, value) {
+    var want = compact(value);
+    var roots = rootsOf(el);
+    for (var i = 0; i < roots.length; i++) {
+      var kids;
+      try { kids = roots[i].querySelectorAll('*'); } catch (e) { kids = []; }
+      for (var j = 0; j < kids.length; j++) {
+        var child = kids[j];
+        if (child !== el && compact(textOf(child)).indexOf(want) >= 0) return true;
+      }
+    }
+    return false;
+  }
+
+  // closedCandidate 由 Go 端通过 Runtime.callFunctionOn 以候选元素为 this
+  // 调用；返回 info() 供句柄身份校验和后续 actionability 使用。
+  function closedCandidate(el, spec) {
+    if (!liveElement(el) || !inClosedRoot(el)) return { ok: false, matches: false };
+    var matched = false;
+    try { matched = matchesClosedSpec(el, spec); } catch (e) { matched = false; }
+    if (!matched) return { ok: true, matches: false };
+    if (String((spec || {}).kind || '') === 'text' &&
+        closedHasTextDescendant(el, String((spec || {}).value || ''))) {
+      return { ok: true, matches: false };
+    }
+    return { ok: true, matches: true, info: info(el, eventWindow(el), 0) };
+  }
   var MAX_STABLE_PATH_DEPTH = 64;
 
   function stableSelector(el) {
@@ -718,6 +1009,7 @@
     findAll: findAll,
     resolveElement: resolveElement,
     infoElement: infoElement,
+    closedCandidate: closedCandidate,
     scrollElementIntoView: scrollElementIntoView,
     scrollContainerElement: scrollContainerElement,
     centerElement: centerElement,
