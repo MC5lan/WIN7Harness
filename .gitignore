@@ -23,7 +23,7 @@ docs/*.png
 # è¿è¡Œæ—¶æ•°æ®ï¼ˆç»ä¸æäº¤ï¼‰
 sessions/
 snapshots/
-selftest/
+/selftest/
 attachments/
 updates/
 crash/
@@ -67,8 +67,9 @@ release/SHA256SUMS-*.txt
 #docs/pr
 /docs/pr
 
-# AI ¹¤×÷ÈÕÖ¾£¨²»Èë¿â£©
+# AI å·¥ä½œæ—¥å¿—ï¼ˆä¸å…¥åº“ï¼‰
 .workbuddy/
-# UI Ì½Õë±¨¸æ£¨±¾µØÁôÖ¤£¬²»Èë¿â£©
+# UI æ¢é’ˆæŠ¥å‘Šï¼ˆæœ¬åœ°ç•™è¯ï¼Œä¸å…¥åº“ï¼‰
 probe-run/
 /dist-rebuild/
+/tmp-*

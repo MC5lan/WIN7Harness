@@ -40,8 +40,6 @@ type browseInfoW struct {
 // browseInitDir 保留初始目录指针到回调结束，避免被 GC 提前回收。
 var browseInitDir *uint16
 
-func getModulePathDir() string { return "" }
-
 // BrowseForFolder 弹出系统文件夹选择框，返回绝对路径；用户取消时 ok 为 false。
 // initial 非空时尝试定位到该目录（由回调在初始化时发送 BFFM_SETSELECTION 实现）。
 func BrowseForFolder(owner HWND, title, initial string) (string, bool) {

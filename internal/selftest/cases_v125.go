@@ -85,7 +85,7 @@ func caseGoalLoop(e *env) (Status, string, string) {
 	if rep3 := empty.Run(); rep3.Stop != "no-plan" {
 		return StatusFail, "空计划时停止原因是 " + rep3.Stop, "应返回 no-plan"
 	}
-	return StatusPass, fmt.Sprintf("2 轮收敛达成 3 步；无进展 2 轮中止；空计划拒绝执行"), ""
+	return StatusPass, "2 轮收敛达成 3 步；无进展 2 轮中止；空计划拒绝执行", ""
 }
 
 // caseGitFlow git 提交与回滚：真建仓库、真提交、真回滚。
