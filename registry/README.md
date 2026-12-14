@@ -17,7 +17,11 @@ registry/
    ├─ example-echo-1.0.0.zip  # 示例插件包（提交；含 amd64+386 双架构和 run.cmd）
    ├─ pdf-tools-0.2.0.zip     # 官方 PDF 工具插件
    ├─ text-encode-0.1.0.zip   # 官方文本编码插件
-   └─ image-tools-0.1.0.zip   # 官方图片处理插件
+   ├─ image-tools-0.1.0.zip   # 官方图片处理插件
+   ├─ hash-verify-0.1.0.zip   # 官方 SHA256 清单插件
+   ├─ json-tools-0.1.0.zip    # 官方 JSON 工具插件
+   ├─ csv-tools-0.1.0.zip     # 官方 CSV 工具插件
+   └─ log-analyzer-0.1.0.zip  # 官方日志分析插件
 ```
 
 私钥只放在仓库外或被 `.gitignore` 忽略的 `keys/` 目录：
