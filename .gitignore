@@ -73,3 +73,4 @@ release/SHA256SUMS-*.txt
 probe-run/
 /dist-rebuild/
 /tmp-*
+plugins/*/plugin.sig.json
