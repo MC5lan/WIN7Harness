@@ -32,7 +32,7 @@ keys/
 └─ registry-example-author.key # 示例作者私钥，绝不提交
 ```
 
-> 本目录里的 `example-echo` 只是市场链路冒烟用例，不是生产插件。它用 `cmd.exe` 选择 amd64/386 两个内置 MCP 服务，所以同一个 ZIP 可在两种架构上安装。
+> 本目录里的 `example-echo` 只是市场链路冒烟用例，不是生产插件（已 yank，不再在市场中展示）。它用 `cmd.exe` 选择 amd64/386 两个内置 MCP 服务，所以同一个 ZIP 可在两种架构上安装。
 >
 > 当前公钥指纹：官方索引 `296bd9c246bfdbc9`，示例作者 `53a98e414547a526`。
 

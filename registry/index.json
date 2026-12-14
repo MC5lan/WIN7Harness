@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-14T15:11:15Z",
+  "generated_at": "2026-12-14T15:18:01Z",
   "plugins": [
     {
       "id": "csv-tools",
@@ -51,7 +51,8 @@
             "process.exec"
           ],
           "author_pubkey": "8KbwduGqByM75mXeOQvbzYSR0VM4JyAA4dyRMzaXO24=",
-          "published_at": "2026-12-10T12:08:45Z"
+          "published_at": "2026-12-10T12:08:45Z",
+          "yanked": true
         }
       ]
     },
