@@ -1,7 +1,7 @@
 ---
 id: SPEC-035
 title: 支持隔离 BrowserContext 的创建、列举与销毁
-status: draft
+status: in-progress
 priority: P1
 depends-on: [SPEC-034]
 source:

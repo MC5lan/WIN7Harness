@@ -197,15 +197,12 @@ func TestEngineContract(t *testing.T) {
 	if eng.Name() == "" {
 		t.Fatal("Name 不能为空")
 	}
-	ctx, err := eng.NewContext(context.Background(), core.ContextOptions{Locale: "zh-CN"})
+	ctx, err := eng.NewContext(context.Background(), core.ContextOptions{})
 	if err != nil {
 		t.Fatalf("NewContext: %v", err)
 	}
 	if len(eng.Contexts()) != 1 {
 		t.Fatalf("Contexts 数量异常：%d", len(eng.Contexts()))
-	}
-	if ctx.Options().Locale != "zh-CN" {
-		t.Fatal("ContextOptions 未保留")
 	}
 
 	page, err := ctx.NewPage(context.Background(), core.PageOptions{URL: "http://127.0.0.1/a"})
@@ -402,37 +399,36 @@ func TestRecorderConcurrentSafe(t *testing.T) {
 	}
 }
 
-// 上下文选项预留字段必须可被实现读取（M2/M5 依赖）。
+// 上下文选项的 M5 字段必须明确报 unsupported；Isolated 则原样保留。
 func TestContextOptionsSurface(t *testing.T) {
-	state := &core.StorageState{
-		Cookies: []core.Cookie{{Name: "sid", Value: "x", Domain: "127.0.0.1"}},
-		Origins: []core.OriginStorage{{Origin: "http://127.0.0.1", LocalStorage: []core.KeyValue{{Name: "k", Value: "v"}}}},
-	}
-	opt := core.ContextOptions{
-		StorageState: state,
-		Viewport:     &core.Viewport{Width: 1280, Height: 800, DeviceScaleFactor: 1},
-		Permissions:  []core.Permission{"geolocation"},
-		Locale:       "zh-CN",
-		TimezoneID:   "Asia/Shanghai",
-	}
 	eng, _ := newEngine(t, core.EngineOptions{})
 	defer eng.Close(context.Background())
-	ctx, err := eng.NewContext(context.Background(), opt)
+
+	state := &core.StorageState{Cookies: []core.Cookie{{Name: "sid", Value: "x"}}}
+	cases := []struct {
+		name string
+		opt  core.ContextOptions
+	}{
+		{"StorageState", core.ContextOptions{StorageState: state}},
+		{"Viewport", core.ContextOptions{Viewport: &core.Viewport{Width: 1280, Height: 800}}},
+		{"Permissions", core.ContextOptions{Permissions: []core.Permission{"geolocation"}}},
+		{"Locale", core.ContextOptions{Locale: "zh-CN"}},
+		{"TimezoneID", core.ContextOptions{TimezoneID: "Asia/Shanghai"}},
+	}
+	for _, tc := range cases {
+		if _, err := eng.NewContext(context.Background(), tc.opt); err == nil {
+			t.Fatalf("%s 应返回 unsupported_capability", tc.name)
+		} else if !core.IsCode(err, core.CodeUnsupported) {
+			t.Fatalf("%s 错误码应为 unsupported_capability，实际 %v", tc.name, err)
+		}
+	}
+
+	ctx, err := eng.NewContext(context.Background(), core.ContextOptions{Isolated: true})
 	if err != nil {
-		t.Fatalf("NewContext: %v", err)
+		t.Fatalf("Isolated NewContext: %v", err)
 	}
-	got := ctx.Options()
-	if got.StorageState == nil || len(got.StorageState.Cookies) != 1 {
-		t.Fatal("StorageState 未保留")
-	}
-	if got.Viewport == nil || got.Viewport.Width != 1280 {
-		t.Fatal("Viewport 未保留")
-	}
-	if len(got.Permissions) != 1 || got.Permissions[0] != "geolocation" {
-		t.Fatal("Permissions 未保留")
-	}
-	if got.TimezoneID != "Asia/Shanghai" {
-		t.Fatal("TimezoneID 未保留")
+	if !ctx.Options().Isolated {
+		t.Fatal("Options 未保留 Isolated")
 	}
 }
 

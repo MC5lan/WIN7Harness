@@ -1,6 +1,6 @@
 # 浏览器核心 Spec 索引 / Browser Core Spec Index
 
-状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）；SPEC-028 仍为 draft（2026-12-13 已拆分：AC-1 的 30 fixture 与 AC-4 旧工具回归已由 SPEC-033 承接并完成，SPEC-028 对应 AC 已勾选；AC-2 flake 与 AC-3 P95 基线延至传输层定稿后重测）；M2 已拆票（SPEC-033、SPEC-034 done，SPEC-035…041 draft）；M3–M7 待拆解**
+状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）；SPEC-028 仍为 draft（2026-12-13 已拆分：AC-1 的 30 fixture 与 AC-4 旧工具回归已由 SPEC-033 承接并完成，SPEC-028 对应 AC 已勾选；AC-2 flake 与 AC-3 P95 基线延至传输层定稿后重测）；M2 已拆票（SPEC-033、SPEC-034 done，SPEC-035 in-progress，SPEC-036…041 draft）；M3–M7 待拆解**
 需求来源：[../browser-core-requirements.md](../browser-core-requirements.md)
 实施路径：[../browser-core-implementation-path.md](../browser-core-implementation-path.md)
 决策记录：[../browser-core-decisions.md](../browser-core-decisions.md)
@@ -29,7 +29,7 @@
 | SPEC-028 | 交付 30 个 fixture 场景与性能基线 | draft（AC-1/AC-4 由 SPEC-033 完成） | P1 | 021…027 | FR-1.1/1.20；NFR-1/2/5 | [SPEC-028](SPEC-028-fixture-suite-perf-baseline.md) |
 | SPEC-033 | 交付 30 个 fixture 与旧工具回归网，作为 M2 开工资格 | done | P1 | 021…027 | SPEC-028 AC-1/AC-4；FR-1.20；NFR-5 | [SPEC-033](SPEC-033-m2-baseline-fixture-net.md) |
 | SPEC-034 | 建立 browser 级 CDP 会话路由 | done | P1 | 033 | FR-2.2（M2-04/05）；NFR-8 | [SPEC-034](SPEC-034-browser-level-session-routing.md) |
-| SPEC-035 | 支持隔离 BrowserContext 的创建、列举与销毁 | draft | P1 | 034 | FR-2.1（M2-01..03/14）；NFR-9 | [SPEC-035](SPEC-035-isolated-browser-context.md) |
+| SPEC-035 | 支持隔离 BrowserContext 的创建、列举与销毁 | in-progress | P1 | 034 | FR-2.1（M2-01..03/14）；NFR-9 | [SPEC-035](SPEC-035-isolated-browser-context.md) |
 | SPEC-036 | 支持 frame tree、OOPIF 纳管与每 frame isolated world | draft | P1 | 035 | FR-2.2（M2-06/07）、FR-2.3（M2-08/09） | [SPEC-036](SPEC-036-frame-tree-oopif-isolated-world.md) |
 | SPEC-037 | 管理元素句柄生命周期并在失效后重试 | draft | P1 | 036 | FR-2.3（M2-12/13） | [SPEC-037](SPEC-037-element-handle-lifecycle.md) |
 | SPEC-038 | 支持 closed shadow root 内元素定位 | draft | P1 | 036, 037 | FR-2.4（M2-11） | [SPEC-038](SPEC-038-closed-shadow-root.md) |
