@@ -27,6 +27,7 @@
 > **Status: v3.7.0, actively maintained.** Chinese is the primary documentation language; this file is the English entry point.
 > **MIT licensed**; commercial support: [COMMERCIAL.md](COMMERCIAL.md).
 > Runs on Win7 SP1 x64 (native and WOW64) and Windows 10/11; native 32-bit Win7 is outside the validation baseline. See [compatibility](docs/COMPATIBILITY.md).
+> **Security**: Windows 7 and Go 1.20 no longer receive upstream security updates. Run high-risk workloads in an isolated VM or under a dedicated low-privilege user; see [SECURITY.md](SECURITY.md) and [known limitations](docs/known-limitations.md).
 
 ---
 

@@ -29,6 +29,7 @@
 > **项目状态：v3.7.0，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
 > 使用 **MIT License**，可个人/商业使用、修改与私有部署；商业支持见 [COMMERCIAL.md](COMMERCIAL.md)。
 > 支持 Win7 SP1 x64 原生与 WOW64、Windows 10/11；原生 32 位 Win7 不在验证基线内。详见 [兼容性](docs/COMPATIBILITY.md)。
+> **安全**：Win7 与 Go 1.20 均已停止上游安全更新，高风险环境请使用隔离 VM / 低权限用户；见 [SECURITY.md](SECURITY.md) 与 [已知限制](docs/known-limitations.md)。
 
 ---
 
