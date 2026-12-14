@@ -76,3 +76,4 @@ probe-run/
 
 #chace
 /.gocache/
+plugins/*/plugin.sig.json
