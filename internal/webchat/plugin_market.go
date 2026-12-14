@@ -96,6 +96,10 @@ func (b *Backend) pluginMarketView(idx *plugin.Index, st plugin.IndexStatus, war
 				item["permission_details"] = plugin.PermissionInfos(any.Permissions)
 				item["dependency_summary"] = dependencySummary(any.Dependencies)
 			}
+			// 全部版本都被 yank 的插件不再出现在市场里。
+			if selected.Version == "" {
+				continue
+			}
 			item["compatible"] = compatible
 			if selected.Version != "" {
 				root := &plugin.Manifest{ID: p.ID, Version: selected.Version, Dependencies: selected.Dependencies}
