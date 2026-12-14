@@ -1,5 +1,0 @@
-./launch.go
-./launch_windows.go
-./resolve.go
-./launch_test.go
-./resolve_test.go

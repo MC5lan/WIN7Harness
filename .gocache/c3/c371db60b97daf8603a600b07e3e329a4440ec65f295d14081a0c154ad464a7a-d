@@ -1,8 +1,0 @@
-./context.go
-./engine.go
-./errors.go
-./frame.go
-./locator.go
-./obs.go
-./page.go
-./surface.go

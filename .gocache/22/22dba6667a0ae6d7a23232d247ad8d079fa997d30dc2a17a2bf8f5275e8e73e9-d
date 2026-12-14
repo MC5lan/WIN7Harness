@@ -1,5 +1,0 @@
-./checkpoint.go
-./journal.go
-./sessindex.go
-./sessiter.go
-./snapshot.go

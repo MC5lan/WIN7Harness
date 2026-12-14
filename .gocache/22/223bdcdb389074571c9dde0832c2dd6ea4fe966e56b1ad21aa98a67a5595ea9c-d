@@ -1,9 +1,0 @@
-./convfork.go
-./datatable.go
-./env.go
-./fold.go
-./human.go
-./incremental.go
-./metrics.go
-./ooxml.go
-./xlsx.go

@@ -1,6 +1,0 @@
-./export.go
-./format.go
-./import.go
-./module.go
-./reloc.go
-./util.go
