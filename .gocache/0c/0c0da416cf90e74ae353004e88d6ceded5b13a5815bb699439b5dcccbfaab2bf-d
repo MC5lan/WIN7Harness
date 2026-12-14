@@ -1,0 +1,5 @@
+./catalog.go
+./client.go
+./proc_windows.go
+./register.go
+./remote.go

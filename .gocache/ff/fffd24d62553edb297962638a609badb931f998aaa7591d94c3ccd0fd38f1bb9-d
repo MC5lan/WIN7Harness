@@ -1,0 +1,9 @@
+./allowlist.go
+./cdp.go
+./core_adapter.go
+./host_windows.go
+./manager.go
+./manager_windows.go
+./snapshot.go
+./ws.go
+./ws_bridge.go

@@ -56,7 +56,20 @@ type EngineOptions struct {
 	ArtifactsDir string
 	// ArtifactsRetentionDays 是失败产物保留天数；0 等价默认 3 天，负数表示不自动清理。
 	ArtifactsRetentionDays int
+	// MaxContexts 是同时存活的 Context 上限；0 等价默认 4。
+	MaxContexts int
+	// MaxPagesPerContext 是单个 Context 的页面上限；0 等价默认 8。
+	MaxPagesPerContext int
+	// ContextIdleTimeout 是空 Context 的空闲回收时长；0 等价默认 10 分钟。
+	ContextIdleTimeout time.Duration
 }
+
+// Context 资源上限默认值（SPEC-035）。
+const (
+	DefaultMaxContexts        = 4
+	DefaultMaxPagesPerContext = 8
+	DefaultContextIdleTimeout = 10 * time.Minute
+)
 
 // Normalize 补齐默认值。
 func (o EngineOptions) Normalize() EngineOptions {
@@ -66,6 +79,15 @@ func (o EngineOptions) Normalize() EngineOptions {
 	}
 	if o.ArtifactsRetentionDays == 0 {
 		o.ArtifactsRetentionDays = 3
+	}
+	if o.MaxContexts <= 0 {
+		o.MaxContexts = DefaultMaxContexts
+	}
+	if o.MaxPagesPerContext <= 0 {
+		o.MaxPagesPerContext = DefaultMaxPagesPerContext
+	}
+	if o.ContextIdleTimeout <= 0 {
+		o.ContextIdleTimeout = DefaultContextIdleTimeout
 	}
 	return o
 }

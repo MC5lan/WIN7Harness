@@ -24,6 +24,24 @@ func (c *Conn) CreateBrowserContext(ctx context.Context) (BrowserContext, error)
 	return result, err
 }
 
+// BrowserContexts 返回当前存活的浏览器上下文 ID（含持久默认上下文）。
+func (c *Conn) BrowserContexts(ctx context.Context) ([]string, error) {
+	var result struct {
+		BrowserContextIDs []string `json:"browserContextIds"`
+	}
+	if err := c.Call(ctx, "Target.getBrowserContexts", map[string]interface{}{}, &result); err != nil {
+		return nil, err
+	}
+	return result.BrowserContextIDs, nil
+}
+
+// DisposeBrowserContext 销毁一个临时浏览器上下文及其下所有目标。
+func (c *Conn) DisposeBrowserContext(ctx context.Context, browserContextID string) error {
+	return c.Call(ctx, "Target.disposeBrowserContext", map[string]interface{}{
+		"browserContextId": browserContextID,
+	}, nil)
+}
+
 func (c *Conn) CreateTarget(ctx context.Context, url string, browserContextID string) (TargetInfo, error) {
 	params := map[string]interface{}{"url": url}
 	if browserContextID != "" {

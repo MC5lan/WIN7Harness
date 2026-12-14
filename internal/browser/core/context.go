@@ -17,6 +17,9 @@ type ContextOptions struct {
 	Locale string
 	// TimezoneID 形如 "Asia/Shanghai"；空串表示引擎默认。
 	TimezoneID string
+	// Isolated 为 true 时创建临时隔离 Context（Target.createBrowserContext）。
+	// 零值表示默认持久 Context，复用引擎的 user-data-dir（登录窗口场景）。
+	Isolated bool
 }
 
 // Viewport 是设备仿真参数（M5 实现）。

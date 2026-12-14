@@ -48,6 +48,7 @@ type Page struct {
 	title       string
 	closed      bool
 	reason      string
+	onClose     func()
 	handlers    map[string][]core.EventHandler
 	dialogFn    func(DialogInfo) DialogDecision
 	lastStatus  int
@@ -398,10 +399,25 @@ func (p *Page) markClosed(reason string) {
 		p.mu.Lock()
 		p.closed = true
 		p.reason = reason
+		onClose := p.onClose
 		p.mu.Unlock()
 		close(p.done)
 		_ = p.conn.Close()
+		if onClose != nil {
+			onClose()
+		}
 	})
+}
+
+// setOnClose 注册关闭回调；若页面已经关闭，立即补调一次。
+func (p *Page) setOnClose(fn func()) {
+	p.mu.Lock()
+	p.onClose = fn
+	closed := p.closed
+	p.mu.Unlock()
+	if closed && fn != nil {
+		fn()
+	}
 }
 
 func (p *Page) detach(ctx context.Context) error {

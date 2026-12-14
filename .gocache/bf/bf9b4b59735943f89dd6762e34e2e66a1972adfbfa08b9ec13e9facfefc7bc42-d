@@ -1,0 +1,15 @@
+./cli.go
+./deps.go
+./deps_plan.go
+./errors.go
+./index.go
+./install.go
+./lifecycle.go
+./manifest.go
+./paths.go
+./permissions.go
+./preview.go
+./runtime.go
+./semver.go
+./upgrade.go
+./verify.go

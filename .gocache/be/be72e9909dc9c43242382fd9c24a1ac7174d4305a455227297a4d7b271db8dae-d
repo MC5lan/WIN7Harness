@@ -1,0 +1,4 @@
+./hacks_windows.go
+./loader_windows.go
+./machine_windows.go
+./nativearch_amd64.go

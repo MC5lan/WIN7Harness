@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	pwcore "win7harness/internal/browser/core"
@@ -44,6 +45,11 @@ func (c coreConn) InstallGuard(policy func() (string, bool, []string), onBlocked
 type managerTransport struct {
 	mgr     *Manager
 	baseURL string
+
+	// ctxMu 保护浏览器级连接（Target.createBrowserContext 等只能在 browser 端点调用）。
+	// 页面级 m.conn 不能执行这些命令，因此按需懒加载一条独立连接。
+	ctxMu   sync.Mutex
+	ctxConn *CDPConn
 }
 
 func (t *managerTransport) Targets(ctx context.Context) ([]page.Target, error) {
@@ -147,6 +153,137 @@ func (t *managerTransport) NewTarget(ctx context.Context, rawURL string) (page.T
 		return page.Target{}, errors.New("CDP 新目标缺少 id/webSocketDebuggerUrl")
 	}
 	return page.Target{ID: ti.ID, Type: ti.Type, Title: ti.Title, URL: ti.URL, WSUrl: ti.WebSocketDebuggerURL}, nil
+}
+
+// browserConn 返回浏览器级 CDP 连接；页面级连接无法执行 Target 的
+// BrowserContext 管理命令。
+func (t *managerTransport) browserConn(ctx context.Context) (*CDPConn, error) {
+	t.ctxMu.Lock()
+	defer t.ctxMu.Unlock()
+	if t.ctxConn != nil && t.ctxConn.Alive() {
+		return t.ctxConn, nil
+	}
+	if t.ctxConn != nil {
+		_ = t.ctxConn.Close()
+		t.ctxConn = nil
+	}
+	version, err := DiscoverVersion(ctx, t.baseURL)
+	if err != nil {
+		return nil, fmt.Errorf("查询 CDP /json/version 失败: %w", err)
+	}
+	if version.WebSocketDebuggerURL == "" {
+		return nil, errors.New("CDP /json/version 未返回 webSocketDebuggerUrl")
+	}
+	conn, err := DialCDP(ctx, version.WebSocketDebuggerURL)
+	if err != nil {
+		return nil, fmt.Errorf("连接浏览器级 CDP 失败: %w", err)
+	}
+	t.ctxConn = conn
+	return conn, nil
+}
+
+func (t *managerTransport) CreateBrowserContext(ctx context.Context) (string, error) {
+	conn, err := t.browserConn(ctx)
+	if err != nil {
+		return "", err
+	}
+	var result struct {
+		BrowserContextID string `json:"browserContextId"`
+	}
+	if err := conn.Call(ctx, "Target.createBrowserContext", map[string]interface{}{}, &result); err != nil {
+		return "", err
+	}
+	if result.BrowserContextID == "" {
+		return "", errors.New("Target.createBrowserContext 未返回 browserContextId")
+	}
+	return result.BrowserContextID, nil
+}
+
+func (t *managerTransport) BrowserContexts(ctx context.Context) ([]string, error) {
+	conn, err := t.browserConn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var result struct {
+		BrowserContextIDs []string `json:"browserContextIds"`
+	}
+	if err := conn.Call(ctx, "Target.getBrowserContexts", map[string]interface{}{}, &result); err != nil {
+		return nil, err
+	}
+	return result.BrowserContextIDs, nil
+}
+
+func (t *managerTransport) DisposeBrowserContext(ctx context.Context, id string) error {
+	conn, err := t.browserConn(ctx)
+	if err != nil {
+		return err
+	}
+	return conn.Call(ctx, "Target.disposeBrowserContext", map[string]interface{}{
+		"browserContextId": id,
+	}, nil)
+}
+
+// NewTargetIn 在指定 Context 中创建页面；contextID 为空时走默认持久 Context。
+func (t *managerTransport) NewTargetIn(ctx context.Context, rawURL, contextID string) (page.Target, error) {
+	if rawURL == "" {
+		rawURL = "about:blank"
+	}
+	if contextID == "" {
+		return t.NewTarget(ctx, rawURL)
+	}
+	conn, err := t.browserConn(ctx)
+	if err != nil {
+		return page.Target{}, err
+	}
+	params := map[string]interface{}{
+		"url":              rawURL,
+		"browserContextId": contextID,
+	}
+	var result struct {
+		TargetID string `json:"targetId"`
+	}
+	if err := conn.Call(ctx, "Target.createTarget", params, &result); err != nil {
+		return page.Target{}, err
+	}
+	if result.TargetID == "" {
+		return page.Target{}, errors.New("Target.createTarget 未返回 targetId")
+	}
+	return t.waitTarget(ctx, result.TargetID)
+}
+
+// waitTarget 轮询 /json/list，等待新目标拿到 webSocketDebuggerUrl。
+func (t *managerTransport) waitTarget(ctx context.Context, id string) (page.Target, error) {
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		list, err := DiscoverTargets(ctx, t.baseURL)
+		if err == nil {
+			for _, ti := range list {
+				if ti.ID == id && ti.WebSocketDebuggerURL != "" {
+					return page.Target{ID: ti.ID, Type: ti.Type, Title: ti.Title, URL: ti.URL, WSUrl: ti.WebSocketDebuggerURL}, nil
+				}
+			}
+		}
+		if time.Now().After(deadline) {
+			return page.Target{}, fmt.Errorf("等待新目标 %s 的 webSocketDebuggerUrl 超时", id)
+		}
+		select {
+		case <-ctx.Done():
+			return page.Target{}, ctx.Err()
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
+}
+
+// Close 释放浏览器级连接；页面连接归 Engine 管理。
+func (t *managerTransport) Close() error {
+	t.ctxMu.Lock()
+	conn := t.ctxConn
+	t.ctxConn = nil
+	t.ctxMu.Unlock()
+	if conn != nil {
+		return conn.Close()
+	}
+	return nil
 }
 
 func (t *managerTransport) CloseTarget(ctx context.Context, id string) error {
