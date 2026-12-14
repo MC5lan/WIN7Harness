@@ -11,9 +11,11 @@ registry/
 ├─ trust/
 │  ├─ index.pub               # 官方索引公钥（提交）
 │  ├─ index.keys              # official=BASE64，供 plugincheck 使用（提交）
-│  └─ example-author.pub      # 示例插件作者公钥（提交）
+│  ├─ example-author.pub      # 示例插件作者公钥（提交）
+│  └─ official-author.pub     # 官方插件作者公钥（提交）
 └─ plugins/
-   └─ example-echo-1.0.0.zip  # 示例插件包（提交；含 amd64+386 双架构和 run.cmd）
+   ├─ example-echo-1.0.0.zip  # 示例插件包（提交；含 amd64+386 双架构和 run.cmd）
+   └─ pdf-tools-0.2.0.zip     # 官方 PDF 工具插件
 ```
 
 私钥只放在仓库外或被 `.gitignore` 忽略的 `keys/` 目录：
