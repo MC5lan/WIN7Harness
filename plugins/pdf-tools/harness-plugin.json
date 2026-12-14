@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "pdf-tools",
   "name": "PDF Tools",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api_version": 1,
   "min_app_version": "3.7.0",
   "description": "合并 / 拆分 / 压缩 / 读取 PDF（纯 Go，无外部运行时）",

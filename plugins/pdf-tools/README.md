@@ -10,6 +10,11 @@
 | `pdf_merge` | `inputs[]`、`output`、`divider?` | 按顺序合并多个 PDF |
 | `pdf_split` | `input`、`pages?`（如 `1-3,5`）、`span?`、`output_dir?` | 按页范围抽取，或每 N 页拆一份 |
 | `pdf_compress` | `input`、`output`、`validate_first?` | 优化 / 压缩体积 |
+| `pdf_rotate` | `input`、`output`、`rotation?`、`pages?` | 旋转页面（90/180/270） |
+| `pdf_extract_images` | `input`、`output_dir?`、`pages?` | 导出文档内图片 |
+| `pdf_encrypt` | `input`、`output`、`user_password`、`owner_password?`、`aes?` | 加密（AES-256） |
+| `pdf_decrypt` | `input`、`output`、`password?` | 解密 |
+| `pdf_pages` | `input`、`output`、`remove?`、`order?` | 删除页面或按新顺序重排 |
 
 安全限制：只接受 `.pdf` 扩展名；单个输入 ≤ 256 MB；合并 ≤ 64 个文件；输出不允许覆盖输入文件。
 

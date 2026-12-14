@@ -153,6 +153,75 @@ func toolDefs() []map[string]interface{} {
 				"required": []string{"input", "output"},
 			},
 		},
+		{
+			"name":        "pdf_rotate",
+			"description": "旋转页面（90 / 180 / 270 度），输出到新文件。",
+			"inputSchema": map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"input":    str,
+					"output":   str,
+					"rotation": map[string]string{"type": "integer", "description": "旋转角度：90 / 180 / 270，默认 90"},
+					"pages":    map[string]string{"type": "string", "description": "页范围，如 1-3,5；留空为全部页"},
+				},
+				"required": []string{"input", "output"},
+			},
+		},
+		{
+			"name":        "pdf_extract_images",
+			"description": "把 PDF 里的图片导出到目录。",
+			"inputSchema": map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"input":      str,
+					"output_dir": map[string]string{"type": "string", "description": "输出目录，默认与输入同目录下的 images"},
+					"pages":      map[string]string{"type": "string", "description": "页范围，如 1-3,5；留空为全部页"},
+				},
+				"required": []string{"input"},
+			},
+		},
+		{
+			"name":        "pdf_encrypt",
+			"description": "用密码加密 PDF（AES-256）。",
+			"inputSchema": map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"input":          str,
+					"output":         str,
+					"user_password":  map[string]string{"type": "string", "description": "打开文档需要的密码"},
+					"owner_password": map[string]string{"type": "string", "description": "权限密码，可留空"},
+					"aes":            map[string]string{"type": "boolean", "description": "是否使用 AES，默认 true"},
+				},
+				"required": []string{"input", "output", "user_password"},
+			},
+		},
+		{
+			"name":        "pdf_decrypt",
+			"description": "解密 PDF，输出无密码版本。",
+			"inputSchema": map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"input":    str,
+					"output":   str,
+					"password": map[string]string{"type": "string", "description": "用户密码，无密码文档可留空"},
+				},
+				"required": []string{"input", "output"},
+			},
+		},
+		{
+			"name":        "pdf_pages",
+			"description": "删除页面或按新顺序重排页面。order 优先于 remove。",
+			"inputSchema": map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"input":  str,
+					"output": str,
+					"remove": map[string]string{"type": "string", "description": "要删除的页范围，如 1-3,5"},
+					"order":  map[string]string{"type": "string", "description": "新的页顺序，如 3,1,2 或 2-4,1"},
+				},
+				"required": []string{"input", "output"},
+			},
+		},
 	}
 }
 
@@ -181,6 +250,16 @@ func callTool(req request) (resp *response) {
 		out, err = pdfSplit(params.Arguments)
 	case "pdf_compress":
 		out, err = pdfCompress(params.Arguments)
+	case "pdf_rotate":
+		out, err = pdfRotate(params.Arguments)
+	case "pdf_extract_images":
+		out, err = pdfExtractImages(params.Arguments)
+	case "pdf_encrypt":
+		out, err = pdfEncrypt(params.Arguments)
+	case "pdf_decrypt":
+		out, err = pdfDecrypt(params.Arguments)
+	case "pdf_pages":
+		out, err = pdfPages(params.Arguments)
 	default:
 		return rpcFail(req, -32601, "unknown tool: "+params.Name)
 	}
@@ -322,6 +401,129 @@ func pdfCompress(a map[string]interface{}) (string, error) {
 	return fmt.Sprintf("已压缩 → %s（%s → %s）", out, humanSize(before.Size()), humanSize(after.Size())), nil
 }
 
+// inOutPDF 解析输入/输出路径：输入必须存在，输出不得覆盖输入，并自动建输出目录。
+func inOutPDF(a map[string]interface{}) (string, string, error) {
+	in, err := absPDF(argString(a, "input"), true)
+	if err != nil {
+		return "", "", err
+	}
+	out, err := absPDF(argString(a, "output"), false)
+	if err != nil {
+		return "", "", err
+	}
+	if strings.EqualFold(in, out) {
+		return "", "", errors.New("输出文件不能覆盖输入文件")
+	}
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		return "", "", err
+	}
+	return in, out, nil
+}
+
+func pdfRotate(a map[string]interface{}) (string, error) {
+	in, out, err := inOutPDF(a)
+	if err != nil {
+		return "", err
+	}
+	rot := argInt(a, "rotation", 90)
+	if rot%90 != 0 || rot == 0 {
+		return "", errors.New("rotation 必须是 90 的倍数（如 90 / 180 / 270）")
+	}
+	var sel []string
+	if pages := argString(a, "pages"); pages != "" {
+		sel = splitPageSelection(pages)
+	}
+	if err := api.RotateFile(in, out, rot, sel, model.NewDefaultConfiguration()); err != nil {
+		return "", fmt.Errorf("旋转失败：%v", err)
+	}
+	return fmt.Sprintf("已旋转 %d° → %s", rot, out), nil
+}
+
+func pdfExtractImages(a map[string]interface{}) (string, error) {
+	in, err := absPDF(argString(a, "input"), true)
+	if err != nil {
+		return "", err
+	}
+	outDir := strings.TrimSpace(argString(a, "output_dir"))
+	if outDir == "" {
+		outDir = filepath.Join(filepath.Dir(in), "images")
+	}
+	absOut, err := filepath.Abs(outDir)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(absOut, 0o755); err != nil {
+		return "", err
+	}
+	var sel []string
+	if pages := argString(a, "pages"); pages != "" {
+		sel = splitPageSelection(pages)
+	}
+	if err := api.ExtractImagesFile(in, absOut, sel, model.NewDefaultConfiguration()); err != nil {
+		return "", fmt.Errorf("导出图片失败（文档里可能没有图片）：%v", err)
+	}
+	return "已导出图片 → " + absOut, nil
+}
+
+func pdfEncrypt(a map[string]interface{}) (string, error) {
+	in, out, err := inOutPDF(a)
+	if err != nil {
+		return "", err
+	}
+	upw := argString(a, "user_password")
+	if upw == "" {
+		return "", errors.New("user_password 不能为空")
+	}
+	conf := model.NewDefaultConfiguration()
+	conf.UserPW = upw
+	conf.OwnerPW = argString(a, "owner_password")
+	if conf.OwnerPW == "" {
+		// pdfcpu 要求 owner 密码；未提供时与用户密码一致（权限为全部允许）。
+		conf.OwnerPW = upw
+	}
+	conf.EncryptUsingAES = argBoolDef(a, "aes", true)
+	conf.EncryptKeyLength = 256
+	conf.Permissions = model.PermissionsAll
+	if err := api.EncryptFile(in, out, conf); err != nil {
+		return "", fmt.Errorf("加密失败：%v", err)
+	}
+	return "已加密 → " + out + "（打开时需要用户密码）", nil
+}
+
+func pdfDecrypt(a map[string]interface{}) (string, error) {
+	in, out, err := inOutPDF(a)
+	if err != nil {
+		return "", err
+	}
+	conf := model.NewDefaultConfiguration()
+	conf.UserPW = argString(a, "password")
+	if err := api.DecryptFile(in, out, conf); err != nil {
+		return "", fmt.Errorf("解密失败（密码不对或文档未加密？）：%v", err)
+	}
+	return "已解密 → " + out, nil
+}
+
+func pdfPages(a map[string]interface{}) (string, error) {
+	in, out, err := inOutPDF(a)
+	if err != nil {
+		return "", err
+	}
+	conf := model.NewDefaultConfiguration()
+	if order := argString(a, "order"); order != "" {
+		if err := api.CollectFile(in, out, splitPageSelection(order), conf); err != nil {
+			return "", fmt.Errorf("重排失败：%v", err)
+		}
+		return fmt.Sprintf("已按 %s 重排 → %s", order, out), nil
+	}
+	if remove := argString(a, "remove"); remove != "" {
+		if err := api.RemovePagesFile(in, out, splitPageSelection(remove), conf); err != nil {
+			return "", fmt.Errorf("删除页面失败：%v", err)
+		}
+		return fmt.Sprintf("已删除页 %s → %s", remove, out), nil
+	}
+	return "", errors.New("order 或 remove 至少填一个")
+}
+
 func splitPageSelection(s string) []string {
 	var out []string
 	for _, part := range strings.Split(s, ",") {
@@ -370,6 +572,14 @@ func argString(a map[string]interface{}, key string) string {
 
 func argBool(a map[string]interface{}, key string) bool {
 	v, _ := a[key].(bool)
+	return v
+}
+
+func argBoolDef(a map[string]interface{}, key string, def bool) bool {
+	v, ok := a[key].(bool)
+	if !ok {
+		return def
+	}
 	return v
 }
 
