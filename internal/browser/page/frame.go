@@ -41,6 +41,16 @@ type frameSession struct {
 	ready  bool // Protected by frameRegistry.mu.
 }
 
+func (s *frameSession) sessionKey() string {
+	if s == nil {
+		return ""
+	}
+	if s.id != "" {
+		return s.id
+	}
+	return s.root
+}
+
 type frameRegistry struct {
 	mu       sync.Mutex
 	root     *frameSession
@@ -51,8 +61,14 @@ type frameRegistry struct {
 }
 
 func newFrameRegistry(id string, conn Conn) *frameRegistry {
+	sessionID := id
+	if provider, ok := conn.(interface{ ID() string }); ok {
+		if got := provider.ID(); got != "" {
+			sessionID = got
+		}
+	}
 	return &frameRegistry{
-		root:     &frameSession{conn: conn, root: id},
+		root:     &frameSession{conn: conn, id: sessionID, root: id},
 		frames:   make(map[string]*frameState),
 		sessions: make(map[string]*frameSession),
 	}
@@ -63,6 +79,11 @@ func initFrameSession(ctx context.Context, s *frameSession) (frameTree, error) {
 		Tree frameTree `json:"frameTree"`
 	}
 	if err := s.conn.Call(ctx, "Page.enable", nil, nil); err != nil {
+		return res.Tree, err
+	}
+	// Runtime.enable 是 SPEC-037 句柄失效事件的前置；子 OOPIF session
+	// 也必须启用，否则 executionContextDestroyed/Cleared 不会到达 Page。
+	if err := s.conn.Call(ctx, "Runtime.enable", nil, nil); err != nil {
 		return res.Tree, err
 	}
 	if err := s.conn.Call(ctx, "Page.addScriptToEvaluateOnNewDocument", map[string]string{
@@ -101,6 +122,14 @@ func (r *frameRegistry) sessionLocked(frameID string) *frameSession {
 type frameWorld struct {
 	session   *frameSession
 	contextID int
+
+	// SPEC-037 归属快照。创建句柄与每次重解析都固定携带这些字段，
+	// 防止旧 session/frame/loader/world 被跨上下文复用。
+	frameID   string
+	loaderID  string
+	sessionID string
+	state     *frameState
+	registry  *frameRegistry
 }
 
 type runtimeResult struct {
@@ -116,13 +145,45 @@ type runtimeResult struct {
 
 func (w frameWorld) evaluate(ctx context.Context, expr string, byValue bool) (runtimeResult, error) {
 	var res runtimeResult
-	err := w.session.conn.Call(ctx, "Runtime.evaluate", map[string]interface{}{
-		"expression": expr, "contextId": w.contextID, "returnByValue": byValue, "awaitPromise": true,
-	}, &res)
+	params := map[string]interface{}{
+		"expression": expr, "returnByValue": byValue, "awaitPromise": true,
+	}
+	if w.contextID != 0 {
+		params["contextId"] = w.contextID
+	}
+	err := w.session.conn.Call(ctx, "Runtime.evaluate", params, &res)
 	if err == nil && res.Exception != nil {
 		err = fmt.Errorf("页面脚本执行异常: %s %s", res.Exception.Text, res.Exception.Exception.Description)
 	}
 	return res, err
+}
+
+// EvaluateObject 实现 locator.ObjectEvaluator。
+func (w frameWorld) EvaluateObject(ctx context.Context, expr string, byValue bool) (locator.RemoteObject, error) {
+	res, err := w.evaluate(ctx, expr, byValue)
+	return locator.RemoteObject{ObjectID: res.Result.ObjectID, Value: res.Result.Value}, err
+}
+
+// CallFunctionOn 实现 locator.ObjectEvaluator；objectId 已绑定所属
+// session 与 execution context，此处不再传 contextId。
+func (w frameWorld) CallFunctionOn(ctx context.Context, objectID, declaration string, args []interface{}, byValue bool) (locator.RemoteObject, error) {
+	var res runtimeResult
+	params := map[string]interface{}{
+		"objectId": objectID, "functionDeclaration": declaration,
+		"returnByValue": byValue, "awaitPromise": true,
+	}
+	if len(args) > 0 {
+		remoteArgs := make([]map[string]interface{}, 0, len(args))
+		for _, arg := range args {
+			remoteArgs = append(remoteArgs, map[string]interface{}{"value": arg})
+		}
+		params["arguments"] = remoteArgs
+	}
+	err := w.session.conn.Call(ctx, "Runtime.callFunctionOn", params, &res)
+	if err == nil && res.Exception != nil {
+		err = fmt.Errorf("页面脚本执行异常: %s %s", res.Exception.Text, res.Exception.Exception.Description)
+	}
+	return locator.RemoteObject{ObjectID: res.Result.ObjectID, Value: res.Result.Value}, err
 }
 
 func (w frameWorld) Eval(ctx context.Context, expr string, out interface{}) error {
@@ -141,7 +202,10 @@ func (r *frameRegistry) world(ctx context.Context, id string) (frameWorld, error
 		r.mu.Unlock()
 		return frameWorld{}, core.NewUnsupported("locator", "frame isolated world 或 OOPIF session 不可用")
 	}
-	w := frameWorld{session: s, contextID: f.world}
+	w := frameWorld{
+		session: s, contextID: f.world, frameID: id, loaderID: f.LoaderID,
+		sessionID: s.sessionKey(), state: f, registry: r,
+	}
 	r.mu.Unlock()
 	if w.contextID != 0 {
 		return w, nil
@@ -169,6 +233,21 @@ func (r *frameRegistry) world(ctx context.Context, id string) (frameWorld, error
 	return w, nil
 }
 
+// worldValid 只认创建句柄时捕获的同一 frameState、session 与 world。
+// frameState 在导航/context 销毁时会被替换，因此即使 CDP 复用数字 ID，
+// 旧句柄也不会重新变为有效。
+func (r *frameRegistry) worldValid(w frameWorld) bool {
+	if r == nil || w.session == nil || w.state == nil || w.contextID == 0 || w.frameID == "" {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	f := r.frames[w.frameID]
+	s := r.sessionLocked(w.frameID)
+	return f == w.state && f != nil && f.session == w.session && f.world == w.contextID &&
+		f.LoaderID == w.loaderID && s == w.session && s.ready && s.conn.Alive()
+}
+
 type frameOwner struct {
 	world    frameWorld
 	selector string
@@ -176,9 +255,12 @@ type frameOwner struct {
 
 type locatorRoute struct {
 	evaluator locator.Evaluator
+	world     frameWorld
+	page      *Page
 	targetID  string
 	frameID   string
 	owners    []frameOwner
+	handle    *ElementHandle
 }
 
 // point converts the final frame's viewport coordinates to the top-level input
@@ -207,9 +289,10 @@ func (r locatorRoute) scrollOwners(ctx context.Context) error {
 
 func (l *Locator) route(ctx context.Context, spec *locator.Spec) (locatorRoute, error) {
 	p := l.page
-	route := locatorRoute{evaluator: p.conn, targetID: p.ID()}
+	route := locatorRoute{evaluator: p.conn, page: p, targetID: p.ID(), frameID: p.ID()}
 	r := p.frames
 	if r == nil {
+		route.world = p.defaultOwnerWorld()
 		if len(spec.Frames) != 0 {
 			return route, core.NewUnsupported("locator", "跨 frame session")
 		}
@@ -221,6 +304,8 @@ func (l *Locator) route(ctx context.Context, spec *locator.Spec) (locatorRoute, 
 	if err != nil {
 		return route, err
 	}
+	route.frameID = id
+	route.world = world
 	route.evaluator = world
 	for _, selector := range spec.Frames {
 		// The same-origin probe uses contentDocument directly. The owner node
@@ -248,6 +333,7 @@ func (l *Locator) route(ctx context.Context, spec *locator.Spec) (locatorRoute, 
 			return route, err
 		}
 		child := described.Node.FrameID
+		route.frameID = child
 		r.mu.Lock()
 		childSession := r.sessionLocked(child)
 		state := r.frames[child]
@@ -265,6 +351,7 @@ func (l *Locator) route(ctx context.Context, spec *locator.Spec) (locatorRoute, 
 			return route, err
 		}
 		route.evaluator = world
+		route.world = world
 		route.frameID = child
 		route.targetID = world.session.root
 	}

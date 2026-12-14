@@ -105,11 +105,66 @@ func (c *protoConn) Call(ctx context.Context, method string, params interface{},
 	if c.callErr != nil {
 		callErr = c.callErr[method]
 	}
+	var reply interface{}
+	switch method {
+	case "Runtime.evaluate":
+		if p, ok := call.Params["returnByValue"].(bool); ok && !p {
+			reply = map[string]interface{}{"result": map[string]interface{}{"objectId": "proto-object"}}
+		}
+	case "DOM.describeNode":
+		reply = map[string]interface{}{"node": map[string]interface{}{
+			"backendNodeId": 701, "frameId": "",
+		}}
+	case "Runtime.callFunctionOn":
+		decl, _ := call.Params["functionDeclaration"].(string)
+		var value interface{}
+		switch {
+		case strings.Contains(decl, "infoElement"):
+			matches := append([]map[string]interface{}(nil), c.matches...)
+			empty := !c.emptyUntil.IsZero() && time.Now().Before(c.emptyUntil)
+			if !empty && len(matches) > 0 {
+				value = matches[0]
+			}
+		case strings.Contains(decl, "scrollElementIntoView"):
+			value = map[string]interface{}{"ok": true, "rect": c.rect}
+		case strings.Contains(decl, "centerElement"):
+			value = map[string]interface{}{"ok": true, "x": c.centerX, "y": c.centerY, "rect": c.rect}
+		case strings.Contains(decl, "textElement"):
+			value = map[string]interface{}{"ok": true, "text": "文案"}
+		case strings.Contains(decl, "attributeElement"):
+			value = map[string]interface{}{"ok": true, "found": true, "value": "v"}
+		case strings.Contains(decl, "checkedStateElement"):
+			value = map[string]interface{}{"ok": true, "checked": false}
+		case strings.Contains(decl, "selectOptionElement"):
+			value = map[string]interface{}{"ok": true, "value": "v", "label": "label"}
+		case strings.Contains(decl, "prepareFillElement"), strings.Contains(decl, "setEmptyElement"),
+			strings.Contains(decl, "fireElement"), strings.Contains(decl, "keyTargetElement"),
+			strings.Contains(decl, "focusElement"), strings.Contains(decl, "scrollContainerElement"):
+			value = map[string]interface{}{"ok": true}
+		default:
+			value = nil
+		}
+		if value != nil {
+			reply = map[string]interface{}{"result": map[string]interface{}{"value": value}}
+		} else {
+			reply = map[string]interface{}{"result": map[string]interface{}{"value": nil}}
+		}
+	}
 	c.mu.Unlock()
 	if hook != nil {
 		hook(method)
 	}
-	return callErr
+	if callErr != nil {
+		return callErr
+	}
+	if reply != nil && out != nil {
+		b, err := json.Marshal(reply)
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal(b, out)
+	}
+	return nil
 }
 
 func (c *protoConn) Eval(ctx context.Context, expr string, out interface{}) error {
@@ -319,22 +374,25 @@ func TestProtocolLegacySelectUsesSinglePass(t *testing.T) {
 	if err := p.Locator("#a").(*Locator).SelectLegacyText(context.Background(), "京", core.ActionOptions{}); err != nil {
 		t.Fatalf("SelectLegacyText: %v", err)
 	}
-	var selects []string
+	var selects []protoCall
 	var findAll int
 	for _, call := range conn.callsBy("Runtime.evaluate") {
 		expr, _ := call.Params["expression"].(string)
-		if strings.Contains(expr, "__w7h_sel.selectOption") {
-			selects = append(selects, expr)
-		}
 		if strings.Contains(expr, "__w7h_sel.findAll") {
 			findAll++
+		}
+	}
+	for _, call := range conn.callsBy("Runtime.callFunctionOn") {
+		if decl, _ := call.Params["functionDeclaration"].(string); strings.Contains(decl, "selectOptionElement") {
+			selects = append(selects, call)
 		}
 	}
 	if len(selects) != 1 {
 		t.Fatalf("selectOption 调用 %d 次，期望 1 次：%+v", len(selects), selects)
 	}
-	if !strings.Contains(selects[0], `"legacy"`) || !strings.Contains(selects[0], `"京"`) {
-		t.Fatalf("selectOption 未使用 legacy 单遍历参数：%s", selects[0])
+	payload, _ := json.Marshal(selects[0].Params)
+	if !strings.Contains(string(payload), `"legacy"`) || !strings.Contains(string(payload), `"京"`) {
+		t.Fatalf("selectOption 未使用 legacy 单遍历参数：%s", payload)
 	}
 	if findAll == 0 {
 		t.Fatal("legacy select 绕过了 Locator 定位链")
@@ -355,6 +413,11 @@ func TestProtocolLegacySelectStrictMode(t *testing.T) {
 		expr, _ := call.Params["expression"].(string)
 		if strings.Contains(expr, "__w7h_sel.selectOption") {
 			t.Fatalf("严格模式失败后不应执行 selectOption：%s", expr)
+		}
+	}
+	for _, call := range conn.callsBy("Runtime.callFunctionOn") {
+		if decl, _ := call.Params["functionDeclaration"].(string); strings.Contains(decl, "selectOptionElement") {
+			t.Fatalf("严格模式失败后不应执行 selectOptionElement：%s", decl)
 		}
 	}
 }
@@ -587,6 +650,11 @@ func TestProtocolReadsHiddenElementWithoutScroll(t *testing.T) {
 			t.Fatalf("读操作不应滚动页面：%s", expr)
 		}
 	}
+	for _, call := range conn.callsBy("Runtime.callFunctionOn") {
+		if decl, _ := call.Params["functionDeclaration"].(string); strings.Contains(decl, "scrollElementIntoView") {
+			t.Fatalf("读操作不应滚动页面：%s", decl)
+		}
+	}
 }
 
 // 普通 Input 故障不能被伪装成 detached，也不做无意义重试。
@@ -670,16 +738,18 @@ func TestProtocolScrollUsesElementScroll(t *testing.T) {
 		t.Fatalf("Scroll 禁用元素应成功：%v", err)
 	}
 	found := false
-	for _, expr := range conn.evalExprs() {
-		if !strings.Contains(expr, "__w7h_sel.scrollElement") {
+	for _, call := range conn.callsBy("Runtime.callFunctionOn") {
+		decl, _ := call.Params["functionDeclaration"].(string)
+		if !strings.Contains(decl, "scrollContainerElement") {
 			continue
 		}
 		found = true
-		if !strings.Contains(expr, `"down"`) || !strings.Contains(expr, "120") {
-			t.Fatalf("滚动参数未传递：%s", expr)
+		payload, _ := json.Marshal(call.Params)
+		if !strings.Contains(string(payload), `"down"`) || !strings.Contains(string(payload), "120") {
+			t.Fatalf("滚动参数未传递：%s", payload)
 		}
 	}
 	if !found {
-		t.Fatalf("应调用元素滚动而不是 window.scrollBy：%v", conn.evalExprs())
+		t.Fatalf("应通过句柄调用元素滚动而不是 window.scrollBy：%+v", conn.callsBy("Runtime.callFunctionOn"))
 	}
 }

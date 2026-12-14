@@ -157,7 +157,7 @@ jobs:
           cache: true
       - name: 单测（Linux 侧只跑可跨平台包）
         if: runner.os == 'Linux'
-        # 仅此步骤开启 cgo，覆盖 SPEC-034 CDP 与 SPEC-035 Context/契约的竞态检测。
+        # 仅此步骤开启 cgo，覆盖 SPEC-034 CDP、SPEC-035 Context 与 SPEC-037 Handle 的竞态检测。
         env:
           CGO_ENABLED: "1"
         run: go test -race ./internal/core/... ./internal/llm/... ./internal/eval/... ./internal/coreutil/... ./internal/browser/core/... ./internal/browser/cdp/... ./internal/browser/locator ./internal/browser/page -count=1
@@ -254,6 +254,7 @@ jobs:
             'TestCoreE2EShadowScopeLocator','TestCoreE2EElementRefReusedTestIDFailsDetached',
             'TestCoreE2ELegacySelect','TestCoreE2EDeepElementRef',
             'TestCoreE2ELegacySelectFailureArtifactsOnce','TestCoreE2ECDPSessionRouting','TestCoreE2EOOPIF',
+            'TestCoreE2EDetached',
             'TestFailureArtifactsChromium109E2E',
             'TestFixtures',
             'TestBrowserToolsRegression'

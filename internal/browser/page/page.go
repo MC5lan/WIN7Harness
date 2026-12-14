@@ -63,6 +63,10 @@ type Page struct {
 	inflight   map[string]bool
 	quietSince time.Time
 
+	handleMu sync.Mutex
+	handles  map[*ElementHandle]struct{}
+	loaderID string // 无 frameRegistry 的旧页级直连仍用 loader 判断导航失效
+
 	// lastUsed 是最近一次使用时间（UnixNano），供 Engine 的 LRU 淘汰使用。
 	lastUsed int64
 }
@@ -79,6 +83,7 @@ func newPage(e *Engine, t Target, conn Conn, opener string, owned bool) *Page {
 		queue:    make(chan core.Event, 1024),
 		done:     make(chan struct{}),
 		inflight: map[string]bool{},
+		handles:  map[*ElementHandle]struct{}{},
 	}
 	if _, ok := conn.(FrameSessionConn); ok {
 		p.frames = newFrameRegistry(t.ID, conn)
@@ -163,6 +168,7 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 			Frame struct {
 				ID       string `json:"id"`
 				ParentID string `json:"parentId"`
+				LoaderID string `json:"loaderId"`
 				URL      string `json:"url"`
 				URLFrag  string `json:"urlFragment"`
 				Name     string `json:"name"`
@@ -170,9 +176,19 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 		}
 		if json.Unmarshal(raw, &ev) == nil && ev.Frame.ParentID == "" {
 			p.mu.Lock()
+			oldLoader := p.loaderID
+			loaderChanged := ev.Frame.LoaderID != "" && oldLoader != "" && ev.Frame.LoaderID != oldLoader
+			if ev.Frame.LoaderID != "" {
+				p.loaderID = ev.Frame.LoaderID
+			}
 			p.url = ev.Frame.URL + ev.Frame.URLFrag
 			url := p.url
 			p.mu.Unlock()
+			if loaderChanged {
+				p.invalidateHandles("frame_navigated", func(h *ElementHandle) bool {
+					return h.FrameID == "" || h.FrameID == p.ID()
+				})
+			}
 			p.emit(core.Event{Type: "framenavigated", PageID: p.target.ID, URL: url})
 		}
 	case "Page.navigatedWithinDocument":
@@ -273,6 +289,12 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 			p.mu.Lock()
 			p.lastStatus = ev.Response.Status
 			p.mu.Unlock()
+		}
+	case "Runtime.executionContextDestroyed", "Runtime.executionContextsCleared":
+		// frameRegistry 路径在 handleFrameEvent 中按 contextId 精确失效；
+		// 旧页级直连没有 isolated world 编号，任何 context 销毁都 fail closed。
+		if p.frames == nil {
+			p.invalidateHandles(method, nil)
 		}
 	}
 }
@@ -432,6 +454,7 @@ func (p *Page) markClosed(reason string) {
 		p.reason = reason
 		onClose := p.onClose
 		p.mu.Unlock()
+		p.invalidateHandles(reason, nil)
 		close(p.done)
 		_ = p.conn.Close()
 		if onClose != nil {
@@ -890,6 +913,7 @@ type Locator struct {
 	noFrame  bool
 	narrowed bool
 	index    int
+	bound    *ElementHandle
 }
 
 func (l *Locator) parse() (locator.Selector, error) {
