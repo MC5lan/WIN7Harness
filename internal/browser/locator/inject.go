@@ -16,7 +16,9 @@ import (
 // v4：legacy select 单遍历文本/value/子串兼容；稳定结构路径上限提升到 64 段。
 // v3：describeTarget 返回 is_frame/has_shadow（只读守卫识别嵌套点击目标）。
 // v2：text= 只保留最深匹配、新增 describeTarget（守卫用）。
-const Version = 5
+// v5：SPEC-036 隔离 world 预注入版本基线。
+// v6：SPEC-037 暴露远端句柄校验及按 objectId 执行的元素动作函数。
+const Version = 6
 
 //go:embed inject.js
 var injectionSource string
@@ -27,6 +29,22 @@ func Source() string { return injectionSource }
 // Evaluator 是注入所需的最小 CDP 能力。*browser.CDPConn 直接满足。
 type Evaluator interface {
 	Eval(ctx context.Context, expr string, out interface{}) error
+}
+
+// RemoteObject 是 Runtime.evaluate / Runtime.callFunctionOn 返回的最小远端
+// 对象信息。句柄只在此对象所属的 session 与 execution context 内使用。
+type RemoteObject struct {
+	ObjectID string
+	Value    json.RawMessage
+}
+
+// ObjectEvaluator 是句柄生命周期所需的最小 CDP 能力。
+//
+// EvaluateObject 用于解析元素并取得 objectId；CallFunctionOn 直接作用于
+// 该 objectId，避免跨 session/world 重新猜测节点。
+type ObjectEvaluator interface {
+	EvaluateObject(ctx context.Context, expr string, byValue bool) (RemoteObject, error)
+	CallFunctionOn(ctx context.Context, objectID, declaration string, args []interface{}, byValue bool) (RemoteObject, error)
 }
 
 // InjectResult 是一次注入的结果。
@@ -79,22 +97,24 @@ func SpecOf(sel Selector) Spec {
 
 // Match 是一条匹配结果，字段与 inject.js 的 info() 对齐。
 type Match struct {
-	Index     int    `json:"index"`
-	Tag       string `json:"tag"`
-	Text      string `json:"text"`
-	ID        string `json:"id"`
-	TestID    string `json:"testid"`
-	Name      string `json:"name"`
-	Role      string `json:"role"`
-	A11y      string `json:"a11y"`
-	Value     string `json:"value"`
-	Checked   bool   `json:"checked"`
-	Visible   bool   `json:"visible"`
-	Enabled   bool   `json:"enabled"`
-	Editable  bool   `json:"editable"`
-	Rect      Rect   `json:"rect"`
-	Blocker   string `json:"blocker"`
-	StableSel string `json:"stable_sel"`
+	Index       int    `json:"index"`
+	Tag         string `json:"tag"`
+	Text        string `json:"text"`
+	ID          string `json:"id"`
+	TestID      string `json:"testid"`
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+	Placeholder string `json:"placeholder"`
+	Role        string `json:"role"`
+	A11y        string `json:"a11y"`
+	Value       string `json:"value"`
+	Checked     bool   `json:"checked"`
+	Visible     bool   `json:"visible"`
+	Enabled     bool   `json:"enabled"`
+	Editable    bool   `json:"editable"`
+	Rect        Rect   `json:"rect"`
+	Blocker     string `json:"blocker"`
+	StableSel   string `json:"stable_sel"`
 }
 
 // FindResult 是 findAll 的返回。
@@ -256,6 +276,9 @@ func SelectBy(ctx context.Context, ev Evaluator, spec Spec, index int, by, want 
 		return "", "", cerr
 	}
 	if !res.OK {
+		if res.Error == "detached" {
+			return "", "", core.NewDetached("select", specLabel(spec), "元素已不在页面中")
+		}
 		if res.Error == "option_not_found" {
 			return "", "", core.NewInvalidSelector("select", specLabel(spec), "未找到匹配的 option")
 		}
@@ -337,6 +360,46 @@ func Ping(ctx context.Context, ev Evaluator) (int, error) {
 		return 0, err
 	}
 	return res.Version, nil
+}
+
+// ResolveObject 在当前隔离 world 中取得指定匹配元素的远端对象。
+func ResolveObject(ctx context.Context, ev ObjectEvaluator, spec Spec, index int) (string, error) {
+	payload, err := json.Marshal([]interface{}{spec, index})
+	if err != nil {
+		return "", err
+	}
+	expr := "__w7h_sel.resolveElement.apply(__w7h_sel," + string(payload) + ")"
+	res, err := ev.EvaluateObject(ctx, expr, false)
+	if err != nil {
+		if strings.Contains(err.Error(), "__w7h_sel") {
+			return "", core.NewDetached("locator", specLabel(spec), "选择器引擎未注入或页面已跳转")
+		}
+		return "", err
+	}
+	if res.ObjectID == "" {
+		return "", core.NewDetached("locator", specLabel(spec), "元素已不在当前文档")
+	}
+	return res.ObjectID, nil
+}
+
+// ObjectInfo 在对象所属 execution context 内读取元素状态。
+func ObjectInfo(ctx context.Context, ev ObjectEvaluator, objectID string) (Match, error) {
+	const declaration = "function(){return window.__w7h_sel && window.__w7h_sel.infoElement ? window.__w7h_sel.infoElement(this) : null;}"
+	res, err := ev.CallFunctionOn(ctx, objectID, declaration, nil, true)
+	if err != nil {
+		return Match{}, err
+	}
+	if len(res.Value) == 0 || string(res.Value) == "null" {
+		return Match{}, core.NewDetached("locator", "", "元素句柄已失效或不在当前文档")
+	}
+	var m Match
+	if err := json.Unmarshal(res.Value, &m); err != nil {
+		return Match{}, core.NewDetached("locator", "", "元素句柄状态无法读取")
+	}
+	if m.Tag == "" {
+		return Match{}, core.NewDetached("locator", "", "元素句柄已失效或不在当前文档")
+	}
+	return m, nil
 }
 
 func call(ctx context.Context, ev Evaluator, fn string, args []interface{}, out interface{}) error {

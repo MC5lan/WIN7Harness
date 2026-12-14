@@ -62,6 +62,41 @@ func (r *frameRegistry) removeLocked(id string, removeSelf bool) {
 	}
 }
 
+func (r *frameRegistry) subtreeLocked(id string) []string {
+	out := []string{id}
+	for i := 0; i < len(out); i++ {
+		parent := out[i]
+		for child, f := range r.frames {
+			if f.ParentID == parent {
+				out = append(out, child)
+			}
+		}
+	}
+	return out
+}
+
+func (r *frameRegistry) subtreeStatesLocked(id string) []*frameState {
+	ids := r.subtreeLocked(id)
+	out := make([]*frameState, 0, len(ids))
+	for _, frameID := range ids {
+		if state := r.frames[frameID]; state != nil {
+			out = append(out, state)
+		}
+	}
+	return out
+}
+
+func (r *frameRegistry) invalidateSessionWorldsLocked(s *frameSession) []string {
+	var ids []string
+	for id, f := range r.frames {
+		if f.session == s {
+			r.invalidateWorldLocked(id)
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
 // invalidateWorldLocked also changes the state identity so an in-flight
 // createIsolatedWorld cannot publish a context from an earlier renderer.
 func (r *frameRegistry) invalidateWorldLocked(id string) {
@@ -225,9 +260,15 @@ func (p *Page) handleFrameEvent(s *frameSession, method string, raw json.RawMess
 		if json.Unmarshal(raw, &ev) != nil {
 			return
 		}
+		var (
+			detachedStates  []*frameState
+			detachedSession *frameSession
+		)
 		p.frames.mu.Lock()
 		for frame, child := range p.frames.sessions {
-			if child.id == ev.ID {
+			if child.sessionKey() == ev.ID {
+				detachedStates = p.frames.subtreeStatesLocked(frame)
+				detachedSession = child
 				p.frames.invalidateWorldLocked(frame)
 				p.frames.removeLocked(frame, false)
 				delete(p.frames.sessions, frame)
@@ -236,6 +277,9 @@ func (p *Page) handleFrameEvent(s *frameSession, method string, raw json.RawMess
 			}
 		}
 		p.frames.mu.Unlock()
+		p.invalidateHandles("target_detached", func(h *ElementHandle) bool {
+			return h.touchesAnyState(detachedStates) || h.touchesSessionInstance(detachedSession)
+		})
 	case "Page.frameAttached", "Page.frameDetached", "Page.frameNavigated", "Page.lifecycleEvent":
 		var ev struct {
 			FrameID   string    `json:"frameId"`
@@ -256,9 +300,76 @@ func (p *Page) handleFrameEvent(s *frameSession, method string, raw json.RawMess
 		if ev.Frame.ID == "" {
 			return
 		}
+		var (
+			oldState  *frameState
+			oldStates []*frameState
+		)
 		p.frames.mu.Lock()
+		if method == "Page.frameNavigated" || method == "Page.frameDetached" {
+			oldState = p.frames.frames[ev.Frame.ID]
+		}
+		switch method {
+		case "Page.frameNavigated":
+			oldStates = p.frames.subtreeStatesLocked(ev.Frame.ID)
+		case "Page.frameDetached":
+			if ev.Reason == "swap" {
+				// 只认事件来源 session 仍拥有的旧 state；延迟到达的旧 OOPIF
+				// swap 不得失效已经安装到新 session 的句柄。
+				for _, state := range p.frames.subtreeStatesLocked(ev.Frame.ID) {
+					if state.session == s {
+						oldStates = append(oldStates, state)
+					}
+				}
+			} else if s == p.frames.root || p.frames.sessionLocked(ev.Frame.ID) == s {
+				oldStates = p.frames.subtreeStatesLocked(ev.Frame.ID)
+			}
+		}
 		p.applyFrameEventLocked(frameEvent{session: s, method: method, info: ev.Frame, reason: ev.Reason, lifecycle: ev.Lifecycle})
+		current := p.frames.frames[ev.Frame.ID]
+		stateReplaced := method == "Page.frameNavigated" && oldState != nil && current != oldState
 		p.frames.mu.Unlock()
+		switch {
+		case stateReplaced && len(oldStates) != 0:
+			p.invalidateHandles("frame_navigated", func(h *ElementHandle) bool {
+				return h.touchesAnyState(oldStates)
+			})
+		case method == "Page.frameDetached" && len(oldStates) != 0:
+			p.invalidateHandles("frame_detached", func(h *ElementHandle) bool {
+				return h.touchesAnyState(oldStates)
+			})
+		}
+	case "Runtime.executionContextDestroyed":
+		var ev struct {
+			ContextID int `json:"executionContextId"`
+		}
+		if json.Unmarshal(raw, &ev) != nil {
+			return
+		}
+		p.frames.mu.Lock()
+		var oldStates []*frameState
+		for id, f := range p.frames.frames {
+			if f.session == s && f.world == ev.ContextID {
+				oldStates = append(oldStates, f)
+				p.frames.invalidateWorldLocked(id)
+			}
+		}
+		p.frames.mu.Unlock()
+		p.invalidateHandles("execution_context_destroyed", func(h *ElementHandle) bool {
+			return h.touchesAnyState(oldStates)
+		})
+	case "Runtime.executionContextsCleared":
+		p.frames.mu.Lock()
+		var oldStates []*frameState
+		for _, state := range p.frames.frames {
+			if state.session == s {
+				oldStates = append(oldStates, state)
+			}
+		}
+		p.frames.invalidateSessionWorldsLocked(s)
+		p.frames.mu.Unlock()
+		p.invalidateHandles("execution_contexts_cleared", func(h *ElementHandle) bool {
+			return h.touchesAnyState(oldStates)
+		})
 	}
 }
 

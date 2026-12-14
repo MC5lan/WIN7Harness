@@ -7,7 +7,7 @@
  */
 (function () {
   'use strict';
-  var VERSION = 5;
+  var VERSION = 6;
   if (window.__w7h_sel && window.__w7h_sel.version === VERSION) {
     return { injected: false, version: VERSION };
   }
@@ -403,6 +403,8 @@
       id: el.getAttribute('id') || '',
       testid: el.getAttribute('data-testid') || '',
       name: el.getAttribute('name') || '',
+      type: String(el.getAttribute('type') || el.type || '').toLowerCase(),
+      placeholder: el.getAttribute('placeholder') || '',
       role: implicitRole(el),
       a11y: clip(accessibleName(el), 120),
       value: el.value === undefined ? '' : String(el.value),
@@ -439,9 +441,30 @@
     return els && els[idx] ? els[idx] : null;
   }
 
-  function scroll(spec, index) {
-    var el = pick(spec, index);
-    if (!el) return { ok: false };
+  // SPEC-037：返回真实 DOM 节点的远端对象引用（不序列化成值），
+  // 供 Go 侧在所属 session/world 内建立并校验 backendNodeId/objectId 句柄。
+  function resolveElement(spec, index) {
+    return pick(spec, index);
+  }
+
+  // infoElement 由 Runtime.callFunctionOn 以节点为 this 调用，用于验证
+  // 已捕获句柄仍然附着、可操作且语义身份未变化。
+  function infoElement(el) {
+    if (!el || el.nodeType !== 1 || el.isConnected === false) return null;
+    var win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+    return info(el, win, 0);
+  }
+
+  function liveElement(el) {
+    return !!(el && el.nodeType === 1 && el.isConnected !== false);
+  }
+
+  function eventWindow(el) {
+    return (el.ownerDocument && el.ownerDocument.defaultView) || window;
+  }
+
+  function scrollElementIntoView(el) {
+    if (!liveElement(el)) return { ok: false };
     try {
       el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
     } catch (e) {
@@ -450,10 +473,14 @@
     return { ok: true, rect: rectOf(el) };
   }
 
-  // scrollElement 滚动元素自身（容器/可滚动区域），not window。
-  function scrollElement(spec, index, dir, amount) {
+  function scroll(spec, index) {
     var el = pick(spec, index);
-    if (!el) return { ok: false };
+    return el ? scrollElementIntoView(el) : { ok: false };
+  }
+
+  // scrollContainerElement 滚动元素自身（容器/可滚动区域），not window。
+  function scrollContainerElement(el, dir, amount) {
+    if (!liveElement(el)) return { ok: false };
     var delta = (typeof amount === 'number' && amount > 0) ? amount : 600;
     if (dir === 'top') el.scrollTop = 0;
     else if (dir === 'bottom') el.scrollTop = el.scrollHeight;
@@ -462,9 +489,13 @@
     return { ok: true, scrollTop: el.scrollTop };
   }
 
-  function center(spec, index, ox, oy) {
+  function scrollElement(spec, index, dir, amount) {
     var el = pick(spec, index);
-    if (!el) return { ok: false };
+    return el ? scrollContainerElement(el, dir, amount) : { ok: false };
+  }
+
+  function centerElement(el, ox, oy) {
+    if (!liveElement(el)) return { ok: false };
     var r = el.getBoundingClientRect();
     var x = r.left + r.width / 2;
     var y = r.top + r.height / 2;
@@ -475,9 +506,13 @@
     return { ok: true, x: x, y: y, rect: rectOf(el) };
   }
 
-  function prepareFill(spec, index) {
+  function center(spec, index, ox, oy) {
     var el = pick(spec, index);
-    if (!el) return { ok: false };
+    return el ? centerElement(el, ox, oy) : { ok: false };
+  }
+
+  function prepareFillElement(el) {
+    if (!liveElement(el)) return { ok: false };
     try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
     try { el.focus(); } catch (e) {}
     var tag = (el.tagName || '').toLowerCase();
@@ -487,9 +522,11 @@
       }
     } else if (el.isContentEditable) {
       try {
-        var range = document.createRange();
+        var win = eventWindow(el);
+        var doc = el.ownerDocument || document;
+        var range = doc.createRange();
         range.selectNodeContents(el);
-        var sel = window.getSelection();
+        var sel = win.getSelection();
         sel.removeAllRanges();
         sel.addRange(range);
       } catch (e) {}
@@ -497,28 +534,45 @@
     return { ok: true, tag: tag, rect: rectOf(el) };
   }
 
-  function text(spec, index) {
+  function prepareFill(spec, index) {
     var el = pick(spec, index);
-    if (!el) return { ok: false };
+    return el ? prepareFillElement(el) : { ok: false };
+  }
+
+  function textElement(el) {
+    if (!liveElement(el)) return { ok: false };
     return { ok: true, text: textOf(el) };
   }
 
-  function attribute(spec, index, name) {
+  function text(spec, index) {
     var el = pick(spec, index);
-    if (!el) return { ok: false };
+    return el ? textElement(el) : { ok: false };
+  }
+
+  function attributeElement(el, name) {
+    if (!liveElement(el)) return { ok: false };
     var v = el.getAttribute(name);
     return { ok: true, found: v !== null, value: v === null ? '' : String(v) };
   }
 
-  function checkedState(spec, index) {
+  function attribute(spec, index, name) {
     var el = pick(spec, index);
-    if (!el) return { ok: false };
+    return el ? attributeElement(el, name) : { ok: false };
+  }
+
+  function checkedStateElement(el) {
+    if (!liveElement(el)) return { ok: false };
     return { ok: true, checked: !!el.checked };
   }
 
-  function selectOption(spec, index, by, want) {
+  function checkedState(spec, index) {
     var el = pick(spec, index);
-    if (!el || (el.tagName || '').toLowerCase() !== 'select') return { ok: false, error: 'not_select' };
+    return el ? checkedStateElement(el) : { ok: false };
+  }
+
+  function selectOptionElement(el, by, want) {
+    if (!liveElement(el)) return { ok: false, error: 'detached' };
+    if ((el.tagName || '').toLowerCase() !== 'select') return { ok: false, error: 'not_select' };
     var target = -1;
     var wanted = String(want);
     for (var i = 0; i < el.options.length; i++) {
@@ -541,28 +595,38 @@
     if (target < 0) return { ok: false, error: 'option_not_found' };
     el.selectedIndex = target;
     // 标准 Locator.Select 仍派发 input + change；旧工具链路只派发 change。
+    var win = eventWindow(el);
     if (by !== 'legacy') {
-      try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+      try { el.dispatchEvent(new win.Event('input', { bubbles: true })); } catch (e) {}
     }
-    try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+    try { el.dispatchEvent(new win.Event('change', { bubbles: true })); } catch (e) {}
     return { ok: true, value: el.value, label: norm(el.options[target].text) };
   }
 
-  function focus(spec, index) {
+  function selectOption(spec, index, by, want) {
     var el = pick(spec, index);
-    if (!el) return { ok: false };
+    return el ? selectOptionElement(el, by, want) : { ok: false, error: 'detached' };
+  }
+
+  function focusElement(el) {
+    if (!liveElement(el)) return { ok: false };
     try { el.focus(); } catch (e) { return { ok: false }; }
     return { ok: true };
   }
 
-  function setEmpty(spec, index) {
+  function focus(spec, index) {
     var el = pick(spec, index);
-    if (!el) return { ok: false };
+    return el ? focusElement(el) : { ok: false };
+  }
+
+  function setEmptyElement(el) {
+    if (!liveElement(el)) return { ok: false };
     var tag = (el.tagName || '').toLowerCase();
     try { el.focus(); } catch (e) {}
     try {
       if (tag === 'input' || tag === 'textarea') {
-        var proto = tag === 'textarea' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+        var win = eventWindow(el);
+        var proto = tag === 'textarea' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
         var desc = Object.getOwnPropertyDescriptor(proto, 'value');
         if (desc && desc.set) desc.set.call(el, '');
         else el.value = '';
@@ -570,22 +634,36 @@
         el.textContent = '';
       }
     } catch (e) { return { ok: false }; }
-    fire(spec, index, 'input');
+    fireElement(el, 'input');
+    return { ok: true };
+  }
+
+  function setEmpty(spec, index) {
+    var el = pick(spec, index);
+    return el ? setEmptyElement(el) : { ok: false };
+  }
+
+  function fireElement(el, kind) {
+    if (!liveElement(el)) return { ok: false };
+    var win = eventWindow(el);
+    try { el.dispatchEvent(new win.Event(kind, { bubbles: true })); } catch (e) { return { ok: false }; }
     return { ok: true };
   }
 
   function fire(spec, index, kind) {
     var el = pick(spec, index);
-    if (!el) return { ok: false };
-    try { el.dispatchEvent(new Event(kind, { bubbles: true })); } catch (e) { return { ok: false }; }
+    return el ? fireElement(el, kind) : { ok: false };
+  }
+
+  function keyTargetElement(el) {
+    if (!liveElement(el)) return { ok: false };
+    try { el.focus(); } catch (e) {}
     return { ok: true };
   }
 
   function keyTarget(spec, index) {
     var el = pick(spec, index);
-    if (!el) return { ok: false };
-    try { el.focus(); } catch (e) {}
-    return { ok: true };
+    return el ? keyTargetElement(el) : { ok: false };
   }
 
   // describeTarget 返回守卫判定所需的元数据（表单上下文/弹窗/禁用/外框）。
@@ -638,6 +716,20 @@
     scrollFrameOwner: scrollFrameOwner,
     version: VERSION,
     findAll: findAll,
+    resolveElement: resolveElement,
+    infoElement: infoElement,
+    scrollElementIntoView: scrollElementIntoView,
+    scrollContainerElement: scrollContainerElement,
+    centerElement: centerElement,
+    prepareFillElement: prepareFillElement,
+    textElement: textElement,
+    attributeElement: attributeElement,
+    checkedStateElement: checkedStateElement,
+    selectOptionElement: selectOptionElement,
+    focusElement: focusElement,
+    setEmptyElement: setEmptyElement,
+    fireElement: fireElement,
+    keyTargetElement: keyTargetElement,
     scroll: scroll,
     scrollElement: scrollElement,
     center: center,
