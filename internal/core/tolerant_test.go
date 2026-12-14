@@ -1,7 +1,6 @@
 package core
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 )
@@ -46,12 +45,12 @@ func TestTolerantLoadKeepsGoodFields(t *testing.T) {
 }
 
 func TestTolerantLoadKeepsSiblingsOnLeafError(t *testing.T) {
-	good := fmt.Sprintf(`{
+	good := `{
 		"active_provider": 0,
 		"model": "deepseek-chat",
 		"theme": "dark",
 		"budget_tokens": "not-a-number"
-	}`)
+	}`
 	c, bad, err := tolerantLoad([]byte(good))
 	if err != nil {
 		t.Fatalf("不应失败：%v", err)

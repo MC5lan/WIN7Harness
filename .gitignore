@@ -23,7 +23,7 @@ docs/*.png
 # 运行时数据（绝不提交）
 sessions/
 snapshots/
-selftest/
+/selftest/
 attachments/
 updates/
 crash/
@@ -67,11 +67,12 @@ release/SHA256SUMS-*.txt
 #docs/pr
 /docs/pr
 
-# AI ������־������⣩
+# AI 工作日志（不入库）
 .workbuddy/
-# UI ̽�뱨�棨������֤������⣩
+# UI 探针报告（本地留证，不入库）
 probe-run/
 /dist-rebuild/
+/tmp-*
 
 #chace
 /.gocache/

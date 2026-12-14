@@ -311,7 +311,6 @@ type Backend struct {
 	pluginErrors      map[string]pluginErrorInfo
 
 	confirmMu   sync.Mutex
-	confirmGate sync.Mutex // 多会话并发时串行化确认弹窗，避免第二个请求被自动拒绝
 	confirmCh   chan bool
 	confirmTool string
 	autoAllow   map[string]bool

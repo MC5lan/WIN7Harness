@@ -263,9 +263,7 @@ func validHTTPHost(h string) bool {
 	if h == "" || len(h) > 253 || strings.ContainsAny(h, "/\\:@?# \t\r\n") {
 		return false
 	}
-	if strings.HasPrefix(h, "*.") {
-		h = h[2:]
-	}
+	h = strings.TrimPrefix(h, "*.")
 	if h == "" || h == "*" {
 		return false
 	}

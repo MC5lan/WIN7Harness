@@ -264,10 +264,6 @@ func revertLastMerge(ctx context.Context, targetDir string) (string, error) {
 	return gitOut(ctx, targetDir, "rev-parse", "HEAD")
 }
 
-func headHash(ctx context.Context, dir string) (string, error) {
-	return gitOut(ctx, dir, "rev-parse", "HEAD")
-}
-
 // captureWorktreePatch 把未提交的改动（含新增文件）抓成 patch。
 // 实现器失败时 worktree 会被清理，先把现场留下来，方便人工续做或复盘。
 func captureWorktreePatch(ctx context.Context, dir string) string {

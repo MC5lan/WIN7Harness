@@ -104,12 +104,7 @@ func (m *TableMerge) UnmarshalJSON(data []byte) error {
 	if raw.Row < 0 || raw.Col < 0 {
 		return fmt.Errorf("merges 行列索引不能为负数: row=%d col=%d", raw.Row, raw.Col)
 	}
-	*m = TableMerge{
-		Row:     raw.Row,
-		Col:     raw.Col,
-		Colspan: raw.Colspan,
-		Rowspan: raw.Rowspan,
-	}
+	*m = TableMerge(raw)
 	return nil
 }
 
