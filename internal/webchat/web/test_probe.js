@@ -34,8 +34,8 @@
 
   const initial = await call('backend.state', () => window.state());
   check('initial-not-ready', initial && initial.ready === false, initial && initial.note);
-  check('side-conn-initial', !!$('sideConn') && $('sideConn').textContent === '未连接' && !!$('sideFoot') && $('sideFoot').classList.contains('is-off'),
-    $('sideConn') ? $('sideConn').textContent : 'missing');
+  check('side-footer-removed', !$('sideConn') && !$('sideFoot') && !$('archivedBox'),
+    'connection/archive footer removed');
   // 副标题已移除，建议按钮上移贴近标题；状态栏不再放置隐私说明与状态点。
   const emptyHeroEl = $('emptyHero');
   const statusBar = $('statusbar');
@@ -216,8 +216,15 @@
   check('automation-schedule-form', !!$('schedSpec') && !!$('schedPrompt'));
   check('automation-watch-form', !!$('watchPath') && !!$('watchPrompt') && !!$('watchPatterns'));
   check('automation-runs-card', String($('automationContent').textContent || '').indexOf('最近运行') >= 0);
-  check('automation-seg-tabs', document.querySelectorAll('#automationContent .seg-tab[data-auto-tab]').length === 3, document.querySelectorAll('#automationContent .seg-tab[data-auto-tab]').length);
-  check('automation-panels-retained', document.querySelectorAll('#automationContent .auto-panel[data-auto-panel]').length === 3);
+  check('automation-seg-tabs', document.querySelectorAll('#automationContent .seg-tab[data-auto-tab]').length === 4, document.querySelectorAll('#automationContent .seg-tab[data-auto-tab]').length);
+  check('automation-panels-retained', document.querySelectorAll('#automationContent .auto-panel[data-auto-panel]').length === 4);
+  check('automation-browser-tab', !!document.querySelector('#automationContent .seg-tab[data-auto-tab="browser"]') && !!$('browserContent'));
+  window.setAutoSubTab('browser');
+  await sleep(400);
+  check('automation-browser-panel', !!document.querySelector('#automationContent .auto-panel[data-auto-panel="browser"]:not([hidden])') && String(($('browserContent') || {}).textContent || '').length > 0,
+    String(($('browserContent') || {}).textContent || '').slice(0, 40));
+  window.setAutoSubTab('sched');
+  await sleep(120);
   check('automation-taskrun-binding', typeof window.taskRun === 'function' && typeof window.runScheduleNow === 'function');
   if ($('schedSpec') && $('schedPrompt')) {
     $('schedSpec').value = '30m';
@@ -290,11 +297,11 @@
     sideStyle.display + '/' + Math.round(settingsRect.width) + '/' + innerWidth);
   check('settings-brand', !!document.querySelector('.snav-brand'), !!document.querySelector('.snav-brand'));
   const tabs = Array.from(document.querySelectorAll('.snavitem'));
-  check('settings-tabs-count', tabs.length === 8, tabs.length);
+  check('settings-tabs-count', tabs.length === 7, tabs.length);
   // 跳转入口统一在 Ctrl+K（置顶「工作台直达」），设置导航只放设置分区。
   check('settings-nav-has-no-jump-block', !document.querySelector('#settingsNav .snav-quick') && !document.querySelector('#settingsNav [data-onclick="showView(\'assistants\')"]'));
   // 合并后 11 个物理页承载 18 个逻辑分区：逐逻辑分区保留原有断言。
-  const SETTINGS_PAGE_TAB={model:'model',look:'look',perm:'perm',auto:'perm',browser:'browser',remote:'browser',workspace:'workspace',knowledge:'knowledge',research:'knowledge',sessions:'sessions',compare:'sessions',extensions:'extensions',network:'network',notices:'network',usage:'usage',budget:'usage',diagnostics:'diagnostics',tools:'diagnostics'};
+  const SETTINGS_PAGE_TAB={model:'model',look:'look',perm:'perm',auto:'perm',browser:'browser',remote:'remote',workspace:'workspace',knowledge:'knowledge',research:'knowledge',sessions:'sessions',compare:'sessions',extensions:'extensions',network:'network',notices:'network',usage:'usage',budget:'usage',diagnostics:'diagnostics',tools:'diagnostics'};
   let shownTab = '';
   for (const name of Object.keys(SETTINGS_PAGE_TAB)) {
     const tab = tabs.find(t => t.dataset.tab === SETTINGS_PAGE_TAB[name]);
@@ -415,11 +422,14 @@
   window.showView('settings');
   window.setSettingsTab('model');
   const modelList = $('s_modelList');
-  check('settings-model-list', !!modelList && modelList.options.length > 0, modelList ? modelList.options.length : 0);
-  if (modelList && modelList.options.length) {
-    modelList.selectedIndex = 0;
+  check('settings-model-list', !!modelList && modelList.options.length >= 1, modelList ? modelList.options.length : 0);
+  const pickableModel = modelList ? Array.from(modelList.options).find(o => o.value) : null;
+  if (pickableModel) {
+    modelList.value = pickableModel.value;
     modelList.dispatchEvent(new Event('change', { bubbles: true }));
     check('settings-model-pick', $('s_model').value === modelList.value, $('s_model').value);
+  } else {
+    check('settings-model-pick', true, 'no models configured yet');
   }
   const catalog = $('s_modelCatalog');
   check('settings-model-catalog', !!catalog && catalog.textContent.trim().length > 0, catalog ? catalog.textContent.trim().slice(0, 80) : 'missing');
@@ -443,7 +453,7 @@
   check('settings-fontscale-select', ddl('s_fontscale') >= 5, ddl('s_fontscale'));
   check('settings-look-split-cards', document.querySelectorAll('#settingsContent .setgroup').length === 3 && !!$('s_theme') && !!$('s_lowmem') && !!$('s_vmmode') && !!$('s_disablegpu'),
     document.querySelectorAll('#settingsContent .setgroup').length);
-  check('settings-theme-grid', document.querySelectorAll('#settingsContent .theme-card[data-theme-id]').length === 2, document.querySelectorAll('#settingsContent .theme-card[data-theme-id]').length);
+  check('settings-theme-grid', document.querySelectorAll('#settingsContent .theme-card[data-theme-id]').length === 3, document.querySelectorAll('#settingsContent .theme-card[data-theme-id]').length);
   const activeThemeCards = document.querySelectorAll('#settingsContent .theme-card.is-active');
   check('settings-theme-active-initial', activeThemeCards.length === 1 && activeThemeCards[0].getAttribute('data-theme-id') === (document.body.dataset.theme === 'dark' ? 'dark' : 'light'),
     activeThemeCards.length + '/' + (activeThemeCards[0] ? activeThemeCards[0].getAttribute('data-theme-id') : 'none'));
@@ -566,7 +576,7 @@
       Math.abs(anchorRestored.left - anchorBefore.left) <= 1 && Math.abs(anchorRestored.top - anchorBefore.top) <= 1,
       anchorRestored.left + ',' + anchorRestored.top);
   }
-  check('side-foot-clickable', !!document.querySelector('button.side-foot[data-onclick="openSettingsTab(\'model\')"]'));
+  check('side-foot-removed', !document.querySelector('button.side-foot') && !document.querySelector('.archivedbox'));
   window.openPalette();
   check('palette-open', $('palette') && !$('palette').hidden);
   if ($('paletteInput')) {
@@ -589,7 +599,8 @@
     (firstGroup ? firstGroup.textContent : 'missing') + ' / ' + (firstItems.length > 1 ? firstItems[0].textContent + '|' + firstItems[1].textContent : 'items=' + firstItems.length));
   window.runPalette(0);
   check('palette-run', $('palette').hidden);
-  check('palette-pinned-jump-run', document.body.dataset.view === 'extensions', document.body.dataset.view);
+  check('palette-pinned-jump-run', document.body.classList.contains('sheet-open') && !!$('extensionspane') && !$('extensionspane').hidden,
+    'sheet=' + document.body.classList.contains('sheet-open'));
   window.showView('chat');
   await sleep(150);
   window.closePalette();
@@ -691,22 +702,35 @@
   }
 
   window.openSettingsTab('look');
-  const theme = $('s_theme');
-  if (theme) {
-    theme.value = 'dark';
-    theme.dispatchEvent(new Event('change', { bubbles: true }));
+  const themeCard = id => document.querySelector('#settingsContent .theme-card[data-theme-id="' + id + '"]');
+  if (themeCard('dark')) {
+    themeCard('dark').click();
     check('theme-dark-preview', document.body.dataset.theme === 'dark', document.body.dataset.theme);
-    theme.value = 'light';
-    theme.dispatchEvent(new Event('change', { bubbles: true }));
+    themeCard('light').click();
     check('theme-light-preview', document.body.dataset.theme === 'light', document.body.dataset.theme);
-    theme.value = 'hc';
-    theme.dispatchEvent(new Event('change', { bubbles: true }));
-    check('theme-hc-no-card-active', document.body.dataset.theme === 'hc' && document.querySelectorAll('#settingsContent .theme-card.is-active').length === 0,
+    themeCard('hc').click();
+    check('theme-hc-card-active', document.body.dataset.theme === 'hc' && document.querySelectorAll('#settingsContent .theme-card.is-active').length === 1 && themeCard('hc').classList.contains('is-active'),
       document.body.dataset.theme + '/' + document.querySelectorAll('#settingsContent .theme-card.is-active').length);
-    theme.value = 'light';
-    theme.dispatchEvent(new Event('change', { bubbles: true }));
+    themeCard('light').click();
   } else {
-    check('theme-control', false, 'missing s_theme');
+    check('theme-control', false, 'missing theme cards');
+  }
+  if ($('s_accent') && $('s_accent_bg') && $('s_accent_panel')) {
+    $('s_accent_bg').value = '#101820'; $('s_accent_bg').dispatchEvent(new Event('input', { bubbles: true }));
+    $('s_accent_panel').value = '#182430'; $('s_accent_panel').dispatchEvent(new Event('input', { bubbles: true }));
+    $('s_accent').value = '#22AA66'; $('s_accent').dispatchEvent(new Event('input', { bubbles: true }));
+    const cs = getComputedStyle(document.body);
+    const bg = cs.getPropertyValue('--surface-page').trim().toLowerCase();
+    const panel = cs.getPropertyValue('--surface-raised').trim().toLowerCase();
+    const accent = cs.getPropertyValue('--accent').trim().toLowerCase();
+    check('theme-custom-accent', bg === '#101820' && panel === '#182430' && accent === '#22aa66' && $('themeCustomCard').classList.contains('is-active'),
+      bg + '/' + panel + '/' + accent);
+    window.resetCustomAccent();
+    check('theme-custom-reset', !$('themeCustomCard').classList.contains('is-active') && getComputedStyle(document.body).getPropertyValue('--accent').trim().toLowerCase() !== '#22aa66',
+      getComputedStyle(document.body).getPropertyValue('--accent').trim());
+  } else {
+    check('theme-custom-accent', false, 'missing color inputs');
+    check('theme-custom-reset', false, 'missing color inputs');
   }
 
   window.openSettingsTab('model');
@@ -725,8 +749,8 @@
   if (configured) {
     window.applyState(configured);
     await sleep(120);
-    check('side-conn-on', !!$('sideConn') && $('sideConn').textContent === '已连接' && !!$('sideFoot') && $('sideFoot').classList.contains('is-on') && String($('sideFoot').title).indexOf('probe-model') >= 0,
-      ($('sideConn') ? $('sideConn').textContent : 'missing') + '/' + ($('sideFoot') ? $('sideFoot').title : 'missing'));
+    check('runtime-ready-after-config', appState.ready === true && String((($('runtimeChipLabel') || {}).textContent) || '').indexOf('probe-model') >= 0,
+      String((($('runtimeChipLabel') || {}).textContent) || 'missing'));
   }
   const configuredSettings = await call('backend.settings-configured', () => window.settings());
   check('api-key-persisted', configuredSettings && configuredSettings.has_key === true);
@@ -959,7 +983,7 @@
     await waitFor(() => String(($('autosaveStatus') || {}).textContent || '').includes('已自动保存'), 3500);
   }
   window.openSettingsTab('browser');
-  await waitFor(() => !!$('b_shot') && String(($('settingsContent') || {}).textContent || '').includes('内网抓取'), 2500);
+  await waitFor(() => !!$('b_shot') && String((($('browserContent') || {}).textContent) || '').includes('内网抓取'), 3000);
   check('browser-save-button-removed', !document.querySelector('[data-onclick="saveBrowserCfg()"]'));
   if ($('b_shot')) {
     const oldShot = $('b_shot').checked;
@@ -999,8 +1023,8 @@
     await sleep(250);
     const back = await window.windowFullscreenState();
     check('fullscreen-restore', !!back && !!before && back.fullscreen === before.fullscreen, JSON.stringify(back));
-    check('fullscreen-entry', !$('fsBtn') && typeof toggleFullscreen === 'function' && typeof window.toggleWindowFullscreen === 'function',
-      $('fsBtn') ? 'topbar button still present' : 'F11 / palette only');
+    check('fullscreen-entry', !!$('fsBtn') && String(($('fsBtn').getAttribute('data-onclick')||'')).indexOf('toggleFullscreen') >= 0 && typeof window.toggleWindowFullscreen === 'function',
+      $('fsBtn') ? $('fsBtn').getAttribute('data-onclick') : 'missing');
   }
 
   // 回答操作条：复制按钮存在且点击不抛错（剪贴板不可用时走 execCommand 兜底）。

@@ -268,7 +268,8 @@ func WaitMessageTimeout(d time.Duration) {
 	}
 	r, _, err := pcall(pMsgWaitForMultipleObjectsEx, 0, 0, uintptr(ms),
 		QS_ALLINPUT, MWMO_INPUTAVAILABLE)
-	if err != nil || r == 0xFFFFFFFF {
+	// 注意：Windows 的 error 接口即使成功也非 nil（Errno(0)），不能只判 err != nil。
+	if r == 0xFFFFFFFF || (err != nil && err != syscall.Errno(0)) {
 		// 极老/受限系统拿不到这个导出函数或等待失败时退回 Sleep，至少不忙等。
 		time.Sleep(d)
 	}
