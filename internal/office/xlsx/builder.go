@@ -583,7 +583,7 @@ func applyConditionalFormats(f *excelize.File, sc *styleCache, sheet string, cfs
 			opt := excelize.ConditionalFormatOptions{
 				Type:     "cell",
 				Criteria: crit,
-				Format:   fmtID,
+				Format:   &fmtID,
 			}
 			if len(cf.Values) >= 1 {
 				opt.Value = cf.Values[0]
