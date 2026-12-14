@@ -52,3 +52,10 @@ type ContextTransport interface {
 	// NewTargetIn 在指定 Context 中创建页面；contextID 为空表示默认持久 Context。
 	NewTargetIn(ctx context.Context, rawURL, contextID string) (Target, error)
 }
+
+// FrameSessionConn resolves flattened child sessions from attachment events.
+// Transports without it cannot safely operate on out-of-process frames.
+type FrameSessionConn interface {
+	Conn
+	ChildSession(sessionID string) Conn
+}

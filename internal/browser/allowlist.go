@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/url"
 	"strings"
+	"win7harness/internal/browser/internal/cdpwire"
 )
 
 // ParseAllowedHosts 解析用户在设置框输入的白名单文本（支持换行、逗号、分号、空格分隔）。
@@ -59,29 +60,8 @@ func CheckURL(rawURL string, allowedHosts []string) (*url.URL, error) {
 	return nil, fmt.Errorf("地址 %s 不在浏览器白名单内（如需访问请将其域名加入「设置 → 浏览器自动化」白名单）", u.Host)
 }
 
-// CheckCDPURL 校验外部 CDP 调试地址，仅允许本机回环地址。
-func CheckCDPURL(raw string) (*url.URL, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return nil, fmt.Errorf("CDP 地址不能为空")
-	}
-	if !strings.Contains(raw, "://") {
-		raw = "http://" + raw
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return nil, fmt.Errorf("CDP 地址不合法: %v", err)
-	}
-	scheme := strings.ToLower(u.Scheme)
-	if scheme != "http" && scheme != "https" && scheme != "ws" && scheme != "wss" {
-		return nil, fmt.Errorf("CDP 地址协议不支持: %s", u.Scheme)
-	}
-	h := strings.ToLower(u.Hostname())
-	if h != "127.0.0.1" && h != "localhost" && h != "::1" {
-		return nil, fmt.Errorf("出于安全限制，CDP 地址仅允许连接本机 (127.0.0.1 / localhost)，拒绝 %s", h)
-	}
-	return u, nil
-}
+// CheckCDPURL validates a local debugging endpoint.
+func CheckCDPURL(raw string) (*url.URL, error) { return cdpwire.CheckCDPURL(raw) }
 
 func matchHostPattern(targetHost, targetPort, rawPattern string) bool {
 	pat := strings.TrimSpace(rawPattern)

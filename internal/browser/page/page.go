@@ -40,6 +40,7 @@ type Page struct {
 	engine *Engine
 	target Target
 	conn   Conn
+	frames *frameRegistry
 	opener string
 	owned  bool
 
@@ -79,6 +80,9 @@ func newPage(e *Engine, t Target, conn Conn, opener string, owned bool) *Page {
 		done:     make(chan struct{}),
 		inflight: map[string]bool{},
 	}
+	if _, ok := conn.(FrameSessionConn); ok {
+		p.frames = newFrameRegistry(t.ID, conn)
+	}
 	p.touch()
 	return p
 }
@@ -89,9 +93,8 @@ func (p *Page) touch() { atomic.StoreInt64(&p.lastUsed, time.Now().UnixNano()) }
 func (p *Page) lastUsedNano() int64 { return atomic.LoadInt64(&p.lastUsed) }
 
 // start 启用 CDP 域并启动事件分发。
-func (p *Page) start() {
-	p.conn.OnEvent(p.handleEvent)
-	if gi, ok := p.conn.(GuardInstaller); ok {
+func (p *Page) installGuard(conn Conn) {
+	if gi, ok := conn.(GuardInstaller); ok {
 		opts := p.engine.opts
 		fallbackMode := "readonly"
 		if !opts.ReadOnly {
@@ -107,9 +110,30 @@ func (p *Page) start() {
 		}
 		_ = gi.InstallGuard(policy, nil)
 	}
+}
+
+func (p *Page) start() {
+	p.conn.OnEvent(p.handleEvent)
+	p.installGuard(p.conn)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_ = p.conn.Call(ctx, "Page.enable", nil, nil)
+	if p.frames == nil {
+		_ = p.conn.Call(ctx, "Page.enable", nil, nil)
+	} else {
+		tree, err := initFrameSession(ctx, p.frames.root)
+		if err == nil {
+			p.frames.mu.Lock()
+			p.frames.seedLocked(tree, "", p.frames.root)
+			p.frames.root.ready = true
+			p.replayFrameEventsLocked()
+			p.frames.mu.Unlock()
+			if err := enableChildAutoAttach(ctx, p.frames.root); err != nil {
+				logf("browser: page %s auto-attach: %v", p.ID(), err)
+			}
+		} else {
+			logf("browser: page %s frame tree: %v", p.ID(), err)
+		}
+	}
 	_ = p.conn.Call(ctx, "Runtime.enable", nil, nil)
 	_ = p.conn.Call(ctx, "Page.setLifecycleEventsEnabled", map[string]interface{}{"enabled": true}, nil)
 	_ = p.conn.Call(ctx, "Network.enable", nil, nil)
@@ -118,6 +142,12 @@ func (p *Page) start() {
 
 // handleEvent 把 CDP 事件归约为 core.Event，并维护导航/网络状态。
 func (p *Page) handleEvent(method string, raw json.RawMessage) {
+	if p.frames != nil {
+		p.handleFrameEvent(p.frames.root, method, raw)
+		if method == "Page.frameNavigated" {
+			return
+		}
+	}
 	switch method {
 	case "Page.loadEventFired":
 		p.mu.Lock()
@@ -147,9 +177,10 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 		}
 	case "Page.navigatedWithinDocument":
 		var ev struct {
-			URL string `json:"url"`
+			FrameID string `json:"frameId"`
+			URL     string `json:"url"`
 		}
-		if json.Unmarshal(raw, &ev) == nil && ev.URL != "" {
+		if json.Unmarshal(raw, &ev) == nil && ev.URL != "" && (ev.FrameID == "" || p.frames == nil || ev.FrameID == p.frames.root.root) {
 			p.mu.Lock()
 			p.url = ev.URL
 			p.mu.Unlock()
@@ -878,12 +909,9 @@ func (p *Page) LocatorScoped(selector string, scope []core.ScopeStep) core.Locat
 	return &Locator{page: p, raw: selector, scope: append([]core.ScopeStep(nil), scope...)}
 }
 
-// checkScopeSupport 让跨 frame 动作在 M1 明确失败，而不是拿 frame 内坐标点击主视口。
-//
-// 完整坐标换算要处理嵌套 frame、border/client offset、frame 自身滚动与
-// CSS transform，留 M2；open shadow 元素的 rect 已在主视口坐标系，正常放行。
+// checkScopeSupport rejects frame operations on transports without frame routing.
 func (l *Locator) checkScopeSupport(op string) error {
-	if !l.noFrame && len(l.frames) == 0 {
+	if p := l.page; p.frames != nil || (!l.noFrame && len(l.frames) == 0) {
 		return nil
 	}
 	pe := core.NewUnsupported(op, "跨 frame 动作")
@@ -901,13 +929,4 @@ func (l *Locator) withIndex(i int) core.Locator {
 	cpy.narrowed = true
 	cpy.index = i
 	return &cpy
-}
-
-// ensureInjected 幂等注入选择器引擎。
-func (l *Locator) ensureInjected(ctx context.Context) error {
-	if err := l.page.checkOpen("locator"); err != nil {
-		return err
-	}
-	_, err := locator.Ensure(ctx, l.page.conn)
-	return err
 }

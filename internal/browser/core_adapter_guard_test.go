@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"win7harness/internal/browser/cdp"
 	"win7harness/internal/core"
 )
 
@@ -149,5 +150,20 @@ func TestManagerTransportCloseTargetHTTPSuccess(t *testing.T) {
 	}
 	if hits != 1 {
 		t.Fatalf("成功路径应只请求一次：%d", hits)
+	}
+}
+
+// Transport 已关闭时，页面关闭不能再对已断开的 CDP 连接发 detach。
+func TestManagerTransportCloseMakesPageReleaseIdempotent(t *testing.T) {
+	session := &cdp.Session{}
+	tr := &managerTransport{pageSessions: map[*cdp.Session]int{session: 1}}
+	if err := tr.Close(); err != nil {
+		t.Fatalf("关闭 transport 失败：%v", err)
+	}
+	if tr.pageSessions != nil {
+		t.Fatalf("关闭后仍保留页面 session：%v", tr.pageSessions)
+	}
+	if err := tr.releasePageSession(nil, session); err != nil {
+		t.Fatalf("关闭后的页面 release 应幂等，实际 %v", err)
 	}
 }

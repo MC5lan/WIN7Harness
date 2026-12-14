@@ -355,3 +355,22 @@ func TestTargetCreateTargetCarriesBrowserContextID(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// 连接在 session.Err() 检查之后关闭时，detach 应保持幂等。
+func TestDetachFromTargetIgnoresConnectionClosed(t *testing.T) {
+	ws := newTestSocket()
+	c := NewConn(failingWriteSocket{testSocket: ws}, Options{})
+	defer c.Close()
+	session := newSession(c, "session-1", TargetInfo{TargetID: "target-1"})
+	c.mu.Lock()
+	c.byID[session.id] = session
+	c.mu.Unlock()
+
+	if err := c.DetachFromTarget(context.Background(), session); err != nil {
+		t.Fatalf("关闭后的 detach 应幂等，实际 %v", err)
+	}
+}
+
+type failingWriteSocket struct{ *testSocket }
+
+func (s failingWriteSocket) WriteText([]byte) error { return errors.New("socket write failed") }

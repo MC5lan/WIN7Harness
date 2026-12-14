@@ -1,4 +1,4 @@
-package browser
+package cdpwire
 
 import (
 	"bufio"
@@ -36,11 +36,11 @@ func TestWSClientRoundTripAndFragmentation(t *testing.T) {
 			return
 		}
 		key := req.Header.Get("Sec-WebSocket-Key")
-		accept := computeWSAccept(key)
+		accept := WebSocketAccept(key)
 		_, _ = fmt.Fprintf(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n", accept)
 
 		// 读取客户端发来的 masked 文本帧
-		ws := &wsConn{conn: conn, r: br}
+		ws := &Socket{conn: conn, r: br}
 		msg, err := ws.ReadMessage()
 		if err != nil {
 			srvErr <- err
@@ -81,7 +81,7 @@ func TestWSClientRoundTripAndFragmentation(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	c, err := dialWS(ctx, "ws://"+ln.Addr().String()+"/devtools/page/1")
+	c, err := DialSocket(ctx, "ws://"+ln.Addr().String()+"/devtools/page/1")
 	if err != nil {
 		t.Fatal(err)
 	}

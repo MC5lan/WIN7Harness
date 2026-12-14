@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+	"win7harness/internal/browser/internal/cdpwire"
 )
 
 func TestDecideFetchAction(t *testing.T) {
@@ -74,10 +75,10 @@ func TestDiscoverTargetsAndCDPRPC(t *testing.T) {
 		if err != nil {
 			return
 		}
-		accept := computeWSAccept(req.Header.Get("Sec-WebSocket-Key"))
+		accept := cdpwire.WebSocketAccept(req.Header.Get("Sec-WebSocket-Key"))
 		_, _ = fmt.Fprintf(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n", accept)
 
-		ws := &wsConn{conn: conn, r: br}
+		ws := cdpwire.WrapSocket(conn, br)
 		raw, err := ws.ReadMessage()
 		if err != nil {
 			return

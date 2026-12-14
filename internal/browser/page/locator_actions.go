@@ -16,7 +16,7 @@ import (
 //  2. 等 actionability 满足（ActionTimeout），每轮重新解析并检查六条件。
 //
 // fn 在条件满足后执行具体动作；返回可重试错误（not_visible/blocked）时继续等待。
-func (l *Locator) perform(ctx context.Context, op string, act core.ActionOptions, req locator.Requirement, fn func(context.Context, locator.Spec, int, locator.Match) error) error {
+func (l *Locator) perform(ctx context.Context, op string, act core.ActionOptions, req locator.Requirement, fn func(context.Context, locatorRoute, locator.Spec, int, locator.Match) error) error {
 	start := time.Now()
 	obs := l.page.engine.opts.Observer
 	ev := core.ActionEvent{
@@ -28,9 +28,15 @@ func (l *Locator) perform(ctx context.Context, op string, act core.ActionOptions
 		PageID:   l.page.target.ID,
 		Meta:     act.Meta,
 	}
-	obs.OnAction(ev)
-
-	err := l.doPerform(ctx, op, act, req, fn)
+	started := false
+	err := l.doPerform(ctx, op, act, req, fn, func(route locatorRoute) {
+		ev.TargetID, ev.FrameID = route.targetID, route.frameID
+		obs.OnAction(ev)
+		started = true
+	})
+	if !started {
+		obs.OnAction(ev)
+	}
 	ev.Phase = core.PhaseActionEnd
 	ev.Duration = time.Since(start)
 	if pe, ok := core.AsPwError(err); ok {
@@ -46,7 +52,7 @@ func (l *Locator) perform(ctx context.Context, op string, act core.ActionOptions
 	return err
 }
 
-func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptions, req locator.Requirement, fn func(context.Context, locator.Spec, int, locator.Match) error) error {
+func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptions, req locator.Requirement, fn func(context.Context, locatorRoute, locator.Spec, int, locator.Match) error, onRoute func(locatorRoute)) error {
 	if err := l.page.checkOpen(op); err != nil {
 		return err
 	}
@@ -55,9 +61,6 @@ func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptio
 	}
 	sel, err := l.parse()
 	if err != nil {
-		return err
-	}
-	if err := l.ensureInjected(ctx); err != nil {
 		return err
 	}
 	spec := locator.SpecOf(sel)
@@ -86,13 +89,18 @@ func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptio
 	}
 
 	// 阶段一：等元素出现。
-	locateStart := time.Now()
+	locateStart := start
+	route, err := l.resolveRoute(ctx, &spec, locateBudget)
+	if err != nil {
+		return err
+	}
+	onRoute(route)
 	var lastErr error = core.NewNotVisible(op, l.raw, "未找到匹配元素")
 	for {
 		if err := ctx.Err(); err != nil {
 			return core.NewCanceled(op, l.raw, err)
 		}
-		res, ferr := locator.FindAll(ctx, l.page.conn, spec)
+		res, ferr := locator.FindAll(ctx, route.evaluator, spec)
 		if ferr != nil {
 			if code := coreErrCode(ferr); code == core.CodeInvalidSelector {
 				return ferr
@@ -126,7 +134,7 @@ func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptio
 		if err := ctx.Err(); err != nil {
 			return core.NewCanceled(op, l.raw, err)
 		}
-		res, ferr := locator.FindAll(ctx, l.page.conn, spec)
+		res, ferr := locator.FindAll(ctx, route.evaluator, spec)
 		if ferr != nil {
 			if code := coreErrCode(ferr); code == core.CodeInvalidSelector {
 				return ferr
@@ -153,11 +161,14 @@ func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptio
 			if ok {
 				// 动作前滚动到视口中心（SPEC-022 AC-5）；读操作跳过滚动。
 				if !req.SkipScroll {
-					if rect, serr := locator.ScrollIntoView(ctx, l.page.conn, spec, m.Index); serr == nil {
+					if err := route.scrollOwners(ctx); err != nil {
+						return err
+					}
+					if rect, serr := locator.ScrollIntoView(ctx, route.evaluator, spec, m.Index); serr == nil {
 						m.Rect = rect
 					}
 				}
-				if err := fn(ctx, spec, m.Index, m); err != nil {
+				if err := fn(ctx, route, spec, m.Index, m); err != nil {
 					if retryable(err) {
 						lastFail = err
 					} else {
@@ -303,12 +314,16 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 
 // Click 执行带变体的点击（SPEC-023）。
 func (l *Locator) Click(ctx context.Context, opt core.ActionOptions) error {
-	return l.perform(ctx, "click", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		x, y, rect, err := locator.Center(ctx, l.page.conn, spec, idx, opt.Position)
+	return l.perform(ctx, "click", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		x, y, rect, err := locator.Center(ctx, route.evaluator, spec, idx, opt.Position)
 		if err != nil {
 			return err
 		}
 		m.Rect = rect
+		x, y, err = route.point(ctx, x, y)
+		if err != nil {
+			return err
+		}
 		if err := l.page.clickPoint(ctx, x, y, opt); err != nil {
 			return clickError(err, l.raw)
 		}
@@ -318,25 +333,25 @@ func (l *Locator) Click(ctx context.Context, opt core.ActionOptions) error {
 
 // Fill 清空并写入（focus → 全选 → insertText → change）。
 func (l *Locator) Fill(ctx context.Context, value string, opt core.ActionOptions) error {
-	return l.perform(ctx, "fill", opt, locator.Requirement{Editable: true, Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		if err := locator.PrepareFill(ctx, l.page.conn, spec, idx); err != nil {
+	return l.perform(ctx, "fill", opt, locator.Requirement{Editable: true, Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		if err := locator.PrepareFill(ctx, route.evaluator, spec, idx); err != nil {
 			return err
 		}
 		if value == "" {
-			if err := locator.SetEmpty(ctx, l.page.conn, spec, idx); err != nil {
+			if err := locator.SetEmpty(ctx, route.evaluator, spec, idx); err != nil {
 				return err
 			}
 		} else if err := l.page.conn.Call(ctx, "Input.insertText", map[string]interface{}{"text": value}, nil); err != nil {
 			return err
 		}
-		return locator.Fire(ctx, l.page.conn, spec, idx, "change")
+		return locator.Fire(ctx, route.evaluator, spec, idx, "change")
 	})
 }
 
 // Type 逐字符输入（Input.dispatchKeyEvent，不退化为 insertText）。
 func (l *Locator) Type(ctx context.Context, text string, opt core.ActionOptions) error {
-	return l.perform(ctx, "type", opt, locator.Requirement{Editable: true, Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		if err := locator.KeyTarget(ctx, l.page.conn, spec, idx); err != nil {
+	return l.perform(ctx, "type", opt, locator.Requirement{Editable: true, Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		if err := locator.KeyTarget(ctx, route.evaluator, spec, idx); err != nil {
 			return err
 		}
 		delay := opt.Delay
@@ -348,14 +363,14 @@ func (l *Locator) Type(ctx context.Context, text string, opt core.ActionOptions)
 				return err
 			}
 		}
-		return locator.Fire(ctx, l.page.conn, spec, idx, "change")
+		return locator.Fire(ctx, route.evaluator, spec, idx, "change")
 	})
 }
 
 // Press 发送组合键（Control+A）。
 func (l *Locator) Press(ctx context.Context, key string, opt core.ActionOptions) error {
-	return l.perform(ctx, "press", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		if err := locator.KeyTarget(ctx, l.page.conn, spec, idx); err != nil {
+	return l.perform(ctx, "press", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		if err := locator.KeyTarget(ctx, route.evaluator, spec, idx); err != nil {
 			return err
 		}
 		chord, err := parseKeyChord(key, opt.Modifiers)
@@ -384,10 +399,10 @@ func (l *Locator) Select(ctx context.Context, sel core.SelectOptions, opt core.A
 	if groups > 1 {
 		return core.NewInvalidSelector("select", l.raw, "Values/Labels/Indexes 只能指定一种")
 	}
-	return l.perform(ctx, "select", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
+	return l.perform(ctx, "select", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
 		if len(sel.Values) > 0 {
 			for _, v := range sel.Values {
-				if _, _, err := locator.SelectBy(ctx, l.page.conn, spec, idx, "value", v); err != nil {
+				if _, _, err := locator.SelectBy(ctx, route.evaluator, spec, idx, "value", v); err != nil {
 					return err
 				}
 			}
@@ -395,14 +410,14 @@ func (l *Locator) Select(ctx context.Context, sel core.SelectOptions, opt core.A
 		}
 		if len(sel.Labels) > 0 {
 			for _, v := range sel.Labels {
-				if _, _, err := locator.SelectBy(ctx, l.page.conn, spec, idx, "label", v); err != nil {
+				if _, _, err := locator.SelectBy(ctx, route.evaluator, spec, idx, "label", v); err != nil {
 					return err
 				}
 			}
 			return nil
 		}
 		for _, i := range sel.Indexes {
-			if _, _, err := locator.SelectBy(ctx, l.page.conn, spec, idx, "index", fmt.Sprint(i)); err != nil {
+			if _, _, err := locator.SelectBy(ctx, route.evaluator, spec, idx, "index", fmt.Sprint(i)); err != nil {
 				return err
 			}
 		}
@@ -415,8 +430,8 @@ func (l *Locator) Select(ctx context.Context, sel core.SelectOptions, opt core.A
 // 与 Locator.Select 的 Playwright 精确匹配契约不同：它按 option 文档顺序
 // 单次遍历，依次比较 trim(text)、value、text 子串，首个匹配即选中。
 func (l *Locator) SelectLegacyText(ctx context.Context, text string, opt core.ActionOptions) error {
-	return l.perform(ctx, "select", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		_, _, err := locator.SelectBy(ctx, l.page.conn, spec, idx, "legacy", text)
+	return l.perform(ctx, "select", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		_, _, err := locator.SelectBy(ctx, route.evaluator, spec, idx, "legacy", text)
 		return err
 	})
 }
@@ -436,15 +451,19 @@ func (l *Locator) setChecked(ctx context.Context, want bool, opt core.ActionOpti
 	if !want {
 		op = "uncheck"
 	}
-	return l.perform(ctx, op, opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		cur, err := locator.CheckedState(ctx, l.page.conn, spec, idx)
+	return l.perform(ctx, op, opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		cur, err := locator.CheckedState(ctx, route.evaluator, spec, idx)
 		if err != nil {
 			return err
 		}
 		if cur == want {
 			return nil
 		}
-		x, y, _, err := locator.Center(ctx, l.page.conn, spec, idx, nil)
+		x, y, _, err := locator.Center(ctx, route.evaluator, spec, idx, nil)
+		if err != nil {
+			return err
+		}
+		x, y, err = route.point(ctx, x, y)
 		if err != nil {
 			return err
 		}
@@ -454,8 +473,12 @@ func (l *Locator) setChecked(ctx context.Context, want bool, opt core.ActionOpti
 
 // Hover 把鼠标移动到元素中心。
 func (l *Locator) Hover(ctx context.Context, opt core.ActionOptions) error {
-	return l.perform(ctx, "hover", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		x, y, _, err := locator.Center(ctx, l.page.conn, spec, idx, opt.Position)
+	return l.perform(ctx, "hover", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		x, y, _, err := locator.Center(ctx, route.evaluator, spec, idx, opt.Position)
+		if err != nil {
+			return err
+		}
+		x, y, err = route.point(ctx, x, y)
 		if err != nil {
 			return err
 		}
@@ -468,8 +491,8 @@ func (l *Locator) Hover(ctx context.Context, opt core.ActionOptions) error {
 
 // Focus 聚焦元素。
 func (l *Locator) Focus(ctx context.Context, opt core.ActionOptions) error {
-	return l.perform(ctx, "focus", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		return locator.Focus(ctx, l.page.conn, spec, idx)
+	return l.perform(ctx, "focus", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		return locator.Focus(ctx, route.evaluator, spec, idx)
 	})
 }
 
@@ -486,12 +509,12 @@ func (l *Locator) Scroll(ctx context.Context, opt core.ScrollOptions, act core.A
 	if dir == "" {
 		dir = string(core.ScrollDown)
 	}
-	return l.perform(ctx, "scroll", act, locator.Requirement{AttachedOnly: true}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
+	return l.perform(ctx, "scroll", act, locator.Requirement{AttachedOnly: true}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
 		amount := opt.Amount
 		if amount <= 0 {
 			amount = 600
 		}
-		return locator.ScrollElement(ctx, l.page.conn, spec, idx, dir, amount)
+		return locator.ScrollElement(ctx, route.evaluator, spec, idx, dir, amount)
 	})
 }
 
@@ -513,17 +536,18 @@ func (l *Locator) Wait(ctx context.Context, state core.WaitState, opt core.Actio
 	if err != nil {
 		return err
 	}
-	if err := l.ensureInjected(ctx); err != nil {
-		return err
-	}
 	spec := locator.SpecOf(sel)
 	timeout := opt.Timeout
 	if timeout <= 0 {
 		timeout = l.page.engine.opts.Timeouts.Locator
 	}
 	start := time.Now()
+	route, err := l.resolveRoute(ctx, &spec, timeout)
+	if err != nil {
+		return err
+	}
 	obs := l.page.engine.opts.Observer
-	obs.OnAction(core.ActionEvent{Phase: core.PhaseActionStart, Action: "wait", StepName: opt.StepName, Selector: l.raw, TargetID: l.page.target.ID, PageID: l.page.target.ID, Meta: opt.Meta})
+	obs.OnAction(core.ActionEvent{Phase: core.PhaseActionStart, Action: "wait", StepName: opt.StepName, Selector: l.raw, TargetID: route.targetID, PageID: l.page.target.ID, FrameID: route.frameID, Meta: opt.Meta})
 
 	var lastErr error
 	for {
@@ -531,7 +555,7 @@ func (l *Locator) Wait(ctx context.Context, state core.WaitState, opt core.Actio
 			lastErr = core.NewCanceled("wait", l.raw, err)
 			break
 		}
-		res, ferr := locator.FindAll(ctx, l.page.conn, spec)
+		res, ferr := locator.FindAll(ctx, route.evaluator, spec)
 		if ferr != nil {
 			if coreErrCode(ferr) == core.CodeInvalidSelector {
 				lastErr = ferr
@@ -562,7 +586,7 @@ func (l *Locator) Wait(ctx context.Context, state core.WaitState, opt core.Actio
 	if pe, ok := core.AsPwError(lastErr); ok {
 		code = pe.Code()
 	}
-	obs.OnAction(core.ActionEvent{Phase: core.PhaseActionEnd, Action: "wait", StepName: opt.StepName, Selector: l.raw, TargetID: l.page.target.ID, PageID: l.page.target.ID, Duration: time.Since(start), ErrorCode: code, Meta: opt.Meta})
+	obs.OnAction(core.ActionEvent{Phase: core.PhaseActionEnd, Action: "wait", StepName: opt.StepName, Selector: l.raw, TargetID: route.targetID, PageID: l.page.target.ID, FrameID: route.frameID, Duration: time.Since(start), ErrorCode: code, Meta: opt.Meta})
 	return lastErr
 }
 
@@ -632,10 +656,12 @@ func (l *Locator) Count(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if err := l.ensureInjected(ctx); err != nil {
+	spec := locator.SpecOf(sel)
+	route, err := l.route(ctx, &spec)
+	if err != nil {
 		return 0, err
 	}
-	res, err := locator.FindAll(ctx, l.page.conn, locator.SpecOf(sel))
+	res, err := locator.FindAll(ctx, route.evaluator, spec)
 	if err != nil {
 		return 0, err
 	}
@@ -651,8 +677,8 @@ func (l *Locator) Count(ctx context.Context) (int, error) {
 // Text 返回元素文本（只要求 attached，隐藏元素也能读）。
 func (l *Locator) Text(ctx context.Context) (string, error) {
 	var text string
-	err := l.perform(ctx, "text", core.ActionOptions{}, locator.Requirement{AttachedOnly: true, SkipScroll: true}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		got, err := locator.TextOf(ctx, l.page.conn, spec, idx)
+	err := l.perform(ctx, "text", core.ActionOptions{}, locator.Requirement{AttachedOnly: true, SkipScroll: true}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		got, err := locator.TextOf(ctx, route.evaluator, spec, idx)
 		if err != nil {
 			return err
 		}
@@ -668,8 +694,8 @@ func (l *Locator) Attribute(ctx context.Context, name string) (string, bool, err
 		value string
 		found bool
 	)
-	err := l.perform(ctx, "attribute", core.ActionOptions{}, locator.Requirement{AttachedOnly: true, SkipScroll: true}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		v, ok, err := locator.AttributeOf(ctx, l.page.conn, spec, idx, name)
+	err := l.perform(ctx, "attribute", core.ActionOptions{}, locator.Requirement{AttachedOnly: true, SkipScroll: true}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		v, ok, err := locator.AttributeOf(ctx, route.evaluator, spec, idx, name)
 		if err != nil {
 			return err
 		}

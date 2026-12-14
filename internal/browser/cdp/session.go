@@ -123,3 +123,10 @@ func (c *Conn) acceptDetached(raw json.RawMessage) {
 	c.log(LogRecord{Level: "info", Message: "CDP target detached", Session: p.SessionID,
 		Target: targetID, Page: "", Frame: "", Fields: map[string]string{"error_code": string(core.CodeDetached)}})
 }
+
+// Session returns the live session registered by a flattened attachment event.
+func (c *Conn) Session(id string) *Session {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.byID[id]
+}

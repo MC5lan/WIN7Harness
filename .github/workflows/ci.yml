@@ -253,7 +253,7 @@ jobs:
             'TestCoreE2EElementRefMissingTestIDFailsDetached','TestCoreE2EFrameElementRefFailsClosed',
             'TestCoreE2EShadowScopeLocator','TestCoreE2EElementRefReusedTestIDFailsDetached',
             'TestCoreE2ELegacySelect','TestCoreE2EDeepElementRef',
-            'TestCoreE2ELegacySelectFailureArtifactsOnce','TestCoreE2ECDPSessionRouting',
+            'TestCoreE2ELegacySelectFailureArtifactsOnce','TestCoreE2ECDPSessionRouting','TestCoreE2EOOPIF',
             'TestFailureArtifactsChromium109E2E',
             'TestFixtures',
             'TestBrowserToolsRegression'

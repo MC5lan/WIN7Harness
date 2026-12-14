@@ -16,7 +16,7 @@ go run ./cmd/browsersite -addr 127.0.0.1:18080 -alt 127.0.0.1:18081
 | `download.html` | 下载 | `#dl-link`（20MB）`#dl-small`（1KB）`#dl-js`；`window.__triggerDownload(size,name)` |
 | `pdf.html` | printToPDF / 全页截图 | 12 个 300px 区块，`#pdf-block-1..12` |
 | `shadow.html` | Shadow DOM | `#open-widget`（open root，`#shadow-open-btn`，`data-testid=shadow-open-btn`）、`#closed-widget`（closed root，`#shadow-closed-btn`，页面侧保留 `window.__closedRootRef()`） |
-| `oopif.html` | 跨域 iframe / OOPIF | `#cross-frame` 指向 `{{ALT_ORIGIN}}/oopif-child.html`；`#same-frame` 同源对照 |
+| `oopif.html` | 跨域 iframe / OOPIF | `#cross-frame` 指向 `{{ALT_ORIGIN}}/oopif-child.html`；默认主站为 `127.0.0.1`、子站为 `localhost`，确保跨站点而非仅跨端口，`#same-frame` 为同源对照 |
 | `oopif-child.html` | 子页面（子资源） | `#child-text` `#child-input` `#child-btn`；`window.__childSubmitted` |
 | `slow.html` | 慢加载 | `#late-btn` 在 1500ms 后插入；`window.__lateButtonReady` |
 | `animated.html` | 动画稳定性 | `#mover` 800ms 位移；`#static-btn`；`window.__animationDone` |

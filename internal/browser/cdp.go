@@ -12,6 +12,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"win7harness/internal/browser/internal/cdpwire"
 )
 
 // TargetInfo 描述 CDP 暴露的一个页面或目标。
@@ -23,11 +25,7 @@ type TargetInfo struct {
 	WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
 }
 
-// VersionInfo 描述 /json/version 返回的浏览器信息。
-type VersionInfo struct {
-	Browser              string `json:"Browser"`
-	WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
-}
+type VersionInfo = cdpwire.VersionInfo
 
 var localHTTPClient = &http.Client{
 	Timeout: 5 * time.Second,
@@ -65,34 +63,9 @@ func DiscoverTargets(ctx context.Context, baseURL string) ([]TargetInfo, error) 
 	return list, nil
 }
 
-// DiscoverVersion 查询本机 CDP /json/version。
+// DiscoverVersion queries the loopback CDP /json/version endpoint.
 func DiscoverVersion(ctx context.Context, baseURL string) (VersionInfo, error) {
-	u, err := CheckCDPURL(baseURL)
-	if err != nil {
-		return VersionInfo{}, err
-	}
-	u.Path = "/json/version"
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return VersionInfo{}, err
-	}
-	resp, err := localHTTPClient.Do(req)
-	if err != nil {
-		return VersionInfo{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return VersionInfo{}, fmt.Errorf("CDP /json/version 返回 %s", resp.Status)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
-	if err != nil {
-		return VersionInfo{}, err
-	}
-	var v VersionInfo
-	if err := json.Unmarshal(body, &v); err != nil {
-		return VersionInfo{}, err
-	}
-	return v, nil
+	return cdpwire.DiscoverVersion(ctx, baseURL)
 }
 
 type cdpRequest struct {
@@ -307,6 +280,12 @@ func (c *CDPConn) Navigate(ctx context.Context, rawURL string) error {
 
 // Eval 在页面上下文执行 JS 并返回反序列化结果。
 func (c *CDPConn) Eval(ctx context.Context, expr string, out interface{}) error {
+	return evalRuntime(ctx, c, expr, out)
+}
+
+func evalRuntime(ctx context.Context, c interface {
+	Call(context.Context, string, interface{}, interface{}) error
+}, expr string, out interface{}) error {
 	var res struct {
 		Result struct {
 			Type        string          `json:"type"`
@@ -451,6 +430,13 @@ func DecideFetchAction(mode string, blockPost bool, allowedHosts []string, metho
 
 // InstallFetchGuard 启用 CDP Fetch 拦截器，保障只读模式与主文档白名单。
 func (c *CDPConn) InstallFetchGuard(ctx context.Context, getPolicy func() (mode string, blockPost bool, allowedHosts []string), onBlocked func(string)) error {
+	return installFetchGuard(ctx, c, getPolicy, onBlocked)
+}
+
+func installFetchGuard(ctx context.Context, c interface {
+	Call(context.Context, string, interface{}, interface{}) error
+	OnEvent(func(string, json.RawMessage))
+}, getPolicy func() (string, bool, []string), onBlocked func(string)) error {
 	c.OnEvent(func(method string, params json.RawMessage) {
 		if method != "Fetch.requestPaused" {
 			return
