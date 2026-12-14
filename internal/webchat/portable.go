@@ -21,15 +21,6 @@ func (b *Backend) portableStatus() map[string]interface{} {
 	}
 }
 
-func (b *Backend) portableSettings() map[string]interface{} {
-	return map[string]interface{}{
-		"portable_mode":         core.PortableMode(),
-		"portable_present":      core.PortableSecretsPresent(),
-		"portable_locked":       core.PortableSecretsLocked(),
-		"portable_password_set": core.PortablePasswordSet(),
-	}
-}
-
 // unlockPortable decrypts the provider keys kept in config.json. The global
 // config snapshot is replaced by core, so the backend must clone it before
 // rebuilding the engine; otherwise the engine still sees the locked config.

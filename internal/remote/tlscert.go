@@ -176,8 +176,6 @@ func CertHosts() []string {
 	if name, err := os.Hostname(); err == nil && strings.TrimSpace(name) != "" {
 		hosts = append(hosts, name)
 	}
-	for _, ip := range LocalIPs() {
-		hosts = append(hosts, ip)
-	}
+	hosts = append(hosts, LocalIPs()...)
 	return hosts
 }

@@ -228,7 +228,7 @@ func decodeBMPBody(b []byte, pixelOff int) (image.Image, error) {
 				// BI_RGB 32bpp 的 alpha 通道经常是垃圾值，统一按不透明处理
 				c = color.RGBA{R: row[p+2], G: row[p+1], B: row[p], A: 255}
 			}
-			img.SetNRGBA(x, y, color.NRGBA{R: c.R, G: c.G, B: c.B, A: c.A})
+			img.SetNRGBA(x, y, color.NRGBA(c))
 		}
 	}
 	return img, nil
