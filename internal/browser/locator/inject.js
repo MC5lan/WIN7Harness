@@ -7,7 +7,7 @@
  */
 (function () {
   'use strict';
-  var VERSION = 4;
+  var VERSION = 5;
   if (window.__w7h_sel && window.__w7h_sel.version === VERSION) {
     return { injected: false, version: VERSION };
   }
@@ -167,6 +167,34 @@
       for (var j = 0; j < els.length; j++) out.push(els[j]);
     }
     return out;
+  }
+
+  function frameOwner(selector) {
+    var el;
+    try { el = document.querySelector(selector); } catch (e) { return null; }
+    return el && (el.tagName === 'IFRAME' || el.tagName === 'FRAME') ? el : null;
+  }
+
+  function frameLocal(selector) {
+    var el = frameOwner(selector);
+    return !!(el && el.contentDocument);
+  }
+
+  function frameOffset(selector) {
+    var el = frameOwner(selector);
+    if (!el) return {present: false};
+    var rect = el.getBoundingClientRect();
+    var sx = el.offsetWidth ? rect.width / el.offsetWidth : 1;
+    var sy = el.offsetHeight ? rect.height / el.offsetHeight : 1;
+    return {present: true, x: rect.left + el.clientLeft * sx,
+            y: rect.top + el.clientTop * sy, scaleX: sx, scaleY: sy};
+  }
+
+  function scrollFrameOwner(selector) {
+    var el = frameOwner(selector);
+    if (!el) return false;
+    el.scrollIntoView({block: 'nearest', inline: 'nearest'});
+    return true;
   }
 
   function resolveRoot(frames) {
@@ -604,6 +632,10 @@
   function ping() { return { version: VERSION, url: frameURL() }; }
 
   window.__w7h_sel = {
+    frameOwner: frameOwner,
+    frameLocal: frameLocal,
+    frameOffset: frameOffset,
+    scrollFrameOwner: scrollFrameOwner,
     version: VERSION,
     findAll: findAll,
     scroll: scroll,

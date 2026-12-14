@@ -611,9 +611,9 @@ func TestCoreE2ELegacySelect(t *testing.T) {
 		t.Fatalf("标准 Select change 次数=%d，期望 1", got)
 	}
 
-	// 旧 v3 页面必须在第一次动作时升级到 v4。
-	if v := evalValue[int](t, p, "(window.__w7h_sel||{}).version"); v != 4 {
-		t.Fatalf("注入版本未升级到 4：%d", v)
+	// The page's legacy v3 global must remain isolated from the selector engine.
+	if v := evalValue[int](t, p, "(window.__w7h_sel||{}).version"); v != 3 {
+		t.Fatalf("selector engine modified the page's legacy global: %d", v)
 	}
 }
 

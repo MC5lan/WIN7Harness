@@ -16,10 +16,13 @@ import (
 // v4：legacy select 单遍历文本/value/子串兼容；稳定结构路径上限提升到 64 段。
 // v3：describeTarget 返回 is_frame/has_shadow（只读守卫识别嵌套点击目标）。
 // v2：text= 只保留最深匹配、新增 describeTarget（守卫用）。
-const Version = 4
+const Version = 5
 
 //go:embed inject.js
 var injectionSource string
+
+// Source returns the script registered for new isolated-world documents.
+func Source() string { return injectionSource }
 
 // Evaluator 是注入所需的最小 CDP 能力。*browser.CDPConn 直接满足。
 type Evaluator interface {
@@ -376,4 +379,34 @@ func specLabel(spec Spec) string {
 		return string(spec.Kind) + "=" + spec.Role
 	}
 	return string(spec.Kind) + "=" + spec.Value
+}
+
+// FrameLocal probes access via contentDocument from the frame owner's world.
+func FrameLocal(ctx context.Context, ev Evaluator, selector string) (bool, error) {
+	var same bool
+	err := call(ctx, ev, "frameLocal", []interface{}{selector}, &same)
+	return same, err
+}
+
+type FrameGeometry struct {
+	X, Y, ScaleX, ScaleY float64
+	Present              bool
+}
+
+func FrameOffset(ctx context.Context, ev Evaluator, selector string) (FrameGeometry, error) {
+	var g FrameGeometry
+	err := call(ctx, ev, "frameOffset", []interface{}{selector}, &g)
+	if err == nil && !g.Present {
+		err = core.NewDetached("locator", selector, "目标 iframe 已脱离或不存在")
+	}
+	return g, err
+}
+
+func ScrollFrameOwner(ctx context.Context, ev Evaluator, selector string) error {
+	var ok bool
+	err := call(ctx, ev, "scrollFrameOwner", []interface{}{selector}, &ok)
+	if err == nil && !ok {
+		err = core.NewDetached("locator", selector, "目标 iframe 已脱离或不存在")
+	}
+	return err
 }

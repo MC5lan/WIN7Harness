@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"win7harness/internal/browser/core"
 )
 
 type TargetInfo struct {
@@ -128,6 +130,11 @@ func (c *Conn) DetachFromTarget(ctx context.Context, session *Session) error {
 	}
 	err := c.Call(ctx, "Target.detachFromTarget", map[string]interface{}{"sessionId": session.id}, nil)
 	if err != nil {
+		// Close 与 detach 可能竞态：session.Err() 检查通过后连接才断开。
+		// 此时目标已经不可用，关闭应保持幂等。
+		if ErrorCode(err) == string(core.CodeDetached) {
+			return nil
+		}
 		return err
 	}
 	c.acceptDetached(mustJSON(map[string]string{"sessionId": session.id, "targetId": session.targetID}))

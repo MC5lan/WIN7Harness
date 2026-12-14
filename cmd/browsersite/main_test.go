@@ -58,6 +58,21 @@ func TestAllPagesServed(t *testing.T) {
 	}
 }
 
+func TestCrossSiteOrigin(t *testing.T) {
+	for _, tc := range []struct{ primary, alt, want string }{
+		{"127.0.0.1:18080", "127.0.0.1:18081", "http://localhost:18081"},
+		{"[::1]:18080", "[::1]:18081", "http://localhost:18081"},
+		{"localhost:18080", "localhost:18081", "http://127.0.0.1:18081"},
+		{"0.0.0.0:18080", "0.0.0.0:18081", "http://localhost:18081"},
+		{"[::]:18080", "[::]:18081", "http://localhost:18081"},
+		{"127.0.0.1:18080", "[::1]:18081", "http://[::1]:18081"},
+	} {
+		if got := crossSiteOrigin(tc.primary, tc.alt); got != tc.want {
+			t.Errorf("crossSiteOrigin(%q,%q)=%q, want %q", tc.primary, tc.alt, got, tc.want)
+		}
+	}
+}
+
 func TestOOPIFPageRewritesAltOrigin(t *testing.T) {
 	h := newTestHandler(t, "http://127.0.0.1:18081")
 	body := get(t, h, "/oopif.html").Body.String()

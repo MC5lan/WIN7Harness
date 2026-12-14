@@ -152,6 +152,7 @@ func startHeadlessBrowserWithChromium109(cfg core.BrowserConfig, profileDir stri
 func launchHeadlessChromium(exe string, cfg core.BrowserConfig, profileDir string, port int) (procHandle, error) {
 	args := []string{
 		"--headless",
+		"--site-per-process",
 		"--disable-gpu",
 		// Win7 上中键自动滚动会吞掉 auxclick（SPEC-023 AC-4）；Playwright 同样禁用。
 		"--disable-features=MiddleClickAutoscroll",

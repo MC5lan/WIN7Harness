@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"win7harness/internal/browser"
 	"win7harness/internal/browser/core"
+	"win7harness/internal/browser/internal/cdpwire"
 )
 
 const DefaultEventQueueSize = 1024
@@ -118,17 +118,20 @@ type attachCall struct {
 
 // Dial discovers /json/version and opens exactly one browser-level WebSocket.
 func Dial(ctx context.Context, baseURL string, opts Options) (*Conn, error) {
-	version, err := browser.DiscoverVersion(ctx, baseURL)
+	version, err := cdpwire.DiscoverVersion(ctx, baseURL)
 	if err != nil {
 		return nil, err
 	}
 	if version.WebSocketDebuggerURL == "" {
 		return nil, errors.New("CDP /json/version omitted webSocketDebuggerUrl")
 	}
+	if _, err := cdpwire.CheckCDPURL(version.WebSocketDebuggerURL); err != nil {
+		return nil, err
+	}
 	dial := opts.DialSocket
 	if dial == nil {
 		dial = func(ctx context.Context, rawURL string) (WebSocket, error) {
-			return browser.DialTextWebSocket(ctx, rawURL)
+			return cdpwire.DialSocket(ctx, rawURL)
 		}
 	}
 	ws, err := dial(ctx, version.WebSocketDebuggerURL)
