@@ -1,6 +1,9 @@
 package selftest
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -66,5 +69,33 @@ func TestExitCode(t *testing.T) {
 	skipOnly := &Report{Cases: []Case{{Status: StatusSkip}, {Status: StatusPass}}}
 	if skipOnly.PassRate() != 100 {
 		t.Fatalf("跳过不计分母，通过率应为 100%%，实际 %.1f%%", skipOnly.PassRate())
+	}
+}
+
+// 冒烟报告目录可能在 checkout 内；ST40 不得提交父仓库中的改动。
+func TestGitFlowInsideCheckout(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("未安装 git")
+	}
+	for _, key := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"} {
+		t.Setenv(key, "") // Cleanup restores the inherited value.
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root := t.TempDir()
+	if out, err := exec.Command("git", "-C", root, "init").CombinedOutput(); err != nil {
+		t.Fatalf("初始化测试仓库：%v: %s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(root, "pending.txt"), []byte("pending"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	status, detail, hint := caseGitFlow(&env{workDir: filepath.Join(root, "dist", "workspace")})
+	if status != StatusPass {
+		t.Errorf("ST40: %s (%s)", detail, hint)
+	}
+	out, err := exec.Command("git", "-C", root, "status", "--porcelain").Output()
+	if err != nil || strings.TrimSpace(string(out)) != "?? pending.txt" {
+		t.Fatalf("父仓库状态改变：%q, err=%v", out, err)
 	}
 }
