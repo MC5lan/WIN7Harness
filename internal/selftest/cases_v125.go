@@ -145,10 +145,12 @@ func caseGitFlow(e *env) (Status, string, string) {
 		return StatusFail, "回滚后内容为 " + strings.TrimSpace(string(data)) + "（期望 v1）",
 			"检查 GitRewind 的回退深度"
 	}
-	// 空仓库预检应给出可读原因
-	empty := e.path("selftest-git-empty")
-	os.RemoveAll(empty)
-	os.MkdirAll(empty, 0o755)
+	// 空仓库预检应给出可读原因。必须放在任何 git 仓库之外：
+	// 工作区本身常常就是仓库，放在里面时 git 会向上找到父仓库、把提交落进去。
+	empty, err := os.MkdirTemp("", "selftest-nongit-")
+	if err != nil {
+		return StatusFail, "建临时目录失败: " + err.Error(), "检查系统临时目录"
+	}
 	defer os.RemoveAll(empty)
 	if _, err := core.CommitAll(empty, "x"); err == nil {
 		return StatusFail, "非 git 目录竟然提交成功", "CommitAll 应先校验仓库存在"
