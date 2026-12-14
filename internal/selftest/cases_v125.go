@@ -89,16 +89,30 @@ func caseGoalLoop(e *env) (Status, string, string) {
 }
 
 // caseGitFlow git 提交与回滚：真建仓库、真提交、真回滚。
-func caseGitFlow(e *env) (Status, string, string) {
+func caseGitFlow(_ *env) (Status, string, string) {
 	if _, err := exec.LookPath("git"); err != nil {
 		return StatusSkip, "环境未安装 git，跳过", ""
 	}
-	dir := e.path("selftest-git")
-	os.RemoveAll(dir)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return StatusFail, "建目录失败: " + err.Error(), "检查工作区写权限"
+	// Git 路径环境变量可能把 index 或 worktree 指向用户的仓库。
+	for _, key := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"} {
+		if _, set := os.LookupEnv(key); set {
+			return StatusFail, "Git 自检目录被环境变量覆盖：" + key, "清除此变量后重跑自检"
+		}
 	}
-	defer os.RemoveAll(dir)
+	// Workspace 和系统临时目录都可能位于 checkout 下。对临时目录先做预检，
+	// 确保正反两种测试都不会写入父仓库。
+	root, err := os.MkdirTemp("", "win7harness-selftest-git-")
+	if err != nil {
+		return StatusFail, "建目录失败: " + err.Error(), "检查临时目录写权限"
+	}
+	defer os.RemoveAll(root)
+	if core.IsGitRepo(root) {
+		return StatusFail, "临时目录位于 Git 工作树内", "将系统临时目录设在仓库外后重跑自检"
+	}
+	dir := filepath.Join(root, "repo")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		return StatusFail, "创建测试仓库目录失败: " + err.Error(), "检查临时目录写权限"
+	}
 	run := func(args ...string) (string, error) {
 		cmd := exec.CommandContext(context.Background(), "git", args...)
 		cmd.Dir = dir
@@ -145,11 +159,11 @@ func caseGitFlow(e *env) (Status, string, string) {
 		return StatusFail, "回滚后内容为 " + strings.TrimSpace(string(data)) + "（期望 v1）",
 			"检查 GitRewind 的回退深度"
 	}
-	// 空仓库预检应给出可读原因
-	empty := e.path("selftest-git-empty")
-	os.RemoveAll(empty)
-	os.MkdirAll(empty, 0o755)
-	defer os.RemoveAll(empty)
+	// 用与测试仓库同级的真正非仓库目录验证预检。
+	empty := filepath.Join(root, "nonrepo")
+	if err := os.Mkdir(empty, 0o755); err != nil {
+		return StatusFail, "建非仓库目录失败: " + err.Error(), "检查临时目录写权限"
+	}
 	if _, err := core.CommitAll(empty, "x"); err == nil {
 		return StatusFail, "非 git 目录竟然提交成功", "CommitAll 应先校验仓库存在"
 	}

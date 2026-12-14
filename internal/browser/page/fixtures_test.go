@@ -15,7 +15,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -485,15 +484,17 @@ func fixtureScenarios() []fixtureScenario {
 					env.t.Fatal("等待 popup 事件超时")
 				}
 			},
-			expect: func(_ context.Context, env *fixtureEnv, _ *page.Page) {
+			expect: func(ctx context.Context, env *fixtureEnv, _ *page.Page) {
 				if env.popup == nil {
 					env.t.Fatal("未收到 popup 事件")
 				}
-				if !strings.Contains(env.popup.URL, "/form.html") {
-					env.t.Fatalf("popup URL 异常：%q", env.popup.URL)
+				pp, ok := env.eng.PageByID(env.popup.PageID)
+				if !ok {
+					env.t.Fatalf("popup 页面未注册：%s", env.popup.PageID)
 				}
-				if pp, ok := env.eng.PageByID(env.popup.PageID); ok {
-					_ = pp.Close(context.Background())
+				defer pp.Close(context.Background())
+				if err := pp.WaitForURL(ctx, "*/form.html*", pwcore.WaitOptions{Timeout: 5 * time.Second}); err != nil {
+					env.t.Fatalf("等待 popup 导航失败（事件 URL=%q）：%v", env.popup.URL, err)
 				}
 			},
 		},
