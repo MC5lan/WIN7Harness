@@ -89,20 +89,14 @@ func LintOOXMLZip(zipPath string, requiredParts []string, checkPlaceholders ...b
 	}
 
 	seenPlaceholders := map[string]bool{}
+	budget := NewZipBudget()
 
 	for name, f := range entries {
 		low := strings.ToLower(name)
 		if !strings.HasSuffix(low, ".xml") && !strings.HasSuffix(low, ".rels") {
 			continue
 		}
-		rc, err := f.Open()
-		if err != nil {
-			rep.Valid = false
-			rep.Errors = append(rep.Errors, fmt.Sprintf("无法读取 %s: %v", name, err))
-			continue
-		}
-		raw, rerr := io.ReadAll(rc)
-		rc.Close()
+		raw, rerr := budget.ReadEntry(f)
 		if rerr != nil {
 			rep.Valid = false
 			rep.Errors = append(rep.Errors, fmt.Sprintf("读取 %s 失败: %v", name, rerr))
@@ -379,12 +373,11 @@ func LintPPTXGeometry(zipPath string) []string {
 		f   *zip.File
 	}
 	var slides []slideItem
+	budget := NewZipBudget()
 
 	for _, f := range zr.File {
 		if f.Name == "ppt/presentation.xml" {
-			if rc, err := f.Open(); err == nil {
-				raw, _ := io.ReadAll(rc)
-				rc.Close()
+			if raw, rerr := budget.ReadEntry(f); rerr == nil {
 				var px pptxPresXML
 				if xml.Unmarshal(raw, &px) == nil && px.SldSz.CX > 0 && px.SldSz.CY > 0 {
 					sldCX = px.SldSz.CX
@@ -402,12 +395,7 @@ func LintPPTXGeometry(zipPath string) []string {
 	var warnings []string
 
 	for _, sl := range slides {
-		rc, err := sl.f.Open()
-		if err != nil {
-			continue
-		}
-		raw, rerr := io.ReadAll(rc)
-		rc.Close()
+		raw, rerr := budget.ReadEntry(sl.f)
 		if rerr != nil {
 			continue
 		}

@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -61,14 +60,10 @@ func FillTemplate(templatePath, outPath string, spec TemplateSpec) (*FillResult,
 	res := &FillResult{OutputPath: outPath}
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
+	budget := common.NewZipBudget()
 
 	for _, f := range zr.File {
-		rc, err := f.Open()
-		if err != nil {
-			return nil, err
-		}
-		raw, rerr := io.ReadAll(rc)
-		rc.Close()
+		raw, rerr := budget.ReadEntry(f)
 		if rerr != nil {
 			return nil, rerr
 		}
