@@ -180,7 +180,7 @@ internal/browser/page     ← Page/Frame/事件/产物
 | 门槛 | 内容 |
 | --- | --- |
 | dev gate（每里程碑） | Win10/11 上 Chromium 109 跑 fixture；`go build ./...` amd64 + `GOARCH=386 go build ./...`；`go test ./...`；`cmd/cdp_probe` 矩阵更新 |
-| release gate（发布前一次） | 用户侧 Win7 SP1 x86/x64 执行 `scripts/win7_validation.ps1 -BrowserSmoke`，报告归档 |
+| release gate（发布前一次） | 用户侧 Win7 SP1 x86/x64 执行 `scripts/win7_validation.ps1` 并归档；浏览器冒烟仅在 x64 加 `-BrowserSmoke`，x86 的浏览器证据走 WebView2（ADR-008），不要对 386 产物执行 `-BrowserSmoke` 并期待 `pass` |
 
 ### 理由
 

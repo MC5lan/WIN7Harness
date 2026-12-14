@@ -196,7 +196,7 @@
 | 开发门禁（dev gate） | 每个里程碑 | Win10/11 上 Chromium 109 跑 fixture；`go build ./...` amd64 + `GOARCH=386 go build ./...`；`go test ./...` | 开发侧 / CI |
 | 发布门禁（release gate） | 发布前一次 | Win7 SP1 x86 + x64 真机：启动、登录窗口、fixture 子集、下载/PDF | 用户侧执行 `scripts/win7_validation.ps1`，报告归档 |
 
-> 说明：当前无 Win7 环境（已确认），因此里程碑内的"Win7 32/64 通过"不再作为自动门禁，改为发布前一次性验证。此调整已记录为 ADR-006。
+> 说明：当前无 Win7 环境（已确认），因此里程碑内的"Win7 32/64 通过"不再作为自动门禁，改为发布前一次性验证。此调整已记录为 ADR-006。浏览器冒烟（`-BrowserSmoke`）只覆盖 x64 独立 Chromium；x86 的浏览器证据走 WebView2（ADR-008），不要对 386 产物执行 `-BrowserSmoke` 并期待 `pass`。
 
 ---
 

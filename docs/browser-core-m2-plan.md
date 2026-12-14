@@ -82,7 +82,7 @@ M1 已交付 `core` 接口、选择器引擎、actionability、点击输入、�
 | --- | --- | --- | --- |
 | SPEC-028（30 fixture + 性能/flake 基线） | `draft`（已拆分） | `docs/specs/browser-core-index.md:3`；`SPEC-028` 拆分决议节 | **M2 前置只做 AC-1/AC-4**（WP-1，2 天）；AC-2/AC-3 延至传输层定稿后重测，且不得用于判定 M2 完成 |
 | SPEC-026 AC-7（WebView2 侧一致性） | 半实测 | `SPEC-026:38,97`（本机无 Fixed 109 运行时） | 不阻塞 Chromium 109 的 M2 开发，保持未勾选 |
-| SPEC-019（Win7 浏览器冒烟） | `ready` | `docs/specs/browser-core-index.md:20` | release gate，M2 不伪造通过项 |
+| SPEC-019（Win7 浏览器冒烟） | `done`（入口；Win7 实机证据待 release gate） | `docs/specs/browser-core-index.md:20` | 脚本入口已交付；M2 仍不伪造 Win7 通过项 |
 
 ### 2.3 implementation-path 的三处不一致（M2 按本表执行）
 
