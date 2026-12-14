@@ -86,15 +86,61 @@ func (e *Engine) Observer() core.Observer { return e.opts.Observer }
 func (e *Engine) Options() core.EngineOptions { return e.opts }
 
 // NewContext 创建一个空上下文。
+//
+// M5 字段（StorageState/Viewport/Permissions/Locale/TimezoneID）尚未实现，
+// 非零时按契约返回 unsupported_capability；Isolated 可正常创建（fake 不区分
+// 真实隔离，只保证 Options() 原样返回）。
 func (e *Engine) NewContext(ctx context.Context, opt core.ContextOptions) (core.Context, error) {
+	if err := validateContextOptions(opt); err != nil {
+		return nil, err
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.closed {
 		return nil, core.NewClosed("new_context", "引擎")
 	}
+	if len(e.contexts) >= e.opts.MaxContexts {
+		pe := core.NewUnsupported("new_context", "Context 数量")
+		pe.Hint = "已达到上限；先关闭不用的 Context 再重试"
+		return nil, pe
+	}
 	c := &Context{engine: e, opts: opt}
 	e.contexts = append(e.contexts, c)
 	return c, nil
+}
+
+// validateContextOptions 与 page.Engine 保持一致的 M5 拒绝语义。
+func validateContextOptions(opt core.ContextOptions) error {
+	var name string
+	switch {
+	case opt.StorageState != nil:
+		name = "StorageState"
+	case opt.Viewport != nil:
+		name = "Viewport"
+	case len(opt.Permissions) > 0:
+		name = "Permissions"
+	case opt.Locale != "":
+		name = "Locale"
+	case opt.TimezoneID != "":
+		name = "TimezoneID"
+	}
+	if name == "" {
+		return nil
+	}
+	pe := core.NewUnsupported("new_context", "ContextOptions."+name)
+	pe.Hint = name + " 属于 M5 能力，尚未实现；留空后再创建 Context"
+	return pe
+}
+
+func (e *Engine) removeContext(target *Context) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for i, c := range e.contexts {
+		if c == target {
+			e.contexts = append(e.contexts[:i], e.contexts[i+1:]...)
+			return
+		}
+	}
 }
 
 // Contexts 返回当前上下文副本。
@@ -187,15 +233,20 @@ func (c *Context) Pages() []core.Page {
 // Options 返回创建时的选项。
 func (c *Context) Options() core.ContextOptions { return c.opts }
 
-// Close 关闭上下文与页面。
+// Close 关闭上下文与页面，并从引擎的存活列表摘除（幂等）。
 func (c *Context) Close(ctx context.Context) error {
 	c.mu.Lock()
+	already := c.closed
 	c.closed = true
 	pages := append([]core.Page(nil), c.pages...)
 	c.mu.Unlock()
+	if already {
+		return nil
+	}
 	for _, p := range pages {
 		_ = p.Close(ctx)
 	}
+	c.engine.removeContext(c)
 	return nil
 }
 

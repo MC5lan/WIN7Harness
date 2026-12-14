@@ -11,12 +11,13 @@ import (
 	"win7harness/internal/browser/locator"
 )
 
-// perform 实现 SPEC-022 的两段等待：
+// perform 实现 SPEC-022 的两段等待与 SPEC-037 的句柄生命周期：
 //  1. 等选择器出现（LocatorTimeout）；
-//  2. 等 actionability 满足（ActionTimeout），每轮重新解析并检查六条件。
+//  2. 捕获固定归属句柄，等 actionability 满足（ActionTimeout），并在副作用
+//     前校验句柄；失效时按总预算最多重解析 3 次。
 //
 // fn 在条件满足后执行具体动作；返回可重试错误（not_visible/blocked）时继续等待。
-func (l *Locator) perform(ctx context.Context, op string, act core.ActionOptions, req locator.Requirement, fn func(context.Context, locator.Spec, int, locator.Match) error) error {
+func (l *Locator) perform(ctx context.Context, op string, act core.ActionOptions, req locator.Requirement, fn func(context.Context, locatorRoute, locator.Spec, int, locator.Match) error) error {
 	start := time.Now()
 	obs := l.page.engine.opts.Observer
 	ev := core.ActionEvent{
@@ -28,9 +29,15 @@ func (l *Locator) perform(ctx context.Context, op string, act core.ActionOptions
 		PageID:   l.page.target.ID,
 		Meta:     act.Meta,
 	}
-	obs.OnAction(ev)
-
-	err := l.doPerform(ctx, op, act, req, fn)
+	started := false
+	err := l.doPerform(ctx, op, act, req, fn, func(route locatorRoute) {
+		ev.TargetID, ev.FrameID = route.targetID, route.frameID
+		obs.OnAction(ev)
+		started = true
+	})
+	if !started {
+		obs.OnAction(ev)
+	}
 	ev.Phase = core.PhaseActionEnd
 	ev.Duration = time.Since(start)
 	if pe, ok := core.AsPwError(err); ok {
@@ -46,122 +53,424 @@ func (l *Locator) perform(ctx context.Context, op string, act core.ActionOptions
 	return err
 }
 
-func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptions, req locator.Requirement, fn func(context.Context, locator.Spec, int, locator.Match) error) error {
+func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptions, req locator.Requirement, fn func(context.Context, locatorRoute, locator.Spec, int, locator.Match) error, onRoute func(locatorRoute)) (retErr error) {
 	if err := l.page.checkOpen(op); err != nil {
 		return err
 	}
+	state := &actionHandleState{
+		op: op, source: HandleSourceSelector,
+		route: defaultHandleLogOwner(l.page, locatorRoute{page: l.page}),
+	}
+	bound := l.bound
+	defer func() {
+		if retErr != nil && (core.IsCode(retErr, core.CodeDetached) || core.IsCode(retErr, core.CodeUnsupported)) {
+			logHandleFailure(op, state.source, defaultHandleLogOwner(l.page, state.route), retErr, state.retries)
+		}
+	}()
 	if err := l.checkScopeSupport(op); err != nil {
 		return err
 	}
-	sel, err := l.parse()
-	if err != nil {
-		return err
-	}
-	if err := l.ensureInjected(ctx); err != nil {
-		return err
-	}
-	spec := locator.SpecOf(sel)
 
-	// 显式 Timeout 是本次动作的**总预算**（两阶段共享）；零值才按引擎的
-	// LocatorTimeout / ActionTimeout 分阶段计时（保持旧行为）。
+	var original locator.Spec
+	if l.bound != nil {
+		if l.bound.page != l.page {
+			return core.NewDetached(op, l.raw, "句柄不属于当前页面")
+		}
+		state.source = l.bound.source
+		if err := l.bound.ensureLive(op); err != nil {
+			return err
+		}
+		if l.bound.specOK {
+			original = cloneSpec(l.bound.spec)
+		}
+	} else {
+		sel, err := l.parse()
+		if err != nil {
+			return err
+		}
+		original = locator.SpecOf(sel)
+	}
+
+	// 显式 Timeout 是本次动作的**总预算**（两阶段、重试与 CDP 调用共享）；
+	// 零值保持 LocatorTimeout / ActionTimeout 两段行为，但仍受两段之和约束。
 	start := time.Now()
 	sharedDeadline := time.Time{}
+	locateBudget := l.page.engine.opts.Timeouts.Locator
+	actionBudget := l.page.engine.opts.Timeouts.Action
+	overallBudget := locateBudget + actionBudget
 	if act.Timeout > 0 {
 		sharedDeadline = start.Add(act.Timeout)
-	}
-	locateBudget := l.page.engine.opts.Timeouts.Locator
-	if act.Timeout > 0 {
 		locateBudget = act.Timeout
-	}
-	actionBudget := l.page.engine.opts.Timeouts.Action
-	if act.Timeout > 0 {
 		actionBudget = act.Timeout
+		overallBudget = act.Timeout
 	}
-	// remaining 返回该阶段还剩多少预算（共享 deadline 优先）。
+	workCtx, cancel := context.WithTimeout(ctx, overallBudget)
+	defer cancel()
+	defer func() {
+		if state.handle != nil && state.handle != bound {
+			l.page.disposeHandle(workCtx, state.handle)
+		}
+	}()
 	remaining := func(phaseStart time.Time, budget time.Duration) time.Duration {
 		if !sharedDeadline.IsZero() {
 			return time.Until(sharedDeadline)
 		}
 		return budget - time.Since(phaseStart)
 	}
+	budgetError := func() error {
+		if ctx.Err() != nil {
+			return core.NewCanceled(op, l.raw, ctx.Err())
+		}
+		if !sharedDeadline.IsZero() && !time.Now().Before(sharedDeadline) {
+			return core.NewTimeout(op, l.raw, time.Since(start), act.Timeout)
+		}
+		if workCtx.Err() != nil {
+			return core.NewTimeout(op, l.raw, time.Since(start), overallBudget)
+		}
+		return nil
+	}
+	actionFailure := func(err error) error {
+		if be := budgetError(); be != nil {
+			return be
+		}
+		return normalizeHandleError(op, l.raw, err)
+	}
 
-	// 阶段一：等元素出现。
-	locateStart := time.Now()
-	var lastErr error = core.NewNotVisible(op, l.raw, "未找到匹配元素")
-	for {
-		if err := ctx.Err(); err != nil {
-			return core.NewCanceled(op, l.raw, err)
+	state.route = defaultHandleLogOwner(l.page, state.route)
+	var route locatorRoute
+	var err error
+	spec := cloneSpec(original)
+	locateStart := start
+
+	// 句柄失效后的统一重解析：首次之后最多重试 maxHandleRetries 次，
+	// 每次都与旧句柄语义身份比对；能力缺失立即终止，不进入重试循环。
+	retryHandle := func(cause error, phaseStart time.Time, phaseBudget time.Duration) (locatorRoute, *ElementHandle, error) {
+		if core.IsCode(cause, core.CodeUnsupported) {
+			return route, state.handle, cause
 		}
-		res, ferr := locator.FindAll(ctx, l.page.conn, spec)
-		if ferr != nil {
-			if code := coreErrCode(ferr); code == core.CodeInvalidSelector {
-				return ferr
+		old := state.handle
+		for {
+			if be := budgetError(); be != nil {
+				return route, state.handle, be
 			}
-			lastErr = ferr
-		} else if len(res.Matches) > 0 {
-			if serr := l.strictError(op, res.Matches); serr != nil {
-				return serr
+			rem := remaining(phaseStart, phaseBudget)
+			if rem <= 0 {
+				return route, state.handle, core.NewTimeout(op, l.raw, time.Since(start), actionBudget)
 			}
-			break
-		}
-		rem := remaining(locateStart, locateBudget)
-		if rem <= 0 {
-			te := core.NewTimeout(op, l.raw, time.Since(start), locateBudget)
-			te.Cause = lastErr
-			return te
-		}
-		if err := sleepCtx(ctx, clampSleep(locator.PollInterval(0), rem)); err != nil {
-			return core.NewCanceled(op, l.raw, err)
+			if state.retries >= maxHandleRetries {
+				return route, state.handle, core.NewDetached(op, l.raw,
+					fmt.Sprintf("句柄失效且最多 %d 次重试后仍未恢复：%s", maxHandleRetries, causeText(cause)))
+			}
+			if state.source == HandleSourceBackendNodeID {
+				return route, state.handle, core.NewDetached(op, l.raw,
+					"backendNodeId 句柄不能跨 world/session 重解析，需通过 CDP 重新获取句柄")
+			}
+			newRoute, newHandle, attemptErr := l.resolveHandleAttempt(workCtx, original, old)
+			if attemptErr != nil {
+				attemptErr = normalizeHandleError(op, l.raw, attemptErr)
+			}
+			if core.IsCode(attemptErr, core.CodeUnsupported) {
+				// 能力缺失不消耗重试预算：立即终止，且不记录一次重试。
+				if newRoute.page != nil {
+					state.route = newRoute
+				}
+				return newRoute, state.handle, attemptErr
+			}
+			if newRoute.page != nil && newRoute.world.session != nil {
+				state.route = newRoute
+			}
+			state.retries++
+			logHandleRetry(op, state, state.retries, cause)
+			if attemptErr == nil {
+				if old != nil && old != bound {
+					l.page.disposeHandle(workCtx, old)
+				}
+				state.route, state.handle = newRoute, newHandle
+				newRoute.handle = newHandle
+				return newRoute, newHandle, nil
+			}
+			if be := budgetError(); be != nil {
+				return newRoute, state.handle, be
+			}
+			if !core.IsCode(attemptErr, core.CodeDetached) && !core.IsCode(attemptErr, core.CodeNotVisible) {
+				return newRoute, state.handle, attemptErr
+			}
+			cause = attemptErr
+			if state.retries >= maxHandleRetries {
+				return newRoute, state.handle, core.NewDetached(op, l.raw,
+					fmt.Sprintf("句柄失效且最多 %d 次重试后仍未恢复：%s", maxHandleRetries, causeText(cause)))
+			}
+			sleep := clampSleep(locator.PollInterval(state.retries-1), remaining(phaseStart, phaseBudget))
+			if serr := sleepCtx(workCtx, sleep); serr != nil {
+				if be := budgetError(); be != nil {
+					return newRoute, state.handle, be
+				}
+				return newRoute, state.handle, core.NewCanceled(op, l.raw, serr)
+			}
 		}
 	}
 
-	// 阶段二：等 actionability（共享同一份总预算）。
+	haveHandle := false
+	if l.bound != nil {
+		if l.bound.specOK {
+			route, err = l.route(workCtx, &spec)
+			if err != nil {
+				if route.page != nil {
+					state.route = route
+				}
+				return actionFailure(err)
+			}
+			if !routeMatchesHandle(route, l.bound) {
+				return core.NewDetached(op, l.raw, "句柄归属与当前解析路由不一致")
+			}
+		} else {
+			route = l.bound.ownerRoute()
+			if !routeMatchesHandle(route, l.bound) {
+				return core.NewDetached(op, l.raw, "backendNodeId 句柄归属已变化")
+			}
+		}
+		state.route = route
+		state.handle = l.bound
+		route.handle = l.bound
+		onRoute(route)
+		haveHandle = true
+	} else {
+		route, err = l.resolveRoute(workCtx, &spec, locateBudget)
+		if err != nil {
+			if route.page != nil {
+				state.route = route
+			}
+			if be := budgetError(); be != nil {
+				return be
+			}
+			err = normalizeHandleError(op, l.raw, err)
+			if !core.IsCode(err, core.CodeDetached) {
+				return err
+			}
+			route, state.handle, err = retryHandle(err, locateStart, locateBudget)
+			if err != nil {
+				return err
+			}
+			if state.handle == nil {
+				return core.NewDetached(op, l.raw, "元素句柄解析失败")
+			}
+			state.route = route
+			onRoute(route)
+			haveHandle = true
+		} else {
+			state.route = route
+			onRoute(route)
+		}
+	}
+
+	// 阶段一：等元素出现并捕获首个句柄。等待缺失元素仍沿用 LocatorTimeout；
+	// 一旦捕获了句柄，后续失效由重试预算控制。
+	var lastErr error = core.NewNotVisible(op, l.raw, "未找到匹配元素")
+	if !haveHandle {
+		for {
+			if be := budgetError(); be != nil {
+				return be
+			}
+			res, ferr := locator.FindAll(workCtx, route.evaluator, spec)
+			if ferr != nil {
+				ferr = normalizeHandleError(op, l.raw, ferr)
+				if core.IsCode(ferr, core.CodeInvalidSelector) || core.IsCode(ferr, core.CodeUnsupported) {
+					return ferr
+				}
+				if core.IsCode(ferr, core.CodeDetached) {
+					route, state.handle, ferr = retryHandle(ferr, locateStart, locateBudget)
+					if ferr != nil {
+						return ferr
+					}
+					if state.handle == nil {
+						continue
+					}
+					break
+				}
+				lastErr = ferr
+			} else if len(res.Matches) > 0 {
+				if serr := l.strictError(op, res.Matches); serr != nil {
+					return serr
+				}
+				m, picked := l.pickMatch(res.Matches)
+				if !picked {
+					return core.NewDetached(op, l.raw, "收窄后的序号超出匹配范围")
+				}
+				h, cerr := captureSelectorHandle(workCtx, l.page, route, original, spec, l.raw, m, l.narrowed, l.index)
+				if cerr != nil {
+					cerr = normalizeHandleError(op, l.raw, cerr)
+					if core.IsCode(cerr, core.CodeUnsupported) {
+						return cerr
+					}
+					route, state.handle, cerr = retryHandle(cerr, locateStart, locateBudget)
+					if cerr != nil {
+						return cerr
+					}
+					break
+				}
+				state.handle = h
+				state.route = route
+				break
+			}
+			rem := remaining(locateStart, locateBudget)
+			if rem <= 0 {
+				te := core.NewTimeout(op, l.raw, time.Since(start), locateBudget)
+				te.Cause = lastErr
+				return te
+			}
+			if serr := sleepCtx(workCtx, clampSleep(locator.PollInterval(0), rem)); serr != nil {
+				if be := budgetError(); be != nil {
+					return be
+				}
+				return core.NewCanceled(op, l.raw, serr)
+			}
+		}
+	}
+	if state.handle == nil {
+		return core.NewDetached(op, l.raw, "元素句柄解析失败")
+	}
+	route.handle = state.handle
+
+	// 阶段二：只通过已捕获句柄读取 actionability，并在副作用前校验归属。
 	actionStart := time.Now()
 	var (
-		attempt  int
-		lastRect *locator.Rect
-		lastFail error
+		attempt   int
+		lastRect  *locator.Rect
+		rectSince time.Time
+		lastFail  error
 	)
 	for {
-		if err := ctx.Err(); err != nil {
-			return core.NewCanceled(op, l.raw, err)
+		if be := budgetError(); be != nil {
+			if ctx.Err() == nil && lastFail != nil {
+				return lastFail
+			}
+			return be
 		}
-		res, ferr := locator.FindAll(ctx, l.page.conn, spec)
+		m, ferr := route.handle.inspect(workCtx, op)
 		if ferr != nil {
-			if code := coreErrCode(ferr); code == core.CodeInvalidSelector {
+			if be := budgetError(); be != nil {
+				if ctx.Err() == nil && lastFail != nil &&
+					!errors.Is(ferr, context.DeadlineExceeded) && !errors.Is(ferr, context.Canceled) {
+					return lastFail
+				}
+				return be
+			}
+			ferr = normalizeHandleError(op, l.raw, ferr)
+			if core.IsCode(ferr, core.CodeUnsupported) {
 				return ferr
 			}
+			if core.IsCode(ferr, core.CodeDetached) || isStaleHandle(ferr) {
+				route, state.handle, ferr = retryHandle(ferr, actionStart, actionBudget)
+				if ferr != nil {
+					return ferr
+				}
+				route.handle = state.handle
+				lastRect, rectSince, lastFail = nil, time.Time{}, nil
+				attempt = 0
+				continue
+			}
 			lastFail = ferr
-		} else if len(res.Matches) == 0 {
-			return core.NewDetached(op, l.raw, "元素在等待期间被移除")
 		} else {
-			if serr := l.strictError(op, res.Matches); serr != nil {
-				return serr
-			}
-			m, picked := l.pickMatch(res.Matches)
-			if !picked {
-				return core.NewDetached(op, l.raw, "收窄后的序号超出匹配范围")
-			}
 			st := locator.StateFromMatch(m)
-			if lastRect != nil && locator.SameRect(*lastRect, m.Rect, 1) {
+			// 稳定判定至少覆盖一次短采样；正常轮询间隔为 50ms 起。
+			if lastRect != nil && locator.SameRect(*lastRect, m.Rect, 1) &&
+				time.Since(rectSince) >= 20*time.Millisecond {
 				st.Stable = true
 			}
-			r := m.Rect
-			lastRect = &r
+			if lastRect == nil || !locator.SameRect(*lastRect, m.Rect, 1) {
+				r := m.Rect
+				lastRect = &r
+				rectSince = time.Now()
+			}
 
 			ok, reason, detail := locator.Check(st, req)
 			if ok {
+				if !routeMatchesHandle(route, route.handle) {
+					cause := core.NewDetached(op, l.raw, "动作前句柄归属已变化")
+					route, state.handle, ferr = retryHandle(cause, actionStart, actionBudget)
+					if ferr != nil {
+						return ferr
+					}
+					route.handle = state.handle
+					lastRect, rectSince, lastFail = nil, time.Time{}, nil
+					attempt = 0
+					continue
+				}
 				// 动作前滚动到视口中心（SPEC-022 AC-5）；读操作跳过滚动。
 				if !req.SkipScroll {
-					if rect, serr := locator.ScrollIntoView(ctx, l.page.conn, spec, m.Index); serr == nil {
+					if err := route.scrollOwners(workCtx); err != nil {
+						if core.IsCode(err, core.CodeDetached) {
+							route, state.handle, ferr = retryHandle(normalizeHandleError(op, l.raw, err), actionStart, actionBudget)
+							if ferr != nil {
+								return ferr
+							}
+							route.handle = state.handle
+							lastRect, rectSince, lastFail = nil, time.Time{}, nil
+							attempt = 0
+							continue
+						}
+						return actionFailure(err)
+					}
+					if rect, serr := route.scrollTarget(workCtx, op, spec, m.Index); serr != nil {
+						if core.IsCode(serr, core.CodeDetached) {
+							route, state.handle, ferr = retryHandle(normalizeHandleError(op, l.raw, serr), actionStart, actionBudget)
+							if ferr != nil {
+								return ferr
+							}
+							route.handle = state.handle
+							lastRect, rectSince, lastFail = nil, time.Time{}, nil
+							attempt = 0
+							continue
+						}
+						return actionFailure(serr)
+					} else {
 						m.Rect = rect
 					}
+					// 滚动可能触发 DOM 重建；副作用前再以 objectId 读取一次。
+					if refreshed, ierr := state.handle.inspect(workCtx, op); ierr != nil {
+						if be := budgetError(); be != nil {
+							if ctx.Err() == nil && lastFail != nil &&
+								!errors.Is(ierr, context.DeadlineExceeded) && !errors.Is(ierr, context.Canceled) {
+								return lastFail
+							}
+							return be
+						}
+						if core.IsCode(ierr, core.CodeUnsupported) {
+							return normalizeHandleError(op, l.raw, ierr)
+						}
+						if core.IsCode(ierr, core.CodeDetached) {
+							route, state.handle, ferr = retryHandle(normalizeHandleError(op, l.raw, ierr), actionStart, actionBudget)
+							if ferr != nil {
+								return ferr
+							}
+							route.handle = state.handle
+							lastRect, rectSince, lastFail = nil, time.Time{}, nil
+							attempt = 0
+							continue
+						}
+						return actionFailure(ierr)
+					} else {
+						m = refreshed
+					}
 				}
-				if err := fn(ctx, spec, m.Index, m); err != nil {
+				if err := fn(workCtx, route, spec, m.Index, m); err != nil {
+					if core.IsCode(err, core.CodeUnsupported) {
+						return normalizeHandleError(op, l.raw, err)
+					}
+					if isStaleHandle(err) {
+						route, state.handle, ferr = retryHandle(normalizeHandleError(op, l.raw, err), actionStart, actionBudget)
+						if ferr != nil {
+							return ferr
+						}
+						route.handle = state.handle
+						lastRect, rectSince, lastFail = nil, time.Time{}, nil
+						attempt = 0
+						continue
+					}
 					if retryable(err) {
 						lastFail = err
 					} else {
-						return err
+						return actionFailure(err)
 					}
 				} else {
 					return nil
@@ -178,7 +487,19 @@ func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptio
 			return core.NewTimeout(op, l.raw, time.Since(start), actionBudget)
 		}
 		attempt++
-		if err := sleepCtx(ctx, clampSleep(locator.PollInterval(attempt-1), rem)); err != nil {
+		poll := locator.PollInterval(attempt - 1)
+		// 临近总 deadline 时缩短最后一轮等待，保留一次采样机会，
+		// 同时仍不越过调用方给的动作总预算。
+		if half := rem / 2; half > 0 && poll > half {
+			poll = half
+		}
+		if err := sleepCtx(workCtx, clampSleep(poll, rem)); err != nil {
+			if be := budgetError(); be != nil {
+				if ctx.Err() == nil && lastFail != nil {
+					return lastFail
+				}
+				return be
+			}
 			return core.NewCanceled(op, l.raw, err)
 		}
 	}
@@ -257,6 +578,13 @@ func retryable(err error) bool {
 	return errors.As(err, &marked) && marked.RetryableAction()
 }
 
+func staleIfDetached(err error) error {
+	if core.IsCode(err, core.CodeDetached) {
+		return markStaleHandle(err)
+	}
+	return err
+}
+
 // clickError 区分"页面/连接已消失"与"输入通道故障"。
 //
 // 前者不能再等（直接 detached）；其余错误原样返回，既不伪装成 detached，
@@ -303,12 +631,16 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 
 // Click 执行带变体的点击（SPEC-023）。
 func (l *Locator) Click(ctx context.Context, opt core.ActionOptions) error {
-	return l.perform(ctx, "click", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		x, y, rect, err := locator.Center(ctx, l.page.conn, spec, idx, opt.Position)
+	return l.perform(ctx, "click", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		x, y, rect, err := route.centerTarget(ctx, "click", spec, idx, opt.Position)
 		if err != nil {
-			return err
+			return staleIfDetached(err)
 		}
 		m.Rect = rect
+		x, y, err = route.point(ctx, x, y)
+		if err != nil {
+			return staleIfDetached(err)
+		}
 		if err := l.page.clickPoint(ctx, x, y, opt); err != nil {
 			return clickError(err, l.raw)
 		}
@@ -318,26 +650,26 @@ func (l *Locator) Click(ctx context.Context, opt core.ActionOptions) error {
 
 // Fill 清空并写入（focus → 全选 → insertText → change）。
 func (l *Locator) Fill(ctx context.Context, value string, opt core.ActionOptions) error {
-	return l.perform(ctx, "fill", opt, locator.Requirement{Editable: true, Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		if err := locator.PrepareFill(ctx, l.page.conn, spec, idx); err != nil {
-			return err
+	return l.perform(ctx, "fill", opt, locator.Requirement{Editable: true, Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		if err := route.prepareFillTarget(ctx, "fill", spec, idx); err != nil {
+			return staleIfDetached(err)
 		}
 		if value == "" {
-			if err := locator.SetEmpty(ctx, l.page.conn, spec, idx); err != nil {
-				return err
+			if err := route.setEmptyTarget(ctx, "fill", spec, idx); err != nil {
+				return staleIfDetached(err)
 			}
 		} else if err := l.page.conn.Call(ctx, "Input.insertText", map[string]interface{}{"text": value}, nil); err != nil {
 			return err
 		}
-		return locator.Fire(ctx, l.page.conn, spec, idx, "change")
+		return route.fireTarget(ctx, "fill", spec, idx, "change")
 	})
 }
 
 // Type 逐字符输入（Input.dispatchKeyEvent，不退化为 insertText）。
 func (l *Locator) Type(ctx context.Context, text string, opt core.ActionOptions) error {
-	return l.perform(ctx, "type", opt, locator.Requirement{Editable: true, Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		if err := locator.KeyTarget(ctx, l.page.conn, spec, idx); err != nil {
-			return err
+	return l.perform(ctx, "type", opt, locator.Requirement{Editable: true, Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		if err := route.keyTarget(ctx, "type", spec, idx); err != nil {
+			return staleIfDetached(err)
 		}
 		delay := opt.Delay
 		if delay < 0 {
@@ -348,15 +680,15 @@ func (l *Locator) Type(ctx context.Context, text string, opt core.ActionOptions)
 				return err
 			}
 		}
-		return locator.Fire(ctx, l.page.conn, spec, idx, "change")
+		return route.fireTarget(ctx, "type", spec, idx, "change")
 	})
 }
 
 // Press 发送组合键（Control+A）。
 func (l *Locator) Press(ctx context.Context, key string, opt core.ActionOptions) error {
-	return l.perform(ctx, "press", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		if err := locator.KeyTarget(ctx, l.page.conn, spec, idx); err != nil {
-			return err
+	return l.perform(ctx, "press", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		if err := route.keyTarget(ctx, "press", spec, idx); err != nil {
+			return staleIfDetached(err)
 		}
 		chord, err := parseKeyChord(key, opt.Modifiers)
 		if err != nil {
@@ -384,26 +716,26 @@ func (l *Locator) Select(ctx context.Context, sel core.SelectOptions, opt core.A
 	if groups > 1 {
 		return core.NewInvalidSelector("select", l.raw, "Values/Labels/Indexes 只能指定一种")
 	}
-	return l.perform(ctx, "select", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
+	return l.perform(ctx, "select", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
 		if len(sel.Values) > 0 {
 			for _, v := range sel.Values {
-				if _, _, err := locator.SelectBy(ctx, l.page.conn, spec, idx, "value", v); err != nil {
-					return err
+				if _, _, err := route.selectTarget(ctx, "select", spec, idx, "value", v); err != nil {
+					return staleIfDetached(err)
 				}
 			}
 			return nil
 		}
 		if len(sel.Labels) > 0 {
 			for _, v := range sel.Labels {
-				if _, _, err := locator.SelectBy(ctx, l.page.conn, spec, idx, "label", v); err != nil {
-					return err
+				if _, _, err := route.selectTarget(ctx, "select", spec, idx, "label", v); err != nil {
+					return staleIfDetached(err)
 				}
 			}
 			return nil
 		}
 		for _, i := range sel.Indexes {
-			if _, _, err := locator.SelectBy(ctx, l.page.conn, spec, idx, "index", fmt.Sprint(i)); err != nil {
-				return err
+			if _, _, err := route.selectTarget(ctx, "select", spec, idx, "index", fmt.Sprint(i)); err != nil {
+				return staleIfDetached(err)
 			}
 		}
 		return nil
@@ -415,9 +747,9 @@ func (l *Locator) Select(ctx context.Context, sel core.SelectOptions, opt core.A
 // 与 Locator.Select 的 Playwright 精确匹配契约不同：它按 option 文档顺序
 // 单次遍历，依次比较 trim(text)、value、text 子串，首个匹配即选中。
 func (l *Locator) SelectLegacyText(ctx context.Context, text string, opt core.ActionOptions) error {
-	return l.perform(ctx, "select", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		_, _, err := locator.SelectBy(ctx, l.page.conn, spec, idx, "legacy", text)
-		return err
+	return l.perform(ctx, "select", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		_, _, err := route.selectTarget(ctx, "select", spec, idx, "legacy", text)
+		return staleIfDetached(err)
 	})
 }
 
@@ -436,17 +768,21 @@ func (l *Locator) setChecked(ctx context.Context, want bool, opt core.ActionOpti
 	if !want {
 		op = "uncheck"
 	}
-	return l.perform(ctx, op, opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		cur, err := locator.CheckedState(ctx, l.page.conn, spec, idx)
+	return l.perform(ctx, op, opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		cur, err := route.checkedTarget(ctx, op, spec, idx)
 		if err != nil {
-			return err
+			return staleIfDetached(err)
 		}
 		if cur == want {
 			return nil
 		}
-		x, y, _, err := locator.Center(ctx, l.page.conn, spec, idx, nil)
+		x, y, _, err := route.centerTarget(ctx, op, spec, idx, nil)
 		if err != nil {
-			return err
+			return staleIfDetached(err)
+		}
+		x, y, err = route.point(ctx, x, y)
+		if err != nil {
+			return staleIfDetached(err)
 		}
 		return l.page.clickPoint(ctx, x, y, core.ActionOptions{})
 	})
@@ -454,10 +790,14 @@ func (l *Locator) setChecked(ctx context.Context, want bool, opt core.ActionOpti
 
 // Hover 把鼠标移动到元素中心。
 func (l *Locator) Hover(ctx context.Context, opt core.ActionOptions) error {
-	return l.perform(ctx, "hover", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		x, y, _, err := locator.Center(ctx, l.page.conn, spec, idx, opt.Position)
+	return l.perform(ctx, "hover", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		x, y, _, err := route.centerTarget(ctx, "hover", spec, idx, opt.Position)
 		if err != nil {
-			return err
+			return staleIfDetached(err)
+		}
+		x, y, err = route.point(ctx, x, y)
+		if err != nil {
+			return staleIfDetached(err)
 		}
 		return l.page.conn.Call(ctx, "Input.dispatchMouseEvent", map[string]interface{}{
 			"type": "mouseMoved", "x": x, "y": y, "button": "none", "clickCount": 0,
@@ -468,8 +808,8 @@ func (l *Locator) Hover(ctx context.Context, opt core.ActionOptions) error {
 
 // Focus 聚焦元素。
 func (l *Locator) Focus(ctx context.Context, opt core.ActionOptions) error {
-	return l.perform(ctx, "focus", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		return locator.Focus(ctx, l.page.conn, spec, idx)
+	return l.perform(ctx, "focus", opt, locator.Requirement{Force: opt.Force}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		return staleIfDetached(route.focusTarget(ctx, "focus", spec, idx))
 	})
 }
 
@@ -486,12 +826,12 @@ func (l *Locator) Scroll(ctx context.Context, opt core.ScrollOptions, act core.A
 	if dir == "" {
 		dir = string(core.ScrollDown)
 	}
-	return l.perform(ctx, "scroll", act, locator.Requirement{AttachedOnly: true}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
+	return l.perform(ctx, "scroll", act, locator.Requirement{AttachedOnly: true}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
 		amount := opt.Amount
 		if amount <= 0 {
 			amount = 600
 		}
-		return locator.ScrollElement(ctx, l.page.conn, spec, idx, dir, amount)
+		return staleIfDetached(route.scrollContainerTarget(ctx, "scroll", spec, idx, dir, amount))
 	})
 }
 
@@ -513,17 +853,18 @@ func (l *Locator) Wait(ctx context.Context, state core.WaitState, opt core.Actio
 	if err != nil {
 		return err
 	}
-	if err := l.ensureInjected(ctx); err != nil {
-		return err
-	}
 	spec := locator.SpecOf(sel)
 	timeout := opt.Timeout
 	if timeout <= 0 {
 		timeout = l.page.engine.opts.Timeouts.Locator
 	}
 	start := time.Now()
+	route, err := l.resolveRoute(ctx, &spec, timeout)
+	if err != nil {
+		return err
+	}
 	obs := l.page.engine.opts.Observer
-	obs.OnAction(core.ActionEvent{Phase: core.PhaseActionStart, Action: "wait", StepName: opt.StepName, Selector: l.raw, TargetID: l.page.target.ID, PageID: l.page.target.ID, Meta: opt.Meta})
+	obs.OnAction(core.ActionEvent{Phase: core.PhaseActionStart, Action: "wait", StepName: opt.StepName, Selector: l.raw, TargetID: route.targetID, PageID: l.page.target.ID, FrameID: route.frameID, Meta: opt.Meta})
 
 	var lastErr error
 	for {
@@ -531,7 +872,7 @@ func (l *Locator) Wait(ctx context.Context, state core.WaitState, opt core.Actio
 			lastErr = core.NewCanceled("wait", l.raw, err)
 			break
 		}
-		res, ferr := locator.FindAll(ctx, l.page.conn, spec)
+		res, ferr := locator.FindAll(ctx, route.evaluator, spec)
 		if ferr != nil {
 			if coreErrCode(ferr) == core.CodeInvalidSelector {
 				lastErr = ferr
@@ -562,7 +903,7 @@ func (l *Locator) Wait(ctx context.Context, state core.WaitState, opt core.Actio
 	if pe, ok := core.AsPwError(lastErr); ok {
 		code = pe.Code()
 	}
-	obs.OnAction(core.ActionEvent{Phase: core.PhaseActionEnd, Action: "wait", StepName: opt.StepName, Selector: l.raw, TargetID: l.page.target.ID, PageID: l.page.target.ID, Duration: time.Since(start), ErrorCode: code, Meta: opt.Meta})
+	obs.OnAction(core.ActionEvent{Phase: core.PhaseActionEnd, Action: "wait", StepName: opt.StepName, Selector: l.raw, TargetID: route.targetID, PageID: l.page.target.ID, FrameID: route.frameID, Duration: time.Since(start), ErrorCode: code, Meta: opt.Meta})
 	return lastErr
 }
 
@@ -632,10 +973,12 @@ func (l *Locator) Count(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if err := l.ensureInjected(ctx); err != nil {
+	spec := locator.SpecOf(sel)
+	route, err := l.route(ctx, &spec)
+	if err != nil {
 		return 0, err
 	}
-	res, err := locator.FindAll(ctx, l.page.conn, locator.SpecOf(sel))
+	res, err := locator.FindAll(ctx, route.evaluator, spec)
 	if err != nil {
 		return 0, err
 	}
@@ -651,10 +994,10 @@ func (l *Locator) Count(ctx context.Context) (int, error) {
 // Text 返回元素文本（只要求 attached，隐藏元素也能读）。
 func (l *Locator) Text(ctx context.Context) (string, error) {
 	var text string
-	err := l.perform(ctx, "text", core.ActionOptions{}, locator.Requirement{AttachedOnly: true, SkipScroll: true}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		got, err := locator.TextOf(ctx, l.page.conn, spec, idx)
+	err := l.perform(ctx, "text", core.ActionOptions{}, locator.Requirement{AttachedOnly: true, SkipScroll: true}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		got, err := route.textTarget(ctx, "text", spec, idx)
 		if err != nil {
-			return err
+			return staleIfDetached(err)
 		}
 		text = got
 		return nil
@@ -668,10 +1011,10 @@ func (l *Locator) Attribute(ctx context.Context, name string) (string, bool, err
 		value string
 		found bool
 	)
-	err := l.perform(ctx, "attribute", core.ActionOptions{}, locator.Requirement{AttachedOnly: true, SkipScroll: true}, func(ctx context.Context, spec locator.Spec, idx int, m locator.Match) error {
-		v, ok, err := locator.AttributeOf(ctx, l.page.conn, spec, idx, name)
+	err := l.perform(ctx, "attribute", core.ActionOptions{}, locator.Requirement{AttachedOnly: true, SkipScroll: true}, func(ctx context.Context, route locatorRoute, spec locator.Spec, idx int, m locator.Match) error {
+		v, ok, err := route.attributeTarget(ctx, "attribute", name, spec, idx)
 		if err != nil {
-			return err
+			return staleIfDetached(err)
 		}
 		value, found = v, ok
 		return nil

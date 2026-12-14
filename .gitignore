@@ -73,4 +73,7 @@ release/SHA256SUMS-*.txt
 probe-run/
 /dist-rebuild/
 /tmp-*
+
+#chace
+/.gocache/
 plugins/*/plugin.sig.json

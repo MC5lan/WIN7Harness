@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"win7harness/internal/browser/core"
 )
 
 type TargetInfo struct {
@@ -22,6 +24,24 @@ func (c *Conn) CreateBrowserContext(ctx context.Context) (BrowserContext, error)
 	var result BrowserContext
 	err := c.Call(ctx, "Target.createBrowserContext", map[string]interface{}{}, &result)
 	return result, err
+}
+
+// BrowserContexts 返回当前存活的浏览器上下文 ID（含持久默认上下文）。
+func (c *Conn) BrowserContexts(ctx context.Context) ([]string, error) {
+	var result struct {
+		BrowserContextIDs []string `json:"browserContextIds"`
+	}
+	if err := c.Call(ctx, "Target.getBrowserContexts", map[string]interface{}{}, &result); err != nil {
+		return nil, err
+	}
+	return result.BrowserContextIDs, nil
+}
+
+// DisposeBrowserContext 销毁一个临时浏览器上下文及其下所有目标。
+func (c *Conn) DisposeBrowserContext(ctx context.Context, browserContextID string) error {
+	return c.Call(ctx, "Target.disposeBrowserContext", map[string]interface{}{
+		"browserContextId": browserContextID,
+	}, nil)
 }
 
 func (c *Conn) CreateTarget(ctx context.Context, url string, browserContextID string) (TargetInfo, error) {
@@ -110,6 +130,11 @@ func (c *Conn) DetachFromTarget(ctx context.Context, session *Session) error {
 	}
 	err := c.Call(ctx, "Target.detachFromTarget", map[string]interface{}{"sessionId": session.id}, nil)
 	if err != nil {
+		// Close 与 detach 可能竞态：session.Err() 检查通过后连接才断开。
+		// 此时目标已经不可用，关闭应保持幂等。
+		if ErrorCode(err) == string(core.CodeDetached) {
+			return nil
+		}
 		return err
 	}
 	c.acceptDetached(mustJSON(map[string]string{"sessionId": session.id, "targetId": session.targetID}))

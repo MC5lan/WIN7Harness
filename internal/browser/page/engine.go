@@ -2,7 +2,10 @@ package page
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"win7harness/internal/browser/core"
@@ -88,6 +91,7 @@ func NewEngineWithGuardPolicy(opts core.EngineOptions, tr Transport, policy Guar
 		stop:   make(chan struct{}),
 	}
 	go e.discoveryLoop()
+	go e.reapLoop()
 	return e
 }
 
@@ -114,26 +118,163 @@ func (e *Engine) Timeouts() core.Timeouts { return e.opts.Timeouts }
 func (e *Engine) Options() core.EngineOptions { return e.opts }
 
 // NewContext 创建上下文。
+//
+// 零值 ContextOptions 返回默认持久 Context（复用 user-data-dir，登录窗口使用）；
+// Isolated=true 时通过 Target.createBrowserContext 创建临时隔离 Context。
 func (e *Engine) NewContext(ctx context.Context, opt core.ContextOptions) (core.Context, error) {
+	if err := validateContextOptions(opt); err != nil {
+		return nil, err
+	}
+	if !opt.Isolated {
+		return e.defaultContext(opt)
+	}
+	tr, ok := e.tr.(ContextTransport)
+	if !ok {
+		return nil, contextUnsupported("new_context")
+	}
+
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		return nil, core.NewClosed("new_context", "引擎")
+	}
+	if len(e.contexts) >= e.maxContexts() {
+		e.mu.Unlock()
+		return nil, contextLimitError("new_context", "Context 数量", e.maxContexts())
+	}
+	e.mu.Unlock()
+
+	id, err := tr.CreateBrowserContext(ctx)
+	if err != nil {
+		return nil, contextCreateError("new_context", err)
+	}
+
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		_ = tr.DisposeBrowserContext(ctx, id)
+		return nil, core.NewClosed("new_context", "引擎")
+	}
+	// 并发创建时重新检查上限；超出时立即倒掉刚建的 Context，避免泄漏。
+	if len(e.contexts) >= e.maxContexts() {
+		e.mu.Unlock()
+		_ = tr.DisposeBrowserContext(ctx, id)
+		return nil, contextLimitError("new_context", "Context 数量", e.maxContexts())
+	}
+	c := newContext(e, opt, id)
+	e.contexts = append(e.contexts, c)
+	e.mu.Unlock()
+	return c, nil
+}
+
+// defaultContext 返回绑定持久 user-data-dir 的 Context。
+//
+// 每次调用都创建独立包装：它们共享浏览器默认 profile（browserContextID 为空），
+// 但生命周期互不影响。登录窗口关闭自己的 Context 时，不能把其它调用方
+// 复用的默认 Context 一起关掉（fixture 的并行页面场景依赖这一点）。
+func (e *Engine) defaultContext(opt core.ContextOptions) (core.Context, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.closed {
 		return nil, core.NewClosed("new_context", "引擎")
 	}
-	c := &Context{engine: e, opts: opt}
+	if len(e.contexts) >= e.maxContexts() {
+		return nil, contextLimitError("new_context", "Context 数量", e.maxContexts())
+	}
+	c := newContext(e, opt, "")
 	e.contexts = append(e.contexts, c)
 	return c, nil
 }
 
-// Contexts 返回上下文副本。
+func newContext(e *Engine, opt core.ContextOptions, browserContextID string) *Context {
+	return &Context{
+		engine:           e,
+		opts:             opt,
+		browserContextID: browserContextID,
+		lastUsed:         time.Now().UnixNano(),
+	}
+}
+
+func (e *Engine) maxContexts() int {
+	if e.opts.MaxContexts > 0 {
+		return e.opts.MaxContexts
+	}
+	return core.DefaultMaxContexts
+}
+
+func (e *Engine) maxPagesPerContext() int {
+	if e.opts.MaxPagesPerContext > 0 {
+		return e.opts.MaxPagesPerContext
+	}
+	return core.DefaultMaxPagesPerContext
+}
+
+func (e *Engine) contextIdleTimeout() time.Duration {
+	if e.opts.ContextIdleTimeout > 0 {
+		return e.opts.ContextIdleTimeout
+	}
+	return core.DefaultContextIdleTimeout
+}
+
+// Contexts 返回存活上下文副本；Close 或空闲回收后的 Context 不再出现。
 func (e *Engine) Contexts() []core.Context {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	out := make([]core.Context, len(e.contexts))
-	for i, c := range e.contexts {
-		out[i] = c
+	out := make([]core.Context, 0, len(e.contexts))
+	for _, c := range e.contexts {
+		if c.isClosed() {
+			continue
+		}
+		out = append(out, c)
 	}
 	return out
+}
+
+// validateContextOptions 拒绝 M5 尚未实现的字段（SPEC-035 AC-7）。
+func validateContextOptions(opt core.ContextOptions) error {
+	var name string
+	switch {
+	case opt.StorageState != nil:
+		name = "StorageState"
+	case opt.Viewport != nil:
+		name = "Viewport"
+	case len(opt.Permissions) > 0:
+		name = "Permissions"
+	case opt.Locale != "":
+		name = "Locale"
+	case opt.TimezoneID != "":
+		name = "TimezoneID"
+	}
+	if name == "" {
+		return nil
+	}
+	pe := core.NewUnsupported("new_context", "ContextOptions."+name)
+	pe.Hint = name + " 属于 M5 能力，尚未实现；留空后再创建 Context"
+	return pe
+}
+
+func contextUnsupported(op string) error {
+	return core.NewUnsupported(op, "隔离 BrowserContext（当前传输未实现 Target.createBrowserContext）")
+}
+
+func contextCreateError(op string, err error) error {
+	if pe, ok := core.AsPwError(err); ok && pe.Code() == core.CodeUnsupported {
+		return err
+	}
+	msg := strings.ToLower(err.Error())
+	if strings.Contains(msg, "-32601") || strings.Contains(msg, "not found") ||
+		strings.Contains(msg, "not supported") || strings.Contains(msg, "unsupported") {
+		pe := core.NewUnsupported(op, "隔离 BrowserContext")
+		pe.Cause = err
+		return pe
+	}
+	return fmt.Errorf("创建 BrowserContext 失败: %w", err)
+}
+
+func contextLimitError(op, what string, limit int) error {
+	pe := core.NewUnsupported(op, what)
+	pe.Hint = fmt.Sprintf("已达到上限 %d；先关闭不用的 Context 或页面再重试", limit)
+	return pe
 }
 
 // AttachPage 连接一个已存在的页面目标（不新开标签）。
@@ -215,10 +356,20 @@ func (e *Engine) Close(ctx context.Context) error {
 		pages = append(pages, p)
 	}
 	e.pages = map[string]*Page{}
+	contexts := e.contexts
 	e.contexts = nil
 	e.mu.Unlock()
+	// 先让 Context 失效并 disposeBrowserContext：其下目标会随 Context 消失，
+	// 此时再把页面引用标记为 detached 即可，不逐页等待 Target.closeTarget。
+	for _, c := range contexts {
+		c.closeFromEngine(ctx)
+	}
 	for _, p := range pages {
 		_ = p.detach(ctx)
+	}
+	// 释放浏览器级连接（managerTransport.browserConn）；页面连接已由 detach 关闭。
+	if closer, ok := e.tr.(interface{ Close() error }); ok {
+		_ = closer.Close()
 	}
 	return nil
 }
@@ -372,33 +523,106 @@ func (e *Engine) pickVictimLocked(excludeID string) *Page {
 type Context struct {
 	engine *Engine
 	opts   core.ContextOptions
+	// browserContextID 为空表示默认持久 Context（user-data-dir）；非空为临时隔离 Context。
+	browserContextID string
 
-	mu     sync.Mutex
-	pages  []core.Page
-	closed bool
+	mu           sync.Mutex
+	pages        []core.Page
+	creating     int
+	closed       bool
+	closedReason string
+	lastUsed     int64
 }
 
-// NewPage 新开一个标签页（owned=true，Close 时会关闭目标）。
+func (c *Context) touch() { atomic.StoreInt64(&c.lastUsed, time.Now().UnixNano()) }
+
+func (c *Context) isClosed() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.closed
+}
+
+func (c *Context) closedErrorLocked(op string) error {
+	if c.closedReason != "" {
+		return core.NewClosed(op, "上下文（"+c.closedReason+"）")
+	}
+	return core.NewClosed(op, "上下文")
+}
+
+// pruneClosedLocked 移除已关闭的页面；调用方必须持有 c.mu。
+func (c *Context) pruneClosedLocked() bool {
+	live := c.pages[:0]
+	changed := false
+	for _, p := range c.pages {
+		if pg, ok := p.(*Page); ok && pg.isClosed() {
+			changed = true
+			continue
+		}
+		live = append(live, p)
+	}
+	c.pages = live
+	return changed
+}
+
+func (c *Context) livePageCountLocked() int {
+	c.pruneClosedLocked()
+	return len(c.pages)
+}
+
+// NewPage 在所属 Context 中新建标签页（owned=true，Close 时会关闭目标）。
 func (c *Context) NewPage(ctx context.Context, opt core.PageOptions) (core.Page, error) {
 	c.mu.Lock()
 	if c.closed {
+		err := c.closedErrorLocked("new_page")
 		c.mu.Unlock()
-		return nil, core.NewClosed("new_page", "上下文")
+		return nil, err
 	}
+	if c.livePageCountLocked()+c.creating >= c.engine.maxPagesPerContext() {
+		limit := c.engine.maxPagesPerContext()
+		c.mu.Unlock()
+		return nil, contextLimitError("new_page", "单个 Context 的页面数量", limit)
+	}
+	c.creating++
+	c.touch()
+	contextID := c.browserContextID
 	c.mu.Unlock()
 
-	t, err := c.engine.tr.NewTarget(ctx, "about:blank")
-	if err != nil {
-		return nil, core.NewNavigation("new_page", "about:blank", err)
+	tr, hasContexts := c.engine.tr.(ContextTransport)
+	var (
+		t   Target
+		err error
+	)
+	if hasContexts {
+		t, err = tr.NewTargetIn(ctx, "about:blank", contextID)
+	} else if contextID == "" {
+		t, err = c.engine.tr.NewTarget(ctx, "about:blank")
+	} else {
+		err = contextUnsupported("new_page")
 	}
+	if err != nil {
+		c.finishCreating()
+		return nil, err
+	}
+
 	p, err := c.engine.dialAndRegister(ctx, t, "", true)
 	if err != nil {
+		c.finishCreating()
 		_ = c.engine.tr.CloseTarget(ctx, t.ID)
 		return nil, err
 	}
+
 	c.mu.Lock()
+	c.creating--
+	if c.closed {
+		err := c.closedErrorLocked("new_page")
+		c.mu.Unlock()
+		_ = p.Close(ctx)
+		return nil, err
+	}
 	c.pages = append(c.pages, p)
 	c.mu.Unlock()
+	// 页面关闭后刷新 Context 的空闲计时，避免把"刚关完页"的空壳立刻回收。
+	p.setOnClose(c.touch)
 
 	if opt.URL != "" {
 		want := opt.WaitUntil
@@ -414,6 +638,14 @@ func (c *Context) NewPage(ctx context.Context, opt core.PageOptions) (core.Page,
 	return p, nil
 }
 
+func (c *Context) finishCreating() {
+	c.mu.Lock()
+	if c.creating > 0 {
+		c.creating--
+	}
+	c.mu.Unlock()
+}
+
 func (c *Context) removePage(target core.Page) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -425,27 +657,141 @@ func (c *Context) removePage(target core.Page) {
 	}
 }
 
-// Pages 返回本上下文打开的页面。
+// Pages 返回本上下文仍存活的页面。
 func (c *Context) Pages() []core.Page {
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.pruneClosedLocked()
 	out := make([]core.Page, len(c.pages))
 	copy(out, c.pages)
+	c.mu.Unlock()
+	c.touch()
 	return out
 }
 
-// Options 返回上下文选项。
+// Options 返回创建时的选项（原样返回调用方传入值）。
 func (c *Context) Options() core.ContextOptions { return c.opts }
 
-// Close 关闭本上下文的页面。
+// Close 关闭上下文及其页面；对临时 Context 调 disposeBrowserContext，幂等。
 func (c *Context) Close(ctx context.Context) error {
+	err := c.shutdown(ctx, "", true)
+	c.engine.removeContext(c)
+	return err
+}
+
+// closeIdle 由回收器调用；此时 Context 已从引擎列表摘除，不再重复 remove。
+func (c *Context) closeIdle(ctx context.Context) {
+	_ = c.shutdown(ctx, "已因空闲回收关闭", true)
+}
+
+func (c *Context) closeFromEngine(ctx context.Context) { _ = c.shutdown(ctx, "引擎已关闭", true) }
+
+// shutdown 先标记失效（不持 Page 锁），再关闭页面或 dispose Context。
+func (c *Context) shutdown(ctx context.Context, reason string, dispose bool) error {
 	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return nil
+	}
 	c.closed = true
+	c.closedReason = reason
 	pages := append([]core.Page(nil), c.pages...)
 	c.pages = nil
+	contextID := c.browserContextID
 	c.mu.Unlock()
+
 	for _, p := range pages {
-		_ = p.Close(ctx)
+		if pg, ok := p.(*Page); ok {
+			pg.markClosed(reason)
+		}
+	}
+	if !dispose {
+		return nil
+	}
+	if contextID == "" {
+		// 持久 Context 没有 dispose；owned 页面需要显式关 target。
+		for _, p := range pages {
+			_ = p.Close(ctx)
+		}
+		return nil
+	}
+	if tr, ok := c.engine.tr.(ContextTransport); ok {
+		return tr.DisposeBrowserContext(ctx, contextID)
 	}
 	return nil
+}
+
+// expired 判断空 Context 是否已超过空闲阈值；有页面或正在建页的一律不回收。
+func (c *Context) expired(now time.Time, timeout time.Duration) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || c.creating > 0 {
+		return false
+	}
+	c.pruneClosedLocked()
+	if len(c.pages) > 0 {
+		return false
+	}
+	last := atomic.LoadInt64(&c.lastUsed)
+	return now.Sub(time.Unix(0, last)) >= timeout
+}
+
+// removeContext 从引擎的存活列表摘除。
+func (e *Engine) removeContext(target *Context) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for i, c := range e.contexts {
+		if c == target {
+			e.contexts = append(e.contexts[:i], e.contexts[i+1:]...)
+			return
+		}
+	}
+}
+
+// reapLoop 周期扫描空 Context；默认最多每分钟一次，测试可调小 IdleTimeout。
+func (e *Engine) reapLoop() {
+	interval := e.contextIdleTimeout() / 4
+	if interval > time.Minute {
+		interval = time.Minute
+	}
+	if interval < 25*time.Millisecond {
+		interval = 25 * time.Millisecond
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-e.stop:
+			return
+		case now := <-ticker.C:
+			e.reapIdleContexts(now)
+		}
+	}
+}
+
+// reapIdleContexts 回收满足"超过阈值且 Pages()==0"的 Context。
+//
+// 先在引擎锁内摘除，再在不持任何 Page 锁的情况下 dispose，避免互锁。
+func (e *Engine) reapIdleContexts(now time.Time) []*Context {
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		return nil
+	}
+	timeout := e.contextIdleTimeout()
+	live := e.contexts[:0]
+	var victims []*Context
+	for _, c := range e.contexts {
+		if c.expired(now, timeout) {
+			victims = append(victims, c)
+			continue
+		}
+		live = append(live, c)
+	}
+	e.contexts = live
+	e.mu.Unlock()
+
+	for _, c := range victims {
+		c.closeIdle(context.Background())
+	}
+	return victims
 }

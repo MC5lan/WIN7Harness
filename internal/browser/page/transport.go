@@ -40,3 +40,22 @@ type Transport interface {
 	NewTarget(ctx context.Context, url string) (Target, error)
 	CloseTarget(ctx context.Context, id string) error
 }
+
+// ContextTransport 是 Transport 的可选扩展：提供 browser 级 Context 生命周期。
+//
+// Transport 未实现该接口时，NewContext 只能返回默认持久 Context；请求
+// Isolated=true 必须失败为 unsupported_capability，不能静默退化成单 Context。
+type ContextTransport interface {
+	CreateBrowserContext(ctx context.Context) (string, error)
+	BrowserContexts(ctx context.Context) ([]string, error)
+	DisposeBrowserContext(ctx context.Context, id string) error
+	// NewTargetIn 在指定 Context 中创建页面；contextID 为空表示默认持久 Context。
+	NewTargetIn(ctx context.Context, rawURL, contextID string) (Target, error)
+}
+
+// FrameSessionConn resolves flattened child sessions from attachment events.
+// Transports without it cannot safely operate on out-of-process frames.
+type FrameSessionConn interface {
+	Conn
+	ChildSession(sessionID string) Conn
+}

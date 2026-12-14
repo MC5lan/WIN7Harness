@@ -91,7 +91,7 @@ func run(addr, altAddr, rootFlag string) error {
 
 	// 用监听后的实际地址生成 origin：-addr/-alt 传 :0 时也能拿到真实端口。
 	mainOrigin := "http://" + primary.Addr().String()
-	altOrigin := "http://" + secondary.Addr().String()
+	altOrigin := crossSiteOrigin(primary.Addr().String(), secondary.Addr().String())
 
 	servers := []*http.Server{
 		{Handler: newHandler(siteConfig{Root: root, AltOrigin: altOrigin})},
@@ -131,6 +131,22 @@ func run(addr, altAddr, rootFlag string) error {
 
 func serve(s *http.Server, ln net.Listener) error {
 	return s.Serve(ln)
+}
+
+// crossSiteOrigin keeps the fixture cross-site when both listeners use the
+// same host. A different port alone changes the origin but not the site.
+func crossSiteOrigin(primary, secondary string) string {
+	mainHost, _, _ := net.SplitHostPort(primary)
+	altHost, altPort, _ := net.SplitHostPort(secondary)
+	if mainHost == altHost {
+		switch altHost {
+		case "127.0.0.1", "::", "::1", "0.0.0.0":
+			altHost = "localhost"
+		case "localhost":
+			altHost = "127.0.0.1"
+		}
+	}
+	return "http://" + net.JoinHostPort(altHost, altPort)
 }
 
 func listen(addr string) (net.Listener, error) {
