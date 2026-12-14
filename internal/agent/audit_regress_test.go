@@ -52,11 +52,8 @@ func TestBuildContextBoundaryNoOrphanTool(t *testing.T) {
 	}
 	msgs := e.buildContext()
 	// 第一条非 system 消息不能是 tool
-	for _, m := range msgs[1:] {
-		if m.Role == "tool" {
-			t.Fatalf("上下文以孤儿 tool 消息开头（裁剪破坏了协议不变量）")
-		}
-		break
+	if len(msgs) > 1 && msgs[1].Role == "tool" {
+		t.Fatalf("上下文以孤儿 tool 消息开头（裁剪破坏了协议不变量）")
 	}
 	// 任一 tool 消息必须有对应的 assistant(tool_calls) 前驱
 	seenAssistant := false

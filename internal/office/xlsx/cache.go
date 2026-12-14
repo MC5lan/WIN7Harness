@@ -5,13 +5,13 @@ import (
 	"bytes"
 	"encoding/xml"
 	"fmt"
-	"io"
 	"os"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/xuri/excelize/v2"
+	"win7harness/internal/office/common"
 )
 
 // collectFormulaCaches evaluates all recorded formula cells in pure Go using
@@ -70,15 +70,10 @@ func injectFormulaCaches(xlsxPath string, sheetOrder []string, cached map[string
 	}
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
+	budget := common.NewZipBudget()
 
 	for _, f := range zr.File {
-		rc, err := f.Open()
-		if err != nil {
-			zr.Close()
-			return err
-		}
-		raw, rerr := io.ReadAll(rc)
-		rc.Close()
+		raw, rerr := budget.ReadEntry(f)
 		if rerr != nil {
 			zr.Close()
 			return rerr
