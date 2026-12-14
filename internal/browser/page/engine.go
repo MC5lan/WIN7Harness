@@ -167,18 +167,16 @@ func (e *Engine) NewContext(ctx context.Context, opt core.ContextOptions) (core.
 	return c, nil
 }
 
-// defaultContext 返回默认持久 Context；同一引擎只保留一个包装。
+// defaultContext 返回绑定持久 user-data-dir 的 Context。
+//
+// 每次调用都创建独立包装：它们共享浏览器默认 profile（browserContextID 为空），
+// 但生命周期互不影响。登录窗口关闭自己的 Context 时，不能把其它调用方
+// 复用的默认 Context 一起关掉（fixture 的并行页面场景依赖这一点）。
 func (e *Engine) defaultContext(opt core.ContextOptions) (core.Context, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.closed {
 		return nil, core.NewClosed("new_context", "引擎")
-	}
-	for _, c := range e.contexts {
-		if c.browserContextID == "" && !c.isClosed() {
-			c.touch()
-			return c, nil
-		}
 	}
 	if len(e.contexts) >= e.maxContexts() {
 		return nil, contextLimitError("new_context", "Context 数量", e.maxContexts())
@@ -361,14 +359,15 @@ func (e *Engine) Close(ctx context.Context) error {
 	contexts := e.contexts
 	e.contexts = nil
 	e.mu.Unlock()
-	// ????????? Context ?? disposeBrowserContext??????????
+	// 先让 Context 失效并 disposeBrowserContext：其下目标会随 Context 消失，
+	// 此时再把页面引用标记为 detached 即可，不逐页等待 Target.closeTarget。
 	for _, c := range contexts {
 		c.closeFromEngine(ctx)
 	}
 	for _, p := range pages {
 		_ = p.detach(ctx)
 	}
-	// ?????? Context ?????????????? Manager ? browserConn??
+	// 释放浏览器级连接（managerTransport.browserConn）；页面连接已由 detach 关闭。
 	if closer, ok := e.tr.(interface{ Close() error }); ok {
 		_ = closer.Close()
 	}
