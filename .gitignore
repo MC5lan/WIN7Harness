@@ -1,4 +1,5 @@
-﻿# 鍙戝竷涓庢瀯寤轰骇鐗?/dist/
+# 发布与构建产物
+/dist/
 /eval-out/
 /bench-out/
 /rsi-out/
@@ -7,17 +8,20 @@
 *.syso
 *.zip
 release/*.zip
-# 瀹樻柟鎻掍欢鍖呯敱绱㈠紩鍥哄畾鏁村寘鍝堝笇锛屽繀椤诲叆搴?!registry/plugins/*.zip
+# 官方插件包由索引固定整包哈希，必须入库
+!registry/plugins/*.zip
 
-# WebView2 Fixed Version 杩愯鏃讹紙鐢?scripts/fetch_webview2.ps1 涓嬭浇锛?/third_party/webview2/runtime/
+# WebView2 Fixed Version 运行时（由 scripts/fetch_webview2.ps1 下载）
+/third_party/webview2/runtime/
 
-# 鏈湴娓叉煋/鎴浘/璇勬祴浜岃繘鍒讹紙婧愮爜浠撳簱涓嶆彁浜わ級
+# 本地渲染/截图/评测二进制（源码仓库不提交）
 /_render/
 /shots/
 /evalrun
 docs/*.png
 
-# 杩愯鏃舵暟鎹紙缁濅笉鎻愪氦锛?sessions/
+# 运行时数据（绝不提交）
+sessions/
 snapshots/
 /selftest/
 attachments/
@@ -31,38 +35,41 @@ last_run.json
 codeindex.json
 config.json
 
-# 瀵嗛挜涓庢洿鏂扮閽?keys/
+# 密钥与更新私钥
+keys/
 *.key
 update_private.key
 update_public.key
 
-# 涓存椂鏂囦欢
+# 临时文件
 temp/
 output/
 __pycache__/
 *.bak
 release/SHA256SUMS.txt
 
-# 鏈湴瑙ｅ帇鐨勫彂甯冪洰褰曪紙鍙繚鐣欏畨瑁呭寘/鏁村悎鍖咃紝涓嶆彁浜わ級
+# 本地解压的发布目录（只保留安装包/整合包，不提交）
 /release/v*/
 release/SHA256SUMS-*.txt
 
-# 鏈満闅旂娴嬭瘯瀹炰緥锛堝惈鏈満閰嶇疆/浼氳瘽锛岀粷涓嶆彁浜わ級
+# 本机隔离测试实例（含本机配置/会话，绝不提交）
 /testrun/
 
-# 绀轰緥鏋勫缓杈撳嚭锛堝惈鏈満鐢熸垚鐨勭閽?ZIP锛?/docs/examples/build/
+# 示例构建输出（含本机生成的私钥/ZIP）
+/docs/examples/build/
 
-# WASM 娴嬭瘯妯″潡鐨?Rust 鏋勫缓鐩綍
+# WASM 测试模块的 Rust 构建目录
 /internal/pluginwasm/testdata/*/target/
 
-# Chromium 109 鐙珛杩愯鏃讹紙鐢?scripts/fetch_chromium109.ps1 涓嬭浇锛?/third_party/chromium109/runtime/
+# Chromium 109 独立运行时（由 scripts/fetch_chromium109.ps1 下载）
+/third_party/chromium109/runtime/
 
 #docs/pr
 /docs/pr
 
-# AI 工作日志（不入库）
+# AI ������־������⣩
 .workbuddy/
-# UI 探针报告（本地留证，不入库）
+# UI ̽�뱨�棨������֤������⣩
 probe-run/
 /dist-rebuild/
 /tmp-*
