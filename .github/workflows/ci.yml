@@ -91,6 +91,12 @@ jobs:
             echo "::error file=internal/browser/core::core 包引入了被禁止的依赖（ADR-003）"
             exit 1
           fi
+      - name: 禁止旧 CDP session 隧道
+        run: |
+          if grep -R -n -E 'sendMessageToTarget|receivedMessageFromTarget' internal/browser --include='*.go'; then
+            echo "::error::internal/browser 禁止使用旧 CDP session 隧道"
+            exit 1
+          fi
 
   meta:
     name: meta
@@ -151,7 +157,7 @@ jobs:
           cache: true
       - name: 单测（Linux 侧只跑可跨平台包）
         if: runner.os == 'Linux'
-        run: go test -race ./internal/core/... ./internal/llm/... ./internal/eval/... ./internal/coreutil/... ./internal/browser/core/... ./internal/browser/locator ./internal/browser/page -count=1
+        run: go test -race ./internal/core/... ./internal/llm/... ./internal/eval/... ./internal/coreutil/... ./internal/browser/core/... ./internal/browser/cdp/... ./internal/browser/locator ./internal/browser/page -count=1
       - name: 编译 internal/tools 测试（Linux 侧只编译）
         # tools 的运行测试大量依赖 Windows，但测试代码本身必须能在 Linux 编译；
         # 之前 hooks_env_test.go 引用已删除的 withHookEnv，直到非 Windows 开发环境才暴露。
@@ -244,7 +250,7 @@ jobs:
             'TestCoreE2EElementRefMissingTestIDFailsDetached','TestCoreE2EFrameElementRefFailsClosed',
             'TestCoreE2EShadowScopeLocator','TestCoreE2EElementRefReusedTestIDFailsDetached',
             'TestCoreE2ELegacySelect','TestCoreE2EDeepElementRef',
-            'TestCoreE2ELegacySelectFailureArtifactsOnce',
+            'TestCoreE2ELegacySelectFailureArtifactsOnce','TestCoreE2ECDPSessionRouting',
             'TestFailureArtifactsChromium109E2E',
             'TestFixtures',
             'TestBrowserToolsRegression'
@@ -257,10 +263,75 @@ jobs:
           }
           "E2E 通过：$($passed.Count) 个用例，0 skip"
 
+      - name: Win7 验证脚本浏览器冒烟（非 Win7，只验证脚本链路）
+        # 真正的 Win7 证据仍由用户侧 release gate 产出；这里保证
+        # scripts/win7_validation.ps1 -BrowserSmoke 在 PR 上可跑通、
+        # 报告字段闭环（browser_smoke / smoke_ok / 109.x / 截图）。
+        # 用 always() 让 E2E 变红时也能暴露脚本链路问题；smoke_ok 含 selftest，
+        # 因此本步骤与 selftest job 有重叠，但报告断言才是这里的判定依据。
+        if: always()
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force dist/win7val -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path dist/win7val | Out-Null
+          go build -trimpath -o dist/selftest_run.exe ./cmd/selftest_run
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go build -trimpath -o dist/browsersite.exe ./cmd/browsersite
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/stage_chromium109.ps1 -Dist dist -Arch x64
+
+          $site = Start-Process -FilePath (Join-Path $env:GITHUB_WORKSPACE 'dist\browsersite.exe') `
+            -ArgumentList '-addr','127.0.0.1:18080','-alt','127.0.0.1:18081' `
+            -PassThru -WindowStyle Hidden `
+            -RedirectStandardOutput (Join-Path $env:GITHUB_WORKSPACE 'dist\browsersite.log') `
+            -RedirectStandardError (Join-Path $env:GITHUB_WORKSPACE 'dist\browsersite.err.log')
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 20; $i++) {
+              try {
+                $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:18080/form.html' -TimeoutSec 2
+                if ($r.StatusCode -eq 200) { $ready = $true; break }
+              } catch {}
+              Start-Sleep -Milliseconds 500
+            }
+            if (-not $ready) { throw 'browsersite 未在 127.0.0.1:18080 就绪' }
+
+            $outDir = Join-Path $env:GITHUB_WORKSPACE 'dist\win7val'
+            & ./scripts/win7_validation.ps1 -AllowNonWin7 -BrowserSmoke `
+              -Selftest (Join-Path $env:GITHUB_WORKSPACE 'dist\selftest_run.exe') `
+              -OutDir $outDir
+            $validationExit = $LASTEXITCODE
+
+            $reportPath = Join-Path $outDir 'win7-validation.json'
+            if (-not (Test-Path $reportPath)) { throw "报告未生成：$reportPath（exit=$validationExit）" }
+            $report = Get-Content $reportPath -Raw | ConvertFrom-Json
+            if ($report.browser_smoke -ne 'pass') {
+              throw "browser_smoke=$($report.browser_smoke)：$($report.browser_smoke_detail)"
+            }
+            if (-not $report.smoke_ok) {
+              throw "smoke_ok=false：selftest_ok=$($report.selftest_ok) bench_ok=$($report.bench_ok) browser_smoke=$($report.browser_smoke)"
+            }
+            if ($report.browser_smoke_version -notlike '109.*') {
+              throw "browser_smoke_version=$($report.browser_smoke_version)（期望 109.x）"
+            }
+            if (-not (Test-Path -LiteralPath $report.browser_smoke_screenshot)) {
+              throw "截图不存在：$($report.browser_smoke_screenshot)"
+            }
+            if ($validationExit -ne 0) {
+              throw "win7_validation.ps1 exit=$validationExit，但报告字段为 pass/smoke_ok；检查脚本退出码"
+            }
+            "browser_smoke=pass version=$($report.browser_smoke_version) ($($report.browser_smoke_version_source)) screenshot=$($report.browser_smoke_screenshot) smoke_ok=$($report.smoke_ok)"
+          } finally {
+            if ($site -and -not $site.HasExited) { Stop-Process -Id $site.Id -Force }
+          }
+
       - name: 失败上传日志
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-logs
-          path: dist/e2e/**
+          path: |
+            dist/e2e/**
+            dist/win7val/**
+            dist/browsersite*.log
           if-no-files-found: ignore

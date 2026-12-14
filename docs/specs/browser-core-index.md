@@ -1,6 +1,6 @@
 # 浏览器核心 Spec 索引 / Browser Core Spec Index
 
-状态：**SPEC-015/016/017/018/020/021/022/023/024/025/027 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）；SPEC-019 为 ready；SPEC-028 仍为 draft（2026-12-13 已拆分：AC-1 的 30 fixture 与 AC-4 旧工具回归已由 SPEC-033 承接并完成，SPEC-028 对应 AC 已勾选；AC-2 flake 与 AC-3 P95 基线延至传输层定稿后重测）；M2 已拆票（SPEC-033 done，SPEC-034…041 draft）；M3–M7 待拆解**
+状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）；SPEC-028 仍为 draft（2026-12-13 已拆分：AC-1 的 30 fixture 与 AC-4 旧工具回归已由 SPEC-033 承接并完成，SPEC-028 对应 AC 已勾选；AC-2 flake 与 AC-3 P95 基线延至传输层定稿后重测）；M2 已拆票（SPEC-033、SPEC-034 done，SPEC-035…041 draft）；M3–M7 待拆解**
 需求来源：[../browser-core-requirements.md](../browser-core-requirements.md)
 实施路径：[../browser-core-implementation-path.md](../browser-core-implementation-path.md)
 决策记录：[../browser-core-decisions.md](../browser-core-decisions.md)
@@ -17,7 +17,7 @@
 | SPEC-016 | 产出 CDP 能力矩阵并回填主引擎决策证据 | done | P1 | 015 | FR-0.2/0.3/0.4/0.7 | [SPEC-016](SPEC-016-cdp-capability-matrix.md) |
 | SPEC-017 | 提供本地 fixture 测试站 | done | P1 | — | FR-0.5 | [SPEC-017](SPEC-017-local-fixture-site.md) |
 | SPEC-018 | 支持 engine=chromium109 的配置与路径解析 | done | P1 | 015 | FR-0.8；NFR-4 | [SPEC-018](SPEC-018-engine-chromium109-flag.md) |
-| SPEC-019 | 增加 Win7 浏览器冒烟验证入口 | ready | P2 | 015, 017 | FR-0.6；NFR-3（release gate） | [SPEC-019](SPEC-019-win7-browser-smoke.md) |
+| SPEC-019 | 增加 Win7 浏览器冒烟验证入口 | done | P2 | 015, 017 | FR-0.6；NFR-3（release gate） | [SPEC-019](SPEC-019-win7-browser-smoke.md) |
 | SPEC-020 | 定义浏览器核心接口与错误模型 | done | P1 | — | FR-1.1/1.11/1.12；NFR-8/10 | [SPEC-020](SPEC-020-core-interfaces-errors.md) |
 | SPEC-021 | 支持九类选择器语法与 frame 注入引擎 | done | P1 | 020 | FR-1.2/1.3/1.4/1.5 | [SPEC-021](SPEC-021-selector-engine.md) |
 | SPEC-022 | 实现 actionability 检查与自动滚动 | done | P1 | 021 | FR-1.6/1.7/1.8 | [SPEC-022](SPEC-022-actionability-scroll.md) |
@@ -28,7 +28,7 @@
 | SPEC-027 | 动作失败时归档截图与 DOM 摘要 | done | P2 | 026 | FR-1.19；NFR-6（部分） | [SPEC-027](SPEC-027-failure-artifacts.md) |
 | SPEC-028 | 交付 30 个 fixture 场景与性能基线 | draft（AC-1/AC-4 由 SPEC-033 完成） | P1 | 021…027 | FR-1.1/1.20；NFR-1/2/5 | [SPEC-028](SPEC-028-fixture-suite-perf-baseline.md) |
 | SPEC-033 | 交付 30 个 fixture 与旧工具回归网，作为 M2 开工资格 | done | P1 | 021…027 | SPEC-028 AC-1/AC-4；FR-1.20；NFR-5 | [SPEC-033](SPEC-033-m2-baseline-fixture-net.md) |
-| SPEC-034 | 建立 browser 级 CDP 会话路由 | draft | P1 | 033 | FR-2.2（M2-04/05）；NFR-8 | [SPEC-034](SPEC-034-browser-level-session-routing.md) |
+| SPEC-034 | 建立 browser 级 CDP 会话路由 | done | P1 | 033 | FR-2.2（M2-04/05）；NFR-8 | [SPEC-034](SPEC-034-browser-level-session-routing.md) |
 | SPEC-035 | 支持隔离 BrowserContext 的创建、列举与销毁 | draft | P1 | 034 | FR-2.1（M2-01..03/14）；NFR-9 | [SPEC-035](SPEC-035-isolated-browser-context.md) |
 | SPEC-036 | 支持 frame tree、OOPIF 纳管与每 frame isolated world | draft | P1 | 035 | FR-2.2（M2-06/07）、FR-2.3（M2-08/09） | [SPEC-036](SPEC-036-frame-tree-oopif-isolated-world.md) |
 | SPEC-037 | 管理元素句柄生命周期并在失效后重试 | draft | P1 | 036 | FR-2.3（M2-12/13） | [SPEC-037](SPEC-037-element-handle-lifecycle.md) |
@@ -149,7 +149,7 @@ M2（回归网先行，单链串行）
 8. `SPEC-038`（依赖 037）
 9. `SPEC-040` → `SPEC-041`
 
-无循环依赖。`SPEC-019` 与 `SPEC-041` 是 P2：前者仅 release gate 使用，后者只做收尾声明，均可最后补。
+无循环依赖。`SPEC-019` 已完成（脚本入口交付，真机 release gate 由用户侧执行）；`SPEC-041` 仍是 P2，只做收尾声明，可最后补。
 
 ## 4. 就绪条件检查
 
@@ -159,7 +159,7 @@ M2（回归网先行，单链串行）
 | 016 | 是 | 是 | 是 | 否 | done |
 | 017 | 是 | 是 | 是 | 否 | done |
 | 018 | 是 | 是 | 是 | 否（Q1 已关闭） | done |
-| 019 | 是 | 是 | 是 | 否 | ready |
+| 019 | 是 | 是 | 是 | 否 | done |
 | 020 | 是 | 是 | 是 | Q3（是否暴露 Locator）非阻断 | done |
 | 021 | 是 | 是 | 是 | 否 | done |
 | 022 | 是 | 是 | 是 | 否 | done |
@@ -170,7 +170,7 @@ M2（回归网先行，单链串行）
 | 027 | 是 | 是 | 是 | 否（默认写 LocalDataDir + 3 天保留，已可配置） | done |
 | 028 | 是 | 是 | 是 | 30 fixture 与旧工具回归已由 SPEC-033 完成；性能/flake 基线待传输层定稿后重测 | draft |
 | 033 | 是 | 是 | 是 | 否 | done |
-| 034 | 是 | 是 | 是 | `setAutoAttach.filter` 待探测，非阻断 | draft |
+| 034 | 是 | 是 | 是 | `setAutoAttach.filter` 待探测，非阻断 | done |
 | 035 | 是 | 是 | 是 | 否 | draft |
 | 036 | 是 | 是 | 是 | `--site-per-process` 为测试前置，非阻断 | draft |
 | 037 | 是 | 是 | 是 | 否 | draft |
@@ -190,6 +190,9 @@ M2（回归网先行，单链串行）
 
 | 日期 | 变更 |
 | :--- | :--- |
+| 2026-12-14 | SPEC-034 完成 browser 级 CDP session 路由：单 browser socket、flatten sessionId、attach 幂等、detach/断连失效、有界事件队列、结构化日志；race/稳定性/Chromium 109 冒烟/双架构构建通过。CI 增量加入 cdp 单测、旧隧道 API 门禁和 required E2E。 |
+| 2026-12-14（SPEC-019 复审） | 收紧浏览器冒烟门禁：请求 `-BrowserSmoke` 后只有 `pass` 满足 `smoke_ok`/`win7_verified`；fixture 非 200 归 `fail`，连接失败/超时才 `skip`；新增 `browser_smoke_requested`；新增 `-Chromium` 并支持 `WIN7H_CHROMIUM109_DIR`/产品 exe 同级解析；CI 断言 `smoke_ok`、`109.*`、截图与退出码并加 `if: always()`；修复 Win7 示例与截图字段文档。pass/fail/skip、404、超时、32 位模拟与 JSON 解析本机复验通过 |
+| 2026-12-14（SPEC-019） | Win7 浏览器冒烟入口落地：`scripts/win7_validation.ps1` 新增 `-BrowserSmoke`（版本解析、fixture 探测、headless 截图、PNG 宽高校验、30s 超时），报告新增 `browser_smoke*` 字段；`docs/win7-validation.md` 补准备/判读/32 位限制；`e2e-browser` CI 增加非 Win7 脚本链路步骤。pass/skip/fail 与 JSON 解析本机验证通过；Win7 真机 release gate 仍待用户侧执行 |
 | 2026-12-13（SPEC-033） | M2 前置回归网落地：新增 `internal/browser/page/fixtures_test.go`（30 场景表驱动，缺 Chromium 整包 skip）与 `internal/tools/browser_regression_test.go`（7 个旧工具各 ≥1 条回归）；`e2e-browser` job 扩展测试范围并把 `TestFixtures`、`TestBrowserToolsRegression` 纳入 required，skip 仍判红。30/30 fixture 与 7/7 工具回归本机通过；amd64/386 build 通过；12 条基线复核写入票据附录。 |
 | 2026-12-13（M2 拆票） | 按 `docs/browser-core-m2-plan.md` v1.1 拆出 SPEC-033…041（9 票，覆盖 FR-2.1…2.4、M2-15、NFR-4/5/8/9）。SPEC-033 为 M2 开工资格（承接 SPEC-028 AC-1/AC-4），置 `ready`；其余保持 `draft`，按依赖推进。SPEC-028 仍为 `draft` |
 | 2026-12-13（SPEC-033 复核） | 依 SPEC-033 实现记录勾选 SPEC-028 的 AC-1（30/30 fixture）与 AC-4（7/7 旧工具回归）；AC-2/AC-3 仍延后，SPEC-028 保持 `draft` |
