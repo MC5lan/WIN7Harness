@@ -437,7 +437,7 @@ var (
 	reComment  = regexp.MustCompile(`(?s)<!--.*?-->`)
 	reDrop     = regexp.MustCompile(`(?is)<(script|style|noscript|svg|iframe|template)[^>]*>.*?</\s*(script|style|noscript|svg|iframe|template)\s*>`)
 	reTagAny   = regexp.MustCompile(`(?s)<[^>]*>`)
-	reNewline  = regexp.MustCompile("[ \\t\\f\\v\\x{00a0}]+")
+	reNewline  = regexp.MustCompile(`[ \t\f\v\x{00a0}]+`)
 	reBlankRun = regexp.MustCompile(`\n{3,}`)
 	reEntity   = regexp.MustCompile(`&(#x?[0-9a-fA-F]+|[a-zA-Z]+);`)
 )

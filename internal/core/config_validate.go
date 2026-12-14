@@ -122,7 +122,7 @@ func (c *Config) Normalize() {
 			c.MCPServers[i].Name = "mcp"
 		}
 	}
-	if c.Providers == nil || len(c.Providers) == 0 {
+	if len(c.Providers) == 0 {
 		c.Providers = PresetProviders()
 	}
 	if c.ActiveProvider < 0 || c.ActiveProvider >= len(c.Providers) {
