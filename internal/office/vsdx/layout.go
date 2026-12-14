@@ -125,8 +125,8 @@ func LayoutPageSpec(ps PageSpec) LayoutPage {
 		widths[i], heights[i] = estimateNodeSize(n.Label, n.Shape)
 	}
 
-	posX := make([]float64, nCount) // top-left relative X
-	posY := make([]float64, nCount) // top-left relative Y downward
+	// posX/posY 由下面的布局函数整体返回，这里不需要预分配。
+	var posX, posY []float64
 	var totalW, totalH float64
 	var layoutGroups []LayoutGroup
 

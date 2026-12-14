@@ -15,7 +15,7 @@
 
 ## 2. 构建与运行时
 
-- **Go 1.20.14**：最后一个支持 Windows 7 的 Go 版本；`go.mod` 锁定 1.20。
+- **Go 1.20.14**：最后一个支持 Windows 7 的 Go 版本；`go.mod` 锁定 1.20。该版本已不再获得安全更新（见 [已知限制](known-limitations.md)），高风险场景建议隔离运行。
 - **WebView2 Fixed 109**：随包分发，不安装系统 Evergreen；CSP 为 `default-src 'none'` + nonce。
 - **架构**：amd64 / 386 分开打包；安装包只包含对应架构的 exe 与 WebView2。
 - **插件**：标准 MCP stdio 子进程；支持本地 ZIP 和签名索引，插件以当前用户权限运行，不是沙箱。

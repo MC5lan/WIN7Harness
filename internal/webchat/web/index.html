@@ -36,6 +36,8 @@
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.5 17.5h11l-1.4-2.2V10a4.1 4.1 0 0 0-8.2 0v5.3z"/><path d="M10 20h4"/></symbol>
     <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h10M9 12h10M9 18h10"/><path d="M4.5 6h.1M4.5 12h.1M4.5 18h.1"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="18.5" cy="12" r="1.1"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4.5H4.5V9M15 4.5h4.5V9M9 19.5H4.5V15M15 19.5h4.5V15"/></symbol>
+    <symbol id="i-contract" viewBox="0 0 24 24"><path d="M4.5 9H9V4.5M19.5 9H15V4.5M4.5 15H9v4.5M19.5 15H15v4.5"/></symbol>
     <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4.5" y="7.5" width="15" height="11" rx="2.6"/><path d="M12 4v3.5M8.8 12.2v.1M15.2 12.2v.1M9.8 15.6h4.4"/></symbol>
     <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7.4 10.2l2.3 2-2.3 2M12.4 14.2h4.2"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3.8h7.6L18 8.2v12H6z"/><path d="M13.6 3.8v4.4H18"/><path d="M9 13h6M9 16.4h4"/></symbol>
@@ -100,16 +102,6 @@
       <div id="sessionSearchResults" class="session-search-results" hidden></div>
 
       <div id="sessions"></div>
-
-      <div class="drawer-foot">
-        <details class="archivedbox" id="archivedBox" hidden>
-          <summary><svg class="ico ico-sm" aria-hidden="true"><use href="#i-chevron"/></svg>已归档 <span id="archivedCount"></span></summary>
-          <div class="archive-actions"><button data-onclick="restoreAllArchived()">全部恢复</button></div>
-          <div class="archive-search"><input id="archiveSearch" type="search" placeholder="搜索已归档会话" data-oninput="renderSessions()"></div>
-          <div id="archivedSessions"></div>
-        </details>
-        <button type="button" class="side-foot" id="sideFoot" data-onclick="openSettingsTab('model')" title="模型与上下文"><span class="side-dot" id="sideDot" aria-hidden="true"></span><span id="sideConn" class="side-conn" role="status" aria-live="polite">检测中…</span></button>
-      </div>
     </div>
   </aside>
 
@@ -124,6 +116,7 @@
       <button class="cmdbtn" data-onclick="openPalette()" title="命令/跳转（Ctrl+K）" aria-label="命令/跳转（Ctrl+K）"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg><span class="cmdlabel">命令/跳转</span><kbd>Ctrl+K</kbd></button>
       <button class="iconbtn taskbtn" id="taskBtn" data-onclick="toggleTaskPanel()" title="任务看板" aria-label="任务看板"><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg><span class="taskbadge" id="taskBadge" hidden></span></button>
       <button class="iconbtn bellbtn" id="bellBtn" data-onclick="toggleNotices()" title="通知" aria-label="通知"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span class="bellbadge" id="bellBadge" hidden></span></button>
+      <button class="iconbtn fsbtn" id="fsBtn" data-onclick="toggleFullscreen()" title="全屏（F11）" aria-label="全屏"><svg class="ico" aria-hidden="true"><use href="#i-expand"/></svg></button>
     </div>
     <div class="notice-scrim" id="noticeScrim" hidden></div>
     <div class="noticepop" id="noticePop" hidden></div>
@@ -249,26 +242,12 @@
             <svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>
             <input id="settingsNavFilter" type="search" placeholder="过滤设置项…" autocomplete="off" data-oninput="filterSettingsNav()">
           </div>
-          <div class="snav-domain"><span>模型与对话</span><i aria-hidden="true"></i></div>
           <div class="snav-group">
             <button class="snavitem active" data-tab="model" data-onclick="setSettingsTab('model')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-key"/></svg>模型与端点</button>
-          </div>
-          <div class="snav-domain"><span>外观与交互</span><i aria-hidden="true"></i></div>
-          <div class="snav-group">
             <button class="snavitem" data-tab="look" data-onclick="setSettingsTab('look')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-theme"/></svg>外观与交互</button>
-          </div>
-          <div class="snav-domain"><span>安全与自动化</span><i aria-hidden="true"></i></div>
-          <div class="snav-group">
-            <button class="snavitem" data-tab="perm" data-onclick="setSettingsTab('perm')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg>权限与自动化</button>
-          </div>
-          <div class="snav-domain"><span>连接与工具</span><i aria-hidden="true"></i></div>
-          <div class="snav-group">
-            <button class="snavitem" data-tab="browser" data-onclick="setSettingsTab('browser')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-globe"/></svg>浏览器与远程</button>
-            <button class="snavitem" data-tab="network" data-onclick="setSettingsTab('network')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>网络、更新与通知</button>
-          </div>
-          <div class="snav-domain"><span>工作台与运维</span><i aria-hidden="true"></i></div>
-          <div class="snav-group">
-            <button class="snavitem" data-tab="sessions" data-onclick="setSettingsTab('sessions')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-chat"/></svg>会话与比较</button>
+            <button class="snavitem" data-tab="perm" data-onclick="setSettingsTab('perm')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg>权限与执行</button>
+            <button class="snavitem" data-tab="network" data-onclick="setSettingsTab('network')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>网络与通知</button>
+            <button class="snavitem" data-tab="remote" data-onclick="setSettingsTab('remote')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-terminal"/></svg>远程指挥台</button>
             <button class="snavitem" data-tab="usage" data-onclick="setSettingsTab('usage')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-list"/></svg>预算与单价</button>
             <button class="snavitem" data-tab="diagnostics" data-onclick="setSettingsTab('diagnostics')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-flask"/></svg>诊断与关于</button>
           </div>

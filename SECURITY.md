@@ -35,6 +35,14 @@ https://github.com/MC5lan/WIN7Harness/security/advisories/new
 - 市场索引必须带 `index.sig.json`；私有源公钥要显式导入。官方默认索引尚未上线。
 - 浏览器自动化使用独立 `browser-profile` 和域名白名单；登录态/下载文件仍可能含敏感信息，不要公开回传整个目录。
 
+## 部署安全基线
+
+- **平台已停止上游支持**：Windows 7 与 Go 1.20.14（最后支持 Win7 的 Go 版本）都不再获得安全更新，`govulncheck` 会报出标准库的已知问题。这是继续支持 Win7 的必然代价，无法通过升级依赖完全消除。
+- **不要在不可信网络里直接暴露**：本程序不监听公网端口；远程指挥台默认关闭，只在需要时开启并限制在可信局域网。
+- **高风险场景请隔离运行**：用独立 VM、专用低权限 Windows 用户或断网机器处理不可信仓库/文档，不要让本程序与重要凭据同处一个账户。
+- **便携模式**：U 盘请配合 BitLocker To Go / VeraCrypt；U 盘密码只保护 API Key，不保护会话与附件。
+- 定期关注 [已知限制](docs/known-limitations.md) 与 [威胁模型](docs/threat-model.md) 的更新。
+
 ## 建议
 
 - 不要在公共仓库提交 `config.json`、`data/`、`sessions/`、`keys/`、更新私钥。
