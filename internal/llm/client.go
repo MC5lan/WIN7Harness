@@ -576,13 +576,13 @@ func (c *Client) do(ctx context.Context, body []byte) (*http.Response, error) {
 		}
 		if !sleepCtx(ctx, wait) {
 			if err != nil {
-				return nil, friendlyNetErr(err)
+				return nil, FriendlyNetErr(err)
 			}
 			return nil, ctx.Err()
 		}
 	}
 	if err != nil {
-		return nil, friendlyNetErr(err)
+		return nil, FriendlyNetErr(err)
 	}
 	if resp.StatusCode >= 400 {
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))

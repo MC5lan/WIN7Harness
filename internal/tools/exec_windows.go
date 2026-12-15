@@ -3,6 +3,7 @@
 package tools
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -115,9 +116,39 @@ func setChildJobLimits(job uintptr, cpuLimit time.Duration) bool {
 // 中文 Win7 的 cmd 内置命令（dir/where/type...）按 OEM 代码页 936（GBK）写管道，
 // 直接当 UTF-8 用会把中文变成 “????” 或 U+FFFD，模型就会误判成路径损坏、
 // 反复换命令重试——这是“工程能力奇怪”的一个真实来源。
-// 已经是合法 UTF-8 的输出（Go/Python/Node 等）原样保留，避免二次转码。
+//
+// 判断顺序（每一种都有真实来源）：
+//  1. UTF-16LE/BE（wmic、cmd /u、被重定向的 PowerShell）必须先于 UTF-8 判断：
+//     纯 ASCII 的 UTF-16 本身就是合法 UTF-8（每个字符后面跟一个 NUL），
+//     先走 utf8.ValidString 会把 NUL 原样留给模型；
+//  2. 合法 UTF-8（Go/Python/Node 等）原样保留，避免二次转码；
+//  3. GBK（中文 Win7 的 OEM 代码页）；
+//  4. 兜底替换非法字节。
+//
+// 刻意不注入 “chcp 65001”：cmd.exe 在 65001 下读 GBK 批处理会解析错乱，
+// 而本仓库写出的 .bat/.cmd 默认就是 GB18030（见 textcodec.go defaultTextMeta）。
 func decodeConsoleText(s string) string {
-	if s == "" || utf8.ValidString(s) {
+	if s == "" {
+		return s
+	}
+	b := []byte(s)
+	// UTF-32LE 的 BOM 与 UTF-16LE 前缀相同，必须先排除。
+	if bytes.HasPrefix(b, []byte{0xFF, 0xFE}) && !(len(b) >= 4 && b[2] == 0 && b[3] == 0) {
+		if text, err := decodeUTF16(b[2:], false); err == nil {
+			return text
+		}
+	}
+	if bytes.HasPrefix(b, []byte{0xFE, 0xFF}) {
+		if text, err := decodeUTF16(b[2:], true); err == nil {
+			return text
+		}
+	}
+	if enc, ok := sniffUTF16(b); ok {
+		if text, err := decodeUTF16(b, enc == textUTF16BE); err == nil {
+			return text
+		}
+	}
+	if utf8.ValidString(s) {
 		return s
 	}
 	if out, _, err := transform.String(simplifiedchinese.GBK.NewDecoder(), s); err == nil {

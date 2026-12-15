@@ -130,6 +130,8 @@ var defaultToolMeta = map[string]Tool{
 	"todo_write":           {Category: "plan", Effects: EffectHarnessState, ReadOnly: true, Trust: "system", Core: true},
 	"run_command":          {Category: "exec", Effects: EffectWrite | EffectExec, Trust: "system", Core: true},
 	"run_tests":            {Category: "exec", Effects: EffectWrite | EffectExec, Trust: "system", Core: true},
+	"window_list":          {Category: "exec", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "system"},
+	"send_keys":            {Category: "exec", Effects: EffectWrite | EffectExec, Trust: "system"},
 	"diagnostics":          {Category: "analysis", Effects: EffectRead | EffectExec, Trust: "project"},
 	"lsp":                  {Category: "analysis", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project"},
 	"code_search":          {Category: "analysis", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project", Core: true},
