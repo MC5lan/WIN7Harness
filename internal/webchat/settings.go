@@ -25,6 +25,7 @@ type settingsForm struct {
 	ContextWindow   int     `json:"context_window"`
 	ToolProfile     string  `json:"tool_profile"`
 	PromptCache     string  `json:"prompt_cache"`
+	ParamMode       string  `json:"param_mode"`
 	SystemPrompt    string  `json:"system_prompt"`
 	MaxToolRounds   int     `json:"max_tool_rounds"`
 	SubAgentTimeout int     `json:"subagent_timeout_sec"`
@@ -189,6 +190,7 @@ func (b *Backend) applySettingsNow(f settingsForm) (map[string]interface{}, erro
 	}
 	cfg.ToolProfile = choose(f.ToolProfile, []string{"auto", "core", "full", "plan"}, "auto")
 	cfg.PromptCache = choose(f.PromptCache, []string{"auto", "off", "anthropic"}, "auto")
+	cfg.ParamMode = choose(f.ParamMode, []string{"chat", "engineering", "deep", "plan", "custom"}, "")
 	cfg.SystemPrompt = clipRunes(strings.TrimSpace(f.SystemPrompt), 4000)
 	if f.MaxToolRounds >= 0 {
 		cfg.MaxToolRounds = f.MaxToolRounds
@@ -376,6 +378,7 @@ func (b *Backend) settingsView() map[string]interface{} {
 		"context_window":       cfg.ContextWindow,
 		"tool_profile":         cfg.ToolProfile,
 		"prompt_cache":         cfg.PromptCache,
+		"param_mode":           cfg.ParamMode,
 		"system_prompt":        cfg.SystemPrompt,
 		"max_tool_rounds":      cfg.MaxToolRounds,
 		"subagent_timeout_sec": cfg.SubAgentTimeoutSec,

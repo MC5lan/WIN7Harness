@@ -46,6 +46,11 @@ type SessionAnalytics struct {
 	PrefixBreaks   int
 }
 
+// isImageCaption 判断文本是否为 read_image 图片消息的合成说明。
+func isImageCaption(s string) bool {
+	return strings.TrimSpace(s) == imageCaptionText
+}
+
 // AnalyzeMessages 对消息历史做一次只读分析，提取 I/O、工具、命令分布与分桶 token 估算。
 func AnalyzeMessages(msgs []llm.Message) MessageAnalytics {
 	out := MessageAnalytics{
@@ -57,22 +62,32 @@ func AnalyzeMessages(msgs []llm.Message) MessageAnalytics {
 		switch m.Role {
 		case "user":
 			out.UserInputs++
-			txt := strings.TrimSpace(m.Content)
-			if txt != "" {
-				out.LastUser = singleLineClip(txt, 72)
+			// preview 只在消息层面计算：内容文本优先，其次是 parts 里的文本，
+			// 最后才用“有图片”兜底，避免 read_image 的合成说明占掉预览。
+			preview := strings.TrimSpace(m.Content)
+			if isImageCaption(preview) {
+				preview = ""
 			}
 			tok := estimateTokens(m.Content) + 4
+			hasImage := false
 			for _, p := range m.Parts {
 				switch p.Type {
 				case "image_url":
+					hasImage = true
 					out.Images++
 					tok += 800
 				default:
-					if strings.TrimSpace(p.Text) != "" && out.LastUser == "" {
-						out.LastUser = singleLineClip(p.Text, 72)
+					if txt := strings.TrimSpace(p.Text); txt != "" && preview == "" && !isImageCaption(txt) {
+						preview = txt
 					}
 					tok += estimateTokens(p.Text)
 				}
+			}
+			if hasImage && preview == "" {
+				preview = "[图片]"
+			}
+			if preview != "" {
+				out.LastUser = singleLineClip(preview, 72)
 			}
 			out.UserTokens += tok
 			out.TotalMsgTokens += tok

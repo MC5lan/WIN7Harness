@@ -13,6 +13,10 @@ import (
 const imageMarker = "[[img:"
 const imageMarkerEnd = "]]"
 
+// imageCaptionText 是补发给模型的图片消息的合成说明。
+// 它属于内部协议文本，不应出现在会话列表的“最后消息”预览里。
+const imageCaptionText = "（以下是 read_image 读取的图片，请直接看图回答）"
+
 // syncBoardFromTool 把工具结果同步到任务侧栏。
 func (e *Engine) syncBoardFromTool(name string, args map[string]interface{}, out string) {
 	b := e.Board()
@@ -76,7 +80,7 @@ func (e *Engine) flushPendingImages() {
 		return
 	}
 	parts := make([]llm.Part, 0, len(imgs)+1)
-	parts = append(parts, llm.TextPart("（以下是 read_image 读取的图片，请直接看图回答）"))
+	parts = append(parts, llm.TextPart(imageCaptionText))
 	for _, u := range imgs {
 		parts = append(parts, llm.ImagePart(u))
 	}

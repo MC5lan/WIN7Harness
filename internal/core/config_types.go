@@ -275,6 +275,10 @@ type Config struct {
 	DisabledSkills []string `json:"disabled_skills,omitempty"`
 	// PromptCache 控制 Anthropic 风格 cache_control：auto（默认，只对已知网关）/ off / anthropic。
 	PromptCache string `json:"prompt_cache,omitempty"`
+	// ParamMode 记录设置页「运行模式」的当前选择：chat / engineering / deep / plan / custom。
+	// 它只是预设标记，真正生效的是 MaxTokens、ContextWindow、ToolProfile、MaxToolRounds；
+	// 空串表示旧配置，由界面按现有参数反推。
+	ParamMode string `json:"param_mode,omitempty"`
 	// SubAgentTimeoutSec 单个子代理任务的超时（秒）。0 = 默认 20 分钟。
 	// 老值硬编码 8 分钟，分析一个大模块 + 跑一次构建必然超时。
 	SubAgentTimeoutSec int `json:"subagent_timeout_sec,omitempty"`
