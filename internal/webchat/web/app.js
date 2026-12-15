@@ -1468,7 +1468,7 @@ function syncThemeCards(){
 // 之前的实现是单向锁存器，任何 input/change（包括改回原值）都会永久点亮"未保存"，
 // 这里改成真正的 diff：100%→90%→100% 归零，并且明确列出改了哪些字段。
 const SETTING_CTRL={
-  provider_id:'s_provider',base_url:'s_base',model:'s_model',work_dir:'s_workdir',api_key:'s_key',no_auth:'s_noauth',temperature:'s_temp',max_tokens:'s_maxtok',context_window:'s_ctx',tool_profile:'s_toolprofile',prompt_cache:'s_promptcache',reasoning_effort:'s_effort',system_prompt:'s_sysprompt',max_tool_rounds:'s_maxrounds',
+  provider_id:'s_provider',base_url:'s_base',model:'s_model',work_dir:'s_workdir',api_key:'s_key',no_auth:'s_noauth',temperature:'s_temp',max_tokens:'s_maxtok',context_window:'s_ctx',tool_profile:'s_toolprofile',prompt_cache:'s_promptcache',reasoning_effort:'s_effort',system_prompt:'s_sysprompt',max_tool_rounds:'s_maxrounds',param_mode:'s_parammode',
   theme:'s_theme',font_scale:'s_fontscale',send_on_enter:'s_sendenter',show_thinking:'s_think',show_inspector:'s_insp',cost_board:'s_costboard',low_memory:'s_lowmem',reasoning_on:'s_reasoning',no_fold_tools:'s_nofold',vm_mode:'s_vmmode',disable_gpu:'s_disablegpu',diff_preview:'s_diff',
   perm_mode:'s_permmode',auto_approve:'s_autoapprove',sandbox_mode:'s_sandbox',perm_rules:'s_permrules',perm_dirs:'s_permdirs',trusted_unc:'s_trustedunc',
   proxy_mode:'s_proxymode',proxy_url:'s_proxyurl',tls_extra_ca:'s_tlsca',tls_insecure:'s_tlsinsecure',offline_mode:'s_offline',web_fetch_allow_intranet:'s_webfetch_intra',timeout_sec:'s_timeout',update_source:'s_updsource',update_repo:'s_updrepo',update_url:'s_updurl',check_update_on_start:'s_updcheck',auto_download_update:'s_updauto',remote_enabled:'s_remote',remote_port:'s_remoteport',remote_lan:'s_remotelan',remote_https:'s_remotehttps',remote_approval:'s_remoteapproval',
@@ -1476,7 +1476,7 @@ const SETTING_CTRL={
   verify_mode:'s_verify',max_sub_tasks:'s_maxtasks'
 };
 const SETTING_LABELS={
-  provider_id:'提供方',base_url:'Base URL',model:'模型 ID',work_dir:'工作目录',api_key:'API Key',no_auth:'免鉴权',temperature:'温度',max_tokens:'最大输出',context_window:'上下文窗口',tool_profile:'工具档位',prompt_cache:'提示词缓存',reasoning_effort:'思考强度',system_prompt:'系统提示词',max_tool_rounds:'最大工具轮次',
+  provider_id:'提供方',base_url:'Base URL',model:'模型 ID',work_dir:'工作目录',api_key:'API Key',no_auth:'免鉴权',temperature:'温度',max_tokens:'最大输出',context_window:'上下文窗口',tool_profile:'工具档位',prompt_cache:'提示词缓存',reasoning_effort:'思考强度',system_prompt:'系统提示词',max_tool_rounds:'最大工具轮次',param_mode:'运行模式',
   theme:'主题',font_scale:'字号',send_on_enter:'Enter 发送',show_thinking:'显示思考',show_inspector:'检查器',cost_board:'成本看板',low_memory:'低内存',reasoning_on:'推理内容',no_fold_tools:'工具折叠',vm_mode:'虚拟机模式',disable_gpu:'禁用 GPU',diff_preview:'差异预览',
   perm_mode:'审批模式',auto_approve:'低风险自动放行',sandbox_mode:'沙箱',perm_rules:'权限规则',perm_dirs:'可写目录',trusted_unc:'UNC 前缀',
   proxy_mode:'代理',proxy_url:'代理地址',tls_extra_ca:'根证书',tls_insecure:'跳过证书校验',offline_mode:'离线模式',web_fetch_allow_intranet:'内网抓取',timeout_sec:'超时',update_source:'更新源',update_repo:'GitHub 仓库',update_url:'清单地址',check_update_on_start:'启动检查更新',auto_download_update:'自动下载更新',remote_enabled:'远程指挥台',remote_port:'远程端口',remote_lan:'局域网监听',remote_https:'远程 HTTPS',remote_approval:'远程审批',
@@ -2090,7 +2090,7 @@ async function pickCA(){try{const p=await window.browseCA();if(p&&$('s_tlsca')){
 function captureSettings(){
  if(!appSettings)appSettings={};
  switch(SETTINGS_ALIASES[settingsTab]||settingsTab){
-  case 'model': appSettings.provider_id=gv('s_provider',appSettings.provider_id||'');appSettings.base_url=gv('s_base',appSettings.base_url||'');appSettings.model=gv('s_model',appSettings.model||'');appSettings.work_dir=gv('s_workdir',appSettings.work_dir||'');appSettings.api_key=gv('s_key','');appSettings.no_auth=gc('s_noauth');appSettings.temperature=nm('s_temp',appSettings.temperature||0);appSettings.max_tokens=ni('s_maxtok',appSettings.max_tokens||0);appSettings.context_window=ni('s_ctx',appSettings.context_window||0);appSettings.tool_profile=gv('s_toolprofile',appSettings.tool_profile||'auto');appSettings.prompt_cache=gv('s_promptcache',appSettings.prompt_cache||'auto');appSettings.reasoning_effort=gv('s_effort',appSettings.reasoning_effort||'auto');appSettings.system_prompt=gv('s_sysprompt',appSettings.system_prompt||'');appSettings.max_tool_rounds=ni('s_maxrounds',appSettings.max_tool_rounds||0);break;
+  case 'model': appSettings.provider_id=gv('s_provider',appSettings.provider_id||'');appSettings.base_url=gv('s_base',appSettings.base_url||'');appSettings.model=gv('s_model',appSettings.model||'');appSettings.work_dir=gv('s_workdir',appSettings.work_dir||'');appSettings.api_key=gv('s_key','');appSettings.no_auth=gc('s_noauth');appSettings.temperature=nm('s_temp',appSettings.temperature||0);appSettings.max_tokens=ni('s_maxtok',appSettings.max_tokens||0);appSettings.context_window=ni('s_ctx',appSettings.context_window||0);appSettings.tool_profile=gv('s_toolprofile',appSettings.tool_profile||'auto');appSettings.prompt_cache=gv('s_promptcache',appSettings.prompt_cache||'auto');appSettings.reasoning_effort=gv('s_effort',appSettings.reasoning_effort||'auto');appSettings.system_prompt=gv('s_sysprompt',appSettings.system_prompt||'');appSettings.max_tool_rounds=ni('s_maxrounds',appSettings.max_tool_rounds||0);appSettings.param_mode=gv('s_parammode',appSettings.param_mode||'');break;
   case 'look': appSettings.theme=gv('s_theme',appSettings.theme||'light');appSettings.font_scale=ni('s_fontscale',appSettings.font_scale||100);appSettings.send_on_enter=gc('s_sendenter');appSettings.show_thinking=gc('s_think');appSettings.show_inspector=gc('s_insp',appSettings.show_inspector);appSettings.cost_board=gc('s_costboard');appSettings.low_memory=gc('s_lowmem');appSettings.reasoning_on=gc('s_reasoning');appSettings.no_fold_tools=gc('s_nofold',appSettings.no_fold_tools);appSettings.vm_mode=gc('s_vmmode');appSettings.disable_gpu=gc('s_disablegpu');appSettings.diff_preview=gv('s_diff',appSettings.diff_preview||'large');break;
   case 'perm': appSettings.perm_mode=gv('s_permmode',appSettings.perm_mode||'ask');appSettings.auto_approve=gc('s_autoapprove');appSettings.sandbox_mode=gv('s_sandbox',appSettings.sandbox_mode||'restricted');appSettings.perm_rules=gv('s_permrules',appSettings.perm_rules||'');appSettings.perm_dirs=gv('s_permdirs',appSettings.perm_dirs||'');appSettings.trusted_unc=gv('s_trustedunc',appSettings.trusted_unc||'');appSettings.verify_mode=gv('s_verify',appSettings.verify_mode||'auto');appSettings.max_sub_tasks=ni('s_maxtasks',appSettings.max_sub_tasks||3);break;
   case 'network': appSettings.proxy_mode=gv('s_proxymode',appSettings.proxy_mode||'system');appSettings.proxy_url=gv('s_proxyurl',appSettings.proxy_url||'');appSettings.tls_extra_ca=gv('s_tlsca',appSettings.tls_extra_ca||'');appSettings.tls_insecure=gc('s_tlsinsecure');appSettings.offline_mode=gc('s_offline');appSettings.web_fetch_allow_intranet=gc('s_webfetch_intra');appSettings.timeout_sec=ni('s_timeout',appSettings.timeout_sec||0);appSettings.remote_enabled=gc('s_remote');appSettings.remote_port=ni('s_remoteport',appSettings.remote_port||8765);appSettings.remote_lan=gv('s_remotelan','0')==='1';appSettings.remote_https=gc('s_remotehttps');appSettings.remote_approval=gc('s_remoteapproval');break;
@@ -2112,8 +2112,42 @@ function setGroupHTML(title,rows,foot){
 function switchRowHTML(label,id,checked,help){
   return setRowHTML(label,`<input id="${id}" type="checkbox" role="switch" aria-label="${esc(label)}" ${checked?'checked':''}>`,help);
 }
+// ── 运行模式：一组参数预设，真正生效的仍是底下的原始字段 ──
+const PARAM_MODES=[
+  {id:'chat',name:'对话模式',desc:'闲聊、问答、查资料',max_tokens:0,context_window:0,tool_profile:'core',max_tool_rounds:40},
+  {id:'engineering',name:'工程模式',desc:'写代码、改仓库',max_tokens:16384,context_window:0,tool_profile:'full',max_tool_rounds:120},
+  {id:'deep',name:'深度模式',desc:'大型重构、长链路任务',max_tokens:32768,context_window:0,tool_profile:'full',max_tool_rounds:240},
+  {id:'plan',name:'计划模式',desc:'只读分析、方案评审',max_tokens:8192,context_window:0,tool_profile:'plan',max_tool_rounds:60,perm_mode:'plan'}
+];
+const TOOL_PROFILE_SHORT={auto:'工具自动',core:'精简工具',full:'全部工具',plan:'只读工具'};
+function paramModeByID(id){return PARAM_MODES.find(m=>m.id===id)||null}
+function paramValues(v){return {max_tokens:Number(v.max_tokens)||0,context_window:Number(v.context_window)||0,tool_profile:v.tool_profile||'auto',max_tool_rounds:Number(v.max_tool_rounds)||0}}
+function modeMatches(m,v){return m.max_tokens===v.max_tokens&&m.context_window===v.context_window&&m.tool_profile===v.tool_profile&&m.max_tool_rounds===v.max_tool_rounds}
+function matchParamMode(v){const hit=PARAM_MODES.find(m=>modeMatches(m,v));return hit?hit.id:'custom'}
+function paramModeOf(p){const v=paramValues(p),saved=p.param_mode&&paramModeByID(p.param_mode);if(saved&&modeMatches(saved,v))return saved.id;return matchParamMode(v)}
+function currentParamValues(){return paramValues({max_tokens:ni('s_maxtok',appSettings.max_tokens||0),context_window:ni('s_ctx',appSettings.context_window||0),tool_profile:gv('s_toolprofile',appSettings.tool_profile||'auto'),max_tool_rounds:ni('s_maxrounds',appSettings.max_tool_rounds||0)})}
+function modeSpecText(m){return [m.max_tokens?fmtNum(m.max_tokens)+' 输出':'输出自动',m.context_window?fmtCtxTokens(m.context_window):'窗口自动',TOOL_PROFILE_SHORT[m.tool_profile]||m.tool_profile,m.max_tool_rounds+' 轮'].join(' · ')}
+function syncParamModeCards(){
+  const grid=$('paramModeGrid');if(!grid)return;
+  const cur=matchParamMode(currentParamValues());
+  const hid=$('s_parammode');if(hid)hid.value=cur;
+  grid.querySelectorAll('.mode-card').forEach(b=>{const on=b.dataset.modeId===cur;b.classList.toggle('is-active',on);b.setAttribute('aria-pressed',on?'true':'false')});
+  const adv=$('paramAdvanced');if(adv&&cur==='custom')adv.open=true;
+}
+function paramFieldChanged(){syncParamModeCards();updateModelAutoHints()}
+async function selectParamMode(id){
+  const m=paramModeByID(id);if(!m)return;
+  const set=(elId,val)=>{const el=$(elId);if(el)el.value=String(val)};
+  set('s_maxtok',m.max_tokens);set('s_ctx',m.context_window);set('s_toolprofile',m.tool_profile);set('s_maxrounds',m.max_tool_rounds);
+  syncParamModeCards();updateModelAutoHints();
+  if(m.perm_mode)await choosePermMode(m.perm_mode);
+  else if((appSettings.perm_mode||'ask')==='plan')await choosePermMode('ask');
+  if(m.perm_mode&&(appSettings.perm_mode||'ask')!==m.perm_mode)showToast('任务运行中，审批模式未能切换',true);
+  markSettingsDirty();scheduleSettingsAutoSave(250);
+}
 function settingsModelHTML(){
   const p=appSettings||{};
+  const modeNow=paramModeOf(p);
   // 表单显示的是“正在编辑的端点”（可能是非活动端点），而不是始终显示活动端点。
   // s_provider 里的旧值可能指向已删除的端点，必须校验后再用。
   const selVal=($('s_provider')&&$('s_provider').value)||'';
@@ -2139,7 +2173,7 @@ function settingsModelHTML(){
     setRowHTML('创造力（温度）',`<select id="s_temp">${presetOpts([[0,'0.0 · 稳定精确'],[0.2,'0.2 · 很稳健'],[0.3,'0.3 · 稳健'],[0.5,'0.5 · 平衡'],[0.7,'0.7 · 稍微灵活'],[1,'1.0 · 发散'],[1.3,'1.3 · 很有创意'],[1.5,'1.5 · 高创意'],[2,'2.0 · 最大发散']],p.temperature)}</select>`,'越低越稳定，越高越发散；不确定就选 0.5–0.7。'),
     setRowHTML('思考强度',`<select id="s_effort">${selOpts([['auto','自动'],['low','低'],['medium','中'],['high','高']],p.reasoning_effort||'auto')}</select>`,'与输入框运行胶囊联动；这里设置的是默认值。'),
     setBlockRowHTML('用户全局指令',`<textarea id="s_sysprompt" placeholder="回答用中文，先给结论，不要寒暄…">${esc(p.system_prompt)}</textarea>`),
-    setBlockRowHTML('高级参数',`<details class="settings-advanced"><summary>回复长度、上下文窗口、工具档位、提示缓存与轮数</summary><div class="setgroup-box">${setRowHTML('单次回复长度',`<select id="s_maxtok" data-onchange="updateModelAutoHints()">${presetOpts([[0,'自动（按模型）'],[1024,'1,024 · 短回答'],[2048,'2,048 · 简短'],[4096,'4,096 · 常规'],[8192,'8,192 · 较长'],[16384,'16,384 · 长回答'],[32768,'32,768 · 很长'],[65536,'65,536 · 超长']],p.max_tokens)}</select>`,'<span id="s_maxtokHint">选「自动」会根据所选模型自动决定；手动选择则优先按你的设置。</span>')}${setRowHTML('记忆窗口（上下文）',`<select id="s_ctx" data-onchange="updateModelAutoHints()">${presetOpts([[0,'自动（按模型）'],[32768,'32K'],[65536,'64K'],[128000,'128K'],[200000,'200K'],[262144,'256K'],[524288,'512K'],[1048576,'1M']],p.context_window)}</select>`,'<span id="s_ctxHint">选「自动」会根据 /models 元数据或模型名自动适配。</span>')}${setRowHTML('工具定义 profile',`<select id="s_toolprofile" data-onchange="updateModelAutoHints()">${selOpts([['auto','auto（按窗口）'],['core','core（精简）'],['full','full（全部）'],['plan','plan（只读）']],p.tool_profile)}</select>`,'<span id="s_toolprofileHint"></span>')}${setRowHTML('提示缓存',`<select id="s_promptcache">${selOpts([['auto','auto'],['off','off'],['anthropic','anthropic cache_control']],p.prompt_cache)}</select>`)}${setRowHTML('工具调用最大轮次',`<select id="s_maxrounds">${presetOpts([[0,'自动（120 轮）'],[20,'20 · 短任务'],[40,'40 · 常规'],[60,'60'],[80,'80'],[120,'120 · 推荐'],[160,'160'],[240,'240 · 长任务']],p.max_tool_rounds)}</select>`,'一次对话最多允许「模型 → 工具 → 模型」的循环轮次。')}</div></details>`)
+    setBlockRowHTML('运行模式',`<div class="mode-grid" id="paramModeGrid">${PARAM_MODES.map(m=>`<button type="button" class="mode-card${modeNow===m.id?' is-active':''}" data-mode-id="${m.id}" data-onclick="selectParamMode('${m.id}')" aria-pressed="${modeNow===m.id?'true':'false'}"><b>${m.name}</b><small>${m.desc}</small><span class="mode-spec">${modeSpecText(m)}</span></button>`).join('')}</div><input type="hidden" id="s_parammode" value="${esc(p.param_mode||'')}"><details class="settings-advanced" id="paramAdvanced"${modeNow==='custom'?' open':''}><summary>自定义参数（回复长度、上下文窗口、工具档位、提示缓存与轮次）</summary><div class="setgroup-box">${setRowHTML('单次回复长度',`<select id="s_maxtok" data-onchange="paramFieldChanged()">${presetOpts([[0,'自动（按模型）'],[1024,'1,024 · 短回答'],[2048,'2,048 · 简短'],[4096,'4,096 · 常规'],[8192,'8,192 · 较长'],[16384,'16,384 · 长回答'],[32768,'32,768 · 很长'],[65536,'65,536 · 超长']],p.max_tokens)}</select>`,'<span id="s_maxtokHint">选「自动」会根据所选模型自动决定；手动选择则优先按你的设置。</span>')}${setRowHTML('记忆窗口（上下文）',`<select id="s_ctx" data-onchange="paramFieldChanged()">${presetOpts([[0,'自动（按模型）'],[32768,'32K'],[65536,'64K'],[128000,'128K'],[200000,'200K'],[262144,'256K'],[524288,'512K'],[1048576,'1M']],p.context_window)}</select>`,'<span id="s_ctxHint">选「自动」会根据 /models 元数据或模型名自动适配。</span>')}${setRowHTML('工具定义 profile',`<select id="s_toolprofile" data-onchange="paramFieldChanged()">${selOpts([['auto','auto（按窗口）'],['core','core（精简）'],['full','full（全部）'],['plan','plan（只读）']],p.tool_profile)}</select>`,'<span id="s_toolprofileHint"></span>')}${setRowHTML('提示缓存',`<select id="s_promptcache" data-onchange="paramFieldChanged()">${selOpts([['auto','auto'],['off','off'],['anthropic','anthropic cache_control']],p.prompt_cache)}</select>`)}${setRowHTML('工具调用最大轮次',`<select id="s_maxrounds" data-onchange="paramFieldChanged()">${presetOpts([[0,'自动（40 轮）'],[20,'20 · 短任务'],[40,'40 · 常规'],[60,'60'],[80,'80'],[120,'120 · 推荐'],[160,'160'],[240,'240 · 长任务']],p.max_tool_rounds)}</select>`,'一次对话最多允许「模型 → 工具 → 模型」的循环轮次。')}</div></details>`,'模式只是一组参数预设；改动任一参数会自动归为「自定义」。')
   ]);
   return providers+endpoint+generation;
 }
