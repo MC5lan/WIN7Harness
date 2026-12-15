@@ -108,6 +108,13 @@
     /* 焦点环 */
     --focus-ring: 0 0 0 2px var(--surface-page), 0 0 0 4px var(--accent);
 
+    /* 代码语法高亮 */
+    --tok-kw: #8b5cf6;
+    --tok-str: #0f766e;
+    --tok-num: #b45309;
+    --tok-tag: #be123c;
+    --tok-attr: #1d4ed8;
+
     /* 用量与成本看板色板 */
     --uc-indigo: #6366F1;
     --uc-orange: #EA7A2E;
@@ -161,6 +168,11 @@
     --shadow-2: 0 4px 14px rgba(0, 0, 0, .52);
     --shadow-3: 0 16px 40px rgba(0, 0, 0, .65);
     --scrim: rgba(0, 0, 0, .62);
+    --tok-kw: #c4b5fd;
+    --tok-str: #6ee7b7;
+    --tok-num: #fbbf24;
+    --tok-tag: #fda4af;
+    --tok-attr: #93c5fd;
 
     --uc-indigo: #818CF8;
     --uc-orange: #FB923C;
@@ -213,6 +225,11 @@
     --shadow-2: none;
     --shadow-3: none;
     --scrim: rgba(0, 0, 0, .8);
+    --tok-kw: #FFD700;
+    --tok-str: #40E060;
+    --tok-num: #FFC040;
+    --tok-tag: #FF9E7A;
+    --tok-attr: #7AC8FF;
 
     --uc-indigo: #7AA2FF;
     --uc-orange: #FFB040;
@@ -1408,17 +1425,12 @@
     -webkit-user-select: none;
   }
   .md-code code .lc { white-space: pre; }
-  .tok-kw { color: #8b5cf6; font-weight: 600; }
-  .tok-str { color: #0f766e; }
+  .tok-kw { color: var(--tok-kw); font-weight: 600; }
+  .tok-str { color: var(--tok-str); }
   .tok-com { color: var(--text-tertiary); font-style: italic; }
-  .tok-num { color: #b45309; }
-  .tok-tag { color: #be123c; }
-  .tok-attr { color: #1d4ed8; }
-  body[data-theme="dark"] .tok-kw { color: #c4b5fd; }
-  body[data-theme="dark"] .tok-str { color: #6ee7b7; }
-  body[data-theme="dark"] .tok-num { color: #fbbf24; }
-  body[data-theme="dark"] .tok-tag { color: #fda4af; }
-  body[data-theme="dark"] .tok-attr { color: #93c5fd; }
+  .tok-num { color: var(--tok-num); }
+  .tok-tag { color: var(--tok-tag); }
+  .tok-attr { color: var(--tok-attr); }
   .md-lang {
     min-width: 0;
     overflow: hidden;
@@ -2337,6 +2349,23 @@
     line-height: var(--lh-tight);
   }
   .settings-card h2 small { color: var(--text-tertiary); font-size: var(--fs-micro); font-weight: 400; }
+  /* 统一空态 / 错误态 / 加载态 */
+  .state-block { border-left: 3px solid var(--border-strong); }
+  .state-block.is-error { border-left-color: var(--status-bad); }
+  .state-block.is-empty { border-left-color: var(--border-strong); }
+  .state-block.is-loading { border-left-color: var(--accent); }
+  .state-block h2 { margin-bottom: var(--sp-2); }
+  .state-block .help { margin: 0; overflow-wrap: anywhere; }
+  kbd {
+    display: inline-block; min-width: 2.2em; padding: 1px 6px;
+    border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 4px;
+    background: var(--surface-sunken); font-family: var(--font-mono);
+    font-size: var(--fs-micro); text-align: center;
+  }
+  .shortcut-dialog { max-width: 520px; }
+  .shortcut-row { display: flex; gap: var(--sp-3); align-items: center; padding: var(--sp-1) 0; }
+  .shortcut-row kbd { min-width: 92px; }
+  .shortcut-row span { color: var(--text-secondary); }
   .settings-foot { min-height: 20px; padding: 0 var(--sp-5); color: var(--text-tertiary); font-size: var(--fs-sm); }
   .settings-foot.ok { color: var(--status-ok); }
   .settings-foot.bad { color: var(--status-bad); }
