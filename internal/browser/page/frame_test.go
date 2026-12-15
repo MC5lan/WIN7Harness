@@ -113,6 +113,79 @@ func TestFrameWithoutOOPIFSessionFailsClosed(t *testing.T) {
 	}
 }
 
+func TestFrameOOPIFUnsupportedOnNonChromium109(t *testing.T) {
+	conn := &frameTestConn{}
+	conn.handle = func(method string, params, out interface{}) error {
+		switch method {
+		case "Runtime.evaluate":
+			args := params.(map[string]interface{})
+			if args["contextId"] != 1 {
+				return fmt.Errorf("missing isolated context: %v", args)
+			}
+			expr, _ := args["expression"].(string)
+			if strings.HasPrefix(expr, "__w7h_sel.frameLocal") {
+				return frameReply(out, `{"result":{"value":false}}`)
+			}
+			if strings.HasPrefix(expr, "__w7h_sel.frameOwner") {
+				return frameReply(out, `{"result":{"objectId":"owner"}}`)
+			}
+			return fmt.Errorf("能力门禁后不应继续执行脚本: %s", expr)
+		default:
+			return fmt.Errorf("能力门禁后不应继续调用 CDP: %s", method)
+		}
+	}
+	p := newPage(newProtoEngine(core.EngineOptions{}, 0), Target{ID: "root"}, conn, "", false)
+	r := p.frames
+	r.root.ready = true
+	r.frames["root"] = &frameState{frameInfo: frameInfo{ID: "root", LoaderID: "main"}, world: 1, session: r.root}
+	r.frames["child"] = &frameState{frameInfo: frameInfo{ID: "child", ParentID: "root", LoaderID: "child"}, session: r.root}
+
+	_, err := p.Frame("#outer").Locator("#inside").Count(context.Background())
+	if !core.IsCode(err, core.CodeUnsupported) {
+		t.Fatalf("未声明 OOPIF 能力应返回 unsupported_capability，实际 %v", err)
+	}
+	if !strings.Contains(err.Error(), "该能力需要 chromium109") {
+		t.Fatalf("错误消息应说明需要 chromium109：%v", err)
+	}
+	if got := len(conn.callsOf("DOM.describeNode")); got != 0 {
+		t.Fatalf("能力门禁必须在 DOM.describeNode 前生效，实际调用 %d 次", got)
+	}
+}
+
+func TestFrameMissingOnNonChromium109IsNotOOPIF(t *testing.T) {
+	conn := &frameTestConn{}
+	conn.handle = func(method string, params, out interface{}) error {
+		if method != "Runtime.evaluate" {
+			return fmt.Errorf("缺失 iframe 不应触发 CDP: %s", method)
+		}
+		args := params.(map[string]interface{})
+		if args["contextId"] != 1 {
+			return fmt.Errorf("missing isolated context: %v", args)
+		}
+		expr, _ := args["expression"].(string)
+		switch {
+		case strings.HasPrefix(expr, "__w7h_sel.frameLocal"):
+			return frameReply(out, `{"result":{"value":false}}`)
+		case strings.HasPrefix(expr, "__w7h_sel.frameOwner"):
+			return frameReply(out, `{"result":{"objectId":""}}`)
+		default:
+			return fmt.Errorf("unexpected script: %s", expr)
+		}
+	}
+	p := newPage(newProtoEngine(core.EngineOptions{}, 0), Target{ID: "root"}, conn, "", false)
+	r := p.frames
+	r.root.ready = true
+	r.frames["root"] = &frameState{frameInfo: frameInfo{ID: "root", LoaderID: "main"}, world: 1, session: r.root}
+
+	_, err := p.Frame("#missing").Locator("#inside").Count(context.Background())
+	if core.IsCode(err, core.CodeUnsupported) {
+		t.Fatalf("缺失 iframe 不应被误判为跨域 OOPIF：%v", err)
+	}
+	if !core.IsCode(err, core.CodeNotVisible) {
+		t.Fatalf("缺失 iframe 应返回 not_visible，实际 %v", err)
+	}
+}
+
 func TestFrameWorldUsesSessionAndContext(t *testing.T) {
 	root := &frameTestConn{}
 	child := &frameTestConn{}

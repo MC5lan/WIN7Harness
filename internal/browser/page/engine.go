@@ -120,6 +120,30 @@ func (e *Engine) Timeouts() core.Timeouts { return e.opts.Timeouts }
 // Options 返回引擎参数。
 func (e *Engine) Options() core.EngineOptions { return e.opts }
 
+// requireCapability 按 core 能力声明放行；未声明时立即返回可定位的 unsupported_capability，
+// 不进入任何可能退化成单 Context、主文档解析或无关注册的路径。
+func (e *Engine) hasCapability(want core.Capability) bool {
+	return e != nil && e.opts.Capabilities.Has(want)
+}
+
+func (e *Engine) requireCapability(op, capability string, want core.Capability) error {
+	if e.hasCapability(want) {
+		return nil
+	}
+	return core.NewUnsupportedChromium109(op, capability)
+}
+
+func (p *Page) hasCapability(want core.Capability) bool {
+	return p != nil && p.engine.hasCapability(want)
+}
+
+func (p *Page) requireCapability(op, capability string, want core.Capability) error {
+	if p == nil {
+		return core.NewUnsupportedChromium109(op, capability)
+	}
+	return p.engine.requireCapability(op, capability, want)
+}
+
 // NewContext 创建上下文。
 //
 // 零值 ContextOptions 返回默认持久 Context（复用 user-data-dir，登录窗口使用）；
@@ -130,6 +154,9 @@ func (e *Engine) NewContext(ctx context.Context, opt core.ContextOptions) (core.
 	}
 	if !opt.Isolated {
 		return e.defaultContext(opt)
+	}
+	if err := e.requireCapability("new_context", "Context 隔离", core.CapabilityContextIsolation); err != nil {
+		return nil, err
 	}
 	tr, ok := e.tr.(ContextTransport)
 	if !ok {

@@ -391,8 +391,13 @@ func (t *managerTransport) CheckURL(rawURL string) error {
 }
 
 func coreEngineOptions(cfg core.BrowserConfig) pwcore.EngineOptions {
+	caps := pwcore.Capability(0)
+	if cfg.Engine == "chromium109" {
+		caps = pwcore.CapabilitiesM2
+	}
 	return pwcore.EngineOptions{
 		Name:                   cfg.Engine,
+		Capabilities:           caps,
 		Headless:               true,
 		AllowedHosts:           append([]string(nil), cfg.AllowedHosts...),
 		ReadOnly:               cfg.Mode != "interactive",
@@ -439,6 +444,7 @@ func (m *Manager) CoreEngine(ctx context.Context, cfg core.BrowserConfig) (*page
 	defer m.coreMu.Unlock()
 	opts := coreEngineOptions(cfg)
 	if m.coreEngine != nil && m.coreBaseURL == baseURL &&
+		m.coreOpts.Name == opts.Name && m.coreOpts.Capabilities == opts.Capabilities &&
 		m.coreOpts.ArtifactsDir == opts.ArtifactsDir &&
 		m.coreOpts.ArtifactsRetentionDays == opts.ArtifactsRetentionDays {
 		// 复用引擎时刷新策略：切换只读/交互或改白名单不需要重启浏览器。

@@ -74,23 +74,25 @@ func Ensure(ctx context.Context, ev Evaluator) (InjectResult, error) {
 
 // Spec 是传给 inject.js 的选择器描述。
 type Spec struct {
-	Kind   Kind             `json:"kind"`
-	Value  string           `json:"value,omitempty"`
-	Role   string           `json:"role,omitempty"`
-	Name   string           `json:"name,omitempty"`
-	Frames []string         `json:"frames,omitempty"`
-	Scope  []core.ScopeStep `json:"scope,omitempty"`
+	Kind         Kind             `json:"kind"`
+	Value        string           `json:"value,omitempty"`
+	Role         string           `json:"role,omitempty"`
+	Name         string           `json:"name,omitempty"`
+	Frames       []string         `json:"frames,omitempty"`
+	Scope        []core.ScopeStep `json:"scope,omitempty"`
+	ClosedShadow bool             `json:"closedShadow,omitempty"`
 }
 
 // SpecOf 把解析后的选择器转成注入描述。
 func SpecOf(sel Selector) Spec {
 	return Spec{
-		Kind:   sel.Kind,
-		Value:  sel.Value,
-		Role:   sel.Role,
-		Name:   sel.Name,
-		Frames: sel.Frames,
-		Scope:  append([]core.ScopeStep(nil), sel.Scope...),
+		Kind:         sel.Kind,
+		Value:        sel.Value,
+		Role:         sel.Role,
+		Name:         sel.Name,
+		Frames:       sel.Frames,
+		Scope:        append([]core.ScopeStep(nil), sel.Scope...),
+		ClosedShadow: sel.ClosedShadow,
 	}
 }
 
@@ -436,13 +438,20 @@ func StateFromMatch(m Match) State {
 }
 
 func specLabel(spec Spec) string {
+	var label string
 	if spec.Kind == KindRole {
 		if spec.Name != "" {
-			return string(spec.Kind) + "=" + spec.Role + `[name="` + spec.Name + `"]`
+			label = string(spec.Kind) + "=" + spec.Role + `[name="` + spec.Name + `"]`
+		} else {
+			label = string(spec.Kind) + "=" + spec.Role
 		}
-		return string(spec.Kind) + "=" + spec.Role
+	} else {
+		label = string(spec.Kind) + "=" + spec.Value
 	}
-	return string(spec.Kind) + "=" + spec.Value
+	if spec.ClosedShadow {
+		return "closed=" + label
+	}
+	return label
 }
 
 // FrameLocal probes access via contentDocument from the frame owner's world.

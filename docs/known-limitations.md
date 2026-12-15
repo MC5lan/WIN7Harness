@@ -80,6 +80,8 @@
 | 资料库与表格/办公文档支持 | 资料库、附件与 `read_file` 支持 UTF-8/GBK 纯文本、`.xlsx`（最多前 5 个工作表）、`.xls`（BIFF8）、`.docx`、`.pptx`、`.vsdx`、`.pdf` 文本层（零依赖原生提取），`datatable` 支持 CSV(含 GBK)/JSON/JSONL/XLSX/XLS；`word_doc`/`excel_sheet`/`ppt_deck`/`visio_draw` 均以纯 Go 高标准 OOXML 引擎主写（支持主题、公式、原生图表、多版式、泳道与 SVG 预览），若本机安装 MS Office 或 WPS（`KWPS`/`KET`/`KWPP`），可通过轻量 COM 刷新目录/重算公式、导出 PDF/PNG 或读写旧版 `.doc`/`.vsd`（`low` Low IL 沙箱下禁止写入 Office 文件与调用 COM）；加密 PDF、扫描件 OCR 与旧版 `.doc`/`.vsd` 仍不直接解析 | 优先使用 `.docx`/`.pptx`/`.vsdx`/`.xlsx`/`.xls`/`.pdf`/`.csv`；使用办公文档生成与 COM 联动时保持沙箱为 `restricted` 或 `off` |
 | 定时/守护任务需要程序在运行 | 关机或退出程序不执行；无人值守时默认拒绝未授权写操作 | 保持托盘运行；可为定时任务设置工作区内的“报告自动保存目录”放行 `.md`/`.csv`/`.txt` 落盘，或切换 `auto` 权限模式 |
 | 浏览器自动化受白名单与登录态限制 | 依赖手工配置内网域名白名单与独立 `browser-profile` 登录态；支持同源 `iframe`、分体表格、受控下载（`browser_downloads`）与白名单自签 HTTPS 证书（可选开启），但跨域 `iframe` 与无 DOM 文字的纯图片/Canvas 图表仍受限 | 在“设置 → 浏览器自动化”配置白名单（支持拦截域名一键加白）、先手动登录一次并用“试抓页面结构”验证；登录态失效时重新登录即可 |
+| WebView2 的 M2 能力缺口 | WebView2 对隔离 Context、跨域 OOPIF、closed shadow 不提供 M2 能力；调用隔离 Context、跨域 OOPIF 或显式 `closed=` 选择器返回 `unsupported_capability`，不会静默降级；普通选择器零命中仍按正常无匹配处理；仅 Chromium 109 主引擎提供完整 M2 能力 | 需要 M2 能力时显式使用 `browser.engine=chromium109`（x64）；不要在 Win7 x86 或 WebView2 上依赖这些能力 |
+| M2 的 Win7 真机结论未验证 | M2 回归在 Windows 11 开发机 + Chromium 109 上通过（含 `-race -count=20`，峰值约 535.8 MiB 观察值）；尚未在 Win7 SP1 真机复验，不能据此宣称 Win7 4GB 达标或 NFR-9 达标 | 发布前在 Win7 SP1 x64 运行 `scripts\win7_validation.ps1` 并归档；x86 按 ADR-008 仅用于 WebView2 轻量场景 |
 | 主界面外链导航未做硬拦截 | Markdown 渲染的 `http(s)` 链接已改为交给系统浏览器，并全局捕获 http(s) 点击与新窗口；但主 WebView 仍没有 `NavigationStarting` / `NewWindowRequested` 的 COM 级硬拦截 | 只点可信链接；后续应补硬拦截 |
 | 深度研究依赖外部搜索/抓取 | 结果受网络、搜索质量和页面可访问性影响；不能保证事实正确，报告只存本机 | 重要结论按引用人工复核；不要把研究输出直接当决策依据 |
 | 任务看板只反映主引擎 | 后台定时任务/深度研究使用独立引擎，不进入当前会话的 todo 看板 | 后台任务结果看“最近运行/研究报告”页，不要等主看板 |

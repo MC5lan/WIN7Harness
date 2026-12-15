@@ -10,18 +10,18 @@
 | 探测模式 | `all` |
 | 目标页 | `http://127.0.0.1:18080/oopif.html` |
 | 协议版本 | `1.3` |
-| 生成时间 | `2026-12-11T16:30:09+08:00` |
+| 生成时间 | `2026-12-15T18:33:20+08:00` |
 | 说明 | 本机 WebView2 为常青版（Edg/158.0.4370.61），非 Fixed 109；本次经 `cmd/webview2probe -runtime <dir>` + `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=...` 采集，宿主模式 `go run ./cmd/win7harness --browser-host -port <port>` 等价；Fixed 109 用 `scripts/fetch_webview2.ps1` 获取后在 Win7 侧复测。browser 级 webSocketDebuggerUrl 已暴露。 |
 
 ## 1. 关键能力结论
 
 | 方法 | 结论 | 用途 | 证据 |
 | :--- | :--- | :--- | :--- |
-| `Target.createBrowserContext` | `supported` | M2 隔离上下文 | browserContextId=93CD852A |
-| `Target.disposeBrowserContext` | `supported` | M2 上下文回收 | browserContextId=93CD852A 已销毁 |
-| `Target.createTarget` | `supported` | 多 Page / 新窗口 | targetId=4BA680B8（about:blank） |
-| `Target.attachToTarget` | `supported` | session 路由 | flatten=true 返回 sessionId=52C1D6A9；随后 detachFromTarget |
-| `Target.setAutoAttach(flatten:true)` | `supported` | OOPIF 自动纳管 | autoAttach=true/flatten=true 被接受；随后关闭并 detach 自动会话 |
+| `Target.createBrowserContext` | `supported` | M2 隔离上下文 | browserContextId=EDCFFE08 |
+| `Target.disposeBrowserContext` | `supported` | M2 上下文回收 | browserContextId=EDCFFE08 已销毁 |
+| `Target.createTarget` | `supported` | 多 Page / 新窗口 | targetId=2712FC6B（about:blank） |
+| `Target.attachToTarget` | `supported` | session 路由 | flatten=true 返回 sessionId=23422708；随后 detachFromTarget |
+| `Target.setAutoAttach(flatten:true)` | `supported` | OOPIF 自动纳管 | autoAttach=true/flatten=true 被接受；随后以 flatten=true 关闭并 detach 自动会话 |
 | `Page.createIsolatedWorld` | `supported` | 每 frame 注入引擎 | 主 frame + 1/1 子 session 建 world 成功 |
 | `DOM.getDocument(pierce:true)` | `supported` | closed shadow root 遍历 | pierce=true 返回 root=#document childNodeCount=1 shadowRoots=0 |
 | `DOM.performSearch` | `supported` | shadow/canvas 节点检索 | query=body resultCount=1 |
@@ -107,40 +107,42 @@ AC-2 要求的域：`Browser`、`Target`、`Page`、`DOM`、`Runtime`、`Input`�
 | :--- | :--- | ---: | :--- |
 | `browser.protocol` | ok | 0 | /json/protocol 声明 62 个域 |
 | `Browser.getVersion` | ok | 0 | Browser= Protocol=1.3 |
-| `Target.getTargets` | ok | 0 | targetInfos=2 |
-| `Target.createTarget` | ok | 48 | targetId=4BA680B8（about:blank） |
-| `Target.attachToTarget(flatten=true)` | ok | 1 | flatten=true 返回 sessionId=52C1D6A9 |
-| `Target.setAutoAttach(flatten=true)` | ok | 3 | autoAttach=true/flatten=true 被接受；随后关闭并 detach 自动会话 |
+| `Target.getTargets` | ok | 0 | targetInfos=1 |
+| `Target.createTarget` | ok | 52 | targetId=2712FC6B（about:blank） |
+| `Target.attachToTarget(flatten=true)` | ok | 4 | flatten=true 返回 sessionId=23422708 |
+| `Target.setAutoAttach(flatten=true)` | ok | 12 | autoAttach=true/flatten=true 被接受；随后以 flatten=true 关闭并 detach 自动会话 |
 | `Browser.setDownloadBehavior` | ok | 0 | behavior=default 被接受 |
-| `page.attach(flatten=false)` | ok | 0 | sessionId=3255DBDE |
-| `Page.createIsolatedWorld` | ok | 1 | frameId=4BA680B8 executionContextId=2 |
-| `DOM.getDocument(pierce=true)` | ok | 2 | pierce=true 返回 root=#document childNodeCount=1 shadowRoots=0 |
+| `page.attach(flatten=false)` | ok | 0 | sessionId=2B19B861 |
+| `Page.createIsolatedWorld` | ok | 1 | frameId=2712FC6B executionContextId=2 |
+| `DOM.getDocument(pierce=true)` | ok | 0 | pierce=true 返回 root=#document childNodeCount=1 shadowRoots=0 |
 | `DOM.performSearch` | ok | 1 | query=body resultCount=1 |
-| `Page.printToPDF` | ok | 23 | 默认参数返回 base64 PDF 1152 字节 |
-| `Page.printToPDF(transferMode=ReturnAsStream)` | ok | 26 | transferMode=ReturnAsStream 被接受，stream=4 |
+| `Page.printToPDF` | ok | 26 | 默认参数返回 base64 PDF 1152 字节 |
+| `Page.printToPDF(transferMode=ReturnAsStream)` | ok | 25 | transferMode=ReturnAsStream 被接受，stream=2 |
 | `Page.setDownloadBehavior` | ok | 0 | behavior=default 被接受（deprecated API） |
 | `Network.getAllCookies` | ok | 0 | cookies=0 |
 | `Runtime.evaluate` | ok | 0 | expression=1+1 → 2 |
 | `Input.dispatchKeyEvent` | ok | 0 | keyUp(Shift) 被接受 |
-| `Emulation.setDeviceMetricsOverride` | ok | 2 | 800x600/DPR1 被接受，随后 clearDeviceMetricsOverride |
+| `Emulation.setDeviceMetricsOverride` | ok | 4 | 800x600/DPR1 被接受，随后 clearDeviceMetricsOverride |
 | `Storage.getCookies` | ok | 0 | cookies=0 |
 | `Security.enable` | ok | 0 | Security.enable 被接受，随后 disable |
-| `Page.startScreencast` | ok | 1 | startScreencast(jpeg) 被接受，随后 stopScreencast |
+| `Page.startScreencast` | ok | 0 | startScreencast(jpeg) 被接受，随后 stopScreencast |
 | `Fetch.enable` | ok | 1 | Fetch.enable(urlPattern=*) 被接受，随后 Fetch.disable |
-| `Target.createBrowserContext` | ok | 11 | browserContextId=93CD852A |
-| `Target.disposeBrowserContext` | ok | 13 | browserContextId=93CD852A 已销毁 |
+| `Target.createBrowserContext` | ok | 14 | browserContextId=EDCFFE08 |
+| `Target.createTarget@isolated` | ok | 52 | 隔离 context 内 targetId=632EA949 |
+| `Target.closeTarget@isolated` | ok | 1 | 已关闭隔离 context 内的 target |
+| `Target.disposeBrowserContext` | ok | 15 | browserContextId=EDCFFE08 已销毁 |
 | `Target.setAutoAttach(flatten=false)@browser` | fail | 0 | 预期失败：109 的 browser 级 auto-attach 只支持 flatten=true；错误：CDP 错误 (-32602): Only flatten protocol is supported with browser level auto-attach |
-| `frames.createTarget` | ok | 51 | targetId=60F2F85A |
+| `frames.createTarget` | ok | 65 | targetId=82E0ED05 |
 | `Target.setDiscoverTargets` | ok | 0 | discover=true |
-| `frames.navigate` | ok | 7 | http://127.0.0.1:18080/oopif.html |
-| `frames.isolatedWorld` | ok | 30 | http://[::1]:18081/oopif-child.html frameId=CFDB938A executionContextId=2 |
-| `frames.attachedToTarget` | ok | 0 | Target.attachedToTarget(iframe)=1 urls=http://[::1]:18081/oopif-child.html |
+| `frames.navigate` | ok | 8 | http://127.0.0.1:18080/oopif.html |
+| `frames.isolatedWorld` | ok | 40 | http://localhost:18081/oopif-child.html frameId=B00A88BE executionContextId=2 |
+| `frames.attachedToTarget` | ok | 0 | Target.attachedToTarget(iframe)=1 urls=http://localhost:18081/oopif-child.html |
 
 ## 4. 结论与后续
 
-- 实测成功 method：21 / 声明 method：691；探测成功 29 条、失败 1 条（失败也保留在矩阵里，不阻断退出）。
+- 实测成功 method：21 / 声明 method：691；探测成功 31 条、失败 1 条（失败也保留在矩阵里，不阻断退出）。
 - WebView2 侧只作为适配器：缺失能力由 `core.ErrUnsupportedCapability` 表达，M2–M7 新能力不保证可用（ADR-001）。
-- 子会话命令在本探测器里通过 `Target.sendMessageToTarget`（flatten=false）发送；M2 由 `internal/browser/cdp` 的 sessionId 路由接管。
+- 子会话命令在本探测器里通过 `Target.sendMessageToTarget`（flatten=false）发送；M2 已由 `internal/browser/cdp` 接管（sessionId 路由）。
 - 跨域 iframe 只有真正跨 site 时才产生 OOPIF；用本机 loopback fixture 复测时给 chrome 加 `--site-per-process`（详见 ADR-001 证据）。
 
 ## 5. 获取方式 / 复测

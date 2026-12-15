@@ -1,7 +1,7 @@
 {
   "engine": "chromium109",
   "version": "HeadlessChrome/109.0.5414.0",
-  "generated_at": "2026-12-11T16:28:37+08:00",
+  "generated_at": "2026-12-15T18:33:18+08:00",
   "base": "http://127.0.0.1:9222",
   "probe_mode": "all",
   "url": "http://127.0.0.1:18080/oopif.html",
@@ -2902,7 +2902,7 @@
         {
           "name": "Target.attachToTarget",
           "supported": "supported",
-          "evidence": "flatten=true 返回 sessionId=791799F8；随后 detachFromTarget"
+          "evidence": "flatten=true 返回 sessionId=679BB4B0；随后 detachFromTarget"
         },
         {
           "name": "Target.attachToBrowserTarget",
@@ -2922,7 +2922,7 @@
         {
           "name": "Target.createBrowserContext",
           "supported": "supported",
-          "evidence": "browserContextId=ED458B19"
+          "evidence": "browserContextId=FEE51CD1"
         },
         {
           "name": "Target.getBrowserContexts",
@@ -2932,7 +2932,7 @@
         {
           "name": "Target.createTarget",
           "supported": "supported",
-          "evidence": "targetId=AFD9D066（about:blank）"
+          "evidence": "targetId=8374DBFD（about:blank）"
         },
         {
           "name": "Target.detachFromTarget",
@@ -2942,7 +2942,7 @@
         {
           "name": "Target.disposeBrowserContext",
           "supported": "supported",
-          "evidence": "browserContextId=ED458B19 已销毁"
+          "evidence": "browserContextId=FEE51CD1 已销毁"
         },
         {
           "name": "Target.getTargetInfo",
@@ -2952,7 +2952,7 @@
         {
           "name": "Target.getTargets",
           "supported": "supported",
-          "evidence": "targetInfos=2"
+          "evidence": "targetInfos=1"
         },
         {
           "name": "Target.sendMessageToTarget",
@@ -2962,7 +2962,7 @@
         {
           "name": "Target.setAutoAttach",
           "supported": "supported",
-          "evidence": "autoAttach=true/flatten=true 被接受；随后关闭并 detach 自动会话"
+          "evidence": "autoAttach=true/flatten=true 被接受；随后以 flatten=true 关闭并 detach 自动会话"
         },
         {
           "name": "Target.autoAttachRelated",
@@ -3145,25 +3145,25 @@
       "name": "Target.getTargets",
       "ok": true,
       "ms": 0,
-      "detail": "targetInfos=2"
+      "detail": "targetInfos=1"
     },
     {
       "name": "Target.createTarget",
       "ok": true,
       "ms": 2,
-      "detail": "targetId=AFD9D066（about:blank）"
+      "detail": "targetId=8374DBFD（about:blank）"
     },
     {
       "name": "Target.attachToTarget(flatten=true)",
       "ok": true,
-      "ms": 1,
-      "detail": "flatten=true 返回 sessionId=791799F8"
+      "ms": 0,
+      "detail": "flatten=true 返回 sessionId=679BB4B0"
     },
     {
       "name": "Target.setAutoAttach(flatten=true)",
       "ok": true,
       "ms": 1,
-      "detail": "autoAttach=true/flatten=true 被接受；随后关闭并 detach 自动会话"
+      "detail": "autoAttach=true/flatten=true 被接受；随后以 flatten=true 关闭并 detach 自动会话"
     },
     {
       "name": "Browser.setDownloadBehavior",
@@ -3175,13 +3175,13 @@
       "name": "page.attach(flatten=false)",
       "ok": true,
       "ms": 0,
-      "detail": "sessionId=BD06A766"
+      "detail": "sessionId=9AB84B46"
     },
     {
       "name": "Page.createIsolatedWorld",
       "ok": true,
       "ms": 1,
-      "detail": "frameId=AFD9D066 executionContextId=1"
+      "detail": "frameId=8374DBFD executionContextId=1"
     },
     {
       "name": "DOM.getDocument(pierce=true)",
@@ -3204,13 +3204,13 @@
     {
       "name": "Page.printToPDF(transferMode=ReturnAsStream)",
       "ok": true,
-      "ms": 0,
-      "detail": "transferMode=ReturnAsStream 被接受，stream=11"
+      "ms": 1,
+      "detail": "transferMode=ReturnAsStream 被接受，stream=2"
     },
     {
       "name": "Page.setDownloadBehavior",
       "ok": true,
-      "ms": 1,
+      "ms": 0,
       "detail": "behavior=default 被接受（deprecated API）"
     },
     {
@@ -3228,7 +3228,7 @@
     {
       "name": "Input.dispatchKeyEvent",
       "ok": true,
-      "ms": 1,
+      "ms": 0,
       "detail": "keyUp(Shift) 被接受"
     },
     {
@@ -3258,20 +3258,32 @@
     {
       "name": "Fetch.enable",
       "ok": true,
-      "ms": 0,
+      "ms": 1,
       "detail": "Fetch.enable(urlPattern=*) 被接受，随后 Fetch.disable"
     },
     {
       "name": "Target.createBrowserContext",
       "ok": true,
       "ms": 0,
-      "detail": "browserContextId=ED458B19"
+      "detail": "browserContextId=FEE51CD1"
+    },
+    {
+      "name": "Target.createTarget@isolated",
+      "ok": true,
+      "ms": 3,
+      "detail": "隔离 context 内 targetId=DBB26484"
+    },
+    {
+      "name": "Target.closeTarget@isolated",
+      "ok": true,
+      "ms": 7,
+      "detail": "已关闭隔离 context 内的 target"
     },
     {
       "name": "Target.disposeBrowserContext",
       "ok": true,
-      "ms": 0,
-      "detail": "browserContextId=ED458B19 已销毁"
+      "ms": 1,
+      "detail": "browserContextId=FEE51CD1 已销毁"
     },
     {
       "name": "Target.setAutoAttach(flatten=false)@browser",
@@ -3284,7 +3296,7 @@
       "name": "frames.createTarget",
       "ok": true,
       "ms": 2,
-      "detail": "targetId=6A60FF0C"
+      "detail": "targetId=725F522A"
     },
     {
       "name": "Target.setDiscoverTargets",
@@ -3295,20 +3307,20 @@
     {
       "name": "frames.navigate",
       "ok": true,
-      "ms": 2,
+      "ms": 3,
       "detail": "http://127.0.0.1:18080/oopif.html"
     },
     {
       "name": "frames.isolatedWorld",
       "ok": true,
-      "ms": 5,
-      "detail": "http://[::1]:18081/oopif-child.html frameId=A7638A2D executionContextId=2"
+      "ms": 36,
+      "detail": "http://localhost:18081/oopif-child.html frameId=8A74247B executionContextId=2"
     },
     {
       "name": "frames.attachedToTarget",
       "ok": true,
       "ms": 0,
-      "detail": "Target.attachedToTarget(iframe)=1 urls=http://[::1]:18081/oopif-child.html"
+      "detail": "Target.attachedToTarget(iframe)=1 urls=http://localhost:18081/oopif-child.html"
     }
   ],
   "summary": {
@@ -3318,7 +3330,7 @@
     "declared_only": 0,
     "unsupported": 0,
     "not_probed": 0,
-    "probes_ok": 29,
+    "probes_ok": 31,
     "probes_failed": 1
   }
 }

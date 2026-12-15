@@ -52,7 +52,7 @@ internal/browser/
   chromium/        ← 新增：独立 Chromium 109 进程与 profile
     resolve.go       内置路径优先，外部路径覆盖
     launch.go        启动参数、端口、profile、headless
-  webview2/        ← 新增（M2 后）：适配器，只实现 Engine/Context/Page 子集
+  webview2/        ← 规划位（非 M2，当前不建）：WebView2 宿主在 host_windows.go，经 --remote-debugging-port 复用 CDP
   locator/         ← 新增（M1）：选择器引擎注入脚本 + actionability
     inject.js        注入到 frame 的 selector engine + actionability 探针
     actionability.go
@@ -211,8 +211,8 @@ git diff --stat   # 期望：docs/*.md + cmd/cdp_probe + cmd/browsersite + scrip
 
 | 任务 | 落点 | 关键点 | 验证 |
 | --- | --- | --- | --- |
-| M1-13 多 Page | `page/manager.go` | page 列表 + active page；每 page 独立 `cdp.Session`；并行操作靠 session 隔离 | 两 page 并行点击不串事件 |
-| M1-14 页面事件 | `page/events.go` | 订阅 `Page.loadEventFired/DOMContentLoaded/consoleAPICalled/exceptionThrown`；popup 经 `Target.attachedToTarget` 纳管 | `popup.html` 自动出现在 page 列表 |
+| M1-13 多 Page | `page/engine.go`（旧入口 `internal/browser/manager.go` 冻结）、`page/page.go` | page 列表 + active page；每 page 独立 session；并行操作靠 session 隔离 | 两 page 并行点击不串事件 |
+| M1-14 页面事件 | `page/page.go`、`page/frame_events.go`（M2 帧事件） | 订阅 `Page.loadEventFired/DOMContentLoaded/consoleAPICalled/exceptionThrown`；popup 经 `Target.attachedToTarget` 纳管 | `popup.html` 自动出现在 page 列表 |
 | M1-15 Dialog | `page/dialog.go` | 未注册处理器时默认 dismiss 并记录；`prompt` 可填值 | `dialog.html` 三种弹窗各有断言 |
 | M1-16 导航 | `page/nav.go` | `waitUntil` 四档；`waitForURL` 支持 glob/正则；back/forward 用 `Page.getNavigationHistory` + `navigateToHistoryEntry` | 四档耗时与触发点可辨 |
 
@@ -264,8 +264,8 @@ $env:GOARCH="386"; go build ./...
 ### M2 Context / Frame / Shadow（2 周）
 
 - **目标**：多上下文隔离、跨域 iframe/OOPIF、Shadow DOM open/closed。
-- **前置**：M0-03/M0-04 结论为 supported；`cdp/conn.go` 已有 sessionId 路由（M1-13 已建，M2 扩展为 browser 级多 target）。
-- **关键落点**：`cdp/target.go`（`createBrowserContext`/`createTarget`/`setAutoAttach`）、`page/frame.go`、`locator/selectors.go`（`iframe` 链式）、`webview2/`（适配器最小实现）。
+- **前置**：M0-03/M0-04 结论为 supported；M2 的 browser 级 sessionId 路由已由 `cdp/conn.go` 实现（SPEC-034），M1 保持 page 级直连。
+- **关键落点**：`cdp/conn.go` / `cdp/session.go` / `cdp/target.go`（browser 级连接、sessionId 路由、Target 封装）、`page/engine.go`、`page/frame.go`、`page/frame_events.go`、`page/handle.go`、`page/closed_shadow.go`、`locator/parse.go` / `locator/closed_shadow.go` / `locator/inject.js`。M2 不新建 `webview2/`；WebView2 既有宿主为 `host_windows.go`，M2 能力缺口返回 `unsupported_capability`。
 - **接口预留**：`Context.Options{StorageState, Viewport, Permissions}` 在 M2 定义、M5 实现，避免 M5 改签名。
 - **风险**：OOPIF 子 session 事件顺序；closed shadow root 需要 `DOM.getDocument(pierce:true)` 的 nodeId 与 frame 隔离世界对齐。
 - **验收**：跨域 iframe 表单可填可提交；两个 context Cookie 互不影响；closed shadow 内按钮可点。

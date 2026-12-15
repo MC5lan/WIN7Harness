@@ -686,6 +686,16 @@ func (p *Page) routeForFrame(ctx context.Context, frameID string) (locatorRoute,
 	if frameID == "" {
 		frameID = p.frames.root.root
 	}
+	if frameID != p.frames.root.root {
+		p.frames.mu.Lock()
+		session := p.frames.sessionLocked(frameID)
+		p.frames.mu.Unlock()
+		if session != nil && session != p.frames.root {
+			if err := p.requireCapability("handle", "跨域 OOPIF", core.CapabilityOOPIF); err != nil {
+				return locatorRoute{page: p, targetID: p.ID(), frameID: frameID}, err
+			}
+		}
+	}
 	w, err := p.frames.world(ctx, frameID)
 	if err != nil {
 		return locatorRoute{page: p, targetID: p.ID(), frameID: frameID}, err

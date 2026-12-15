@@ -179,19 +179,34 @@ func (m *Manager) ensureIdleWatcherLocked() {
 	if m.idleStarted {
 		return
 	}
+	stop := make(chan struct{})
+	m.stopIdle = stop
 	m.idleStarted = true
 	go func() {
 		t := time.NewTicker(15 * time.Second)
 		defer t.Stop()
 		for {
 			select {
-			case <-m.stopIdle:
+			case <-stop:
 				return
 			case <-t.C:
 				m.checkIdle()
 			}
 		}
 	}()
+}
+
+// stopIdleWatcherLocked 结束当前空闲监控协程；下次建立连接时会按需重启。
+func (m *Manager) stopIdleWatcherLocked() {
+	if m.stopIdle != nil {
+		select {
+		case <-m.stopIdle:
+		default:
+			close(m.stopIdle)
+		}
+	}
+	m.stopIdle = nil
+	m.idleStarted = false
 }
 
 func (m *Manager) checkIdle() {
@@ -210,6 +225,7 @@ func (m *Manager) checkIdle() {
 }
 
 func (m *Manager) closeAutomationLocked() {
+	m.stopIdleWatcherLocked()
 	if m.conn != nil {
 		_ = m.conn.Close()
 		m.conn = nil
@@ -384,7 +400,6 @@ func (m *Manager) TestConnection(ctx context.Context, cfg core.BrowserConfig) (s
 }
 
 func (m *Manager) ensureConnLocked(ctx context.Context, cfg core.BrowserConfig) (*CDPConn, error) {
-	m.ensureIdleWatcherLocked()
 	// 每次拿到配置都刷新守卫状态：guard 回调读的是这份实时值，而不是启动快照。
 	m.updateGuardLocked(cfg)
 	if m.loginProc != nil && m.loginProc.Alive() {
@@ -394,6 +409,7 @@ func (m *Manager) ensureConnLocked(ctx context.Context, cfg core.BrowserConfig) 
 	if m.conn != nil && m.conn.Alive() && m.cfg.Engine == cfg.Engine && m.cfg.CDPURL == cfg.CDPURL && m.cfg.ExecutablePath == cfg.ExecutablePath && m.cfg.IgnoreCertErrors == cfg.IgnoreCertErrors {
 		m.cfg = cfg
 		m.lastUsed = time.Now()
+		m.ensureIdleWatcherLocked()
 		return m.conn, nil
 	}
 	m.closeAutomationLocked()
@@ -456,6 +472,7 @@ func (m *Manager) ensureConnLocked(ctx context.Context, cfg core.BrowserConfig) 
 	m.activeTarget = targetID
 	m.lastUsed = time.Now()
 	m.lastError = ""
+	m.ensureIdleWatcherLocked()
 	return conn, nil
 }
 

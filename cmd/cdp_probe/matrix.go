@@ -257,7 +257,7 @@ func renderMarkdown(m *Matrix) string {
 	if m.Engine == engineWebView2 {
 		b.WriteString("- WebView2 侧只作为适配器：缺失能力由 `core.ErrUnsupportedCapability` 表达，M2–M7 新能力不保证可用（ADR-001）。\n")
 	}
-	b.WriteString("- 子会话命令在本探测器里通过 `Target.sendMessageToTarget`（flatten=false）发送；M2 由 `internal/browser/cdp` 的 sessionId 路由接管。\n")
+	b.WriteString("- 子会话命令在本探测器里通过 `Target.sendMessageToTarget`（flatten=false）发送；M2 已由 `internal/browser/cdp` 接管（sessionId 路由）。\n")
 	if m.Mode == modeFrames || m.Mode == modeAll {
 		b.WriteString("- 跨域 iframe 只有真正跨 site 时才产生 OOPIF；用本机 loopback fixture 复测时给 chrome 加 `--site-per-process`（详见 ADR-001 证据）。\n")
 	}

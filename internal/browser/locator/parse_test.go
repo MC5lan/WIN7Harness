@@ -115,6 +115,26 @@ func TestParseSelectorSyntaxes(t *testing.T) {
 	}
 }
 
+func TestParseClosedShadowModifier(t *testing.T) {
+	got, err := Parse("closed=#closed")
+	if err != nil || !got.ClosedShadow || got.Kind != KindCSS || got.Value != "#closed" {
+		t.Fatalf("closed=#closed 解析异常：%+v err=%v", got, err)
+	}
+	got, err = Parse("CLOSED=text=Closed")
+	if err != nil || !got.ClosedShadow || got.Kind != KindText || got.Value != "Closed" {
+		t.Fatalf("CLOSED=text=Closed 解析异常：%+v err=%v", got, err)
+	}
+	plain, err := Parse("#closed")
+	if err != nil || plain.ClosedShadow {
+		t.Fatalf("普通选择器不应带 ClosedShadow：%+v err=%v", plain, err)
+	}
+	for _, in := range []string{"closed=", "closed=   "} {
+		if _, err := Parse(in); err == nil || errorCode(err) != "invalid_selector" {
+			t.Fatalf("Parse(%q) 应返回 invalid_selector，实际 %v", in, err)
+		}
+	}
+}
+
 func errorCode(err error) string {
 	pe, ok := core.AsPwError(err)
 	if !ok {

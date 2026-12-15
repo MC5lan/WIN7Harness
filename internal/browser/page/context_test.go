@@ -128,7 +128,12 @@ func (t *ctxTransport) snapshot() (created, disposed, closed []string, createCal
 }
 
 // newCtxEngine 手工构造引擎，不启动 discovery/reap 循环，便于确定性地断言生命周期。
-func newCtxEngine(opts core.EngineOptions, tr Transport) *Engine {
+func newCtxEngine(opts core.EngineOptions, tr Transport, caps ...core.Capability) *Engine {
+	if len(caps) > 0 {
+		opts.Capabilities = caps[0]
+	} else {
+		opts.Capabilities = core.CapabilitiesM2
+	}
 	opts = opts.Normalize()
 	return &Engine{
 		opts:  opts,
@@ -414,6 +419,30 @@ func TestContextOptionsSurface(t *testing.T) {
 	}
 	if got := isolated.Options(); !reflect.DeepEqual(got, core.ContextOptions{Isolated: true}) {
 		t.Fatalf("Isolated ContextOptions 未原样返回：%+v", got)
+	}
+}
+
+func TestContextIsolationUnsupportedOnNonChromium109(t *testing.T) {
+	tr := newCtxTransport()
+	e := newCtxEngine(core.EngineOptions{}, tr, 0)
+	t.Cleanup(func() { _ = e.Close(context.Background()) })
+	ctx := context.Background()
+
+	_, err := e.NewContext(ctx, core.ContextOptions{Isolated: true})
+	if !core.IsCode(err, core.CodeUnsupported) {
+		t.Fatalf("未声明 Context 隔离能力应返回 unsupported_capability，实际 %v", err)
+	}
+	if !strings.Contains(err.Error(), "该能力需要 chromium109") {
+		t.Fatalf("错误消息应说明需要 chromium109：%v", err)
+	}
+	if _, _, _, createCalls, _, _, _ := tr.snapshot(); createCalls != 0 {
+		t.Fatalf("能力门禁必须在 CDP 调用前生效，createBrowserContext 调用 %d 次", createCalls)
+	}
+	if got := len(e.Contexts()); got != 0 {
+		t.Fatalf("被拒绝的隔离 Context 不应注册，实际 %d", got)
+	}
+	if _, err := e.NewContext(ctx, core.ContextOptions{}); err != nil {
+		t.Fatalf("默认持久 Context 不应受 M2 能力门禁影响：%v", err)
 	}
 }
 

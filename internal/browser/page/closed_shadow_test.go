@@ -122,7 +122,11 @@ func (c *closedHandleConn) Call(ctx context.Context, method string, params, out 
 
 func newClosedTestPage(t *testing.T, conn *closedHandleConn) (*Page, *frameRegistry) {
 	t.Helper()
-	eng := newProtoEngine(core.EngineOptions{})
+	return newClosedTestPageWithEngine(t, conn, newProtoEngine(core.EngineOptions{}))
+}
+
+func newClosedTestPageWithEngine(t *testing.T, conn *closedHandleConn, eng *Engine) (*Page, *frameRegistry) {
+	t.Helper()
 	p := newPage(eng, Target{ID: "root", Type: "page", URL: "http://example.test/"}, conn, "", false)
 	r := p.frames
 	if r == nil {
@@ -184,6 +188,23 @@ func (c *closedHandleConn) enableClosed(match bool) {
 	}
 }
 
+type scopeFailClosedConn struct{ *closedHandleConn }
+
+func (c *scopeFailClosedConn) Call(ctx context.Context, method string, params, out interface{}) error {
+	if method == "Runtime.evaluate" {
+		if pm, ok := params.(map[string]interface{}); ok {
+			if expr, _ := pm["expression"].(string); strings.Contains(expr, "__w7h_sel.findAll.apply") {
+				return decodeInto(out, map[string]interface{}{
+					"result": map[string]interface{}{"value": map[string]interface{}{
+						"ok": false, "error": "frame_not_found", "matches": []interface{}{},
+					}},
+				})
+			}
+		}
+	}
+	return c.closedHandleConn.Call(ctx, method, params, out)
+}
+
 func TestClosedShadowPageOpenPathSkipsCDP(t *testing.T) {
 	conn := newClosedHandleConn()
 	conn.matches = []map[string]interface{}{protoMatch(map[string]float64{"x": 10, "y": 20, "w": 100, "h": 30})}
@@ -200,6 +221,91 @@ func TestClosedShadowPageOpenPathSkipsCDP(t *testing.T) {
 		if got := len(conn.callsOf(method)); got != 0 {
 			t.Fatalf("open 命中不应触发 closed CDP %s：%d 次", method, got)
 		}
+	}
+}
+
+func TestClosedShadowPageExplicitSelectorUsesClosedPath(t *testing.T) {
+	conn := newClosedHandleConn()
+	conn.matches = []map[string]interface{}{protoMatch(map[string]float64{"x": 10, "y": 20, "w": 100, "h": 30})}
+	conn.enableClosed(true)
+	p, _ := newClosedTestPage(t, conn)
+	ctx := context.Background()
+
+	n, err := p.Locator("closed=#closed").Count(ctx)
+	if err != nil || n != 1 {
+		t.Fatalf("显式 closed 选择器应命中 closed root：Count=%d err=%v", n, err)
+	}
+	h, err := p.Locator("closed=#closed").(*Locator).Resolve(ctx)
+	if err != nil || h.Source() != HandleSourceBackendNodeID {
+		t.Fatalf("显式 closed 句柄解析异常：handle=%+v err=%v", h, err)
+	}
+	if got := len(conn.callsOf("DOM.performSearch")); got == 0 {
+		t.Fatal("显式 closed 选择器应走 closed CDP 旁路")
+	}
+	for _, call := range conn.callsOf("Runtime.evaluate") {
+		if expr, _ := call.Params["expression"].(string); strings.Contains(expr, "__w7h_sel.findAll.apply") {
+			t.Fatalf("显式 closed 选择器不应先走普通 findAll：%s", expr)
+		}
+	}
+}
+
+func TestClosedShadowPageUnsupportedOnNonChromium109(t *testing.T) {
+	conn := newClosedHandleConn()
+	conn.enableClosed(true)
+	p, _ := newClosedTestPageWithEngine(t, conn, newProtoEngine(core.EngineOptions{}, 0))
+	ctx := context.Background()
+
+	// 普通匹配/open shadow 不依赖 closed 能力。
+	conn.matches = []map[string]interface{}{protoMatch(map[string]float64{"x": 10, "y": 20, "w": 100, "h": 30})}
+	if n, err := p.Locator("#open").Count(ctx); err != nil || n != 1 {
+		t.Fatalf("普通匹配不应受 closed 能力门禁影响：Count=%d err=%v", n, err)
+	}
+
+	// 普通选择器零命中在非 Chromium109 上保持普通 no-match 语义。
+	conn.matches = nil
+	if n, err := p.Locator("#closed").Count(ctx); err != nil || n != 0 {
+		t.Fatalf("普通零命中应返回 0，不应误报能力缺失：Count=%d err=%v", n, err)
+	}
+
+	// 显式 closed= 请求在能力缺失时必须在 closed CDP 前返回 chromium109 说明。
+	_, err := p.Locator("closed=#closed").Count(ctx)
+	if !core.IsCode(err, core.CodeUnsupported) {
+		t.Fatalf("显式 closed 请求在未声明能力时应返回 unsupported_capability，实际 %v", err)
+	}
+	if !strings.Contains(err.Error(), "该能力需要 chromium109") {
+		t.Fatalf("错误消息应说明需要 chromium109：%v", err)
+	}
+	for _, method := range []string{"DOM.getDocument", "DOM.performSearch", "DOM.getSearchResults", "DOM.pushNodesByBackendIdsToFrontend", "DOM.resolveNode"} {
+		if got := len(conn.callsOf(method)); got != 0 {
+			t.Fatalf("能力门禁必须在 closed CDP 前生效，%s 调用 %d 次", method, got)
+		}
+	}
+}
+
+func TestOrdinarySelectorsOnNonChromium109KeepWaitSemantics(t *testing.T) {
+	conn := newProtoConn()
+	conn.mu.Lock()
+	conn.emptyUntil = time.Now().Add(150 * time.Millisecond)
+	conn.mu.Unlock()
+	p := newPage(newProtoEngine(core.EngineOptions{}, 0),
+		Target{ID: "page-1", Type: "page", URL: conn.url}, conn, "", false)
+	p.start()
+	t.Cleanup(func() { p.markClosed("测试结束") })
+	ctx := context.Background()
+
+	if n, err := p.Locator("#missing").Count(ctx); err != nil || n != 0 {
+		t.Fatalf("非 Chromium109 普通缺失选择器 Count 应为 0：Count=%d err=%v", n, err)
+	}
+	if err := p.Locator("#a").Click(ctx, core.ActionOptions{Timeout: time.Second, SkipFailureArtifacts: true}); err != nil {
+		t.Fatalf("延迟出现的普通元素应可等待并点击：%v", err)
+	}
+	conn.mu.Lock()
+	conn.matches = nil
+	conn.mu.Unlock()
+	if err := p.Locator("#missing").Wait(ctx, core.StateDetached, core.ActionOptions{
+		Timeout: 150 * time.Millisecond, SkipFailureArtifacts: true,
+	}); err != nil {
+		t.Fatalf("不存在元素 Wait(detached) 应成功：%v", err)
 	}
 }
 
@@ -276,6 +382,29 @@ func TestClosedShadowPageStrictAndFailClosed(t *testing.T) {
 	}
 	if got := len(miss.callsOf("Input.dispatchMouseEvent")); got != 0 {
 		t.Fatalf("无匹配不应点击宿主/主文档：%d", got)
+	}
+}
+
+func TestClosedShadowPageScopedUnsupportedMessageOnNonChromium109(t *testing.T) {
+	base := newClosedHandleConn()
+	base.enableClosed(true)
+	conn := &scopeFailClosedConn{base}
+	p := newPage(newProtoEngine(core.EngineOptions{}, 0),
+		Target{ID: "root", URL: "http://example.test/"}, conn, "", false)
+	r := p.frames
+	if r == nil {
+		t.Fatal("scopeFailClosedConn 应启用 frameRegistry")
+	}
+	r.root.ready = true
+	r.seedLocked(frameTree{Frame: frameInfo{ID: "root", LoaderID: "loader-1", URL: "http://example.test/"}}, "", r.root)
+	t.Cleanup(func() { p.markClosed("测试结束") })
+	loc := p.LocatorScoped("#closed", []core.ScopeStep{{Kind: "shadow", Selector: "#host"}})
+	_, err := loc.Count(context.Background())
+	if !core.IsCode(err, core.CodeUnsupported) || !strings.Contains(err.Error(), "该能力需要 chromium109") {
+		t.Fatalf("非 Chromium109 的 closed scope 应返回 chromium109 能力说明，实际 %v", err)
+	}
+	if got := len(conn.callsOf("DOM.getDocument")); got != 0 {
+		t.Fatalf("Scope 能力门禁不应调用 closed CDP：DOM.getDocument=%d", got)
 	}
 }
 

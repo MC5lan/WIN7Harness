@@ -63,7 +63,7 @@ func (t *limitTransport) closeCalls() []string {
 // newLimitEngine 不启动 discovery 循环：容量逻辑与目标发现解耦。
 func newLimitEngine(tr Transport) *Engine {
 	return &Engine{
-		opts:  core.EngineOptions{}.Normalize(),
+		opts:  core.EngineOptions{Capabilities: core.CapabilitiesM2}.Normalize(),
 		tr:    tr,
 		name:  "limit",
 		pages: map[string]*Page{},

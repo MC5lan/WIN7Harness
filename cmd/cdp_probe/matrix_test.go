@@ -137,7 +137,7 @@ func TestWriteMatrixRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(md)
-	for _, want := range []string{"CDP 能力矩阵", "Target.createBrowserContext", "探测明细", "`supported`"} {
+	for _, want := range []string{"CDP 能力矩阵", "Target.createBrowserContext", "探测明细", "`supported`", "M2 已由 `internal/browser/cdp` 接管"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("Markdown 缺少 %q", want)
 		}

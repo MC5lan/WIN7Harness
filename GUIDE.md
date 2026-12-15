@@ -563,7 +563,7 @@ rounds: 8
 
 ### 13.4 自检
 
-设置 → 诊断与关于 → 运行自检：跑 77 项离线检查（沙箱、工具、权限、索引、后台任务、远程台、更新校验），不调用模型。
+设置 → 诊断与关于 → 运行自检：跑 79 项离线检查（沙箱、工具、权限、索引、后台任务、远程台、更新校验、浏览器核心），不调用模型；无 Chromium 109 时浏览器核心用例自动跳过。
 
 命令行自检见[第 18 节](#18-命令行模式)。
 
@@ -608,6 +608,7 @@ rounds: 8
 4. **表格导出与精确统计**：遇到多页 OA 列表时，模型可调用 `browser_export_table` 将表格导出（或翻页 `append=true` 续写）为工作区内 CSV，再配合 `datatable` 工具精确分组计数与求和，避免长列表统计漏行。
 5. **只读与交互双模式**：默认“只读抓取”允许浏览、筛选、翻页及关闭纯提示弹窗，硬拦截提交/删除/审批控件与 `PUT`/`DELETE`/`PATCH` 请求；切到“交互模式”后写入/提交动作需弹窗确认（无人值守定时任务仍拒绝写提交）。
 6. **定时周报**：在对话测试通过后，到左侧 **自动化** 使用「填入 OA 周报模板」或新建定时任务（如 `weekly fri 17:30` / `每周五 17:30`），即可后台定时抓取并汇总生成本地周报。
+7. **M2 浏览器核心能力（仅 Chromium 109）**：支持隔离 BrowserContext（Cookie/cache/localStorage/默认权限互不影响）、跨域 iframe/OOPIF、元素句柄失效重试和 closed shadow root 定位。需要这些能力时使用 `browser.engine=chromium109`；显式定位 closed shadow 使用 `closed=` 前缀（如 `closed=#submit`），WebView2 调用 Context/OOPIF 或 `closed=` 会返回 `unsupported_capability`，不会静默降级；普通选择器零命中仍按正常无匹配/等待语义处理。`browser_observe` 对 iframe 的自动穿透仍以同源为主，跨域场景需使用 M2 的 frame/OOPIF 能力。Win7 真机结果待发布门禁复验。
 
 ### 14.6 工具插件（当前 main 已包含，尚未发版）
 
@@ -823,6 +824,7 @@ pluginctl rollback my-plugin
 ## 21. 已知限制与安全建议
 
 - Win7 已停止支持，WebView2 109 不再有安全更新；只把本程序当本地工具，不要当公网浏览器。
+- M2 的隔离 Context、跨域 OOPIF 与 closed shadow 仅在 Chromium 109 x64 上承诺；WebView2 上调用 Context/OOPIF 或显式 `closed=` 选择器会返回 `unsupported_capability`。M2 尚未在 Win7 真机复验，发布前以 `scripts\win7_validation.ps1` 归档为准。
 - 沙箱不是 OS 级隔离；`auto` 不是安全模式；高危操作逐条确认。
 - 后台任务/定时任务需要程序运行；无人值守时写操作默认被拒绝。
 - 资料库支持纯文本、Markdown、代码，以及 `.xlsx`/`.xls`/`.docx`/`.pptx`/`.vsdx`/`.pdf` 文本提取；图片和扫描件 PDF 不解析（需要 OCR）。

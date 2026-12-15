@@ -193,6 +193,13 @@ func NewUnsupported(op, capability string) *PwError {
 	}
 }
 
+// NewUnsupportedChromium109 构造仅 Chromium 109 主引擎提供的能力缺失错误。
+func NewUnsupportedChromium109(op, capability string) *PwError {
+	pe := NewUnsupported(op, capability)
+	pe.Hint = "该能力需要 chromium109；改用 engine=chromium109，或降级到不依赖该能力的路径"
+	return pe
+}
+
 // NewCanceled 构造"调用方取消"错误。
 //
 // Cause 保留 context 的原始错误，因此调用方仍可用 errors.Is(err, context.Canceled)

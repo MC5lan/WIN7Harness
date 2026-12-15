@@ -72,7 +72,7 @@ func (t *migrationContextTransport) NewTargetIn(_ context.Context, rawURL, conte
 
 // SPEC-039 AC-3：Context.Close 幂等；关闭后的 Context 不再接受新页面。
 func TestCorePagesContextCloseIdempotent(t *testing.T) {
-	eng := page.NewEngine(pwcore.EngineOptions{Name: "fake"}, migrationFakeTransport{})
+	eng := page.NewEngine(pwcore.EngineOptions{Name: "fake", Capabilities: pwcore.CapabilitiesM2}, migrationFakeTransport{})
 	cc := newCorePagesContext(nil, eng, core.BrowserConfig{})
 	if got := cc.Options(); !reflect.DeepEqual(got, (pwcore.ContextOptions{})) {
 		t.Fatalf("Options()=%+v，期望零值", got)
@@ -96,7 +96,7 @@ func TestCorePagesContextPagesExcludesIsolated(t *testing.T) {
 	if runtime.GOARCH == "386" {
 		t.Skip("386 不提供 Chromium 109；page 包现有 64 位原子字段对齐限制不在本票据范围")
 	}
-	eng := page.NewEngine(pwcore.EngineOptions{Name: "fake"}, &migrationContextTransport{})
+	eng := page.NewEngine(pwcore.EngineOptions{Name: "fake", Capabilities: pwcore.CapabilitiesM2}, &migrationContextTransport{})
 	defer eng.Close(context.Background())
 	defCtx, err := eng.NewContext(context.Background(), pwcore.ContextOptions{})
 	if err != nil {
@@ -130,7 +130,7 @@ func TestCorePagesContextNewPageRecoversReapedDelegate(t *testing.T) {
 	if runtime.GOARCH == "386" {
 		t.Skip("386 不提供 Chromium 109；page 包现有 64 位原子字段对齐限制不在本票据范围")
 	}
-	eng := page.NewEngine(pwcore.EngineOptions{Name: "fake"}, &migrationContextTransport{})
+	eng := page.NewEngine(pwcore.EngineOptions{Name: "fake", Capabilities: pwcore.CapabilitiesM2}, &migrationContextTransport{})
 	defer eng.Close(context.Background())
 	cc := newCorePagesContext(nil, eng, core.BrowserConfig{})
 	if _, err := cc.NewPage(context.Background(), pwcore.PageOptions{}); err != nil {
@@ -152,7 +152,7 @@ func TestCorePagesContextNewPageRecoversReapedDelegate(t *testing.T) {
 
 // SPEC-039：corePagesContext.Close 只关闭自身 Context，不应销毁整个引擎。
 func TestCorePagesContextCloseDoesNotCloseEngine(t *testing.T) {
-	eng := page.NewEngine(pwcore.EngineOptions{Name: "fake"}, migrationFakeTransport{})
+	eng := page.NewEngine(pwcore.EngineOptions{Name: "fake", Capabilities: pwcore.CapabilitiesM2}, migrationFakeTransport{})
 	cc := newCorePagesContext(nil, eng, core.BrowserConfig{})
 	if err := cc.Close(context.Background()); err != nil {
 		t.Fatalf("Close: %v", err)

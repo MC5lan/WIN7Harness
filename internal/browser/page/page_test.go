@@ -72,7 +72,11 @@ func (f *fakeConn) callsOf(method string) []fakeCall {
 func newTestPage(t *testing.T) (*Page, *fakeConn) {
 	t.Helper()
 	fc := &fakeConn{}
-	opts := core.EngineOptions{Timeouts: core.DefaultTimeouts(), Observer: core.NopObserver{}}.Normalize()
+	opts := core.EngineOptions{
+		Capabilities: core.CapabilitiesM2,
+		Timeouts:     core.DefaultTimeouts(),
+		Observer:     core.NopObserver{},
+	}.Normalize()
 	eng := &Engine{opts: opts}
 	p := newPage(eng, Target{ID: "page-1", Type: "page"}, fc, "", false)
 	p.start()

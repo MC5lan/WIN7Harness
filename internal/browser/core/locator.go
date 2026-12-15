@@ -152,6 +152,8 @@ type Selector struct {
 	Frames []string
 	// Scope 是编号元素在 observe 时记录的作用域链；为空表示主文档。
 	Scope []ScopeStep
+	// ClosedShadow 为 true 时显式只查 closed shadow root（closed= 修饰符）。
+	ClosedShadow bool
 }
 
 // selectorPrefixes 是九类语法的前缀集合。
@@ -174,6 +176,7 @@ var selectorPrefixes = map[string]SelectorKind{
 //   - 以 // 或 .. 开头视为 XPath（Playwright 习惯）；
 //   - 已知前缀 + "=" 走对应语法，值可用单/双引号包裹；
 //   - role=button[name="登录"] 支持 name 过滤；
+//   - 可选 closed= 修饰符显式只查 closed shadow root（如 closed=#x、closed=text=提交）；
 //   - 其余含 "=" 的串按 CSS 处理（例如 [data-x=1]），不误判为未知前缀。
 func ParseSelector(raw string) (Selector, error) {
 	raw = strings.TrimSpace(raw)
@@ -185,16 +188,24 @@ func ParseSelector(raw string) (Selector, error) {
 	}
 
 	sel := Selector{Raw: raw}
-	if strings.HasPrefix(raw, "//") || strings.HasPrefix(raw, "..") {
+	body := raw
+	if strings.HasPrefix(strings.ToLower(body), "closed=") {
+		sel.ClosedShadow = true
+		body = strings.TrimSpace(body[len("closed="):])
+		if body == "" {
+			return Selector{}, NewInvalidSelector("locator", raw, "closed= 缺少选择器")
+		}
+	}
+	if strings.HasPrefix(body, "//") || strings.HasPrefix(body, "..") {
 		sel.Kind = KindXPath
-		sel.Value = raw
+		sel.Value = body
 		return sel, nil
 	}
 
-	prefix, rest, ok := splitSelectorPrefix(raw)
+	prefix, rest, ok := splitSelectorPrefix(body)
 	if !ok {
 		sel.Kind = KindCSS
-		sel.Value = raw
+		sel.Value = body
 		return sel, nil
 	}
 	kind := selectorPrefixes[strings.ToLower(prefix)]

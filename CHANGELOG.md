@@ -73,6 +73,12 @@
 - **会话拖动排序**：侧栏会话支持拖动调整组内顺序，顺序持久化到本机 `session-order.json`；新会话仍按“最新在前”置顶，归档或换组不会串位。
 - **会话隔离工作区**：会话右键可创建独立 git worktree（主仓库同级 `.w7h-worktrees`，分支 `w7h/<会话>`），该会话的引擎只在隔离目录里读写，并行会话不再互相覆盖；隔离标记、打开目录、移除（未提交改动默认拒绝，可强制删除）与删除会话前的保护一并接入。
 
+### 浏览器核心（未发版）
+
+- **M2 能力落地（Chromium 109 x64）**：browser 级 CDP `sessionId` 路由；隔离 BrowserContext（Cookie/cache/localStorage/默认权限）；跨域 iframe/OOPIF；元素句柄失效重试；closed shadow root 定位。
+- **WebView2 能力边界**：Context 隔离、OOPIF、closed shadow（显式 `closed=` 选择器）返回 `unsupported_capability`，不静默降级；普通选择器零命中保持正常无匹配/等待语义；需要 M2 能力时使用 `browser.engine=chromium109`。
+- **回归与限制**：M2 的 7 组回归场景已覆盖（`-race -count=20` 零失败）；Win7 真机与 4GB 内存结论仍归 SPEC-019 release gate，SPEC-028 的 flake/P95 基线仍待传输层定稿后重测。
+
 ## [3.7.0] - 2026-12-07
 
 > 多会话与办公文档版：会话可并行运行，任务中保存设置延迟到下次会话；补齐 Word/Excel/PPT/Visio 的纯 Go 生成兜底，并集中修复 Win7 UI 与消息操作体验。

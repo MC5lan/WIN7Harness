@@ -1,7 +1,7 @@
 {
   "engine": "webview2",
   "version": "Edg/158.0.4370.61",
-  "generated_at": "2026-12-11T16:30:09+08:00",
+  "generated_at": "2026-12-15T18:33:20+08:00",
   "base": "http://127.0.0.1:9223",
   "probe_mode": "all",
   "url": "http://127.0.0.1:18080/oopif.html",
@@ -3748,7 +3748,7 @@
         {
           "name": "Target.attachToTarget",
           "supported": "supported",
-          "evidence": "flatten=true 返回 sessionId=52C1D6A9；随后 detachFromTarget"
+          "evidence": "flatten=true 返回 sessionId=23422708；随后 detachFromTarget"
         },
         {
           "name": "Target.attachToBrowserTarget",
@@ -3768,7 +3768,7 @@
         {
           "name": "Target.createBrowserContext",
           "supported": "supported",
-          "evidence": "browserContextId=93CD852A"
+          "evidence": "browserContextId=EDCFFE08"
         },
         {
           "name": "Target.getBrowserContexts",
@@ -3778,7 +3778,7 @@
         {
           "name": "Target.createTarget",
           "supported": "supported",
-          "evidence": "targetId=4BA680B8（about:blank）"
+          "evidence": "targetId=2712FC6B（about:blank）"
         },
         {
           "name": "Target.detachFromTarget",
@@ -3788,7 +3788,7 @@
         {
           "name": "Target.disposeBrowserContext",
           "supported": "supported",
-          "evidence": "browserContextId=93CD852A 已销毁"
+          "evidence": "browserContextId=EDCFFE08 已销毁"
         },
         {
           "name": "Target.getTargetInfo",
@@ -3798,7 +3798,7 @@
         {
           "name": "Target.getTargets",
           "supported": "supported",
-          "evidence": "targetInfos=2"
+          "evidence": "targetInfos=1"
         },
         {
           "name": "Target.sendMessageToTarget",
@@ -3808,7 +3808,7 @@
         {
           "name": "Target.setAutoAttach",
           "supported": "supported",
-          "evidence": "autoAttach=true/flatten=true 被接受；随后关闭并 detach 自动会话"
+          "evidence": "autoAttach=true/flatten=true 被接受；随后以 flatten=true 关闭并 detach 自动会话"
         },
         {
           "name": "Target.autoAttachRelated",
@@ -4040,25 +4040,25 @@
       "name": "Target.getTargets",
       "ok": true,
       "ms": 0,
-      "detail": "targetInfos=2"
+      "detail": "targetInfos=1"
     },
     {
       "name": "Target.createTarget",
       "ok": true,
-      "ms": 48,
-      "detail": "targetId=4BA680B8（about:blank）"
+      "ms": 52,
+      "detail": "targetId=2712FC6B（about:blank）"
     },
     {
       "name": "Target.attachToTarget(flatten=true)",
       "ok": true,
-      "ms": 1,
-      "detail": "flatten=true 返回 sessionId=52C1D6A9"
+      "ms": 4,
+      "detail": "flatten=true 返回 sessionId=23422708"
     },
     {
       "name": "Target.setAutoAttach(flatten=true)",
       "ok": true,
-      "ms": 3,
-      "detail": "autoAttach=true/flatten=true 被接受；随后关闭并 detach 自动会话"
+      "ms": 12,
+      "detail": "autoAttach=true/flatten=true 被接受；随后以 flatten=true 关闭并 detach 自动会话"
     },
     {
       "name": "Browser.setDownloadBehavior",
@@ -4070,18 +4070,18 @@
       "name": "page.attach(flatten=false)",
       "ok": true,
       "ms": 0,
-      "detail": "sessionId=3255DBDE"
+      "detail": "sessionId=2B19B861"
     },
     {
       "name": "Page.createIsolatedWorld",
       "ok": true,
       "ms": 1,
-      "detail": "frameId=4BA680B8 executionContextId=2"
+      "detail": "frameId=2712FC6B executionContextId=2"
     },
     {
       "name": "DOM.getDocument(pierce=true)",
       "ok": true,
-      "ms": 2,
+      "ms": 0,
       "detail": "pierce=true 返回 root=#document childNodeCount=1 shadowRoots=0"
     },
     {
@@ -4093,14 +4093,14 @@
     {
       "name": "Page.printToPDF",
       "ok": true,
-      "ms": 23,
+      "ms": 26,
       "detail": "默认参数返回 base64 PDF 1152 字节"
     },
     {
       "name": "Page.printToPDF(transferMode=ReturnAsStream)",
       "ok": true,
-      "ms": 26,
-      "detail": "transferMode=ReturnAsStream 被接受，stream=4"
+      "ms": 25,
+      "detail": "transferMode=ReturnAsStream 被接受，stream=2"
     },
     {
       "name": "Page.setDownloadBehavior",
@@ -4129,7 +4129,7 @@
     {
       "name": "Emulation.setDeviceMetricsOverride",
       "ok": true,
-      "ms": 2,
+      "ms": 4,
       "detail": "800x600/DPR1 被接受，随后 clearDeviceMetricsOverride"
     },
     {
@@ -4147,7 +4147,7 @@
     {
       "name": "Page.startScreencast",
       "ok": true,
-      "ms": 1,
+      "ms": 0,
       "detail": "startScreencast(jpeg) 被接受，随后 stopScreencast"
     },
     {
@@ -4159,14 +4159,26 @@
     {
       "name": "Target.createBrowserContext",
       "ok": true,
-      "ms": 11,
-      "detail": "browserContextId=93CD852A"
+      "ms": 14,
+      "detail": "browserContextId=EDCFFE08"
+    },
+    {
+      "name": "Target.createTarget@isolated",
+      "ok": true,
+      "ms": 52,
+      "detail": "隔离 context 内 targetId=632EA949"
+    },
+    {
+      "name": "Target.closeTarget@isolated",
+      "ok": true,
+      "ms": 1,
+      "detail": "已关闭隔离 context 内的 target"
     },
     {
       "name": "Target.disposeBrowserContext",
       "ok": true,
-      "ms": 13,
-      "detail": "browserContextId=93CD852A 已销毁"
+      "ms": 15,
+      "detail": "browserContextId=EDCFFE08 已销毁"
     },
     {
       "name": "Target.setAutoAttach(flatten=false)@browser",
@@ -4178,8 +4190,8 @@
     {
       "name": "frames.createTarget",
       "ok": true,
-      "ms": 51,
-      "detail": "targetId=60F2F85A"
+      "ms": 65,
+      "detail": "targetId=82E0ED05"
     },
     {
       "name": "Target.setDiscoverTargets",
@@ -4190,20 +4202,20 @@
     {
       "name": "frames.navigate",
       "ok": true,
-      "ms": 7,
+      "ms": 8,
       "detail": "http://127.0.0.1:18080/oopif.html"
     },
     {
       "name": "frames.isolatedWorld",
       "ok": true,
-      "ms": 30,
-      "detail": "http://[::1]:18081/oopif-child.html frameId=CFDB938A executionContextId=2"
+      "ms": 40,
+      "detail": "http://localhost:18081/oopif-child.html frameId=B00A88BE executionContextId=2"
     },
     {
       "name": "frames.attachedToTarget",
       "ok": true,
       "ms": 0,
-      "detail": "Target.attachedToTarget(iframe)=1 urls=http://[::1]:18081/oopif-child.html"
+      "detail": "Target.attachedToTarget(iframe)=1 urls=http://localhost:18081/oopif-child.html"
     }
   ],
   "summary": {
@@ -4213,7 +4225,7 @@
     "declared_only": 0,
     "unsupported": 0,
     "not_probed": 0,
-    "probes_ok": 29,
+    "probes_ok": 31,
     "probes_failed": 1
   }
 }

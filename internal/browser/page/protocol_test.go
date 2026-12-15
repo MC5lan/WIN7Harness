@@ -52,7 +52,12 @@ func (protoTransport) NewTarget(context.Context, string) (Target, error) {
 }
 func (protoTransport) CloseTarget(context.Context, string) error { return nil }
 
-func newProtoEngine(opts core.EngineOptions) *Engine {
+func newProtoEngine(opts core.EngineOptions, caps ...core.Capability) *Engine {
+	if len(caps) > 0 {
+		opts.Capabilities = caps[0]
+	} else {
+		opts.Capabilities = core.CapabilitiesM2
+	}
 	opts = opts.Normalize()
 	return &Engine{
 		opts:  opts,

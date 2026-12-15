@@ -353,6 +353,13 @@ func (l *Locator) route(ctx context.Context, spec *locator.Spec) (locatorRoute, 
 		if node.Result.ObjectID == "" {
 			return route, core.NewNotVisible("locator", selector, "找不到目标 iframe")
 		}
+		if !same {
+			// 只有 owner 存在且确实不可通过 contentDocument 访问时才按跨域 OOPIF
+			// 做能力门禁；缺失/未加载的 iframe 继续走 not_visible 轮询。
+			if err := p.requireCapability("locator", "跨域 OOPIF", core.CapabilityOOPIF); err != nil {
+				return route, err
+			}
+		}
 		var described struct {
 			Node struct {
 				FrameID string `json:"frameId"`

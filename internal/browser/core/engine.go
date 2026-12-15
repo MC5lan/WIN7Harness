@@ -36,12 +36,31 @@ func (t Timeouts) Normalize() Timeouts {
 	return t
 }
 
+// Capability 是引擎可选能力的位集。零值表示未声明 M2 能力（fail closed）。
+type Capability uint32
+
+const (
+	// CapabilityContextIsolation：隔离 BrowserContext（独立 Cookie/cache/localStorage/权限）。
+	CapabilityContextIsolation Capability = 1 << iota
+	// CapabilityOOPIF：跨域 iframe / OOPIF 子会话路由。
+	CapabilityOOPIF
+	// CapabilityClosedShadow：closed shadow root 内元素定位。
+	CapabilityClosedShadow
+	// CapabilitiesM2 是 M2 可选能力对应的引擎能力集。
+	CapabilitiesM2 = CapabilityContextIsolation | CapabilityOOPIF | CapabilityClosedShadow
+)
+
+// Has 报告当前位集是否包含 want 中的全部能力。
+func (c Capability) Has(want Capability) bool { return c&want == want }
+
 // EngineOptions 是打开一个引擎实例的参数。
 //
 // 字段来源：票据要求的超时覆盖、观测点，以及 BrowserConfig 里已有的执行路径、
 // headless 与白名单信息（供实现层复用，不在此处解释）。
 type EngineOptions struct {
-	Name           string
+	Name string
+	// Capabilities 由装配层按实际选中的引擎声明；page 层只按声明放行能力。
+	Capabilities   Capability
 	Timeouts       Timeouts
 	Observer       Observer
 	Headless       bool

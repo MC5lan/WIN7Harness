@@ -1007,6 +1007,10 @@ func matchesSelector(el *Element, raw string) bool {
 	if err != nil {
 		return false
 	}
+	if sel.ClosedShadow {
+		// fake 不模拟 closed shadow root；显式 closed= 不得误命中普通元素。
+		return false
+	}
 	switch sel.Kind {
 	case core.KindCSS:
 		return matchCSS(el, sel.Value)

@@ -149,6 +149,14 @@ internal/browser/page     ← Page/Frame/事件/产物
 - 事件分发需要有界队列，避免 Win7 内存压力下积压。
 - 测试需覆盖：伪造 `/json/version` + ws 服务端（扩展现有 `cdp_test.go` 的 mock 方式）。
 
+### 补充证据（2026-12-15，M2 实测）
+
+- 协议前提：Chromium 109 的 browser 级 auto-attach 只接受 `flatten=true`，`flatten=false` 返回 `-32602 Only flatten protocol is supported with browser level auto-attach`；实测见 `docs/cdp-capability-matrix.md` 与 ADR-001 证据。
+- 传输层实现：`internal/browser/cdp/conn.go` 从 `/json/version` 建立单条 browser 级连接，为子会话命令注入顶层 `sessionId`，并按 `sessionId` 路由事件；`session.go` 处理 attach/detach/断连并使待决与后续调用返回 `detached`；`target.go` 固定使用 `flatten:true`。
+- 自动化验证：`internal/browser/cdp/session_test.go` 与 `target_test.go` 覆盖 sessionId 注入、乱序响应、并发 attach 幂等、事件隔离、队列溢出、detach/断连失效及 Context/Target 参数；`internal/browser/cdp/e2e_windows_test.go` 在 Chromium 109 上完成 browser 级连接、attach、`Runtime.evaluate("1+1")` 与 detach 冒烟。SPEC-034 记录对应 race 单测与真实 E2E 均通过。
+- M2 端到端结果：`internal/browser/m2_e2e_test.go` 的 7 组场景覆盖 Context 隔离、跨域 OOPIF、open/closed shadow、句柄重试、能力缺失 fail closed 与 2 Context + 4 Page 并行；`go test ./internal/browser -run 'TestM2' -race -count=20 -timeout 20m` 零失败、无 race 报告（124.645s），`-count=1 -v` 7/7 通过（8.551s），无 Chromium 环境整包 SKIP（见 `docs/specs/SPEC-040-m2-regression-suite.md`）。
+- 限制：上述结果来自 Windows 11 开发机上的 Chromium 109；并行峰值 WorkingSet 约 535.8 MiB 仅为开发机观察，不构成 Win7 4GB 达标证据，Win7 真机结论仍归 SPEC-019 release gate。
+
 ---
 
 ## ADR-005 engine 开关复用 `BrowserConfig.Engine` 枚举

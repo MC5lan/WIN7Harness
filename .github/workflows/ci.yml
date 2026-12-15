@@ -233,7 +233,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/e2e | Out-Null
           $log = "dist/e2e/e2e.jsonl"
           go test ./internal/browser/... ./internal/tools -count=1 -timeout 20m -v -json `
-            -run 'TestCoreE2E|TestFailureArtifacts|TestRealChromium109Open|TestLaunch|TestFormatSnapshot|TestSnapshot|TestFixtures|TestBrowser' |
+            -run 'TestCoreE2E|TestFailureArtifacts|TestRealChromium109Open|TestLaunch|TestFormatSnapshot|TestSnapshot|TestFixtures|TestBrowser|TestM2' |
             Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -258,7 +258,15 @@ jobs:
             'TestFailureArtifactsChromium109E2E',
             'TestFixtures',
             'TestBrowserToolsRegression',
-            'TestBrowserMigrationE2E'
+            'TestBrowserMigrationE2E',
+            'TestM2RegressionSuite',
+            'TestM2RegressionSuite/ContextIsolation',
+            'TestM2RegressionSuite/CrossOriginIframe',
+            'TestM2RegressionSuite/OpenShadow',
+            'TestM2RegressionSuite/ClosedShadow',
+            'TestM2RegressionSuite/HandleRetry',
+            'TestM2RegressionSuite/AutoAttachDisabled',
+            'TestM2RegressionSuite/Parallel'
           )
           $passed = @($events | Where-Object { $_.Action -eq 'pass' -and $_.Test } | ForEach-Object { $_.Test })
           $missing = @($required | Where-Object { $passed -notcontains $_ })
