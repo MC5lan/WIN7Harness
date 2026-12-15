@@ -45,6 +45,33 @@ type Options struct {
 	// AllowHTTP 开放 harness.http_get；HTTPHosts 是必需的域名白名单。
 	AllowHTTP bool
 	HTTPHosts []string
+	// MaxHostCalls 限制一次运行中能力宿主函数（read_file/write_file/http_get）
+	// 的总调用次数；0 使用 DefaultMaxHostCalls。harness.log 不计入，
+	// 否则预算耗尽后连错误信息都看不到。
+	MaxHostCalls uint64
+}
+
+// DefaultMaxHostCalls 是能力宿主函数的默认调用预算。
+// 它只限制宿主能力调用，不限制模块自身指令数；纯计算死循环仍由 Timeout 终止
+// （wazero v1.6 没有指令级 fuel API）。
+const DefaultMaxHostCalls uint64 = 10000
+
+// hostBudget 是单次运行的宿主能力调用计数器。
+type hostBudget struct {
+	limit uint64
+	used  uint64
+}
+
+// take 在预算内返回 true；超出后所有能力调用统一返回 -6。
+func (h *hostBudget) take() bool {
+	if h == nil {
+		return true
+	}
+	if h.used >= h.limit {
+		return false
+	}
+	h.used++
+	return true
 }
 
 // Result 是一次沙箱执行的退出结果。
@@ -92,6 +119,11 @@ func Run(ctx context.Context, wasm []byte, opts Options) (*Result, error) {
 	}
 
 	// 显式能力宿主函数。没有开启的能力返回负错误码，而不是让模块拿到 OS 权限。
+	budgetLimit := opts.MaxHostCalls
+	if budgetLimit == 0 {
+		budgetLimit = DefaultMaxHostCalls
+	}
+	budget := &hostBudget{limit: budgetLimit}
 	harness := r.NewHostModuleBuilder("harness")
 	harness.NewFunctionBuilder().WithGoModuleFunction(api.GoModuleFunc(func(_ context.Context, m api.Module, stack []uint64) {
 		level := api.DecodeU32(stack[0])
@@ -106,17 +138,17 @@ func Run(ctx context.Context, wasm []byte, opts Options) (*Result, error) {
 	harness.NewFunctionBuilder().WithGoModuleFunction(api.GoModuleFunc(func(_ context.Context, m api.Module, stack []uint64) {
 		pathPtr, pathLen := api.DecodeU32(stack[0]), api.DecodeU32(stack[1])
 		outPtr, outCap := api.DecodeU32(stack[2]), api.DecodeU32(stack[3])
-		stack[0] = api.EncodeI32(readFileCapability(m, opts, pathPtr, pathLen, outPtr, outCap))
+		stack[0] = api.EncodeI32(readFileCapability(m, opts, budget, pathPtr, pathLen, outPtr, outCap))
 	}), []api.ValueType{api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32}, []api.ValueType{api.ValueTypeI32}).Export("read_file")
 	harness.NewFunctionBuilder().WithGoModuleFunction(api.GoModuleFunc(func(_ context.Context, m api.Module, stack []uint64) {
 		pathPtr, pathLen := api.DecodeU32(stack[0]), api.DecodeU32(stack[1])
 		dataPtr, dataLen := api.DecodeU32(stack[2]), api.DecodeU32(stack[3])
-		stack[0] = api.EncodeI32(writeFileCapability(m, opts, pathPtr, pathLen, dataPtr, dataLen))
+		stack[0] = api.EncodeI32(writeFileCapability(m, opts, budget, pathPtr, pathLen, dataPtr, dataLen))
 	}), []api.ValueType{api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32}, []api.ValueType{api.ValueTypeI32}).Export("write_file")
 	harness.NewFunctionBuilder().WithGoModuleFunction(api.GoModuleFunc(func(c context.Context, m api.Module, stack []uint64) {
 		urlPtr, urlLen := api.DecodeU32(stack[0]), api.DecodeU32(stack[1])
 		outPtr, outCap := api.DecodeU32(stack[2]), api.DecodeU32(stack[3])
-		stack[0] = api.EncodeI32(httpGetCapability(c, m, opts, urlPtr, urlLen, outPtr, outCap))
+		stack[0] = api.EncodeI32(httpGetCapability(c, m, opts, budget, urlPtr, urlLen, outPtr, outCap))
 	}), []api.ValueType{api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32}, []api.ValueType{api.ValueTypeI32}).Export("http_get")
 	if _, err := harness.Instantiate(ctx); err != nil {
 		return nil, fmt.Errorf("初始化能力宿主失败：%w", err)
@@ -152,9 +184,12 @@ func Run(ctx context.Context, wasm []byte, opts Options) (*Result, error) {
 	return &Result{}, nil
 }
 
-func readFileCapability(m api.Module, opts Options, pathPtr, pathLen, outPtr, outCap uint32) int32 {
+func readFileCapability(m api.Module, opts Options, budget *hostBudget, pathPtr, pathLen, outPtr, outCap uint32) int32 {
 	if !opts.AllowRead {
 		return -1
+	}
+	if !budget.take() {
+		return -6
 	}
 	path, ok := readGuestString(m, pathPtr, pathLen)
 	if !ok {
@@ -174,9 +209,12 @@ func readFileCapability(m api.Module, opts Options, pathPtr, pathLen, outPtr, ou
 	return int32(len(data))
 }
 
-func writeFileCapability(m api.Module, opts Options, pathPtr, pathLen, dataPtr, dataLen uint32) int32 {
+func writeFileCapability(m api.Module, opts Options, budget *hostBudget, pathPtr, pathLen, dataPtr, dataLen uint32) int32 {
 	if !opts.AllowWrite {
 		return -1
+	}
+	if !budget.take() {
+		return -6
 	}
 	path, ok := readGuestString(m, pathPtr, pathLen)
 	if !ok {
@@ -199,9 +237,12 @@ func writeFileCapability(m api.Module, opts Options, pathPtr, pathLen, dataPtr, 
 	return 0
 }
 
-func httpGetCapability(ctx context.Context, m api.Module, opts Options, urlPtr, urlLen, outPtr, outCap uint32) int32 {
+func httpGetCapability(ctx context.Context, m api.Module, opts Options, budget *hostBudget, urlPtr, urlLen, outPtr, outCap uint32) int32 {
 	if !opts.AllowHTTP {
 		return -1
+	}
+	if !budget.take() {
+		return -6
 	}
 	raw, ok := readGuestString(m, urlPtr, urlLen)
 	if !ok {

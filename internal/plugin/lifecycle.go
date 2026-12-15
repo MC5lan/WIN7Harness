@@ -79,16 +79,19 @@ func MCPSpecWithWorkspace(rec core.PluginConfig, workspace string) (core.MCPServ
 		}
 		spec.Command = exe
 		args := []string{"--wasm-host", wasmPath}
-		if strings.TrimSpace(workspace) != "" && (hasPermission(m.Permissions, "fs.read") || hasPermission(m.Permissions, "fs.write")) {
+		read := hasPermission(m.Permissions, "fs.read") && capabilityGranted(rec, "fs.read")
+		write := hasPermission(m.Permissions, "fs.write") && capabilityGranted(rec, "fs.write")
+		httpOK := hasPermission(m.Permissions, "net.http") && capabilityGranted(rec, "net.http")
+		if strings.TrimSpace(workspace) != "" && (read || write) {
 			args = append(args, "--workdir", strings.TrimSpace(workspace))
 		}
-		if hasPermission(m.Permissions, "fs.read") {
+		if read {
 			args = append(args, "--allow-read")
 		}
-		if hasPermission(m.Permissions, "fs.write") {
+		if write {
 			args = append(args, "--allow-write")
 		}
-		if hasPermission(m.Permissions, "net.http") {
+		if httpOK {
 			if len(m.MCP.HTTPHosts) == 0 {
 				return core.MCPServer{}, fmt.Errorf("插件 %s：声明 net.http 时必须提供 mcp.http_hosts", m.ID)
 			}
