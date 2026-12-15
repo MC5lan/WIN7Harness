@@ -18,7 +18,8 @@ import (
 // v2：text= 只保留最深匹配、新增 describeTarget（守卫用）。
 // v5：SPEC-036 隔离 world 预注入版本基线。
 // v6：SPEC-037 暴露远端句柄校验及按 objectId 执行的元素动作函数。
-const Version = 6
+// v7：SPEC-038 增加 closed shadow root 候选精确过滤（closedCandidate）。
+const Version = 7
 
 //go:embed inject.js
 var injectionSource string

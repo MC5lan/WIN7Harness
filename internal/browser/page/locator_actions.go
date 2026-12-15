@@ -271,7 +271,7 @@ func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptio
 			if be := budgetError(); be != nil {
 				return be
 			}
-			res, ferr := locator.FindAll(workCtx, route.evaluator, spec)
+			regular, closed, ferr := l.findMatches(workCtx, route, spec)
 			if ferr != nil {
 				ferr = normalizeHandleError(op, l.raw, ferr)
 				if core.IsCode(ferr, core.CodeInvalidSelector) || core.IsCode(ferr, core.CodeUnsupported) {
@@ -288,11 +288,11 @@ func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptio
 					break
 				}
 				lastErr = ferr
-			} else if len(res.Matches) > 0 {
-				if serr := l.strictError(op, res.Matches); serr != nil {
+			} else if len(regular) > 0 {
+				if serr := l.strictError(op, regular); serr != nil {
 					return serr
 				}
-				m, picked := l.pickMatch(res.Matches)
+				m, picked := l.pickMatch(regular)
 				if !picked {
 					return core.NewDetached(op, l.raw, "收窄后的序号超出匹配范围")
 				}
@@ -311,6 +311,29 @@ func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptio
 				state.handle = h
 				state.route = route
 				break
+			} else if len(closed) > 0 {
+				if serr := l.strictClosedError(op, closed); serr != nil {
+					return serr
+				}
+				cm, picked := l.pickClosedMatch(closed)
+				if !picked {
+					return core.NewDetached(op, l.raw, "closed shadow 收窄后的序号超出匹配范围")
+				}
+				h, cerr := captureClosedHandle(workCtx, l.page, route, original, l.raw, cm, l.narrowed, l.index)
+				if cerr != nil {
+					cerr = normalizeHandleError(op, l.raw, cerr)
+					if core.IsCode(cerr, core.CodeUnsupported) {
+						return cerr
+					}
+					// closed 句柄不能像 selector 句柄那样按选择器重解析；
+					// 候选在捕获期间消失时继续等待下一轮 CDP 查找。
+					lastErr = cerr
+				} else {
+					state.handle = h
+					state.source = h.source
+					state.route = route
+					break
+				}
 			}
 			rem := remaining(locateStart, locateBudget)
 			if rem <= 0 {
@@ -872,14 +895,18 @@ func (l *Locator) Wait(ctx context.Context, state core.WaitState, opt core.Actio
 			lastErr = core.NewCanceled("wait", l.raw, err)
 			break
 		}
-		res, ferr := locator.FindAll(ctx, route.evaluator, spec)
+		regular, closed, ferr := l.findMatches(ctx, route, spec)
+		matches := regular
+		if len(closed) > 0 {
+			matches = closedMatchList(closed)
+		}
 		if ferr != nil {
-			if coreErrCode(ferr) == core.CodeInvalidSelector {
+			if coreErrCode(ferr) == core.CodeInvalidSelector || coreErrCode(ferr) == core.CodeUnsupported {
 				lastErr = ferr
 				break
 			}
 			lastErr = ferr
-		} else if met, merr := l.waitMet(state, res.Matches); merr != nil {
+		} else if met, merr := l.waitMet(state, matches); merr != nil {
 			lastErr = merr
 			break
 		} else if met {
@@ -978,17 +1005,21 @@ func (l *Locator) Count(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	res, err := locator.FindAll(ctx, route.evaluator, spec)
+	regular, closed, err := l.findMatches(ctx, route, spec)
 	if err != nil {
 		return 0, err
 	}
+	matches := regular
+	if len(closed) > 0 {
+		matches = closedMatchList(closed)
+	}
 	if l.narrowed {
-		if l.pickIndex(len(res.Matches)) < 0 {
+		if l.pickIndex(len(matches)) < 0 {
 			return 0, nil
 		}
 		return 1, nil
 	}
-	return len(res.Matches), nil
+	return len(matches), nil
 }
 
 // Text 返回元素文本（只要求 attached，隐藏元素也能读）。

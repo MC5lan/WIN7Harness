@@ -868,28 +868,46 @@ func (l *Locator) Resolve(ctx context.Context) (*ElementHandle, error) {
 		logHandleFailure("resolve_handle", HandleSourceSelector, defaultHandleLogOwner(l.page, route), err, 0)
 		return nil, err
 	}
-	res, err := locator.FindAll(ctx, route.evaluator, final)
+	regular, closed, err := l.findMatches(ctx, route, final)
 	if err != nil {
 		err = normalizeHandleError("resolve_handle", l.raw, err)
 		logHandleFailure("resolve_handle", HandleSourceSelector, route, err, 0)
 		return nil, err
 	}
-	if len(res.Matches) == 0 {
+	if len(regular) == 0 && len(closed) == 0 {
 		err = core.NewNotVisible("resolve_handle", l.raw, "未找到匹配元素")
 		return nil, err
 	}
-	if err := l.strictError("resolve_handle", res.Matches); err != nil {
+	if len(regular) > 0 {
+		if err := l.strictError("resolve_handle", regular); err != nil {
+			return nil, err
+		}
+		m, ok := l.pickMatch(regular)
+		if !ok {
+			err = core.NewDetached("resolve_handle", l.raw, "收窄后的序号超出匹配范围")
+			logHandleFailure("resolve_handle", HandleSourceSelector, route, err, 0)
+			return nil, err
+		}
+		h, err := captureSelectorHandle(ctx, l.page, route, original, final, l.raw, m, l.narrowed, l.index)
+		if err != nil {
+			logHandleFailure("resolve_handle", HandleSourceSelector, route, err, 1)
+			return nil, err
+		}
+		return h, nil
+	}
+
+	if err := l.strictClosedError("resolve_handle", closed); err != nil {
 		return nil, err
 	}
-	m, ok := l.pickMatch(res.Matches)
+	cm, ok := l.pickClosedMatch(closed)
 	if !ok {
-		err = core.NewDetached("resolve_handle", l.raw, "收窄后的序号超出匹配范围")
-		logHandleFailure("resolve_handle", HandleSourceSelector, route, err, 0)
+		err = core.NewDetached("resolve_handle", l.raw, "closed shadow 收窄后的序号超出匹配范围")
+		logHandleFailure("resolve_handle", HandleSourceBackendNodeID, route, err, 0)
 		return nil, err
 	}
-	h, err := captureSelectorHandle(ctx, l.page, route, original, final, l.raw, m, l.narrowed, l.index)
+	h, err := captureClosedHandle(ctx, l.page, route, original, l.raw, cm, l.narrowed, l.index)
 	if err != nil {
-		logHandleFailure("resolve_handle", HandleSourceSelector, route, err, 1)
+		logHandleFailure("resolve_handle", HandleSourceBackendNodeID, route, err, 1)
 		return nil, err
 	}
 	return h, nil
@@ -1004,25 +1022,42 @@ func (l *Locator) resolveHandleAttempt(ctx context.Context, original locator.Spe
 	if err != nil {
 		return route, nil, normalizeHandleError("locator", l.raw, err)
 	}
-	res, err := locator.FindAll(ctx, route.evaluator, final)
+	regular, closed, err := l.findMatches(ctx, route, final)
 	if err != nil {
 		return route, nil, normalizeHandleError("locator", l.raw, err)
 	}
-	if len(res.Matches) == 0 {
+	if len(regular) == 0 && len(closed) == 0 {
 		return route, nil, core.NewNotVisible("locator", l.raw, "重新解析时未找到目标元素")
 	}
-	if err := l.strictError("locator", res.Matches); err != nil {
-		return route, nil, err
+	var (
+		h     *ElementHandle
+		total int
+	)
+	if len(regular) > 0 {
+		if err := l.strictError("locator", regular); err != nil {
+			return route, nil, err
+		}
+		m, ok := l.pickMatch(regular)
+		if !ok {
+			return route, nil, core.NewDetached("locator", l.raw, "重解析后的序号超出匹配范围")
+		}
+		h, err = captureSelectorHandle(ctx, l.page, route, original, final, l.raw, m, l.narrowed, l.index)
+		total = len(regular)
+	} else {
+		if err := l.strictClosedError("locator", closed); err != nil {
+			return route, nil, err
+		}
+		cm, ok := l.pickClosedMatch(closed)
+		if !ok {
+			return route, nil, core.NewDetached("locator", l.raw, "closed shadow 重解析后的序号超出匹配范围")
+		}
+		h, err = captureClosedHandle(ctx, l.page, route, original, l.raw, cm, l.narrowed, l.index)
+		total = len(closed)
 	}
-	m, ok := l.pickMatch(res.Matches)
-	if !ok {
-		return route, nil, core.NewDetached("locator", l.raw, "重解析后的序号超出匹配范围")
-	}
-	h, err := captureSelectorHandle(ctx, l.page, route, original, final, l.raw, m, l.narrowed, l.index)
 	if err != nil {
 		return route, nil, err
 	}
-	if old != nil && !old.identity.sameTarget(h.identity, len(res.Matches) > 1) {
+	if old != nil && !old.identity.sameTarget(h.identity, total > 1) {
 		l.page.disposeHandle(ctx, h)
 		return route, nil, core.NewDetached("locator", l.raw, "重新解析命中了不同语义目标，已拒绝动作")
 	}
