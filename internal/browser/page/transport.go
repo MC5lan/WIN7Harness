@@ -53,6 +53,16 @@ type ContextTransport interface {
 	NewTargetIn(ctx context.Context, rawURL, contextID string) (Target, error)
 }
 
+// SharedBrowserSessionTransport 声明页面会话复用同一条 browser 级连接。
+//
+// ContextTransport 只描述 BrowserContext 生命周期，不代表每个 page 连接都共享
+// 一条 socket。只有同时实现本接口且 SharedBrowserSession() 返回 true 时，
+// Engine 才用 MaxContexts × MaxPagesPerContext 约束 Context owned 页面；
+// 其他传输仍保留旧 page 级直连的 3 页预算。
+type SharedBrowserSessionTransport interface {
+	SharedBrowserSession() bool
+}
+
 // FrameSessionConn resolves flattened child sessions from attachment events.
 // Transports without it cannot safely operate on out-of-process frames.
 type FrameSessionConn interface {

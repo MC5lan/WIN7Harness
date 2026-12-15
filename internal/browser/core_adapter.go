@@ -40,6 +40,9 @@ type managerTransport struct {
 	closed       bool
 }
 
+// SharedBrowserSession 表明页面通过同一条 browser 级 CDP 连接上的 session 复用。
+func (t *managerTransport) SharedBrowserSession() bool { return true }
+
 func (t *managerTransport) Targets(ctx context.Context) ([]page.Target, error) {
 	list, err := DiscoverTargets(ctx, t.baseURL)
 	if err != nil {
@@ -1287,7 +1290,7 @@ func waitTargetGone(ctx context.Context, baseURL, targetID string) {
 }
 
 // CoreTabs 是 browser_tabs 的 core 入口（SPEC-039）：
-// 枚举使用完整实时目标快照，避免 page.Engine 的 3 连接上限导致漏页或驱逐；
+// 枚举使用完整实时目标快照，避免 page.Engine 对非 Context 动态页面的 3 页 LRU 上限导致漏页或驱逐；
 // 切换/关闭回落在需要时通过 core Page 附加目标并同步兼容连接。
 func CoreTabs(m *Manager, ctx context.Context, cfg core.BrowserConfig, action, targetID string) (string, error) {
 	cfg.Normalize()

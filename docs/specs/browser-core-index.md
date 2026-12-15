@@ -1,6 +1,6 @@
 # 浏览器核心 Spec 索引 / Browser Core Spec Index
 
-状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）；SPEC-028 仍为 draft（2026-12-13 已拆分：AC-1 的 30 fixture 与 AC-4 旧工具回归已由 SPEC-033 承接并完成，SPEC-028 对应 AC 已勾选；AC-2 flake 与 AC-3 P95 基线延至传输层定稿后重测）；M2 已拆票（SPEC-033…038 done，SPEC-039 blocked：downloads 数据源待 M3，SPEC-040…041 draft）；M3–M7 待拆解**
+状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）；SPEC-028 仍为 draft（2026-12-13 已拆分：AC-1 的 30 fixture 与 AC-4 旧工具回归已由 SPEC-033 承接并完成，SPEC-028 对应 AC 已勾选；AC-2 flake 与 AC-3 P95 基线延至传输层定稿后重测）；M2 已拆票（SPEC-033…038 done，SPEC-039 blocked：downloads 数据源待 M3，SPEC-040 done（M2 回归套件与并行稳定性通过）、SPEC-041 draft）；M3–M7 待拆解**
 需求来源：[../browser-core-requirements.md](../browser-core-requirements.md)
 实施路径：[../browser-core-implementation-path.md](../browser-core-implementation-path.md)
 决策记录：[../browser-core-decisions.md](../browser-core-decisions.md)
@@ -34,7 +34,7 @@
 | SPEC-037 | 管理元素句柄生命周期并在失效后重试 | done | P1 | 036 | FR-2.3（M2-12/13） | [SPEC-037](SPEC-037-element-handle-lifecycle.md) |
 | SPEC-038 | 支持 closed shadow root 内元素定位 | done | P1 | 036, 037 | FR-2.4（M2-11） | [SPEC-038](SPEC-038-closed-shadow-root.md) |
 | SPEC-039 | 将 tabs/close/export_table/downloads 迁移到 core 接口 | blocked | P1 | 035 | NFR-5 | [SPEC-039](SPEC-039-legacy-tools-migration.md) |
-| SPEC-040 | 交付 M2 回归套件与并行稳定性验证 | draft | P1 | 037, 038, 039 | M2-15；NFR-9 | [SPEC-040](SPEC-040-m2-regression-suite.md) |
+| SPEC-040 | 交付 M2 回归套件与并行稳定性验证 | done | P1 | 037, 038, 039 | M2-15；NFR-9 | [SPEC-040](SPEC-040-m2-regression-suite.md) |
 | SPEC-041 | 完成 M2 收尾：能力声明、CI 与文档一致性 | draft | P2 | 040 | NFR-4；NFR-8；C-01..C-07 | [SPEC-041](SPEC-041-m2-closeout.md) |
 
 ## 2. 需求覆盖表
@@ -175,8 +175,8 @@ M2（回归网先行，单链串行）
 | 036 | 是 | 是 | 是 | `--site-per-process` 为测试前置，非阻断 | done |
 | 037 | 是 | 是 | 是 | 否 | done |
 | 038 | 是 | 是 | 是 | 否（九类选择器转换范围已在 `closed_shadow.go` 列明） | done |
-| 039 | 是 | 是 | 是 | downloads 读路径字段受 M3 限制，非阻断 | draft |
-| 040 | 是 | 是 | 是 | CI 时长待观察，非阻断 | draft |
+| 039 | 是 | 是 | 是 | downloads 读路径字段受 M3 限制，非阻断 | blocked |
+| 040 | 是 | 是 | 是 | CI 时长待观察，非阻断 | done |
 | 041 | 是 | 是 | 是 | selftest 版本文件待定，非阻断 | draft |
 
 ## 5. 与需求文档的差异
@@ -190,6 +190,7 @@ M2（回归网先行，单链串行）
 
 | 日期 | 变更 |
 | :--- | :--- |
+| 2026-12-15（SPEC-040） | M2 回归套件交付并完成代码审查修复：新增 `testdata/browsersite/context.html` 与 `internal/browser/m2_e2e_test.go`，覆盖 Context 四项隔离、跨域 iframe、open/closed shadow、句柄重试、能力缺失与 2 Context+4 Page 并行事件归属；`TestM2 -race -count=20` 通过，无 Chromium 整包 skip 已验，开发机峰值 WorkingSet 约 535.8 MiB（不声称 Win7 4GB 达标）；修复共享 session 判据、Context/非 Context 独立容量与并发二次复核，console 事件补 `frameId` 并按轮次精确断言，记入 SPEC-035/SPEC-024；CI 影响待评估（未改 workflow），SPEC-039 保持 blocked、SPEC-041 仍 draft |
 | 2026-12-15 | SPEC-039 修复审查问题并调整为 blocked：`browser_tabs` 改用完整实时目标快照枚举并仅在切换/回落时附加 core Page，修复多标签漏页/驱逐与非白名单求值；切换/回落统一白名单校验与原子状态提交；`CoreClose` 通过真实 Context.Close + Engine.Close + 进程回收幂等关闭；`ObserveCore`/`InspectTarget`/`ActCore` 补实时 URL 白名单校验；`corePagesContext` 不再越权关闭引擎。`browser_downloads(list)` 仍为目录扫描兼容实现，core 数据源待 M3，本票不再标记 done。 |
 | 2026-12-15 | SPEC-038 完成 closed shadow root 定位：新增 `locator/closed_shadow.go` 的 pierce + performSearch 候选链路、`getRootNode().mode` closed 校验与目标 frame `executionContextId` 解析；page 层 open 失败后才回退 closed，并复用 SPEC-037 backend 句柄与 actionability；OOPIF/同源 iframe 与九类选择器 E2E 通过。CI `e2e-browser` required 清单加入 `TestCoreE2EClosedShadow`。 |
 | 2026-12-14 | SPEC-037 完成元素句柄生命周期：`ElementHandle` 绑定 session/frame/loader/world 与 backendNodeId/objectId，动作按 objectId 执行；导航与 Runtime context 事件按旧 state/session/context 精确失效，总超时内首次解析后最多 3 次同归属重试，能力缺失不重试及结构化来源日志落地。补齐同构目标强身份校验、iframe owner 路由、inspect/清理超时约束、OOPIF 延迟 swap 与日志边界回归；21 个 `TestHandle*`、page 全量 race、全部 Chromium 109 E2E 与双架构构建通过；CI `e2e-browser` 必跑清单加入 `TestCoreE2EDetached`。 |

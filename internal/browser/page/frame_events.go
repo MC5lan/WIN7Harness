@@ -276,6 +276,9 @@ func (p *Page) handleFrameEvent(s *frameSession, method string, raw json.RawMess
 				break
 			}
 		}
+		if detachedSession != nil {
+			p.frames.forgetSessionContextsLocked(detachedSession)
+		}
 		p.frames.mu.Unlock()
 		p.invalidateHandles("target_detached", func(h *ElementHandle) bool {
 			return h.touchesAnyState(detachedStates) || h.touchesSessionInstance(detachedSession)
@@ -338,6 +341,24 @@ func (p *Page) handleFrameEvent(s *frameSession, method string, raw json.RawMess
 				return h.touchesAnyState(oldStates)
 			})
 		}
+	case "Runtime.executionContextCreated":
+		var ev struct {
+			Context struct {
+				ID      int `json:"id"`
+				AuxData struct {
+					FrameID string `json:"frameId"`
+				} `json:"auxData"`
+			} `json:"context"`
+		}
+		if json.Unmarshal(raw, &ev) != nil || ev.Context.ID == 0 || ev.Context.AuxData.FrameID == "" {
+			return
+		}
+		p.frames.mu.Lock()
+		if p.frames.contexts == nil {
+			p.frames.contexts = make(map[frameContextKey]string)
+		}
+		p.frames.contexts[frameContextKey{session: s, id: ev.Context.ID}] = ev.Context.AuxData.FrameID
+		p.frames.mu.Unlock()
 	case "Runtime.executionContextDestroyed":
 		var ev struct {
 			ContextID int `json:"executionContextId"`
@@ -346,6 +367,7 @@ func (p *Page) handleFrameEvent(s *frameSession, method string, raw json.RawMess
 			return
 		}
 		p.frames.mu.Lock()
+		delete(p.frames.contexts, frameContextKey{session: s, id: ev.ContextID})
 		var oldStates []*frameState
 		for id, f := range p.frames.frames {
 			if f.session == s && f.world == ev.ContextID {
@@ -359,6 +381,7 @@ func (p *Page) handleFrameEvent(s *frameSession, method string, raw json.RawMess
 		})
 	case "Runtime.executionContextsCleared":
 		p.frames.mu.Lock()
+		p.frames.forgetSessionContextsLocked(s)
 		var oldStates []*frameState
 		for _, state := range p.frames.frames {
 			if state.session == s {

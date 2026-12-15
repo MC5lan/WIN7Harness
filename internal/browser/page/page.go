@@ -145,6 +145,13 @@ func (p *Page) start() {
 	go p.dispatchLoop()
 }
 
+func (p *Page) frameIDForContext(contextID int) string {
+	if p.frames == nil {
+		return p.target.ID
+	}
+	return p.frames.frameForContext(p.frames.root, contextID)
+}
+
 // handleEvent 把 CDP 事件归约为 core.Event，并维护导航/网络状态。
 func (p *Page) handleEvent(method string, raw json.RawMessage) {
 	if p.frames != nil {
@@ -158,11 +165,11 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 		p.mu.Lock()
 		url := p.url
 		p.mu.Unlock()
-		p.emit(core.Event{Type: "load", PageID: p.target.ID, URL: url})
+		p.emit(core.Event{Type: "load", PageID: p.target.ID, URL: url, Data: map[string]string{"frameId": p.frameIDForContext(0)}})
 	case "Page.domContentEventFired":
 		p.mu.Lock()
 		p.mu.Unlock()
-		p.emit(core.Event{Type: "domcontentloaded", PageID: p.target.ID, URL: p.currentURL()})
+		p.emit(core.Event{Type: "domcontentloaded", PageID: p.target.ID, URL: p.currentURL(), Data: map[string]string{"frameId": p.frameIDForContext(0)}})
 	case "Page.frameNavigated":
 		var ev struct {
 			Frame struct {
@@ -189,7 +196,11 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 					return h.FrameID == "" || h.FrameID == p.ID()
 				})
 			}
-			p.emit(core.Event{Type: "framenavigated", PageID: p.target.ID, URL: url})
+			frameID := ev.Frame.ID
+			if frameID == "" {
+				frameID = p.target.ID
+			}
+			p.emit(core.Event{Type: "framenavigated", PageID: p.target.ID, URL: url, Data: map[string]string{"targetId": p.target.ID, "frameId": frameID}})
 		}
 	case "Page.navigatedWithinDocument":
 		var ev struct {
@@ -203,8 +214,9 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 		}
 	case "Runtime.consoleAPICalled":
 		var ev struct {
-			Type string `json:"type"`
-			Args []struct {
+			Type               string `json:"type"`
+			ExecutionContextID int    `json:"executionContextId"`
+			Args               []struct {
 				Value       interface{} `json:"value"`
 				Description string      `json:"description"`
 			} `json:"args"`
@@ -226,14 +238,18 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 				Type:    "console",
 				PageID:  p.target.ID,
 				Message: line,
-				Data:    map[string]string{"level": ev.Type},
+				Data: map[string]string{
+					"level":   ev.Type,
+					"frameId": p.frameIDForContext(ev.ExecutionContextID),
+				},
 			})
 		}
 	case "Runtime.exceptionThrown":
 		var ev struct {
 			ExceptionDetails struct {
-				Text      string `json:"text"`
-				Exception struct {
+				Text               string `json:"text"`
+				ExecutionContextID int    `json:"executionContextId"`
+				Exception          struct {
 					Description string `json:"description"`
 				} `json:"exception"`
 			} `json:"exceptionDetails"`
@@ -246,7 +262,12 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 			p.mu.Lock()
 			p.consoleTail = appendConsoleTail(p.consoleTail, truncateUTF8("[pageerror] "+msg, 1000))
 			p.mu.Unlock()
-			p.emit(core.Event{Type: "pageerror", PageID: p.target.ID, Message: msg})
+			p.emit(core.Event{
+				Type:    "pageerror",
+				PageID:  p.target.ID,
+				Message: msg,
+				Data:    map[string]string{"frameId": p.frameIDForContext(ev.ExceptionDetails.ExecutionContextID)},
+			})
 		}
 	case "Page.javascriptDialogOpening":
 		var ev struct {

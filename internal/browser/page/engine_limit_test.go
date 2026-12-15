@@ -209,6 +209,154 @@ func TestEngineEvictedPageCanBeAttachedExplicitly(t *testing.T) {
 	}
 }
 
+// M2：共享 browser session 的 ContextTransport 使用独立 Context 配额，
+// 不受旧 page 级直连的 3 页上限限制，也不会被 active 外部页面挤占名额。
+func TestEngineContextTransportPageLimitFollowsContextConfig(t *testing.T) {
+	tr := newCtxTransport()
+	tr.mu.Lock()
+	external := tr.newTargetLocked("about:blank", "")
+	tr.mu.Unlock()
+	e := newCtxEngine(core.EngineOptions{MaxContexts: 2, MaxPagesPerContext: 2}, tr)
+	t.Cleanup(func() { _ = e.Close(context.Background()) })
+	ctx := context.Background()
+	active, err := e.AttachPage(ctx, external.ID)
+	if err != nil {
+		t.Fatalf("AttachPage external: %v", err)
+	}
+	e.SetActiveTarget(active.ID())
+	for ci := 0; ci < 2; ci++ {
+		c, err := e.NewContext(ctx, core.ContextOptions{Isolated: true})
+		if err != nil {
+			t.Fatalf("NewContext %d: %v", ci, err)
+		}
+		for pi := 0; pi < 2; pi++ {
+			if _, err := c.NewPage(ctx, core.PageOptions{}); err != nil {
+				t.Fatalf("context %d NewPage %d: %v", ci, pi, err)
+			}
+		}
+	}
+	if got := len(e.Pages()); got != 5 {
+		t.Fatalf("active 外部页 + 2×2 Context 页面数=%d，期望 5", got)
+	}
+}
+
+// 共享 session 时非 Context 页面沿用 3 页 LRU，与 Context owned 配额分开计算。
+func TestEngineContextQuotaSeparatesNonContextPages(t *testing.T) {
+	tr := newCtxTransport()
+	e := newCtxEngine(core.EngineOptions{MaxContexts: 2, MaxPagesPerContext: 2}, tr)
+	t.Cleanup(func() { _ = e.Close(context.Background()) })
+	ctx := context.Background()
+	for ci := 0; ci < 2; ci++ {
+		c, err := e.NewContext(ctx, core.ContextOptions{Isolated: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for pi := 0; pi < 2; pi++ {
+			if _, err := c.NewPage(ctx, core.PageOptions{}); err != nil {
+				t.Fatalf("context page: %v", err)
+			}
+		}
+	}
+	ids := []string{"ext-1", "ext-2", "ext-3", "ext-4"}
+	tr.mu.Lock()
+	for _, id := range ids {
+		tr.targets[id] = Target{ID: id, Type: "page", URL: "http://example.test/" + id, WSUrl: "ws://" + id}
+	}
+	tr.mu.Unlock()
+	for i, id := range ids {
+		if _, err := e.AttachPage(ctx, id); err != nil {
+			t.Fatalf("attach %s: %v", id, err)
+		}
+		if i < 3 {
+			setLastUsed(t, e, id, int64(i+1))
+		}
+	}
+	if got := len(e.Pages()); got != 7 {
+		t.Fatalf("4 owned + 3 非 Context 页面数=%d，期望 7", got)
+	}
+	if _, ok := e.PageByID(ids[0]); ok {
+		t.Fatalf("非 Context 第 4 页接入后应淘汰最久未用的 %s", ids[0])
+	}
+}
+
+type blockingCtxTransport struct {
+	*ctxTransport
+	block   int32
+	entered chan struct{}
+	release chan struct{}
+}
+
+// 该假传输实现 ContextTransport 但每页独立 Dial，必须继续受旧 3 页总上限约束。
+func (t *blockingCtxTransport) SharedBrowserSession() bool { return false }
+
+func (t *blockingCtxTransport) Dial(ctx context.Context, ws string) (Conn, error) {
+	if atomic.LoadInt32(&t.block) == 1 {
+		t.entered <- struct{}{}
+		<-t.release
+	}
+	return t.ctxTransport.Dial(ctx, ws)
+}
+
+// 并发建连在第二次容量复核时若已满且无 victim，必须拒绝而不是突破上限。
+func TestEngineRejectsConcurrentOverflowAfterDial(t *testing.T) {
+	base := newCtxTransport()
+	tr := &blockingCtxTransport{ctxTransport: base, entered: make(chan struct{}, 2), release: make(chan struct{})}
+	base.mu.Lock()
+	external := base.newTargetLocked("about:blank", "")
+	base.mu.Unlock()
+	e := newCtxEngine(core.EngineOptions{MaxContexts: 2, MaxPagesPerContext: 2}, tr)
+	t.Cleanup(func() { _ = e.Close(context.Background()) })
+	ctx := context.Background()
+	active, err := e.AttachPage(ctx, external.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.SetActiveTarget(active.ID())
+	c1, err := e.NewContext(ctx, core.ContextOptions{Isolated: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c2, err := e.NewContext(ctx, core.ContextOptions{Isolated: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c1.NewPage(ctx, core.PageOptions{}); err != nil {
+		t.Fatal(err)
+	}
+
+	atomic.StoreInt32(&tr.block, 1)
+	errCh := make(chan error, 2)
+	go func() {
+		_, err := c1.NewPage(ctx, core.PageOptions{})
+		errCh <- err
+	}()
+	go func() {
+		_, err := c2.NewPage(ctx, core.PageOptions{})
+		errCh <- err
+	}()
+	<-tr.entered
+	<-tr.entered
+	close(tr.release)
+	errs := []error{<-errCh, <-errCh}
+	var okCount, unsupportedCount int
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			okCount++
+		case core.IsCode(err, core.CodeUnsupported):
+			unsupportedCount++
+		default:
+			t.Fatalf("并发 NewPage 返回意外错误：%v", err)
+		}
+	}
+	if okCount != 1 || unsupportedCount != 1 {
+		t.Fatalf("并发 NewPage 结果成功=%d unsupported=%d，期望各 1", okCount, unsupportedCount)
+	}
+	if got := len(e.Pages()); got != 3 {
+		t.Fatalf("并发超限复核后页面数=%d，期望 3", got)
+	}
+}
+
 // setLastUsed 固定页面的 LRU 时间戳，让淘汰断言不依赖时钟精度。
 func setLastUsed(t *testing.T, e *Engine, id string, nanos int64) {
 	t.Helper()
