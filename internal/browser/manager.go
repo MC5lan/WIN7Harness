@@ -598,6 +598,15 @@ func (m *Manager) InspectTarget(ctx context.Context, cfg core.BrowserConfig, req
 	if err != nil {
 		return ElementInfo{}, false, err
 	}
+	var curURL string
+	if err := conn.Eval(ctx, "location.href", &curURL); err == nil {
+		curURL = strings.TrimSpace(curURL)
+		if curURL != "" && curURL != "about:blank" {
+			if _, err := CheckURL(curURL, cfg.AllowedHosts); err != nil {
+				return ElementInfo{}, false, fmt.Errorf("当前页面不在白名单内（%s）: %w", curURL, err)
+			}
+		}
+	}
 
 	act := strings.ToLower(strings.TrimSpace(req.Action))
 	switch act {
