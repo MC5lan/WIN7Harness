@@ -371,6 +371,8 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("sessionArchive", b.archiveSession)
 	_ = b.w.Bind("sessionRename", b.renameSession)
 	_ = b.w.Bind("sessionDelete", b.deleteSession)
+	_ = b.w.Bind("sessionIsolate", b.isolateSession)
+	_ = b.w.Bind("sessionUnisolate", b.unisolateSession)
 	_ = b.w.Bind("sessionRestoreAll", b.restoreAllArchived)
 	_ = b.w.Bind("sessionExport", b.exportSession)
 	_ = b.w.Bind("sessionGroup", b.sessionGroup)
@@ -409,6 +411,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("pluginEnablePreview", b.pluginEnablePreview)
 	_ = b.w.Bind("pluginInstallLocal", b.installPluginLocal)
 	_ = b.w.Bind("pluginToggle", b.togglePlugin)
+	_ = b.w.Bind("pluginCapabilityToggle", b.togglePluginCapability)
 	_ = b.w.Bind("pluginUninstall", b.uninstallPlugin)
 	_ = b.w.Bind("pluginRollback", b.rollbackPlugin)
 	_ = b.w.Bind("pluginReloadAfterUpgrade", b.reloadAfterPluginUpgrade)
@@ -584,7 +587,11 @@ func (b *Backend) startEngine(rec *sessionRecord) error {
 		b.note = "尚未配置模型端点和 API Key。请先在设置里配置并保存，保存后会自动生效。"
 		return nil
 	}
-	e, used, warn, err := bootstrap.NewEngineFor(b.cfg, p, model, b.workDir, bootstrap.Options{
+	engineDir := b.workDir
+	if rec != nil && strings.TrimSpace(rec.IsolatedWorkDir) != "" {
+		engineDir = rec.IsolatedWorkDir
+	}
+	e, used, warn, err := bootstrap.NewEngineFor(b.cfg, p, model, engineDir, bootstrap.Options{
 		Emit:        func(ev agent.Event) { b.emitFor(sid, ev) },
 		Confirm:     b.confirm,
 		ConfirmDiff: b.confirmDiff,
@@ -936,13 +943,15 @@ func (b *Backend) sessionsView() []map[string]interface{} {
 	out := make([]map[string]interface{}, 0, len(records))
 	for _, rec := range records {
 		out = append(out, map[string]interface{}{
-			"id":       rec.ID,
-			"title":    rec.Title,
-			"group":    rec.Group,
-			"archived": rec.Archived,
-			"empty":    len(rec.Messages) == 0,
-			"running":  b.sessionRunning(rec.ID),
-			"updated":  rec.Updated.Format(time.RFC3339),
+			"id":           rec.ID,
+			"title":        rec.Title,
+			"group":        rec.Group,
+			"archived":     rec.Archived,
+			"empty":        len(rec.Messages) == 0,
+			"running":      b.sessionRunning(rec.ID),
+			"isolated":     strings.TrimSpace(rec.IsolatedWorkDir) != "",
+			"isolated_dir": rec.IsolatedWorkDir,
+			"updated":      rec.Updated.Format(time.RFC3339),
 		})
 	}
 	return out
