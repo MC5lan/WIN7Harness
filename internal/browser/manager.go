@@ -2,7 +2,6 @@ package browser
 
 import (
 	"context"
-	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1223,90 +1222,14 @@ func (m *Manager) ExportTablesCSV(ctx context.Context, cfg core.BrowserConfig, o
 	if err != nil {
 		return 0, nil, err
 	}
-	if obs.Snapshot == nil || len(obs.Snapshot.Tables) == 0 {
+	if obs.Snapshot == nil {
 		return 0, nil, errors.New("当前页面未识别到可导出的表格")
 	}
-	tables := obs.Snapshot.Tables
-	var chosen TableData
-	if tableIndex > 0 {
-		if tableIndex > len(tables) {
-			return 0, nil, fmt.Errorf("表格序号 %d 超出范围（当前页面共 %d 张表）", tableIndex, len(tables))
-		}
-		chosen = tables[tableIndex-1]
-	} else {
-		best := 0
-		for i := 1; i < len(tables); i++ {
-			if len(tables[i].Rows) > len(tables[best].Rows) {
-				best = i
-			}
-		}
-		chosen = tables[best]
-	}
-
-	cols := len(chosen.Headers)
-	for _, r := range chosen.Rows {
-		if len(r) > cols {
-			cols = len(r)
-		}
-	}
-	if cols == 0 {
-		return 0, nil, errors.New("目标表格没有列数据")
-	}
-	headers := make([]string, cols)
-	for i := 0; i < cols; i++ {
-		if i < len(chosen.Headers) && strings.TrimSpace(chosen.Headers[i]) != "" {
-			headers[i] = strings.TrimSpace(chosen.Headers[i])
-		} else {
-			headers[i] = fmt.Sprintf("列%d", i+1)
-		}
-	}
-
-	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
-		return 0, nil, err
-	}
-	fileExists := false
-	if st, serr := os.Stat(outPath); serr == nil && st.Size() > 0 {
-		fileExists = true
-	}
-
-	var f *os.File
-	if appendMode && fileExists {
-		f, err = os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	} else {
-		f, err = os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	}
+	chosen, err := selectExportTable(obs.Snapshot.Tables, tableIndex)
 	if err != nil {
 		return 0, nil, err
 	}
-	defer f.Close()
-
-	if !(appendMode && fileExists) {
-		if _, err := f.Write([]byte{0xEF, 0xBB, 0xBF}); err != nil {
-			return 0, nil, err
-		}
-	}
-	cw := csv.NewWriter(f)
-	if !(appendMode && fileExists) {
-		if err := cw.Write(headers); err != nil {
-			return 0, nil, err
-		}
-	}
-	written := 0
-	for _, r := range chosen.Rows {
-		row := make([]string, cols)
-		for i := 0; i < cols && i < len(r); i++ {
-			row[i] = strings.TrimSpace(r[i])
-		}
-		if err := cw.Write(row); err != nil {
-			return written, headers, err
-		}
-		written++
-	}
-	cw.Flush()
-	if err := cw.Error(); err != nil {
-		return written, headers, err
-	}
-	return written, headers, nil
+	return writeTableCSV(outPath, chosen, appendMode)
 }
 
 // DownloadItem 描述浏览器受控下载目录中的文件。
@@ -1318,57 +1241,12 @@ type DownloadItem struct {
 
 // ListDownloads 列出受控下载目录中的已完成文件（排除临时未完成文件）。
 func (m *Manager) ListDownloads() ([]DownloadItem, error) {
-	dir := DownloadsDir()
-	ents, err := os.ReadDir(dir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	var out []DownloadItem
-	for _, e := range ents {
-		if e.IsDir() {
-			continue
-		}
-		n := e.Name()
-		low := strings.ToLower(n)
-		if strings.HasSuffix(low, ".crdownload") || strings.HasSuffix(low, ".tmp") {
-			continue
-		}
-		info, ierr := e.Info()
-		if ierr != nil {
-			continue
-		}
-		out = append(out, DownloadItem{Name: n, Size: info.Size(), ModTime: info.ModTime()})
-	}
-	return out, nil
+	return listDownloads()
 }
 
 // CopyDownloadTo 把受控下载目录中的指定文件复制到工作区目标路径。
 func (m *Manager) CopyDownloadTo(fileName, destPath string) (int64, error) {
-	base := filepath.Base(strings.TrimSpace(fileName))
-	if base == "" || base == "." || base == ".." {
-		return 0, errors.New("下载文件名无效")
-	}
-	src := filepath.Join(DownloadsDir(), base)
-	in, err := os.Open(src)
-	if err != nil {
-		return 0, fmt.Errorf("打开下载文件失败: %w", err)
-	}
-	defer in.Close()
-	if err := os.MkdirAll(filepath.Dir(destPath), 0o755); err != nil {
-		return 0, err
-	}
-	out, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return 0, err
-	}
-	n, cerr := io.Copy(out, in)
-	if closeErr := out.Close(); closeErr != nil && cerr == nil {
-		cerr = closeErr
-	}
-	return n, cerr
+	return copyDownloadTo(fileName, destPath)
 }
 
 func extractHost(rawURL string) string {

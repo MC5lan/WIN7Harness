@@ -1,6 +1,6 @@
 # 浏览器核心 Spec 索引 / Browser Core Spec Index
 
-状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）；SPEC-028 仍为 draft（2026-12-13 已拆分：AC-1 的 30 fixture 与 AC-4 旧工具回归已由 SPEC-033 承接并完成，SPEC-028 对应 AC 已勾选；AC-2 flake 与 AC-3 P95 基线延至传输层定稿后重测）；M2 已拆票（SPEC-033、SPEC-034、SPEC-035、SPEC-036、SPEC-037 done，SPEC-038…041 draft）；M3–M7 待拆解**
+状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）；SPEC-028 仍为 draft（2026-12-13 已拆分：AC-1 的 30 fixture 与 AC-4 旧工具回归已由 SPEC-033 承接并完成，SPEC-028 对应 AC 已勾选；AC-2 flake 与 AC-3 P95 基线延至传输层定稿后重测）；M2 已拆票（SPEC-033、SPEC-034、SPEC-035、SPEC-036、SPEC-037、SPEC-039 done，SPEC-038、SPEC-040、SPEC-041 draft）；M3–M7 待拆解**
 需求来源：[../browser-core-requirements.md](../browser-core-requirements.md)
 实施路径：[../browser-core-implementation-path.md](../browser-core-implementation-path.md)
 决策记录：[../browser-core-decisions.md](../browser-core-decisions.md)
@@ -33,7 +33,7 @@
 | SPEC-036 | 支持 frame tree、OOPIF 纳管与每 frame isolated world | done | P1 | 035 | FR-2.2（M2-06/07）、FR-2.3（M2-08/09） | [SPEC-036](SPEC-036-frame-tree-oopif-isolated-world.md) |
 | SPEC-037 | 管理元素句柄生命周期并在失效后重试 | done | P1 | 036 | FR-2.3（M2-12/13） | [SPEC-037](SPEC-037-element-handle-lifecycle.md) |
 | SPEC-038 | 支持 closed shadow root 内元素定位 | draft | P1 | 036, 037 | FR-2.4（M2-11） | [SPEC-038](SPEC-038-closed-shadow-root.md) |
-| SPEC-039 | 将 tabs/close/export_table/downloads 迁移到 core 接口 | draft | P1 | 035 | NFR-5 | [SPEC-039](SPEC-039-legacy-tools-migration.md) |
+| SPEC-039 | 将 tabs/close/export_table/downloads 迁移到 core 接口 | done | P1 | 035 | NFR-5 | [SPEC-039](SPEC-039-legacy-tools-migration.md) |
 | SPEC-040 | 交付 M2 回归套件与并行稳定性验证 | draft | P1 | 037, 038, 039 | M2-15；NFR-9 | [SPEC-040](SPEC-040-m2-regression-suite.md) |
 | SPEC-041 | 完成 M2 收尾：能力声明、CI 与文档一致性 | draft | P2 | 040 | NFR-4；NFR-8；C-01..C-07 | [SPEC-041](SPEC-041-m2-closeout.md) |
 
@@ -85,7 +85,7 @@
 | NFR-2 flake < 1% | SPEC-028 | 覆盖（延后重测） |
 | NFR-3 Win7 兼容 | SPEC-019（release gate） | 部分覆盖；M0–M7 全量待 M2+ |
 | NFR-4 amd64/386 构建 | SPEC-015/018/028、SPEC-041 | 覆盖 |
-| NFR-5 旧工具不退化 | SPEC-026、SPEC-028、SPEC-033、SPEC-039 | 覆盖 |
+| NFR-5 旧工具不退化 | SPEC-026、SPEC-028、SPEC-033、SPEC-039 | 覆盖（SPEC-039 已迁移） |
 | NFR-6 无明文密钥 | SPEC-027（DOM 摘要脱敏） | 部分覆盖；HAR 脱敏待 M4 |
 | NFR-7 上传下载白名单 | — | **延期到 M3** |
 | NFR-8 结构化日志 | SPEC-020（Observer）、SPEC-027、SPEC-034、SPEC-036、SPEC-037 | 覆盖 |
@@ -190,6 +190,7 @@ M2（回归网先行，单链串行）
 
 | 日期 | 变更 |
 | :--- | :--- |
+| 2026-12-15 | SPEC-039 完成旧工具迁移：`browser_tabs/close/export_table/downloads` 切到 core `Context`/`Page` 兼容适配器；新增 `CoreTools`（不向旧 Manager 增方法/字段）、Context 页面采纳视图与页面关闭 helper；tabs 列表/切换/关闭与 `Context.Pages()` 一致，close 走 `Context.Close()` 且重复幂等，CSV 与下载输出保持旧格式；Chromium 109 全套测试、tools 全量、page race、vet 与 amd64/386 构建通过。 |
 | 2026-12-14 | SPEC-037 完成元素句柄生命周期：`ElementHandle` 绑定 session/frame/loader/world 与 backendNodeId/objectId，动作按 objectId 执行；导航与 Runtime context 事件按旧 state/session/context 精确失效，总超时内首次解析后最多 3 次同归属重试，能力缺失不重试及结构化来源日志落地。补齐同构目标强身份校验、iframe owner 路由、inspect/清理超时约束、OOPIF 延迟 swap 与日志边界回归；21 个 `TestHandle*`、page 全量 race、全部 Chromium 109 E2E 与双架构构建通过；CI `e2e-browser` 必跑清单加入 `TestCoreE2EDetached`。 |
 | 2026-12-14 | SPEC-036 完成 frame 树、OOPIF 扁平子会话、每 frame `w7h` isolated world，以及按 loader 归并和限量回放。Chromium 109 验证同源和跨域 iframe 的定位、填表、提交与重新导航。Windows E2E 增加 `TestCoreE2EOOPIF` 必跑校验。 |
 | 2026-12-14 | SPEC-035 完成隔离 BrowserContext：`Target.createBrowserContext` / `getBrowserContexts` / `disposeBrowserContext` 封装、默认持久 Context 独立包装、Page 归属与关闭失效、4/8/10 分钟资源上限与空闲回收、M5 字段显式 `unsupported_capability`；6 个 Context 测试与 4 个 Target CDP 测试、page/core race、全 browser race、双架构构建通过。CI 在 Linux 单测 job 增加 AC-8 的 `-race` 步骤。 |

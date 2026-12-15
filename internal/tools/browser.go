@@ -321,7 +321,7 @@ func runBrowserTabs(ctx *Context, args map[string]interface{}) (Result, error) {
 		action = "list"
 	}
 	target := strings.TrimSpace(Get(args, "target"))
-	out, err := browser.Default().Tabs(baseContext(ctx), currentBrowserCfg(), action, target)
+	out, err := browser.CoreBrowserTools().Tabs(baseContext(ctx), currentBrowserCfg(), action, target)
 	if err != nil {
 		return Result{}, err
 	}
@@ -329,7 +329,9 @@ func runBrowserTabs(ctx *Context, args map[string]interface{}) (Result, error) {
 }
 
 func runBrowserClose(ctx *Context, args map[string]interface{}) (Result, error) {
-	browser.Default().CloseAutomation()
+	if err := browser.CoreBrowserTools().Close(baseContext(ctx)); err != nil {
+		return Result{}, err
+	}
 	return Result{Output: "已关闭后台自动化浏览器进程（登录态已保留）。", Title: "浏览器已关闭"}, nil
 }
 
@@ -353,7 +355,7 @@ func runBrowserExportTable(ctx *Context, args map[string]interface{}) (Result, e
 	if ctx != nil && ctx.Progress != nil {
 		ctx.Progress("导出网页表格到 " + filepath.Base(p))
 	}
-	rows, headers, err := browser.Default().ExportTablesCSV(baseContext(ctx), currentBrowserCfg(), p, tableIdx, appendMode)
+	rows, headers, err := browser.CoreBrowserTools().ExportTablesCSV(baseContext(ctx), currentBrowserCfg(), p, tableIdx, appendMode)
 	if err != nil {
 		return Result{}, err
 	}
@@ -371,7 +373,7 @@ func runBrowserDownloads(ctx *Context, args map[string]interface{}) (Result, err
 	}
 	switch act {
 	case "list":
-		items, err := browser.Default().ListDownloads()
+		items, err := browser.CoreBrowserTools().ListDownloads()
 		if err != nil {
 			return Result{}, err
 		}
@@ -400,7 +402,7 @@ func runBrowserDownloads(ctx *Context, args map[string]interface{}) (Result, err
 		if err := guardEscapes(ctx, p, "写入"); err != nil {
 			return Result{}, err
 		}
-		n, err := browser.Default().CopyDownloadTo(file, p)
+		n, err := browser.CoreBrowserTools().CopyDownloadTo(file, p)
 		if err != nil {
 			return Result{}, err
 		}

@@ -320,6 +320,33 @@ func (e *Engine) AttachPage(ctx context.Context, targetID string) (core.Page, er
 	return e.dialAndRegister(ctx, *chosen, "", false)
 }
 
+// ClosePage 关闭指定页面 target，并立即从引擎注册表摘除。
+//
+// 兼容适配层（SPEC-039）用它实现 browser_tabs{action:"close"}：
+// 即使页面不是 Context.NewPage 创建的 owned 页面，也按工具语义关闭 target。
+func (e *Engine) ClosePage(ctx context.Context, id string) error {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return core.NewNotVisible("close_page", "", "缺少页面 id")
+	}
+	if err := e.tr.CloseTarget(ctx, id); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	p := e.pages[id]
+	if p != nil {
+		delete(e.pages, id)
+	}
+	if e.activeID == id {
+		e.activeID = ""
+	}
+	e.mu.Unlock()
+	if p != nil {
+		p.markClosed("已关闭")
+	}
+	return nil
+}
+
 // SetActiveTarget 标记 Manager 当前活动页面：该页面不会被 LRU 淘汰。
 func (e *Engine) SetActiveTarget(id string) {
 	e.mu.Lock()
@@ -666,6 +693,31 @@ func (c *Context) Pages() []core.Page {
 	c.mu.Unlock()
 	c.touch()
 	return out
+}
+
+// AdoptPage 将一个已由同一 Engine 纳管的页面加入此 Context 的 Pages() 视图。
+//
+// 仅用于兼容适配层（SPEC-039）：不改变页面的 owned 归属，页面关闭或被
+// Engine 摘除后会由 Pages() 自动过滤。Context 已关闭时返回 false。
+func (c *Context) AdoptPage(p core.Page) bool {
+	pg, ok := p.(*Page)
+	if !ok || pg == nil || pg.engine != c.engine {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || pg.isClosed() {
+		return false
+	}
+	for _, existing := range c.pages {
+		if existing == p {
+			c.touch()
+			return true
+		}
+	}
+	c.pages = append(c.pages, p)
+	c.touch()
+	return true
 }
 
 // Options 返回创建时的选项（原样返回调用方传入值）。
