@@ -31,7 +31,13 @@
 - **WASM MCP 回归**：新增 Rust WASI echo MCP 测试模块（源码与预编译 wasm 入库），`TestMCPServerOverWASM` 覆盖 `initialize`/`tools/list`/`tools/call`；Win7 amd64/386 已跑通 hello WASI 与 MCP 模块。
 - **官方索引镜像回退**：官方默认源网络失败时自动尝试 Gitee 镜像；签名仍用同一把官方公钥校验。私有源不会自动外发。
 - **HTTP 白名单与能力确认**：清单新增可选 `mcp.http_hosts`；`net.http` 只在该白名单存在时开放。安装预览会列出 WASM 能力并要求勾选确认，启用确认弹窗重复展示能力与 HTTP 白名单。
-- **显式能力函数**：`harness.log` / `harness.read_file` / `harness.write_file` / `harness.http_get`；默认拒绝，读写需显式开启且限制在工作区内（解析符号链接/junction），HTTP 需开启并配置域名白名单。清单 `fs.read`/`fs.write` 映射到文件能力，`net.http` 暂不自动开放。新增 Rust 能力测试模块与 `TestCapabilityHostFunctions`（含路径穿越与域名白名单拒绝），Win7 amd64/386 实测。燃料上限和权限 UI 仍未做。
+- **显式能力函数**：`harness.log` / `harness.read_file` / `harness.write_file` / `harness.http_get`；默认拒绝，读写需显式开启且限制在工作区内（解析符号链接/junction），HTTP 需开启并配置域名白名单。清单 `fs.read`/`fs.write` 映射到文件能力，`net.http` 暂不自动开放。新增 Rust 能力测试模块与 `TestCapabilityHostFunctions`（含路径穿越与域名白名单拒绝），Win7 amd64/386 实测。
+- **能力授予与调用预算**：扩展页可对已装 WASM 插件逐项授予/撤销 `fs.read` / `fs.write` / `net.http`，撤销记录写入 `disabled_caps`，宿主启动参数同步收敛；`--wasm-host` 新增 `--max-host-calls`（默认 10000），能力宿主函数超出预算统一返回 `-6`，`harness.log` 不计入。wazero v1.6 没有指令级 fuel API，纯计算仍由墙钟超时终止。
+
+### 办公文档
+
+- **旧版 Excel `.xls` 读取**：新增 BIFF8 解析（OLE 复合文档复用 excelize 已带入的 `mscfb` 依赖），支持共享字符串（含 CONTINUE 跨段）、LABELSST/LABEL/NUMBER/RK/MULRK/BOOLERR/FORMULA 缓存值与 STRING；`datatable`、`read_file`、`excel_sheet`、资料库与附件导入均可读，加密文件和 BIFF5 给出明确错误。
+- **PDF 文本层提取**：新增零依赖 PDF 读取（间接对象、对象流、Flate/ASCIIHex、PNG 预测器、页面树资源继承、WinAnsi 与 ToUnicode CMap），`read_file`、资料库与附件可提取 PDF 文本；加密 PDF 与扫描件（需要 OCR）明确不支持。
 
 ### 模型与端点兼容
 
@@ -55,6 +61,7 @@
 
 - **切换会话不再移动侧栏位置**：切换前落盘只保存内容、不刷新 `Updated`，来回切换不会把未手动排序的会话顶到“最新在前”的位置。
 - **会话拖动排序**：侧栏会话支持拖动调整组内顺序，顺序持久化到本机 `session-order.json`；新会话仍按“最新在前”置顶，归档或换组不会串位。
+- **会话隔离工作区**：会话右键可创建独立 git worktree（主仓库同级 `.w7h-worktrees`，分支 `w7h/<会话>`），该会话的引擎只在隔离目录里读写，并行会话不再互相覆盖；隔离标记、打开目录、移除（未提交改动默认拒绝，可强制删除）与删除会话前的保护一并接入。
 
 ## [3.7.0] - 2026-12-07
 
