@@ -130,9 +130,10 @@ const TOOL_SETTINGS={
 };
 // 旧入口名 → 合并后的页面；openSettingsTab / showView 仍接受旧名字。
 const SETTINGS_ALIASES={auto:'perm',research:'knowledge',compare:'sessions',budget:'usage',notices:'network',tools:'diagnostics'};
-const SETTINGS_TITLES={model:'模型与端点',look:'外观与交互'};
+const SETTINGS_TITLES={model:'模型与端点',prefs:'模式与偏好',look:'外观与交互'};
 const SETTINGS_SUBS={
-  model:'多个端点、API Key、模型与生成参数',
+  model:'多个端点、API Key 与模型接入',
+  prefs:'温度、思考强度、全局指令与运行模式预设',
   look:'主题、字号与交互偏好'
 };
 // 主题注册表：主力双主题（Studio Light / Studio Dark）；后续新增主题只需追加条目。
@@ -2090,7 +2091,8 @@ async function pickCA(){try{const p=await window.browseCA();if(p&&$('s_tlsca')){
 function captureSettings(){
  if(!appSettings)appSettings={};
  switch(SETTINGS_ALIASES[settingsTab]||settingsTab){
-  case 'model': appSettings.provider_id=gv('s_provider',appSettings.provider_id||'');appSettings.base_url=gv('s_base',appSettings.base_url||'');appSettings.model=gv('s_model',appSettings.model||'');appSettings.work_dir=gv('s_workdir',appSettings.work_dir||'');appSettings.api_key=gv('s_key','');appSettings.no_auth=gc('s_noauth');appSettings.temperature=nm('s_temp',appSettings.temperature||0);appSettings.max_tokens=ni('s_maxtok',appSettings.max_tokens||0);appSettings.context_window=ni('s_ctx',appSettings.context_window||0);appSettings.tool_profile=gv('s_toolprofile',appSettings.tool_profile||'auto');appSettings.prompt_cache=gv('s_promptcache',appSettings.prompt_cache||'auto');appSettings.reasoning_effort=gv('s_effort',appSettings.reasoning_effort||'auto');appSettings.system_prompt=gv('s_sysprompt',appSettings.system_prompt||'');appSettings.max_tool_rounds=ni('s_maxrounds',appSettings.max_tool_rounds||0);appSettings.param_mode=gv('s_parammode',appSettings.param_mode||'');break;
+  case 'model': appSettings.provider_id=gv('s_provider',appSettings.provider_id||'');appSettings.base_url=gv('s_base',appSettings.base_url||'');appSettings.model=gv('s_model',appSettings.model||'');appSettings.work_dir=gv('s_workdir',appSettings.work_dir||'');appSettings.api_key=gv('s_key','');appSettings.no_auth=gc('s_noauth');break;
+  case 'prefs': appSettings.temperature=nm('s_temp',appSettings.temperature||0);appSettings.max_tokens=ni('s_maxtok',appSettings.max_tokens||0);appSettings.context_window=ni('s_ctx',appSettings.context_window||0);appSettings.tool_profile=gv('s_toolprofile',appSettings.tool_profile||'auto');appSettings.prompt_cache=gv('s_promptcache',appSettings.prompt_cache||'auto');appSettings.reasoning_effort=gv('s_effort',appSettings.reasoning_effort||'auto');appSettings.system_prompt=gv('s_sysprompt',appSettings.system_prompt||'');appSettings.max_tool_rounds=ni('s_maxrounds',appSettings.max_tool_rounds||0);appSettings.param_mode=gv('s_parammode',appSettings.param_mode||'');break;
   case 'look': appSettings.theme=gv('s_theme',appSettings.theme||'light');appSettings.font_scale=ni('s_fontscale',appSettings.font_scale||100);appSettings.send_on_enter=gc('s_sendenter');appSettings.show_thinking=gc('s_think');appSettings.show_inspector=gc('s_insp',appSettings.show_inspector);appSettings.cost_board=gc('s_costboard');appSettings.low_memory=gc('s_lowmem');appSettings.reasoning_on=gc('s_reasoning');appSettings.no_fold_tools=gc('s_nofold',appSettings.no_fold_tools);appSettings.vm_mode=gc('s_vmmode');appSettings.disable_gpu=gc('s_disablegpu');appSettings.diff_preview=gv('s_diff',appSettings.diff_preview||'large');break;
   case 'perm': appSettings.perm_mode=gv('s_permmode',appSettings.perm_mode||'ask');appSettings.auto_approve=gc('s_autoapprove');appSettings.sandbox_mode=gv('s_sandbox',appSettings.sandbox_mode||'restricted');appSettings.perm_rules=gv('s_permrules',appSettings.perm_rules||'');appSettings.perm_dirs=gv('s_permdirs',appSettings.perm_dirs||'');appSettings.trusted_unc=gv('s_trustedunc',appSettings.trusted_unc||'');appSettings.verify_mode=gv('s_verify',appSettings.verify_mode||'auto');appSettings.max_sub_tasks=ni('s_maxtasks',appSettings.max_sub_tasks||3);break;
   case 'network': appSettings.proxy_mode=gv('s_proxymode',appSettings.proxy_mode||'system');appSettings.proxy_url=gv('s_proxyurl',appSettings.proxy_url||'');appSettings.tls_extra_ca=gv('s_tlsca',appSettings.tls_extra_ca||'');appSettings.tls_insecure=gc('s_tlsinsecure');appSettings.offline_mode=gc('s_offline');appSettings.web_fetch_allow_intranet=gc('s_webfetch_intra');appSettings.timeout_sec=ni('s_timeout',appSettings.timeout_sec||0);appSettings.remote_enabled=gc('s_remote');appSettings.remote_port=ni('s_remoteport',appSettings.remote_port||8765);appSettings.remote_lan=gv('s_remotelan','0')==='1';appSettings.remote_https=gc('s_remotehttps');appSettings.remote_approval=gc('s_remoteapproval');break;
@@ -2147,7 +2149,6 @@ async function selectParamMode(id){
 }
 function settingsModelHTML(){
   const p=appSettings||{};
-  const modeNow=paramModeOf(p);
   // 表单显示的是“正在编辑的端点”（可能是非活动端点），而不是始终显示活动端点。
   // s_provider 里的旧值可能指向已删除的端点，必须校验后再用。
   const selVal=($('s_provider')&&$('s_provider').value)||'';
@@ -2169,13 +2170,17 @@ function settingsModelHTML(){
     setBlockRowHTML('模型 ID',`<div class="model-picker"><div class="srow"><input id="s_model" value="${esc(curProv.model)}" placeholder="模型 ID（可直接手输）" class="flex1" data-oninput="modelInputChanged()"><button data-onclick="refreshModelsUI()">拉取模型</button></div><div class="srow mt10"><input id="s_modelFilter" type="search" autocomplete="off" placeholder="过滤模型…" data-oninput="filterModelsUI()" class="flex1"><select id="s_modelList" title="已获取的模型：选择即填入上方模型 ID" data-onchange="settingsModelSelected()"></select></div><div id="s_modelCatalog" class="help mt10"></div></div>`,'可从端点的 /models 拉取列表；下拉选择会填入上方模型 ID，仍可手输自定义 ID。'),
     setRowHTML('默认工作目录',`<div class="srow"><input id="s_workdir" value="${esc(p.work_dir)}" placeholder="C:\\Users\\me\\project" class="flex1"><button data-onclick="pickWorkDir()">选择</button></div>`,'新会话 / Agent 的默认工作区；会同步到当前分组。')
   ]);
-  const generation=setGroupHTML('生成偏好与指令',[
+  return providers+endpoint;
+}
+function settingsPrefsHTML(){
+  const p=appSettings||{};
+  const modeNow=paramModeOf(p);
+  return setGroupHTML('生成偏好与指令',[
     setRowHTML('创造力（温度）',`<select id="s_temp">${presetOpts([[0,'0.0 · 稳定精确'],[0.2,'0.2 · 很稳健'],[0.3,'0.3 · 稳健'],[0.5,'0.5 · 平衡'],[0.7,'0.7 · 稍微灵活'],[1,'1.0 · 发散'],[1.3,'1.3 · 很有创意'],[1.5,'1.5 · 高创意'],[2,'2.0 · 最大发散']],p.temperature)}</select>`,'越低越稳定，越高越发散；不确定就选 0.5–0.7。'),
     setRowHTML('思考强度',`<select id="s_effort">${selOpts([['auto','自动'],['low','低'],['medium','中'],['high','高']],p.reasoning_effort||'auto')}</select>`,'与输入框运行胶囊联动；这里设置的是默认值。'),
     setBlockRowHTML('用户全局指令',`<textarea id="s_sysprompt" placeholder="回答用中文，先给结论，不要寒暄…">${esc(p.system_prompt)}</textarea>`),
     setBlockRowHTML('运行模式',`<div class="mode-grid" id="paramModeGrid">${PARAM_MODES.map(m=>`<button type="button" class="mode-card${modeNow===m.id?' is-active':''}" data-mode-id="${m.id}" data-onclick="selectParamMode('${m.id}')" aria-pressed="${modeNow===m.id?'true':'false'}"><b>${m.name}</b><small>${m.desc}</small><span class="mode-spec">${modeSpecText(m)}</span></button>`).join('')}</div><input type="hidden" id="s_parammode" value="${esc(p.param_mode||'')}"><details class="settings-advanced" id="paramAdvanced"${modeNow==='custom'?' open':''}><summary>自定义参数（回复长度、上下文窗口、工具档位、提示缓存与轮次）</summary><div class="setgroup-box">${setRowHTML('单次回复长度',`<select id="s_maxtok" data-onchange="paramFieldChanged()">${presetOpts([[0,'自动（按模型）'],[1024,'1,024 · 短回答'],[2048,'2,048 · 简短'],[4096,'4,096 · 常规'],[8192,'8,192 · 较长'],[16384,'16,384 · 长回答'],[32768,'32,768 · 很长'],[65536,'65,536 · 超长']],p.max_tokens)}</select>`,'<span id="s_maxtokHint">选「自动」会根据所选模型自动决定；手动选择则优先按你的设置。</span>')}${setRowHTML('记忆窗口（上下文）',`<select id="s_ctx" data-onchange="paramFieldChanged()">${presetOpts([[0,'自动（按模型）'],[32768,'32K'],[65536,'64K'],[128000,'128K'],[200000,'200K'],[262144,'256K'],[524288,'512K'],[1048576,'1M']],p.context_window)}</select>`,'<span id="s_ctxHint">选「自动」会根据 /models 元数据或模型名自动适配。</span>')}${setRowHTML('工具定义 profile',`<select id="s_toolprofile" data-onchange="paramFieldChanged()">${selOpts([['auto','auto（按窗口）'],['core','core（精简）'],['full','full（全部）'],['plan','plan（只读）']],p.tool_profile)}</select>`,'<span id="s_toolprofileHint"></span>')}${setRowHTML('提示缓存',`<select id="s_promptcache" data-onchange="paramFieldChanged()">${selOpts([['auto','auto'],['off','off'],['anthropic','anthropic cache_control']],p.prompt_cache)}</select>`)}${setRowHTML('工具调用最大轮次',`<select id="s_maxrounds" data-onchange="paramFieldChanged()">${presetOpts([[0,'自动（40 轮）'],[20,'20 · 短任务'],[40,'40 · 常规'],[60,'60'],[80,'80'],[120,'120 · 推荐'],[160,'160'],[240,'240 · 长任务']],p.max_tool_rounds)}</select>`,'一次对话最多允许「模型 → 工具 → 模型」的循环轮次。')}</div></details>`,'模式只是一组参数预设；改动任一参数会自动归为「自定义」。')
   ]);
-  return providers+endpoint+generation;
 }
 function settingsLookHTML(){
   const p=appSettings||{};
@@ -3335,10 +3340,12 @@ async function pluginMarketPreviewForm(id,version){
   const actionText=pv.update?'确认下载并升级':'确认下载并安装';
   const title=pv.update?'确认升级':'确认安装';
   const current=pv.update&&pv.current_version?`<p class="help">当前版本 ${esc(pv.current_version)} → v${esc(pv.version)}</p>`:'';
-  const installBtn=depIssues.length?'<button disabled>依赖不满足</button>':`<button class="primary" data-onclick="pluginMarketInstallConfirm('${esc(pv.id)}','${esc(pv.version)}')">${actionText}</button>`;
+  const added=(pv.permission_added||[]).map(x=>`${esc(x.label)}（${esc(x.code)}）`).join('<br>');
+  const addedBlock=added?`<p class="help txt-bad">新版本新增权限，需要你明确确认：<br>${added}</p>`:'';
+  const installBtn=depIssues.length?'<button disabled>依赖不满足</button>':`<button class="primary" data-onclick="pluginMarketInstallConfirm('${esc(pv.id)}','${esc(pv.version)}',${added?'true':'false'})">${actionText}</button>`;
   const depsBtn=depIssues.length?`<button data-onclick="pluginMarketInstallDepsUI('${esc(pv.id)}','${esc(pv.version)}')">安装缺失依赖</button>`:'';
   const box=$('pluginMarketPreviewBox');
-  box.innerHTML=`<div class="settings-card"><h2>${title} ${esc(pv.name)} <small>v${esc(pv.version)}</small></h2>${current}<p class="help">作者：${esc(pv.author||'')} · 大小：${esc(size)} · 整包 SHA256：${esc((pv.sha256||'').slice(0,16))}…</p><p class="help">权限：<br>${perms}</p>${deps}${depBlock}<p class="help">${esc(pv.warning)}</p><div class="settings-actions">${installBtn}${depsBtn}<button data-onclick="pluginMarketCancelPreview()">取消</button></div></div>`;
+  box.innerHTML=`<div class="settings-card"><h2>${title} ${esc(pv.name)} <small>v${esc(pv.version)}</small></h2>${current}<p class="help">作者：${esc(pv.author||'')} · 大小：${esc(size)} · 整包 SHA256：${esc((pv.sha256||'').slice(0,16))}…</p><p class="help">权限：<br>${perms}</p>${addedBlock}${deps}${depBlock}<p class="help">${esc(pv.warning)}</p><div class="settings-actions">${installBtn}${depsBtn}<button data-onclick="pluginMarketCancelPreview()">取消</button></div></div>`;
  }catch(e){setMsgTo('pluginMarketMsg','预览失败：'+e,'bad')}
 }
 function pluginMarketCancelPreview(){const box=$('pluginMarketPreviewBox');if(box)box.innerHTML='';pluginPreviewTarget=null;setMsgTo('pluginMarketMsg','已取消','')}
@@ -3349,12 +3356,13 @@ async function pluginMarketInstallDepsUI(id,version){
   if(r&&r.started===false)setMsgTo('pluginMarketMsg',r.message||'依赖已满足','ok');
  }catch(e){setMsgTo('pluginMarketMsg','依赖安装失败：'+e,'bad')}
 }
-async function pluginMarketInstallConfirm(id,version){
+async function pluginMarketInstallConfirm(id,version,allowExpansion){
  try{
   const box=$('pluginMarketPreviewBox');if(box)box.innerHTML='';
   pluginMarketInstalling=id;renderPluginMarketList();
   setMsgTo('pluginMarketMsg','正在下载并校验…','');
-  await window.pluginMarketInstall(id,version);
+  if(allowExpansion)await window.pluginMarketInstallConfirmed(id,version);
+  else await window.pluginMarketInstall(id,version);
  }catch(e){pluginMarketInstalling='';renderPluginMarketList();setMsgTo('pluginMarketMsg','安装启动失败：'+e,'bad')}
 }
 window.pluginMarketChanged=m=>{
@@ -3741,7 +3749,7 @@ function sectionTarget(id){return $(id)||ensureToolSection(id)}function updateSe
   if(sub)sub.textContent=tool?(tool.sub||'读取当前状态；此分区无需保存'):(SETTINGS_SUBS[settingsTab]||'模型、上下文、界面、安全、网络与工具');
   document.querySelectorAll('.snavitem').forEach(b=>b.classList.toggle('active',b.dataset.tab===settingsTab))
 }
-function renderSettings(){const c=$('settingsContent');if(!c)return;const tool=TOOL_SETTINGS[settingsTab];updateSettingsActions(tool);updateDirtyUI();setMsg('');const editable=!tool||!!tool.save;if(settingsAutoError)setAutoSaveStatus('error','自动保存失败：'+settingsAutoError);else if(!settingsDirty)setAutoSaveStatus('idle',editable?'修改后自动保存':'');if(tool){c.replaceChildren(ensureToolSection(tool.content),...((tool.extra||[]).map(ensureToolSection)));tool.render();return}if(!appSettings||!appSettings.providers){c.innerHTML='<div class="settings-card">设置加载失败。</div>';return}switch(settingsTab){case 'look':c.innerHTML=settingsLookHTML();syncThemeCards();syncCustomPreview();break;default:c.innerHTML=settingsModelHTML();populateSettingsModels()}}async function refreshSettingsSection(){
+function renderSettings(){const c=$('settingsContent');if(!c)return;const tool=TOOL_SETTINGS[settingsTab];updateSettingsActions(tool);updateDirtyUI();setMsg('');const editable=!tool||!!tool.save;if(settingsAutoError)setAutoSaveStatus('error','自动保存失败：'+settingsAutoError);else if(!settingsDirty)setAutoSaveStatus('idle',editable?'修改后自动保存':'');if(tool){c.replaceChildren(ensureToolSection(tool.content),...((tool.extra||[]).map(ensureToolSection)));tool.render();return}if(!appSettings||!appSettings.providers){c.innerHTML='<div class="settings-card">设置加载失败。</div>';return}switch(settingsTab){case 'prefs':c.innerHTML=settingsPrefsHTML();populateSettingsModels();break;case 'look':c.innerHTML=settingsLookHTML();syncThemeCards();syncCustomPreview();break;default:c.innerHTML=settingsModelHTML();populateSettingsModels()}}async function refreshSettingsSection(){
   await flushSettingsAutoSave(true);
   try{appSettings=await window.settings()||appSettings;resetSettingsBaseline()}catch(e){}
   clearSettingsDirty();

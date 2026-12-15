@@ -90,6 +90,10 @@ func UpgradeLocalWithOptions(zipPath string, opts InstallOptions, cfg *core.Conf
 		return nil, NewError(StageVerify, pluginID, version, "publisher",
 			fmt.Errorf("发布者变更（原公钥 %s，新公钥 %s），需显式确认", cur.PubkeyFingerprint, fingerprint))
 	}
+	if added := PermissionDiff(ConsentedFor(cur), m.Permissions); len(added) > 0 && !opts.AllowPermissionExpansion {
+		return nil, NewError(StageVerify, pluginID, version, "permissions",
+			fmt.Errorf("新版本申请新权限：%s；请确认后重试", PermissionSummary(added)))
+	}
 	if issues := CheckManifestDependenciesFrom(cfg, m, opts.IndexURL); len(issues) > 0 {
 		return nil, NewError(StageDeps, pluginID, version, "deps", fmt.Errorf("%s", strings.Join(issues, "；")))
 	}
@@ -150,6 +154,7 @@ func UpgradeLocalWithOptions(zipPath string, opts InstallOptions, cfg *core.Conf
 	newRec.PreviousIndexURL = cur.IndexURL
 	newRec.Verified = verified
 	newRec.PubkeyFingerprint = fingerprint
+	newRec.ConsentedPermissions = append([]string(nil), m2.Permissions...)
 	if source := strings.TrimSpace(opts.Source); source != "" {
 		newRec.Source = source
 	}
@@ -233,6 +238,8 @@ func Rollback(cfg *core.Config, id string, save func(*core.Config) error) (inst 
 	newRec.IndexURL = cur.PreviousIndexURL
 	newRec.Verified = prevVerified
 	newRec.PubkeyFingerprint = prevFP
+	// 回滚后的权限集合就是上一版清单声明的权限。
+	newRec.ConsentedPermissions = append([]string(nil), m.Permissions...)
 	cfg.Plugins[idx] = newRec
 	if err := save(cfg); err != nil {
 		cfg.Plugins[idx] = cur

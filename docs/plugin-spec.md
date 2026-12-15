@@ -210,7 +210,8 @@ my-plugin.zip
 - 任意会话或后台调度器运行时，拒绝启用/禁用/升级/回滚/卸载（ADR-005）；
 - 卸载：先 `mcp.Shutdown()` 释放文件锁 → 目录移到 `.tmp/uninstall-*` → 删除配置 → 删除回收目录；配置保存失败时恢复目录与记录；
 - 升级：同 ID 新版本 SemVer 必须更高；验签/公钥/依赖/依赖者范围通过后，保留旧版本目录并写 `previous`；成功后清理更旧版本；
-- 回滚：停当前 → 配置切回 `previous` → 重载 MCP；恢复上一版信任信息；失败不改当前版本；
+- 权限快照：安装/启用时记录 `ConsentedPermissions`；升级若新版本申请更多权限，默认拒绝，必须由用户在预览页确认后带 `AllowPermissionExpansion` 重试；
+- 回滚：停当前 → 配置切回 `previous` → 重载 MCP；恢复上一版信任信息与权限快照；失败不改当前版本；
 - 首版只回滚程序与配置，不迁移插件自有数据。
 
 ### 5.5 旧配置兼容
@@ -375,7 +376,7 @@ my-plugin.zip
 
 未来若要强制隔离，应增加 WASM runtime（能力白名单、内存/超时限制），而不是在 Win7 上假装进程沙箱。
 
-WASM 运行时（实验性，ADR-014）：`mcp.command` 以 `.wasm` 结尾时，宿主用内置的 wazero WASI 沙箱运行模块；没有文件系统、网络或环境变量，只有 stdin/stdout/stderr，并受内存上限与超时约束。当前不支持 `mcp.args` / `mcp.env`。宿主提供显式能力函数 `harness.log/read_file/write_file/http_get`：默认拒绝，读写需开启且限制在工作区内，HTTP 需显式开启并配置域名白名单。清单的 `fs.read`/`fs.write` 映射为文件能力，`net.http` 配合 `mcp.http_hosts` 映射为白名单 HTTP；安装预览与启用确认会展示这些能力。已装插件可在扩展页逐项授予/撤销能力，宿主能力调用有预算上限（`--max-host-calls`，默认 10000）；wazero v1.6 没有指令级 fuel API，纯计算仍由墙钟超时终止。MCP stdio 已有 Rust WASI echo 回归（`TestMCPServerOverWASM`），能力函数有 `TestCapabilityHostFunctions` 与预算回归 `TestHostCallBudget`。
+WASM 运行时（实验性，ADR-014）：`mcp.command` 以 `.wasm` 结尾时，宿主用内置的 wazero WASI 沙箱运行模块；没有文件系统、网络或环境变量，只有 stdin/stdout/stderr，并受内存上限与超时约束。当前不支持 `mcp.args` / `mcp.env`。宿主提供显式能力函数 `harness.log/read_file/write_file/http_get`：默认拒绝，读写需开启且限制在工作区内，HTTP 需显式开启并配置域名白名单。清单的 `fs.read`/`fs.write` 映射为文件能力，`net.http` 配合 `mcp.http_hosts` 映射为白名单 HTTP；安装预览与启用确认会展示这些能力。已装插件可在扩展页逐项授予/撤销能力，宿主能力调用有预算上限（`--max-host-calls`，默认 10000）与累计写入上限（`--max-write-mb`，默认 64 MiB）；覆盖已有文件前会备份到 `数据目录/wasm-write-backups/<run>`（含 manifest，保留 7 天），备份失败则拒绝写入。插件工具调用本身仍走主程序 `ask`/`plan` 权限策略。wazero v1.6 没有指令级 fuel API，纯计算仍由墙钟超时终止。MCP stdio 已有 Rust WASI echo 回归（`TestMCPServerOverWASM`），能力函数有 `TestCapabilityHostFunctions` 与预算回归 `TestHostCallBudget`。
 
 ## 13. 示例
 

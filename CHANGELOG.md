@@ -16,6 +16,7 @@
 - **Win7 验证**：Win7 SP1 x64 VM 双架构自检 75/0/2、UI 探针 269/269（断网错误横幅 270/270）、插件生命周期、断网本地安装、真实模型工具调用和 evalrun 通过；证据见 `docs/win7-plugin-validation-20261210.md` 与 `docs/evidence-v3.7.0-plugin-win7/`。
 - **依赖来源**：`PluginConfig.IndexURL` / `PreviousIndexURL` 记录插件来源索引；安装、启用、预览、升级、回滚都会拒绝跨索引源依赖。
 - **缺失依赖一键安装**：市场预览新增「安装缺失依赖」，按拓扑顺序安装并启用依赖，失败回滚本次新增；版本冲突、跨源和依赖环仍拒绝。插件 CLI 仍未排期。
+- **权限快照与升级确认**：安装/启用时记录 `ConsentedPermissions`；市场升级若新版本申请更多权限会被拒绝，预览页红色列出新增权限，用户确认后才带 `AllowPermissionExpansion` 重试；回滚同步恢复上一版权限快照。
 - **边界**：插件不是沙箱；清单签名不覆盖代码；官方市场目前只有 `example-echo` 示例插件，registry 运营后台/自助上传未建。
 
 ### Registry 服务（未发版）
@@ -32,12 +33,17 @@
 - **官方索引镜像回退**：官方默认源网络失败时自动尝试 Gitee 镜像；签名仍用同一把官方公钥校验。私有源不会自动外发。
 - **HTTP 白名单与能力确认**：清单新增可选 `mcp.http_hosts`；`net.http` 只在该白名单存在时开放。安装预览会列出 WASM 能力并要求勾选确认，启用确认弹窗重复展示能力与 HTTP 白名单。
 - **显式能力函数**：`harness.log` / `harness.read_file` / `harness.write_file` / `harness.http_get`；默认拒绝，读写需显式开启且限制在工作区内（解析符号链接/junction），HTTP 需开启并配置域名白名单。清单 `fs.read`/`fs.write` 映射到文件能力，`net.http` 暂不自动开放。新增 Rust 能力测试模块与 `TestCapabilityHostFunctions`（含路径穿越与域名白名单拒绝），Win7 amd64/386 实测。
-- **能力授予与调用预算**：扩展页可对已装 WASM 插件逐项授予/撤销 `fs.read` / `fs.write` / `net.http`，撤销记录写入 `disabled_caps`，宿主启动参数同步收敛；`--wasm-host` 新增 `--max-host-calls`（默认 10000），能力宿主函数超出预算统一返回 `-6`，`harness.log` 不计入。wazero v1.6 没有指令级 fuel API，纯计算仍由墙钟超时终止。
+- **能力授予与调用预算**：扩展页可对已装 WASM 插件逐项授予/撤销 `fs.read` / `fs.write` / `net.http`，撤销记录写入 `disabled_caps`，宿主启动参数同步收敛；`--wasm-host` 新增 `--max-host-calls`（默认 10000，超出返回 `-6`，`harness.log` 不计入）与 `--max-write-mb`（默认 64 MiB，超出返回 `-7`）。新增未授权导入、内存上限、损坏模块与写预算回归，并记录开发机基准（8.62 ms/op、2.90 MB/op）。wazero v1.6 没有指令级 fuel API，纯计算仍由墙钟超时终止。
+- **WASM 写前备份**：`write_file` 覆盖已有文件前把原内容备份到 `数据目录/wasm-write-backups/<run>`（含 `manifest.txt`，保留 7 天），单次运行备份上限 64 MiB，失败返回 `-8` 并拒绝写入；工具调用本身仍走主程序 `ask`/`plan` 权限策略。
 
 ### 办公文档
 
 - **旧版 Excel `.xls` 读取**：新增 BIFF8 解析（OLE 复合文档复用 excelize 已带入的 `mscfb` 依赖），支持共享字符串（含 CONTINUE 跨段）、LABELSST/LABEL/NUMBER/RK/MULRK/BOOLERR/FORMULA 缓存值与 STRING；`datatable`、`read_file`、`excel_sheet`、资料库与附件导入均可读，加密文件和 BIFF5 给出明确错误。
 - **PDF 文本层提取**：新增零依赖 PDF 读取（间接对象、对象流、Flate/ASCIIHex、PNG 预测器、页面树资源继承、WinAnsi 与 ToUnicode CMap），`read_file`、资料库与附件可提取 PDF 文本；加密 PDF 与扫描件（需要 OCR）明确不支持。
+
+### 设置
+
+- **拆分“模式与偏好”**：创造力（温度）、思考强度、用户全局指令、运行模式卡片与自定义参数从“模型与端点”独立成一页，设置导航变为 8 页；模型页只保留端点接入与默认工作目录。
 
 ### 模型与端点兼容
 

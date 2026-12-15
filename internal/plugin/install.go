@@ -42,6 +42,8 @@ type InstallOptions struct {
 	RequireSignature bool
 	// AllowPublisherChange 允许同 ID 但作者公钥变化的安装（仍需上层显式确认）。
 	AllowPublisherChange bool
+	// AllowPermissionExpansion 允许升级申请新增权限（上层必须已向用户展示并确认）。
+	AllowPermissionExpansion bool
 	// IndexURL 是插件来源索引地址；用于记录与跨索引源依赖检查。
 	IndexURL string
 }
@@ -183,6 +185,8 @@ func InstallLocalWithOptions(zipPath string, opts InstallOptions, cfg *core.Conf
 		ID: m2.ID, Version: m2.Version, Enabled: false, Source: source,
 		IndexURL: strings.TrimSpace(opts.IndexURL),
 		Verified: verified, PubkeyFingerprint: fingerprint,
+		// 安装预览已展示权限并由用户确认，这里记录快照。
+		ConsentedPermissions: append([]string(nil), m2.Permissions...),
 	}
 	cfg.Plugins = append(cfg.Plugins, rec)
 	if err := save(cfg); err != nil {

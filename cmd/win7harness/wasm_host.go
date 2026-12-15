@@ -5,9 +5,12 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
+	"win7harness/internal/core"
 	"win7harness/internal/pluginwasm"
 )
 
@@ -23,12 +26,19 @@ func runWasmHost(args []string) int {
 	allowHTTP := fs.Bool("allow-http", false, "允许 harness.http_get")
 	httpHosts := fs.String("http-hosts", "", "逗号分隔的 HTTP 域名白名单")
 	maxHostCalls := fs.Uint64("max-host-calls", pluginwasm.DefaultMaxHostCalls, "能力宿主函数调用预算")
+	maxWriteMB := fs.Uint64("max-write-mb", pluginwasm.DefaultMaxWriteBytes>>20, "单次运行累计写入上限（MiB）")
+	backupRoot := fs.String("backup-dir", filepath.Join(core.LocalDataDir(), "wasm-write-backups"), "写前备份根目录；传空字符串禁用")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "用法：--wasm-host [--timeout 10m] [--memory-pages 4096] [--max-host-calls 10000] <module.wasm>")
+		fmt.Fprintln(os.Stderr, "用法：--wasm-host [--timeout 10m] [--memory-pages 4096] [--max-host-calls 10000] [--max-write-mb 64] [--backup-dir <dir>] <module.wasm>")
 		return 2
+	}
+	backupDir := ""
+	if root := strings.TrimSpace(*backupRoot); root != "" {
+		pruneWASMBackups(root, 7*24*time.Hour)
+		backupDir = filepath.Join(root, time.Now().Format("20060102-150405")+"-"+strconv.Itoa(os.Getpid()))
 	}
 	wasm, err := os.ReadFile(fs.Arg(0))
 	if err != nil {
@@ -47,12 +57,33 @@ func runWasmHost(args []string) int {
 		AllowHTTP:        *allowHTTP,
 		HTTPHosts:        splitComma(*httpHosts),
 		MaxHostCalls:     *maxHostCalls,
+		MaxWriteBytes:    *maxWriteMB << 20,
+		BackupDir:        backupDir,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "WASM 运行失败：", err)
 		return 1
 	}
 	return int(res.ExitCode)
+}
+
+// pruneWASMBackups 清理超过保留期的写前备份运行目录。
+func pruneWASMBackups(root string, maxAge time.Duration) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().Add(-maxAge)
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || !info.ModTime().Before(cutoff) {
+			continue
+		}
+		_ = os.RemoveAll(filepath.Join(root, e.Name()))
+	}
 }
 
 func splitComma(s string) []string {

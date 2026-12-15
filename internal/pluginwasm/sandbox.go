@@ -8,6 +8,8 @@ package pluginwasm
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -49,6 +51,14 @@ type Options struct {
 	// 的总调用次数；0 使用 DefaultMaxHostCalls。harness.log 不计入，
 	// 否则预算耗尽后连错误信息都看不到。
 	MaxHostCalls uint64
+	// MaxWriteBytes 限制一次运行中 write_file 累计写入的字节数；
+	// 0 使用 DefaultMaxWriteBytes。
+	MaxWriteBytes uint64
+	// BackupDir 非空时，write_file 覆盖已有文件前先把原内容备份到该目录
+	// （每进程一个运行目录，含 manifest.txt 记录原路径）。
+	BackupDir string
+	// MaxBackupBytes 是单次运行备份总量上限；0 使用 DefaultMaxBackupBytes。
+	MaxBackupBytes uint64
 }
 
 // DefaultMaxHostCalls 是能力宿主函数的默认调用预算。
@@ -56,10 +66,21 @@ type Options struct {
 // （wazero v1.6 没有指令级 fuel API）。
 const DefaultMaxHostCalls uint64 = 10000
 
-// hostBudget 是单次运行的宿主能力调用计数器。
+// DefaultMaxWriteBytes 是单次运行累计写入上限（64 MiB），
+// 防止插件用很多次小写入把工作区塞满。
+const DefaultMaxWriteBytes uint64 = 64 << 20
+
+// DefaultMaxBackupBytes 是单次运行写前备份的总量上限（64 MiB）。
+const DefaultMaxBackupBytes uint64 = 64 << 20
+
+// hostBudget 是单次运行的宿主能力调用与写入字节计数器。
 type hostBudget struct {
-	limit uint64
-	used  uint64
+	limit       uint64
+	used        uint64
+	writeLimit  uint64
+	written     uint64
+	backupLimit uint64
+	backedUp    uint64
 }
 
 // take 在预算内返回 true；超出后所有能力调用统一返回 -6。
@@ -71,6 +92,30 @@ func (h *hostBudget) take() bool {
 		return false
 	}
 	h.used++
+	return true
+}
+
+// takeWrite 在累计写入未超限时记账并返回 true；超出返回 -7。
+func (h *hostBudget) takeWrite(n int) bool {
+	if h == nil {
+		return true
+	}
+	if n < 0 || h.written+uint64(n) > h.writeLimit {
+		return false
+	}
+	h.written += uint64(n)
+	return true
+}
+
+// takeBackup 在备份总量未超限时记账并返回 true；超出返回 -8。
+func (h *hostBudget) takeBackup(n int64) bool {
+	if h == nil {
+		return true
+	}
+	if n < 0 || h.backedUp+uint64(n) > h.backupLimit {
+		return false
+	}
+	h.backedUp += uint64(n)
 	return true
 }
 
@@ -123,7 +168,15 @@ func Run(ctx context.Context, wasm []byte, opts Options) (*Result, error) {
 	if budgetLimit == 0 {
 		budgetLimit = DefaultMaxHostCalls
 	}
-	budget := &hostBudget{limit: budgetLimit}
+	writeLimit := opts.MaxWriteBytes
+	if writeLimit == 0 {
+		writeLimit = DefaultMaxWriteBytes
+	}
+	backupLimit := opts.MaxBackupBytes
+	if backupLimit == 0 {
+		backupLimit = DefaultMaxBackupBytes
+	}
+	budget := &hostBudget{limit: budgetLimit, writeLimit: writeLimit, backupLimit: backupLimit}
 	harness := r.NewHostModuleBuilder("harness")
 	harness.NewFunctionBuilder().WithGoModuleFunction(api.GoModuleFunc(func(_ context.Context, m api.Module, stack []uint64) {
 		level := api.DecodeU32(stack[0])
@@ -228,6 +281,15 @@ func writeFileCapability(m api.Module, opts Options, budget *hostBudget, pathPtr
 	if err != nil {
 		return -3
 	}
+	if strings.TrimSpace(opts.BackupDir) != "" {
+		if err := backupBeforeWrite(opts.BackupDir, p, budget); err != nil {
+			fmt.Fprintf(os.Stderr, "[wasm] 写前备份失败，已拒绝写入：%v\n", err)
+			return -8
+		}
+	}
+	if !budget.takeWrite(len(data)) {
+		return -7
+	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return -4
 	}
@@ -235,6 +297,47 @@ func writeFileCapability(m api.Module, opts Options, budget *hostBudget, pathPtr
 		return -4
 	}
 	return 0
+}
+
+// backupBeforeWrite 在覆盖已有文件前把原内容复制到 dir，并追加 manifest.txt。
+// 同一文件在一次运行中多次写入时只保留最早的原始版本。
+func backupBeforeWrite(dir, path string, budget *hostBudget) error {
+	st, err := os.Stat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil // 新文件没有可备份的旧内容
+		}
+		return err
+	}
+	if st.IsDir() {
+		return fmt.Errorf("目标是目录：%s", path)
+	}
+	sum := sha256.Sum256([]byte(strings.ToLower(filepath.Clean(path))))
+	name := hex.EncodeToString(sum[:4]) + "-" + filepath.Base(path)
+	dst := filepath.Join(dir, name)
+	if _, err := os.Stat(dst); err == nil {
+		return nil
+	}
+	if !budget.takeBackup(st.Size()) {
+		return fmt.Errorf("备份总量超过上限（%s）", core.HumanSize(int64(budget.backupLimit)))
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(dst, data, 0o600); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "manifest.txt"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = fmt.Fprintf(f, "%s\t%s\t%d\t%s\n", time.Now().Format(time.RFC3339), path, len(data), name)
+	return err
 }
 
 func httpGetCapability(ctx context.Context, m api.Module, opts Options, budget *hostBudget, urlPtr, urlLen, outPtr, outCap uint32) int32 {
