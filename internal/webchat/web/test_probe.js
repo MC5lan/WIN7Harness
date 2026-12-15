@@ -1163,8 +1163,9 @@
   await window.workGroupRemove('probe-grp-a');
   await window.workGroupRemove('probe-grp-b');
 
-  // 可选：留在扩展页并触发一次市场刷新，供断网错误横幅截图/人工验收。
-  // 只在 WIN7H_WEBCHAT_PROBE_STAY 存在时启用，不影响常规 269 项探针。
+  // 可选：留在指定页面供截图/人工验收。view 支持 extensions、
+  // settings:<tab>、sheet:<name>、chat、extensions-view。
+  // 只在 WIN7H_WEBCHAT_PROBE_STAY 存在时启用，不影响常规探针。
   let stayInfo = null;
   try {
     if (typeof window.probeStay === 'function') {
@@ -1187,6 +1188,18 @@
           if (msg && msg.scrollIntoView) msg.scrollIntoView({ block: 'center' });
           await sleep(600);
         }
+      } else if (stayInfo && stayInfo.view) {
+        const v = String(stayInfo.view);
+        if (v.indexOf('settings:') === 0) {
+          window.openSettingsTab(v.slice('settings:'.length));
+        } else if (v.indexOf('sheet:') === 0) {
+          window.openSheet(v.slice('sheet:'.length));
+        } else if (v === 'extensions-view') {
+          window.showView('extensions');
+        } else if (v === 'chat') {
+          window.showView('chat');
+        }
+        await sleep(1800);
       }
     }
   } catch (e) {

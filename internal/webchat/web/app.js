@@ -2265,6 +2265,7 @@ function settingsNetworkHTML(){
 }
 function settingsBudgetHTML(){
   const p=appSettings||{};
+  const toUsage=`<div class="settings-actions"><button type="button" data-onclick="openToolSheet('usage')">${ico('i-spark','ico-sm')} 打开用量统计</button></div>`;
   return setGroupHTML('预算与成本',[
     setRowHTML('单会话花费上限（美元，0=不限）',`<input id="s_maxcost" type="number" min="0" step="0.01" value="${esc(p.max_cost)}">`),
     setRowHTML('单会话 token 上限',`<select id="s_budget">${presetOpts([[0,'不限'],[100000,'100K · 轻量'],[250000,'250K'],[500000,'500K · 常规'],[1000000,'1M · 长会话'],[2000000,'2M'],[5000000,'5M · 超大']],p.budget_tokens)}</select>`,'达到上限会停止本轮并提示；不确定就选不限。'),
@@ -2274,7 +2275,7 @@ function settingsBudgetHTML(){
     setRowHTML('快速模型 ID（可空）',`<input id="s_fastmodel" value="${esc(p.fast_model)}" placeholder="用于压缩/只读子代理">`),
     switchRowHTML('达到 80% 时提示','s_budgetwarn',p.budget_warn),
     switchRowHTML('启用轻任务模型路由','s_router',p.router_on)
-  ]);
+  ])+toUsage;
 }
 function settingsAutoHTML(){
   const p=appSettings||{},hooks=p.hooks||[];

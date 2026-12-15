@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -30,13 +32,15 @@ func init() {
 		Name: "web_fetch",
 		Desc: "抓取一个网页并转换成可读正文（去脚本样式、解实体、压空白），用于查文档、看报错、读 changelog。" +
 			"只支持 http/https 公网地址，内网与回环地址会被拒绝；默认返回前 8000 字，可调大到 40000。" +
+			"传 save_path 时改为把响应体原样存盘（二进制安全，可下载 msu/zip/exe），不再提取正文。" +
 			"纯静态抓取，不执行 JavaScript，需要登录或点击的页面请改用浏览器。",
 		Schema: `{
   "type":"object",
   "properties":{
     "url":{"type":"string","description":"要抓取的网页地址，必须 http:// 或 https:// 开头"},
     "max_chars":{"type":"integer","description":"正文最多返回多少字，默认 8000，最大 40000"},
-    "raw":{"type":"boolean","description":"为 true 时返回原始 HTML 而不是提取正文（调试用）"}
+    "raw":{"type":"boolean","description":"为 true 时返回原始 HTML 而不是提取正文（调试用）"},
+    "save_path":{"type":"string","description":"可选：把响应体原样保存到该路径（二进制安全，用于下载 msu/zip/exe），保存后不再提取正文；相对路径基于工作目录"}
   },
   "required":["url"]
 }`,
@@ -74,6 +78,25 @@ func runWebFetch(ctx *Context, args map[string]interface{}) (Result, error) {
 		maxChars = webFetchMaxChars
 	}
 
+	// 下载模式：先把目标路径过一遍与写文件相同的边界检查，再发请求。
+	savePath := strings.TrimSpace(Get(args, "save_path"))
+	var dest string
+	if savePath != "" {
+		dest = core.ResolvePath(ctx.WorkDir, savePath)
+		if err := core.ValidateWindowsPathSyntax(dest); err != nil {
+			return Result{}, err
+		}
+		if err := guardEscapes(ctx, dest, "下载文件"); err != nil {
+			return Result{}, err
+		}
+		if core.IsForbiddenPath(dest) {
+			return Result{}, fmt.Errorf("拒绝写入系统保护路径：%s", dest)
+		}
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			return Result{}, fmt.Errorf("创建下载目录失败: %v", err)
+		}
+	}
+
 	client := &http.Client{
 		Timeout:   25 * time.Second,
 		Transport: safeTransportFor(core.Get()),
@@ -99,7 +122,7 @@ func runWebFetch(ctx *Context, args map[string]interface{}) (Result, error) {
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return Result{}, fmt.Errorf("请求失败: %v", err)
+		return Result{}, fmt.Errorf("请求失败: %v", llm.FriendlyNetErr(err))
 	}
 	defer resp.Body.Close()
 
@@ -115,6 +138,18 @@ func runWebFetch(ctx *Context, args map[string]interface{}) (Result, error) {
 			hint = "\n提示：被限流，稍后再试。"
 		}
 		return Result{}, fmt.Errorf("HTTP %s%s\n%s", resp.Status, hint, truncateRunes(stripTags(string(body)), 300))
+	}
+
+	if dest != "" {
+		n, sum, err := saveResponseBody(resp.Body, dest)
+		if err != nil {
+			return Result{}, fmt.Errorf("保存文件失败: %v", err)
+		}
+		return Result{
+			Output: fmt.Sprintf("URL: %s\n状态: %s\n类型: %s\n已保存: %s\n大小: %s\nSHA256: %s",
+				resp.Request.URL.String(), resp.Status, resp.Header.Get("Content-Type"), dest, core.HumanSize(n), sum),
+			Title: "下载",
+		}, nil
 	}
 
 	body, truncated, err := readLimited(resp.Body, webFetchBodyLimit)
@@ -370,6 +405,33 @@ func isPublicIP(ip net.IP) bool {
 		}
 	}
 	return true
+}
+
+// saveResponseBody 把响应体原子写入 dest：先写同目录临时文件，成功后再 rename。
+// 中途失败（断网、磁盘满）不会留下半截文件冒充下载成功。返回字节数与 SHA256。
+func saveResponseBody(r io.Reader, dest string) (int64, string, error) {
+	tmp, err := os.CreateTemp(filepath.Dir(dest), ".web-fetch-*")
+	if err != nil {
+		return 0, "", err
+	}
+	tmpName := tmp.Name()
+	// rename 成功后 Remove 无害；失败时负责清理临时文件。
+	defer func() {
+		tmp.Close()
+		os.Remove(tmpName)
+	}()
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(tmp, h), r)
+	if err != nil {
+		return n, "", err
+	}
+	if err := tmp.Close(); err != nil {
+		return n, "", err
+	}
+	if err := os.Rename(tmpName, dest); err != nil {
+		return n, "", err
+	}
+	return n, fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 
 // readLimited 读取有上限的响应体，返回内容与是否被截断。

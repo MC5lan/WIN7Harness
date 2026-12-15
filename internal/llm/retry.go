@@ -135,9 +135,9 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// friendlyNetErr 把底层网络错误翻成用户看得懂、能动手的方向。
-// Win7 上绝大多数"连不上"就三类：DNS、被墙/防火墙、证书链不全。
-func friendlyNetErr(err error) error {
+// FriendlyNetErr 把底层网络错误翻成用户看得懂、能动手的方向。
+// Win7 上绝大多数"连不上"就四类：DNS、被墙/防火墙、证书链不全、TLS 版本不匹配。
+func FriendlyNetErr(err error) error {
 	if err == nil {
 		return nil
 	}
@@ -146,6 +146,10 @@ func friendlyNetErr(err error) error {
 	switch {
 	case strings.Contains(msg, "certificate") || strings.Contains(msg, "x509"):
 		hint = "证书链不受信任：Win7 系统根证书库停在 2009 年左右，程序内置 22 张现代根证书兜底——若端点证书到的根不在二者内，请在设置页填 TLS ExtraCA；若被公司代理/杀软 MITM，需把它的根 CA 加进去；别去装 KB4474419（纯 Go TLS 不走 Schannel，装了也无用）"
+	case strings.Contains(msg, "tls") || strings.Contains(msg, "handshake"):
+		hint = "TLS 握手失败：目标可能只支持 TLS 1.0/1.1（本程序最低 TLS 1.2），或代理/杀软做了中间人。纯 Go 请求不走 Schannel，Win7 的 KB3140245/SchUseStrongCrypto 只影响 git、curl 等子进程；若证书不被信任，请在设置里指定补充根证书"
+	case strings.Contains(msg, "forcibly closed") || strings.Contains(msg, "10054"):
+		hint = "连接被对端强制关闭：常见于 TLS 版本或证书不匹配，也可能是中间设备掐断；先确认根证书与 TLS 配置"
 	case strings.Contains(msg, "no such host") || strings.Contains(msg, "server misbehaving"):
 		hint = "域名解析失败：检查网络、DNS 或代理设置"
 	case strings.Contains(msg, "connection refused"):

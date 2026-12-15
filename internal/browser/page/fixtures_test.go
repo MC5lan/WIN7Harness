@@ -54,15 +54,13 @@ type fixtureEnv struct {
 // CI 设 W7H_REQUIRE_BROWSER=1 后必须失败，避免"全绿 + 全 skip"。
 func requireChromium109(t *testing.T) {
 	t.Helper()
-	if runtime.GOARCH != "amd64" {
-		// ADR-008：官方只提供 x64 快照，386 进程不提供独立 Chromium。
-		t.Skip("386 进程不提供 Chromium 109（ADR-008）")
+	_, err := chromium.Resolve(chromium.Options{})
+	skipReason, failReason := chromiumRequirement(runtime.GOARCH, err, os.Getenv("W7H_REQUIRE_BROWSER") == "1")
+	if skipReason != "" {
+		t.Skip(skipReason)
 	}
-	if _, err := chromium.Resolve(chromium.Options{}); err != nil {
-		if os.Getenv("W7H_REQUIRE_BROWSER") == "1" {
-			t.Fatalf("W7H_REQUIRE_BROWSER=1 但 Chromium 109 运行时不可用（先运行 scripts\\fetch_chromium109.ps1）：%v", err)
-		}
-		t.Skipf("Chromium 109 运行时不可用（先运行 scripts\\fetch_chromium109.ps1）：%v", err)
+	if failReason != "" {
+		t.Fatal(failReason)
 	}
 }
 

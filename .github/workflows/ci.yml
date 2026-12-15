@@ -257,6 +257,7 @@ jobs:
             'TestCoreE2EDetached','TestCoreE2EClosedShadow',
             'TestFailureArtifactsChromium109E2E',
             'TestFixtures',
+            'TestPerf',
             'TestBrowserToolsRegression',
             'TestBrowserMigrationE2E',
             'TestM2RegressionSuite',
