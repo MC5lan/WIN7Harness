@@ -30,7 +30,7 @@ func snapshotFile(ctx *Context, p string) error {
 func init() {
 	register(Tool{
 		Name: "read_file",
-		Desc: "读取文本文件内容（也支持直接提取 .docx / .pptx / .vsdx 文本与结构）。返回带行号的文本，便于后续精确编辑。大文件请用 offset/limit 分页读取。",
+		Desc: "读取文本文件内容（也支持直接提取 .docx / .pptx / .vsdx / .pdf 文本，以及 .xlsx / .xls 表格数据）。返回带行号的文本，便于后续精确编辑。大文件请用 offset/limit 分页读取。",
 		Schema: `{
   "type":"object",
   "properties":{
@@ -171,6 +171,29 @@ func runReadFile(ctx *Context, args map[string]interface{}) (Result, error) {
 	ext := strings.ToLower(filepath.Ext(p))
 	var text, label string
 	switch ext {
+	case ".xlsx", ".xls":
+		tbl, sheets, terr := coreutil.LoadTableSheet(p, "")
+		if terr != nil {
+			return Result{}, terr
+		}
+		text = tbl.TSV()
+		label = fmt.Sprintf("%s 表格数据（工作表：%s；只读值，不计算公式）", strings.TrimPrefix(ext, "."), strings.Join(sheets, " / "))
+	case ".pdf":
+		if st.Size() > 25<<20 {
+			return Result{}, fmt.Errorf("PDF 文件过大（%s），上限 25 MB", core.HumanSize(st.Size()))
+		}
+		raw, rerr := os.ReadFile(p)
+		if rerr != nil {
+			return Result{}, rerr
+		}
+		text, err = coreutil.ExtractPDFText(raw)
+		if err != nil {
+			return Result{}, err
+		}
+		if strings.TrimSpace(text) == "" {
+			text = "（未提取到文本：可能是扫描件或纯图片 PDF，需要 OCR）"
+		}
+		label = "PDF 文本层提取；扫描件需要 OCR"
 	case ".docx", ".pptx", ".vsdx":
 		if st.Size() > 16<<20 {
 			return Result{}, fmt.Errorf("Office 文件过大（%s），超过 16 MB 上限", core.HumanSize(st.Size()))

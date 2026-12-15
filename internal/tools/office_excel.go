@@ -76,7 +76,7 @@ func runExcelSheet(ctx *Context, args map[string]interface{}) (Result, error) {
 		if err != nil {
 			return Result{}, err
 		}
-		table, sheets, err := coreutil.LoadXLSXFile(p, Get(args, "sheet_name"))
+		table, sheets, err := coreutil.LoadTableSheet(p, Get(args, "sheet_name"))
 		if err != nil {
 			return Result{}, err
 		}
