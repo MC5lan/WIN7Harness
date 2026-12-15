@@ -153,15 +153,17 @@ func TestRetryableStatus(t *testing.T) {
 
 func TestFriendlyNetErr(t *testing.T) {
 	cases := map[string]string{
-		"x509: certificate signed by unknown authority":                      "证书",
-		"dial tcp: lookup api.x.com: no such host":                           "域名解析",
-		"dial tcp 127.0.0.1:8080: connect: connection refused":               "连接被拒绝",
-		"context deadline exceeded: timeout":                                 "超时",
-		"timeout awaiting response headers":                                  "响应头超时",
-		"read tcp 1.2.3.4:5->6.7.8.9:3000: use of closed network connection": "本地中止",
+		"x509: certificate signed by unknown authority":                                                            "证书",
+		"dial tcp: lookup api.x.com: no such host":                                                                 "域名解析",
+		"dial tcp 127.0.0.1:8080: connect: connection refused":                                                     "连接被拒绝",
+		"context deadline exceeded: timeout":                                                                       "超时",
+		"timeout awaiting response headers":                                                                        "响应头超时",
+		"read tcp 1.2.3.4:5->6.7.8.9:3000: use of closed network connection":                                       "本地中止",
+		"remote error: tls: handshake failure":                                                                     "TLS 握手",
+		"read tcp 1.2.3.4:5->6.7.8.9:443: wsarecv: An existing connection was forcibly closed by the remote host.": "强制关闭",
 	}
 	for in, want := range cases {
-		got := friendlyNetErr(errors.New(in))
+		got := FriendlyNetErr(errors.New(in))
 		if !strings.Contains(got.Error(), want) {
 			t.Fatalf("%q 的提示应包含 %q，实际 %q", in, want, got.Error())
 		}
@@ -169,7 +171,7 @@ func TestFriendlyNetErr(t *testing.T) {
 			t.Fatalf("提示应保留原始错误，实际 %q", got.Error())
 		}
 	}
-	if err := friendlyNetErr(errors.New("weird")); err == nil || err.Error() != "weird" {
+	if err := FriendlyNetErr(errors.New("weird")); err == nil || err.Error() != "weird" {
 		t.Fatalf("未知错误应原样返回，实际 %v", err)
 	}
 }
