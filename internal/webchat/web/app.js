@@ -3900,7 +3900,8 @@ function updateModelAutoHints(){
   const pid=$('s_provider')?$('s_provider').value:(appSettings.provider_id||'');
   const prov=(appSettings.providers||[]).find(x=>x.id===pid);
   const base=$('s_base')?$('s_base').value:(prov?prov.base_url:'');
-  const model=$('s_model')?$('s_model').value:(prov?prov.model:'');
+  // “模式与偏好”页没有模型输入框，回退到当前配置的模型而不是提供方的默认模型。
+  const model=$('s_model')?$('s_model').value:(appSettings.model||(prov?prov.model:''));
   const caps=inferModelCaps(base,model,prov&&prov.model_caps);
   const ctxSel=ni('s_ctx',appSettings.context_window||0);
   const effCtx=ctxSel>0?ctxSel:caps.context_window;

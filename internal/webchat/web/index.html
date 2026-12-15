@@ -321,7 +321,7 @@
 <div class="side-scrim" id="sideScrim" data-onclick="toggleSide(false)" hidden></div>
 
 <div class="modal" id="pwdModal">
-  <div class="dialog pwd-dialog" role="dialog" aria-modal="true" aria-labelledby="pwdTitle">
+  <div class="dialog dialog-sm" role="dialog" aria-modal="true" aria-labelledby="pwdTitle">
     <h3 id="pwdTitle">解锁 U 盘密钥</h3>
     <div class="modalbody">
       <p class="help" id="pwdDetail"></p>
@@ -339,7 +339,7 @@
 </div>
 
 <div class="modal" id="onboardModal">
-  <div class="dialog onboard-dialog" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">
+  <div class="dialog dialog-md" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">
     <h3 id="onboardTitle">欢迎使用 WIN7 Harness</h3>
     <div class="modalbody">
       <div class="onboard-mark"><svg class="ico" aria-hidden="true"><use href="#i-logo"/></svg></div>
@@ -379,7 +379,7 @@
 <div class="ctxmenu" id="sessionMenu" hidden></div>
 
 <div class="modal" id="renameModal">
-  <div class="dialog rename-dialog" role="dialog" aria-modal="true" aria-labelledby="renameTitle">
+  <div class="dialog dialog-xs" role="dialog" aria-modal="true" aria-labelledby="renameTitle">
     <h3 id="renameTitle">重命名会话</h3>
     <div class="modalbody"><input id="renameInput" maxlength="80" placeholder="会话名称"><div class="rename-error" id="renameError" role="alert"></div></div>
     <div class="actions">
@@ -390,7 +390,7 @@
 </div>
 
 <div class="modal" id="shortcutModal">
-  <div class="dialog shortcut-dialog" role="dialog" aria-modal="true" aria-labelledby="shortcutTitle">
+  <div class="dialog dialog-md" role="dialog" aria-modal="true" aria-labelledby="shortcutTitle">
     <h3 id="shortcutTitle">快捷键</h3>
     <div class="modalbody" id="shortcutList"></div>
     <div class="actions">
@@ -401,7 +401,7 @@
 </div>
 
 <div class="modal" id="groupModal">
-  <div class="dialog rename-dialog" role="dialog" aria-modal="true" aria-labelledby="groupTitle">
+  <div class="dialog dialog-xs" role="dialog" aria-modal="true" aria-labelledby="groupTitle">
     <h3 id="groupTitle">移动到分组</h3>
     <div class="modalbody">
       <p class="help">一个分组绑定一个工作目录。新分组留空目录时沿用当前工作区。</p>
@@ -417,7 +417,7 @@
 </div>
 
 <div class="modal" id="workspaceModal">
-  <div class="dialog workspace-dialog" role="dialog" aria-modal="true" aria-labelledby="workspaceTitle">
+  <div class="dialog dialog-lg" role="dialog" aria-modal="true" aria-labelledby="workspaceTitle">
     <h3 id="workspaceTitle">工作区分组</h3>
     <div class="modalbody">
       <p class="help">每个分组绑定一个工作目录；切换分组会切换引擎工作区，会话会记住自己属于哪个目录。</p>
@@ -436,7 +436,7 @@
 </div>
 
 <div class="modal" id="researchModal">
-  <div class="dialog run-dialog" role="dialog" aria-modal="true" aria-labelledby="researchTitle">
+  <div class="dialog dialog-xl" role="dialog" aria-modal="true" aria-labelledby="researchTitle">
     <h3 id="researchTitle">深度研究</h3>
     <div class="modalbody">
       <p class="help">后台独立阅读和搜索，不打断当前会话；完成后生成带来源的 Markdown 报告，可导出离线 HTML。</p>
@@ -450,7 +450,7 @@
 </div>
 
 <div class="modal" id="researchReportModal">
-  <div class="dialog run-dialog" role="dialog" aria-modal="true" aria-labelledby="researchReportTitle">
+  <div class="dialog dialog-xl" role="dialog" aria-modal="true" aria-labelledby="researchReportTitle">
     <h3 id="researchReportTitle">研究报告</h3>
     <div class="modalbody"><p class="help" id="researchReportMeta"></p><div class="report-body text" id="researchReportBody"></div></div>
     <div class="actions"><div class="actions-left"><button id="researchExportBtn" data-onclick="exportResearchReport()">导出 HTML</button></div><div class="actions-right"><button data-onclick="closeResearchReport()">关闭</button></div></div>
@@ -458,7 +458,7 @@
 </div>
 
 <div class="modal" id="agentModal">
-  <div class="dialog run-dialog" role="dialog" aria-modal="true" aria-labelledby="agentTitle">
+  <div class="dialog dialog-xl" role="dialog" aria-modal="true" aria-labelledby="agentTitle">
     <h3 id="agentTitle">新建子代理</h3>
     <div class="modalbody">
       <p class="help">写入当前工作区 <code>.harness/agents</code>，随项目保存。工具留空表示继承全部工具。</p>
@@ -472,7 +472,7 @@
 </div>
 
 <div class="modal" id="kbModal">
-  <div class="dialog run-dialog" role="dialog" aria-modal="true" aria-labelledby="kbTitle">
+  <div class="dialog dialog-xl" role="dialog" aria-modal="true" aria-labelledby="kbTitle">
     <h3 id="kbTitle">资料库文档</h3>
     <div class="modalbody"><p class="help" id="kbMeta"></p><pre class="diag-pre" id="kbText"></pre></div>
     <div class="actions"><div class="actions-left"></div><div class="actions-right"><button data-onclick="closeKbDoc()">关闭</button></div></div>
@@ -480,7 +480,7 @@
 </div>
 
 <div class="modal" id="runModal">
-  <div class="dialog run-dialog" role="dialog" aria-modal="true" aria-labelledby="runTitle">
+  <div class="dialog dialog-xl" role="dialog" aria-modal="true" aria-labelledby="runTitle">
     <h3 id="runTitle">任务运行</h3>
     <div class="modalbody">
       <p class="help" id="runMeta"></p>
@@ -500,7 +500,7 @@
 </div>
 
 <div class="modal" id="confirmModal">
-  <div class="dialog rename-dialog" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="dialog dialog-xs" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
     <h3 id="confirmTitle">确认操作</h3>
     <div class="modalbody"><p class="delete-text" id="confirmText"></p></div>
     <div class="actions">
@@ -511,7 +511,7 @@
 </div>
 
 <div class="modal" id="dirtyModal">
-  <div class="dialog rename-dialog" role="dialog" aria-modal="true" aria-labelledby="dirtyTitle">
+  <div class="dialog dialog-xs" role="dialog" aria-modal="true" aria-labelledby="dirtyTitle">
     <h3 id="dirtyTitle">有未保存的设置</h3>
     <div class="modalbody"><p class="delete-text" id="dirtyChanged"></p><p class="help">离开前请选择：保存修改，或丢弃后离开。</p></div>
     <div class="actions">
@@ -522,7 +522,7 @@
 </div>
 
 <div class="modal" id="providerModal">
-  <div class="dialog rename-dialog" role="dialog" aria-modal="true" aria-labelledby="providerModalTitle">
+  <div class="dialog dialog-xs" role="dialog" aria-modal="true" aria-labelledby="providerModalTitle">
     <h3 id="providerModalTitle">新增端点</h3>
     <div class="modalbody">
       <p class="help">适合内网网关、Ollama、vLLM、LM Studio 等 OpenAI 兼容服务。可保存多个端点，随时切换。</p>
@@ -542,7 +542,7 @@
 </div>
 
 <div class="modal" id="deleteModal">
-  <div class="dialog rename-dialog" role="dialog" aria-modal="true" aria-labelledby="deleteTitle">
+  <div class="dialog dialog-xs" role="dialog" aria-modal="true" aria-labelledby="deleteTitle">
     <h3 id="deleteTitle">删除会话</h3>
     <div class="modalbody"><p class="delete-text" id="deleteText"></p></div>
     <div class="actions">
