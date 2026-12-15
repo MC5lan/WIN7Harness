@@ -1,6 +1,6 @@
 # 浏览器核心 Spec 索引 / Browser Core Spec Index
 
-状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）；SPEC-028 仍为 draft（2026-12-13 已拆分：AC-1 的 30 fixture 与 AC-4 旧工具回归已由 SPEC-033 承接并完成，SPEC-028 对应 AC 已勾选；AC-2 flake 与 AC-3 P95 基线延至传输层定稿后重测）；M2 已拆票（SPEC-033…038 done，SPEC-039 blocked：downloads 数据源待 M3，SPEC-040…041 draft）；M3–M7 待拆解**
+状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）；SPEC-028 已完成（2026-12-15 在传输层定稿后重测：20 轮 flake 0%，click P95 68.30ms / fill P95 73.73ms；新增 selftest ST78/ST79；见 `docs/browser-core-perf.md`）；M2 已拆票（SPEC-033…038 done，SPEC-039 blocked：downloads 数据源待 M3，SPEC-040…041 draft）；M3–M7 待拆解**
 需求来源：[../browser-core-requirements.md](../browser-core-requirements.md)
 实施路径：[../browser-core-implementation-path.md](../browser-core-implementation-path.md)
 决策记录：[../browser-core-decisions.md](../browser-core-decisions.md)
@@ -26,7 +26,7 @@
 | SPEC-025 | 支持导航与等待条件 | done | P1 | 020, 024 | FR-1.16 | [SPEC-025](SPEC-025-navigation-waiting.md) |
 | SPEC-026 | 将 browser_observe/act 迁移到 Locator 且保持参数兼容 | done（WebView2 待复测） | P1 | 023, 025 | FR-1.17/1.18；NFR-5 | [SPEC-026](SPEC-026-tools-migration.md) |
 | SPEC-027 | 动作失败时归档截图与 DOM 摘要 | done | P2 | 026 | FR-1.19；NFR-6（部分） | [SPEC-027](SPEC-027-failure-artifacts.md) |
-| SPEC-028 | 交付 30 个 fixture 场景与性能基线 | draft（AC-1/AC-4 由 SPEC-033 完成） | P1 | 021…027 | FR-1.1/1.20；NFR-1/2/5 | [SPEC-028](SPEC-028-fixture-suite-perf-baseline.md) |
+| SPEC-028 | 交付 30 个 fixture 场景与性能基线 | done（2026-12-15 重测通过；AC-1/AC-4 由 SPEC-033 交付） | P1 | 021…027 | FR-1.1/1.20；NFR-1/2/5 | [SPEC-028](SPEC-028-fixture-suite-perf-baseline.md) |
 | SPEC-033 | 交付 30 个 fixture 与旧工具回归网，作为 M2 开工资格 | done | P1 | 021…027 | SPEC-028 AC-1/AC-4；FR-1.20；NFR-5 | [SPEC-033](SPEC-033-m2-baseline-fixture-net.md) |
 | SPEC-034 | 建立 browser 级 CDP 会话路由 | done | P1 | 033 | FR-2.2（M2-04/05）；NFR-8 | [SPEC-034](SPEC-034-browser-level-session-routing.md) |
 | SPEC-035 | 支持隔离 BrowserContext 的创建、列举与销毁 | done | P1 | 034 | FR-2.1（M2-01..03/14）；NFR-9 | [SPEC-035](SPEC-035-isolated-browser-context.md) |
@@ -81,8 +81,8 @@
 
 | 需求 | 票据 | 状态 |
 | :--- | :--- | :--- |
-| NFR-1 P95 < 150ms | SPEC-028 | 覆盖（开发机基线，延后重测） |
-| NFR-2 flake < 1% | SPEC-028 | 覆盖（延后重测） |
+| NFR-1 P95 < 150ms | SPEC-028 | 覆盖（2026-12-15 新传输层开发机基线：click P95 68.30ms / fill P95 73.73ms；Win7 待 release gate） |
+| NFR-2 flake < 1% | SPEC-028 | 覆盖（2026-12-15 新传输层 20 轮零失败，flake 0%） |
 | NFR-3 Win7 兼容 | SPEC-019（release gate） | 部分覆盖；M0–M7 全量待 M2+ |
 | NFR-4 amd64/386 构建 | SPEC-015/018/028、SPEC-041 | 覆盖 |
 | NFR-5 旧工具不退化 | SPEC-026、SPEC-028、SPEC-033、SPEC-039 | 覆盖 |
@@ -143,7 +143,7 @@ M2（回归网先行，单链串行）
 2. `SPEC-016`、`SPEC-018`、`SPEC-019`、`SPEC-021`
 3. `SPEC-022` → `SPEC-023` → `SPEC-024` → `SPEC-025`
 4. `SPEC-026` → `SPEC-027`
-5. `SPEC-028`（M1 收口，AC-2/AC-3 延后至传输层定稿）
+5. `SPEC-028`（M1 收口，2026-12-15 已在新传输层重测并 done）
 6. `SPEC-033` → `SPEC-034` → `SPEC-035` → `SPEC-036`
 7. `SPEC-037`、`SPEC-039`（可交错）
 8. `SPEC-038`（依赖 037）
@@ -168,7 +168,7 @@ M2（回归网先行，单链串行）
 | 025 | 是 | 是 | 是 | 否 | done |
 | 026 | 是 | 是 | 是 | WebView2 待复测 | done（Chromium109） |
 | 027 | 是 | 是 | 是 | 否（默认写 LocalDataDir + 3 天保留，已可配置） | done |
-| 028 | 是 | 是 | 是 | 30 fixture 与旧工具回归已由 SPEC-033 完成；性能/flake 基线待传输层定稿后重测 | draft |
+| 028 | 是 | 是 | 是 | 30 fixture 与旧工具回归已由 SPEC-033 完成；性能/flake 基线已于新传输层重测 | done |
 | 033 | 是 | 是 | 是 | 否 | done |
 | 034 | 是 | 是 | 是 | `setAutoAttach.filter` 待探测，非阻断 | done |
 | 035 | 是 | 是 | 是 | 否 | done |
@@ -184,12 +184,13 @@ M2（回归网先行，单链串行）
 - 需求文档 Q1–Q6 仍开放，票据中对应写成"未决问题"，未被当作事实。
 - NFR-7 明确延后到 M3，不建票；NFR-9 已由 SPEC-035/040 覆盖。
 - WebView2 矩阵本机采集于常青版 158（`docs/cdp-capability-matrix-webview2.md`）；Fixed 109 的 host 复测留给 SPEC-019 的 Win7 release gate。
-- SPEC-028 于 2026-12-13 拆分：AC-1/AC-4 移入 SPEC-033（M2 前置），AC-2/AC-3 延后至传输层定稿后重测。
+- SPEC-028 于 2026-12-13 拆分：AC-1/AC-4 移入 SPEC-033（M2 前置），AC-2/AC-3 延后至传输层定稿后重测；2026-12-15 已在新传输层重测并结票（flake 0%，P95 < 150ms，selftest ST78/ST79）。
 
 ## 6. 状态变更记录
 
 | 日期 | 变更 |
 | :--- | :--- |
+| 2026-12-15 | SPEC-028 完成（传输层定稿后重测）：新增 `TestPerf`（新传输层，click/fill 各 210 样本，丢弃前 5 次预热），实测 click P50/P95/P99=63.30/68.30/76.36ms、fill=62.27/73.73/75.28ms（P95 < 150ms）；`TestFixtures` 连续 20 轮 `-count=1` 全绿，flake 0%（600/600 场景）；新增 selftest ST78/ST79（有 Chromium 时 pass、无运行时 skip，总数 77→79）；`TestChromiumRequirementSkipDecision` 断言缺运行时 skip；amd64/386 构建通过；结果落盘 `docs/browser-core-perf.md`。未修改 workflow，CI 影响待 `stage-ci` 评估。 |
 | 2026-12-15 | SPEC-039 修复审查问题并调整为 blocked：`browser_tabs` 改用完整实时目标快照枚举并仅在切换/回落时附加 core Page，修复多标签漏页/驱逐与非白名单求值；切换/回落统一白名单校验与原子状态提交；`CoreClose` 通过真实 Context.Close + Engine.Close + 进程回收幂等关闭；`ObserveCore`/`InspectTarget`/`ActCore` 补实时 URL 白名单校验；`corePagesContext` 不再越权关闭引擎。`browser_downloads(list)` 仍为目录扫描兼容实现，core 数据源待 M3，本票不再标记 done。 |
 | 2026-12-15 | SPEC-038 完成 closed shadow root 定位：新增 `locator/closed_shadow.go` 的 pierce + performSearch 候选链路、`getRootNode().mode` closed 校验与目标 frame `executionContextId` 解析；page 层 open 失败后才回退 closed，并复用 SPEC-037 backend 句柄与 actionability；OOPIF/同源 iframe 与九类选择器 E2E 通过。CI `e2e-browser` required 清单加入 `TestCoreE2EClosedShadow`。 |
 | 2026-12-14 | SPEC-037 完成元素句柄生命周期：`ElementHandle` 绑定 session/frame/loader/world 与 backendNodeId/objectId，动作按 objectId 执行；导航与 Runtime context 事件按旧 state/session/context 精确失效，总超时内首次解析后最多 3 次同归属重试，能力缺失不重试及结构化来源日志落地。补齐同构目标强身份校验、iframe owner 路由、inspect/清理超时约束、OOPIF 延迟 swap 与日志边界回归；21 个 `TestHandle*`、page 全量 race、全部 Chromium 109 E2E 与双架构构建通过；CI `e2e-browser` 必跑清单加入 `TestCoreE2EDetached`。 |
