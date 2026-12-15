@@ -429,3 +429,83 @@ func TestContextIsolatedUnsupportedWithoutTransport(t *testing.T) {
 		t.Fatalf("缺少 ContextTransport 时 Isolated 应返回 unsupported_capability，实际 %v", err)
 	}
 }
+
+// SPEC-039 兼容适配：AdoptPage 让默认 Context.Pages() 能反映 Engine 已纳管页面，
+// 页面关闭后自动从列表过滤，关闭后的 Context 不再接收页面。
+func TestContextAdoptPageViewAndPrune(t *testing.T) {
+	tr := newCtxTransport()
+	e := newCtxEngine(core.EngineOptions{}, tr)
+	t.Cleanup(func() { _ = e.Close(context.Background()) })
+	ctx := context.Background()
+
+	c1, err := e.NewContext(ctx, core.ContextOptions{})
+	if err != nil {
+		t.Fatalf("NewContext c1: %v", err)
+	}
+	p, err := c1.NewPage(ctx, core.PageOptions{})
+	if err != nil {
+		t.Fatalf("NewPage: %v", err)
+	}
+	c2, err := e.NewContext(ctx, core.ContextOptions{})
+	if err != nil {
+		t.Fatalf("NewContext c2: %v", err)
+	}
+	adopter, ok := c2.(interface{ AdoptPage(core.Page) bool })
+	if !ok {
+		t.Fatal("Context 应实现 AdoptPage 兼容能力")
+	}
+	if !adopter.AdoptPage(p) {
+		t.Fatal("AdoptPage 应接受同 Engine 页面")
+	}
+	if !adopter.AdoptPage(p) {
+		t.Fatal("重复 AdoptPage 应幂等成功")
+	}
+	got := c2.Pages()
+	if len(got) != 1 || got[0] != p {
+		t.Fatalf("Adopt 后 Pages()=%v，期望仅目标页", got)
+	}
+	if err := p.Close(ctx); err != nil {
+		t.Fatalf("关闭页面: %v", err)
+	}
+	if got := c2.Pages(); len(got) != 0 {
+		t.Fatalf("页面关闭后 Pages() 应过滤，实际 %d", len(got))
+	}
+	if err := c2.Close(ctx); err != nil {
+		t.Fatalf("关闭上下文: %v", err)
+	}
+	if adopter.AdoptPage(p) {
+		t.Fatal("已关闭 Context 不应再接纳页面")
+	}
+}
+
+// SPEC-039 兼容适配：ClosePage 关闭任意页面 target（含非 owned 的旧页面），
+// 立即从注册表摘除并让后续操作返回 detached。
+func TestEngineClosePageNonOwnedTarget(t *testing.T) {
+	tr := &ctxTransport{targets: map[string]Target{
+		"t1": {ID: "t1", Type: "page", URL: "about:blank", WSUrl: "ws://t1"},
+	}}
+	e := newCtxEngine(core.EngineOptions{}, tr)
+	t.Cleanup(func() { _ = e.Close(context.Background()) })
+	ctx := context.Background()
+
+	cp, err := e.AttachPage(ctx, "t1")
+	if err != nil {
+		t.Fatalf("AttachPage: %v", err)
+	}
+	p := cp.(*Page)
+	if err := e.ClosePage(ctx, "t1"); err != nil {
+		t.Fatalf("ClosePage: %v", err)
+	}
+	if _, ok := e.PageByID("t1"); ok {
+		t.Fatal("ClosePage 后页面仍在注册表")
+	}
+	if _, err := p.Title(ctx); !core.IsCode(err, core.CodeDetached) {
+		t.Fatalf("ClosePage 后页面应 detached，实际 %v", err)
+	}
+	tr.mu.Lock()
+	closed := append([]string(nil), tr.closed...)
+	tr.mu.Unlock()
+	if len(closed) != 1 || closed[0] != "t1" {
+		t.Fatalf("ClosePage 应调用一次 CloseTarget(t1)，实际 %v", closed)
+	}
+}
