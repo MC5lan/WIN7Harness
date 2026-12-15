@@ -41,6 +41,10 @@
 - **旧版 Excel `.xls` 读取**：新增 BIFF8 解析（OLE 复合文档复用 excelize 已带入的 `mscfb` 依赖），支持共享字符串（含 CONTINUE 跨段）、LABELSST/LABEL/NUMBER/RK/MULRK/BOOLERR/FORMULA 缓存值与 STRING；`datatable`、`read_file`、`excel_sheet`、资料库与附件导入均可读，加密文件和 BIFF5 给出明确错误。
 - **PDF 文本层提取**：新增零依赖 PDF 读取（间接对象、对象流、Flate/ASCIIHex、PNG 预测器、页面树资源继承、WinAnsi 与 ToUnicode CMap），`read_file`、资料库与附件可提取 PDF 文本；加密 PDF 与扫描件（需要 OCR）明确不支持。
 
+### 设置
+
+- **拆分“模式与偏好”**：创造力（温度）、思考强度、用户全局指令、运行模式卡片与自定义参数从“模型与端点”独立成一页，设置导航变为 8 页；模型页只保留端点接入与默认工作目录。
+
 ### 模型与端点兼容
 
 - **多条 system 消息自动合并**：部分 OpenAI 兼容端点只接受一条、且必须位于开头的 system 消息（400 `system message must be at the beginning`）。稳定段/动态段两条 system 消息被拒绝时，自动合并为一条重发一次，并在本次会话记住该端点，后续请求直接合并；正常端点仍保持两段，以命中提示缓存。
