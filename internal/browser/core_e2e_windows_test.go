@@ -318,7 +318,10 @@ func TestCoreE2EActionability(t *testing.T) {
 		if err := p.EvalJS(ctx, "document.getElementById('login-btn').style.cssText='"+style+"'", nil); err != nil {
 			t.Fatal(err)
 		}
-		err := p.Locator("#login-btn").Click(ctx, pwcore.ActionOptions{Timeout: 700 * time.Millisecond})
+		// 700ms 是两阶段共享的总预算：在 4 核 CI 上光解析元素/捕获句柄就可能耗尽，
+		// 第二阶段一次 actionability 采样都来不及做，最终报裸 timeout 而不是 not_visible。
+		// 这里放宽到 3s，保证至少采到几次，失败分类仍是 not_visible。
+		err := p.Locator("#login-btn").Click(ctx, pwcore.ActionOptions{Timeout: 3 * time.Second})
 		if !pwcore.IsCode(err, pwcore.CodeNotVisible) {
 			t.Fatalf("%s 应报 not_visible，实际 %v", style, err)
 		}
