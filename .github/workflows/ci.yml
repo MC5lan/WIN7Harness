@@ -257,7 +257,8 @@ jobs:
             'TestCoreE2EDetached','TestCoreE2EClosedShadow',
             'TestFailureArtifactsChromium109E2E',
             'TestFixtures',
-            'TestBrowserToolsRegression'
+            'TestBrowserToolsRegression',
+            'TestBrowserMigrationE2E'
           )
           $passed = @($events | Where-Object { $_.Action -eq 'pass' -and $_.Test } | ForEach-Object { $_.Test })
           $missing = @($required | Where-Object { $passed -notcontains $_ })

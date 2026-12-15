@@ -2,11 +2,16 @@ package browser
 
 import (
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -527,7 +532,7 @@ func (m *Manager) ObserveCore(ctx context.Context, cfg core.BrowserConfig, opt O
 	if err != nil {
 		return nil, err
 	}
-	curURL := p.URL()
+	curURL, _ := corePageLiveURL(ctx, p)
 	if curURL == "" || curURL == "about:blank" {
 		return nil, errors.New("当前还没有打开任何网页，请先调用 browser_open 打开白名单内的网址")
 	}
@@ -540,6 +545,15 @@ func (m *Manager) ObserveCore(ctx context.Context, cfg core.BrowserConfig, opt O
 	}
 	if err := p.EvalJS(ctx, snapshotJS, &snap); err != nil {
 		return nil, fmt.Errorf("提取页面快照失败: %w", err)
+	}
+	snapURL := strings.TrimSpace(snap.URL)
+	if snapURL == "" {
+		snapURL = curURL
+	}
+	if snapURL != "" && snapURL != "about:blank" {
+		if _, err := CheckURL(snapURL, cfg.AllowedHosts); err != nil {
+			return nil, fmt.Errorf("当前页面不在白名单内（%s）: %w", snapURL, err)
+		}
 	}
 	var shot []byte
 	if wantScreenshot {
@@ -587,6 +601,11 @@ func (m *Manager) ActCore(ctx context.Context, cfg core.BrowserConfig, req ActRe
 	p, err := m.CorePage(ctx, cfg)
 	if err != nil {
 		return nil, err
+	}
+	if liveURL, lerr := corePageLiveURL(ctx, p); lerr == nil && liveURL != "" && liveURL != "about:blank" {
+		if _, err := CheckURL(liveURL, cfg.AllowedHosts); err != nil {
+			return nil, fmt.Errorf("当前页面不在白名单内（%s）: %w", liveURL, err)
+		}
 	}
 
 	act := strings.ToLower(strings.TrimSpace(req.Action))
@@ -911,4 +930,628 @@ func (m *Manager) CaptureFailureArtifacts(cfg core.BrowserConfig, selector strin
 		return nil
 	}
 	return p.CaptureFailureArtifacts(selector)
+}
+
+// ---------------------------------------------------------------------------
+// SPEC-039：tabs/close/export_table/downloads 的 core 适配入口。
+//
+// 旧 Manager 继续冻结为兼容适配（不扩字段/方法）；这些入口以 core.Page /
+// core.Context 为数据源，并由本文件把 core 语义转换成旧工具的稳定输出。
+// ---------------------------------------------------------------------------
+
+// corePagesContext 是默认持久 profile 的 core.Context 视图片段。
+// 它只负责自己的 delegate 上下文：Close 不会销毁整个引擎或其他 Context；
+// 浏览器进程级关闭由 CoreClose 明确组合各 Context.Close/Engine.Close/进程回收。
+type corePagesContext struct {
+	mgr *Manager
+	eng *page.Engine
+	cfg core.BrowserConfig
+
+	mu       sync.Mutex
+	delegate pwcore.Context
+	closed   bool
+}
+
+var _ pwcore.Context = (*corePagesContext)(nil)
+
+func newCorePagesContext(m *Manager, eng *page.Engine, cfg core.BrowserConfig) *corePagesContext {
+	return &corePagesContext{mgr: m, eng: eng, cfg: cfg}
+}
+
+func (c *corePagesContext) Options() pwcore.ContextOptions { return pwcore.ContextOptions{} }
+
+func (c *corePagesContext) targetOrder() map[string]int {
+	if c == nil || c.mgr == nil {
+		return nil
+	}
+	c.mgr.mu.Lock()
+	baseURL := c.mgr.cdpBaseURL
+	c.mgr.mu.Unlock()
+	if baseURL == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	list, err := DiscoverTargets(ctx, baseURL)
+	if err != nil {
+		return nil
+	}
+	out := make(map[string]int)
+	for i, ti := range list {
+		if ti.Type == "page" {
+			out[ti.ID] = i
+		}
+	}
+	return out
+}
+
+// Pages 返回默认持久 profile 下的存活 core Page；不混入隔离 Context 的页面。
+func (c *corePagesContext) Pages() []pwcore.Page {
+	if c == nil || c.eng == nil {
+		return nil
+	}
+	raw := c.eng.Pages()
+	if len(raw) == 0 {
+		return nil
+	}
+	isolated := make(map[string]bool)
+	for _, ctx := range c.eng.Contexts() {
+		if ctx == nil || !ctx.Options().Isolated {
+			continue
+		}
+		for _, p := range ctx.Pages() {
+			if p != nil {
+				isolated[p.ID()] = true
+			}
+		}
+	}
+	order := c.targetOrder()
+	out := make([]pwcore.Page, 0, len(raw))
+	for _, p := range raw {
+		if p == nil || isolated[p.ID()] {
+			continue
+		}
+		if order != nil {
+			if _, ok := order[p.ID()]; !ok {
+				continue
+			}
+		}
+		out = append(out, p)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		oi, oki := order[out[i].ID()]
+		oj, okj := order[out[j].ID()]
+		if oki && okj && oi != oj {
+			return oi < oj
+		}
+		if oki != okj {
+			return oki
+		}
+		return out[i].ID() < out[j].ID()
+	})
+	return out
+}
+
+func (c *corePagesContext) NewPage(ctx context.Context, opt pwcore.PageOptions) (pwcore.Page, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		c.mu.Lock()
+		if c.closed {
+			c.mu.Unlock()
+			return nil, pwcore.NewClosed("new_page", "上下文")
+		}
+		base := c.delegate
+		if base == nil {
+			if c.eng == nil {
+				c.mu.Unlock()
+				return nil, pwcore.NewClosed("new_page", "引擎")
+			}
+			created, err := c.eng.NewContext(ctx, pwcore.ContextOptions{})
+			if err != nil {
+				c.mu.Unlock()
+				return nil, err
+			}
+			c.delegate = created
+			base = created
+		}
+		c.mu.Unlock()
+
+		p, err := base.NewPage(ctx, opt)
+		if err == nil {
+			return p, nil
+		}
+		if attempt == 0 && pwcore.IsCode(err, pwcore.CodeDetached) {
+			// 默认 Context 可能被引擎空闲回收；丢弃旧 delegate 后重建一次。
+			c.mu.Lock()
+			if c.delegate == base {
+				c.delegate = nil
+			}
+			c.mu.Unlock()
+			continue
+		}
+		return nil, err
+	}
+	return nil, pwcore.NewClosed("new_page", "上下文")
+}
+
+// Close 只关闭本视图持有的 delegate 上下文；重复调用幂等。
+func (c *corePagesContext) Close(ctx context.Context) error {
+	if c == nil {
+		return nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return nil
+	}
+	c.closed = true
+	base := c.delegate
+	c.delegate = nil
+	c.mu.Unlock()
+	if base != nil {
+		return base.Close(ctx)
+	}
+	return nil
+}
+
+// CoreContext 返回当前浏览器默认持久 Context 的 core 视图，不启动新浏览器。
+func CoreContext(m *Manager, cfg core.BrowserConfig) pwcore.Context {
+	if m == nil {
+		m = Default()
+	}
+	m.coreMu.Lock()
+	eng := m.coreEngine
+	m.coreMu.Unlock()
+	return newCorePagesContext(m, eng, cfg)
+}
+
+func corePageLiveURL(ctx context.Context, p *page.Page) (string, error) {
+	if p == nil {
+		return "", errors.New("页面为空")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	tctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	var u string
+	if err := p.EvalJS(tctx, "location.href", &u); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(u), nil
+}
+
+func pageTargetsFrom(list []TargetInfo) []TargetInfo {
+	out := make([]TargetInfo, 0, len(list))
+	for _, ti := range list {
+		if ti.Type == "page" {
+			out = append(out, ti)
+		}
+	}
+	return out
+}
+
+func findTabTarget(pageTargets []TargetInfo, targetID string) *TargetInfo {
+	raw := strings.TrimSpace(targetID)
+	idx, _ := strconv.Atoi(raw)
+	for i := range pageTargets {
+		if pageTargets[i].ID == raw || (idx > 0 && i+1 == idx) {
+			return &pageTargets[i]
+		}
+	}
+	return nil
+}
+
+func checkTabURLAllowed(rawURL string, cfg core.BrowserConfig) error {
+	if rawURL == "" || rawURL == "about:blank" {
+		return nil
+	}
+	_, err := CheckURL(rawURL, cfg.AllowedHosts)
+	return err
+}
+
+func firstAllowedFallback(pageTargets []TargetInfo, excludeID string, cfg core.BrowserConfig) *TargetInfo {
+	for i := range pageTargets {
+		ti := &pageTargets[i]
+		if ti.ID == excludeID || ti.WebSocketDebuggerURL == "" {
+			continue
+		}
+		if checkTabURLAllowed(ti.URL, cfg) == nil {
+			return ti
+		}
+	}
+	return nil
+}
+
+var coreTargetOpMu sync.Mutex
+
+func dialLegacyPageConn(ctx context.Context, m *Manager, ti *TargetInfo) (*CDPConn, error) {
+	if ti == nil || ti.WebSocketDebuggerURL == "" {
+		return nil, fmt.Errorf("未找到目标标签页 %q", "")
+	}
+	newConn, err := DialCDP(ctx, ti.WebSocketDebuggerURL)
+	if err != nil {
+		return nil, err
+	}
+	_ = newConn.Call(ctx, "Page.enable", nil, nil)
+	_ = newConn.Call(ctx, "Runtime.enable", nil, nil)
+	configureDownloadBehavior(ctx, newConn)
+	_ = newConn.InstallFetchGuard(ctx, m.guardSnapshot(), nil)
+	return newConn, nil
+}
+
+// activateTabTarget 原子地准备 core Page、建立兼容连接并提交活动目标。
+// 任一步失败都不改变 Manager 当前活动目标；调用方负责处理已关闭页的回落。
+func activateTabTarget(ctx context.Context, m *Manager, eng *page.Engine, cfg core.BrowserConfig, ti *TargetInfo) error {
+	if ti == nil || ti.WebSocketDebuggerURL == "" {
+		return fmt.Errorf("未找到目标标签页 %q", "")
+	}
+	if err := checkTabURLAllowed(ti.URL, cfg); err != nil {
+		return fmt.Errorf("目标标签页不在白名单内: %w", err)
+	}
+	coreTargetOpMu.Lock()
+	defer coreTargetOpMu.Unlock()
+
+	if eng != nil {
+		m.mu.Lock()
+		curID := m.activeTarget
+		m.mu.Unlock()
+		if curID != "" && curID != ti.ID {
+			eng.SetActiveTarget(curID)
+		}
+		if _, err := eng.AttachPage(ctx, ti.ID); err != nil {
+			return err
+		}
+	}
+	newConn, err := dialLegacyPageConn(ctx, m, ti)
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	old := m.conn
+	m.conn = newConn
+	m.activeTarget = ti.ID
+	m.lastURL = ti.URL
+	m.lastUsed = time.Now()
+	m.mu.Unlock()
+	if eng != nil {
+		eng.SetActiveTarget(ti.ID)
+	}
+	if old != nil && old != newConn {
+		_ = old.Close()
+	}
+	return nil
+}
+
+func clearCoreActiveTarget(m *Manager, eng *page.Engine) {
+	var old *CDPConn
+	m.mu.Lock()
+	old = m.conn
+	m.conn = nil
+	m.activeTarget = ""
+	m.lastURL = ""
+	m.lastUsed = time.Now()
+	m.mu.Unlock()
+	if eng != nil {
+		eng.SetActiveTarget("")
+	}
+	if old != nil {
+		_ = old.Close()
+	}
+}
+
+func closeCoreTabTarget(ctx context.Context, m *Manager, baseURL, targetID string) error {
+	err := closeTargetHTTP(ctx, baseURL, targetID)
+	if err != nil {
+		m.mu.Lock()
+		conn := m.conn
+		m.mu.Unlock()
+		if conn == nil || !conn.Alive() {
+			return fmt.Errorf("关闭标签页失败：%w", err)
+		}
+		if cerr := conn.Call(ctx, "Target.closeTarget", map[string]interface{}{"targetId": targetID}, nil); cerr != nil {
+			return fmt.Errorf("关闭标签页失败：%w；CDP 回退也失败：%v", err, cerr)
+		}
+	}
+	waitTargetGone(ctx, baseURL, targetID)
+	return nil
+}
+
+// waitTargetGone 等目标从 /json/list 消失，保证紧接着的 list/switch 看到同一批存活页面。
+func waitTargetGone(ctx context.Context, baseURL, targetID string) {
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		list, err := DiscoverTargets(ctx, baseURL)
+		if err == nil {
+			found := false
+			for _, ti := range list {
+				if ti.ID == targetID {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return
+			}
+		}
+		if ctx.Err() != nil || time.Now().After(deadline) {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}
+
+// CoreTabs 是 browser_tabs 的 core 入口（SPEC-039）：
+// 枚举使用完整实时目标快照，避免 page.Engine 的 3 连接上限导致漏页或驱逐；
+// 切换/关闭回落在需要时通过 core Page 附加目标并同步兼容连接。
+func CoreTabs(m *Manager, ctx context.Context, cfg core.BrowserConfig, action, targetID string) (string, error) {
+	cfg.Normalize()
+	if !cfg.Enabled {
+		return "", errors.New("浏览器自动化尚未启用")
+	}
+	if m == nil {
+		m = Default()
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	eng, err := m.CoreEngine(ctx, cfg)
+	if err != nil {
+		return "", err
+	}
+	m.mu.Lock()
+	baseURL := m.cdpBaseURL
+	curID := m.activeTarget
+	m.mu.Unlock()
+	if baseURL == "" {
+		return "", errors.New("CDP base URL 不可用")
+	}
+	discovered, err := DiscoverTargets(ctx, baseURL)
+	if err != nil {
+		return "", err
+	}
+	targets := pageTargetsFrom(discovered)
+
+	switch strings.ToLower(strings.TrimSpace(action)) {
+	case "", "list":
+		if len(targets) == 0 {
+			return "当前没有打开的页面标签。", nil
+		}
+		var b strings.Builder
+		b.WriteString("当前标签页：\n")
+		for i, ti := range targets {
+			mark := " "
+			if ti.ID == curID {
+				mark = "*"
+			}
+			fmt.Fprintf(&b, "%s [%d] id=%s 标题=%q URL=%s\n", mark, i+1, ti.ID, ti.Title, ti.URL)
+		}
+		return b.String(), nil
+	case "switch":
+		chosen := findTabTarget(targets, targetID)
+		if chosen == nil || chosen.WebSocketDebuggerURL == "" {
+			return "", fmt.Errorf("未找到目标标签页 %q", targetID)
+		}
+		if err := checkTabURLAllowed(chosen.URL, cfg); err != nil {
+			return "", fmt.Errorf("目标标签页不在白名单内: %w", err)
+		}
+		if err := activateTabTarget(ctx, m, eng, cfg, chosen); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("已切换到标签页 %q (%s)", chosen.Title, chosen.URL), nil
+	case "close":
+		if targetID == "" {
+			targetID = curID
+		}
+		chosen := findTabTarget(targets, targetID)
+		closeID := strings.TrimSpace(targetID)
+		if chosen != nil {
+			closeID = chosen.ID
+		}
+		if closeID == "" {
+			return "", errors.New("关闭标签页失败：没有可关闭的页面标签")
+		}
+		if err := closeCoreTabTarget(ctx, m, baseURL, closeID); err != nil {
+			return "", err
+		}
+		if closeID == curID {
+			// 先撤销已关闭目标的活动标记，避免后续 AttachPage 为保护失效页面而无法驱逐它。
+			m.mu.Lock()
+			if m.activeTarget == closeID {
+				m.activeTarget = ""
+			}
+			m.mu.Unlock()
+			if eng != nil {
+				eng.SetActiveTarget("")
+			}
+			fallback := firstAllowedFallback(targets, closeID, cfg)
+			if fallback != nil {
+				if err := activateTabTarget(ctx, m, eng, cfg, fallback); err != nil {
+					clearCoreActiveTarget(m, eng)
+					return "", fmt.Errorf("已关闭标签页 %s，但切换回落标签失败: %w", closeID, err)
+				}
+			} else {
+				clearCoreActiveTarget(m, eng)
+			}
+		}
+		return "已关闭标签页 " + closeID, nil
+	default:
+		return "", fmt.Errorf("不支持的 tabs 动作: %s（支持 list/switch/close）", action)
+	}
+}
+
+// CoreClose 关闭后台自动化浏览器：先关闭真实 core Context，再关闭引擎与后台进程；幂等。
+func CoreClose(m *Manager, ctx context.Context, cfg core.BrowserConfig) error {
+	cfg.Normalize()
+	if m == nil {
+		m = Default()
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	m.coreMu.Lock()
+	eng := m.coreEngine
+	m.coreMu.Unlock()
+	var firstErr error
+	if eng != nil {
+		for _, c := range eng.Contexts() {
+			if c == nil {
+				continue
+			}
+			if err := c.Close(ctx); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
+		if err := eng.Close(ctx); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	m.CloseAutomation()
+	return firstErr
+}
+
+// CoreExportTablesCSV 是 browser_export_table 的 core 入口（SPEC-039）：
+// 快照来自 core.Page，CSV 输出格式与迁移前逐字段一致。
+func CoreExportTablesCSV(m *Manager, ctx context.Context, cfg core.BrowserConfig, outPath string, tableIndex int, appendMode bool) (int, []string, error) {
+	if m == nil {
+		m = Default()
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	obs, err := m.ObserveCore(ctx, cfg, ObserveOptions{
+		IncludeText:   false,
+		IncludeTables: true,
+	}, false)
+	if err != nil {
+		return 0, nil, err
+	}
+	if obs == nil || obs.Snapshot == nil || len(obs.Snapshot.Tables) == 0 {
+		return 0, nil, errors.New("当前页面未识别到可导出的表格")
+	}
+	return writeSnapshotTablesCSV(obs.Snapshot, outPath, tableIndex, appendMode)
+}
+
+func writeSnapshotTablesCSV(snap *PageSnapshot, outPath string, tableIndex int, appendMode bool) (int, []string, error) {
+	if snap == nil || len(snap.Tables) == 0 {
+		return 0, nil, errors.New("当前页面未识别到可导出的表格")
+	}
+	tables := snap.Tables
+	var chosen TableData
+	if tableIndex > 0 {
+		if tableIndex > len(tables) {
+			return 0, nil, fmt.Errorf("表格序号 %d 超出范围（当前页面共 %d 张表）", tableIndex, len(tables))
+		}
+		chosen = tables[tableIndex-1]
+	} else {
+		best := 0
+		for i := 1; i < len(tables); i++ {
+			if len(tables[i].Rows) > len(tables[best].Rows) {
+				best = i
+			}
+		}
+		chosen = tables[best]
+	}
+
+	cols := len(chosen.Headers)
+	for _, r := range chosen.Rows {
+		if len(r) > cols {
+			cols = len(r)
+		}
+	}
+	if cols == 0 {
+		return 0, nil, errors.New("目标表格没有列数据")
+	}
+	headers := make([]string, cols)
+	for i := 0; i < cols; i++ {
+		if i < len(chosen.Headers) && strings.TrimSpace(chosen.Headers[i]) != "" {
+			headers[i] = strings.TrimSpace(chosen.Headers[i])
+		} else {
+			headers[i] = fmt.Sprintf("列%d", i+1)
+		}
+	}
+
+	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
+		return 0, nil, err
+	}
+	fileExists := false
+	if st, serr := os.Stat(outPath); serr == nil && st.Size() > 0 {
+		fileExists = true
+	}
+
+	var f *os.File
+	var err error
+	if appendMode && fileExists {
+		f, err = os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	} else {
+		f, err = os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	}
+	if err != nil {
+		return 0, nil, err
+	}
+	defer f.Close()
+
+	if !(appendMode && fileExists) {
+		if _, err := f.Write([]byte{0xEF, 0xBB, 0xBF}); err != nil {
+			return 0, nil, err
+		}
+	}
+	cw := csv.NewWriter(f)
+	if !(appendMode && fileExists) {
+		if err := cw.Write(headers); err != nil {
+			return 0, nil, err
+		}
+	}
+	written := 0
+	for _, r := range chosen.Rows {
+		row := make([]string, cols)
+		for i := 0; i < cols && i < len(r); i++ {
+			row[i] = strings.TrimSpace(r[i])
+		}
+		if err := cw.Write(row); err != nil {
+			return written, headers, err
+		}
+		written++
+	}
+	cw.Flush()
+	if err := cw.Error(); err != nil {
+		return written, headers, err
+	}
+	return written, headers, nil
+}
+
+// CoreListDownloads 是 browser_downloads 读路径（list）的兼容适配入口。
+// 注意：M3 的 core.Page 下载记录接口尚未实现，本函数暂时只能扫描受控下载目录；
+// 不能把它视为已迁移到 core Page 数据源（SPEC-039 的 downloads 项仍待 M3）。
+func CoreListDownloads(m *Manager, ctx context.Context, cfg core.BrowserConfig) ([]DownloadItem, error) {
+	dir := DownloadsDir()
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var out []DownloadItem
+	for _, e := range ents {
+		if e.IsDir() {
+			continue
+		}
+		n := e.Name()
+		low := strings.ToLower(n)
+		if strings.HasSuffix(low, ".crdownload") || strings.HasSuffix(low, ".tmp") {
+			continue
+		}
+		info, ierr := e.Info()
+		if ierr != nil {
+			continue
+		}
+		out = append(out, DownloadItem{Name: n, Size: info.Size(), ModTime: info.ModTime()})
+	}
+	return out, nil
 }
