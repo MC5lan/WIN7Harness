@@ -109,3 +109,54 @@ func TestRunTimeoutStopsLoop(t *testing.T) {
 		t.Fatalf("timeout took too long: %s", elapsed)
 	}
 }
+
+// importWasm 导入一个宿主未提供的函数，用来验证未知导入被拒绝。
+func importWasm(module, name string) []byte {
+	var b []byte
+	b = append(b, 0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00)
+	b = append(b, section(1, vec([]byte{0x60, 0, 0}))...)
+	imp := append(wasmName(module), wasmName(name)...)
+	imp = append(imp, 0, 0) // func, type 0
+	b = append(b, section(2, vec(imp))...)
+	b = append(b, section(3, vec([]byte{0}))...)
+	b = append(b, section(7, vec(append(wasmName("_start"), 0, 1)))...)
+	body := []byte{0, 0x0b}
+	b = append(b, section(10, vec(append(uleb(uint32(len(body))), body...)))...)
+	return b
+}
+
+// memoryWasm 声明至少 minPages 页线性内存。
+func memoryWasm(minPages uint32) []byte {
+	var b []byte
+	b = append(b, 0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00)
+	b = append(b, section(1, vec([]byte{0x60, 0, 0}))...)
+	b = append(b, section(3, vec([]byte{0}))...)
+	mem := append([]byte{0}, uleb(minPages)...)
+	b = append(b, section(5, vec(mem))...)
+	b = append(b, section(7, vec(append(wasmName("_start"), 0, 0)))...)
+	body := []byte{0, 0x0b}
+	b = append(b, section(10, vec(append(uleb(uint32(len(body))), body...)))...)
+	return b
+}
+
+func TestRunRejectsDisallowedImport(t *testing.T) {
+	if _, err := Run(context.Background(), importWasm("env", "evil"), Options{Timeout: time.Second}); err == nil {
+		t.Fatal("未提供的导入应被拒绝")
+	}
+}
+
+func TestRunEnforcesMemoryLimit(t *testing.T) {
+	wasm := memoryWasm(2)
+	if _, err := Run(context.Background(), wasm, Options{MemoryLimitPages: 1, Timeout: time.Second}); err == nil {
+		t.Fatal("超过内存上限应被拒绝")
+	}
+	if _, err := Run(context.Background(), wasm, Options{MemoryLimitPages: 2, Timeout: time.Second}); err != nil {
+		t.Fatalf("等于上限应允许：%v", err)
+	}
+}
+
+func TestRunRejectsMalformedModule(t *testing.T) {
+	if _, err := Run(context.Background(), []byte{0, 1, 2, 3}, Options{}); err == nil {
+		t.Fatal("损坏的模块应返回错误而不是 panic")
+	}
+}

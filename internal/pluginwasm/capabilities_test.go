@@ -102,6 +102,34 @@ func TestCapabilityHostFunctions(t *testing.T) {
 	}
 }
 
+// TestWriteByteBudget 验证累计写入超过上限时返回 -7 且不落盘。
+func TestWriteByteBudget(t *testing.T) {
+	wasm, err := os.ReadFile(filepath.Join("testdata", "capabilities", "capabilities.wasm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := t.TempDir()
+	if err := os.WriteFile(filepath.Join(work, "input.txt"), []byte("hello capability"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var errOut bytes.Buffer
+	_, err = Run(context.Background(), wasm, Options{
+		Stderr: &errOut, Timeout: 10 * time.Second,
+		Args:    []string{"plugin", "input.txt", "output.txt", "http.txt", ""},
+		WorkDir: work, AllowRead: true, AllowWrite: true,
+		MaxWriteBytes: 8,
+	})
+	if err != nil {
+		t.Fatalf("Run: %v stderr=%s", err, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "write=-7") {
+		t.Fatalf("write budget log=%s", errOut.String())
+	}
+	if _, err := os.Stat(filepath.Join(work, "output.txt")); err == nil {
+		t.Fatal("超出写预算仍创建了文件")
+	}
+}
+
 // TestHostCallBudget 验证能力调用预算耗尽后统一返回 -6，且 log 不受预算影响。
 func TestHostCallBudget(t *testing.T) {
 	wasm, err := os.ReadFile(filepath.Join("testdata", "capabilities", "capabilities.wasm"))
