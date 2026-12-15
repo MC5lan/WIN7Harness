@@ -156,7 +156,7 @@ func TestConsoleEventLevel(t *testing.T) {
 	p.handleEvent("Runtime.consoleAPICalled", json.RawMessage(`{"type":"error","args":[{"value":"boom"}]}`))
 	select {
 	case ev := <-got:
-		if ev.Data["level"] != "error" || ev.Message != "boom" {
+		if ev.Data["level"] != "error" || ev.Data["frameId"] != "page-1" || ev.Message != "boom" {
 			t.Fatalf("console 事件异常：%+v", ev)
 		}
 	case <-time.After(time.Second):
@@ -172,6 +172,23 @@ func TestConsoleEventLevel(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("未收到 pageerror 事件")
+	}
+}
+
+func TestConsoleEventFrameIDFromExecutionContext(t *testing.T) {
+	p, _ := newTestPage(t)
+	p.frames = newFrameRegistry(p.ID(), p.conn)
+	got := make(chan core.Event, 1)
+	p.On("console", func(ev core.Event) { got <- ev })
+	p.handleEvent("Runtime.executionContextCreated", json.RawMessage(`{"context":{"id":7,"auxData":{"frameId":"child-frame"}}}`))
+	p.handleEvent("Runtime.consoleAPICalled", json.RawMessage(`{"type":"log","executionContextId":7,"args":[{"value":"nested"}]}`))
+	select {
+	case ev := <-got:
+		if ev.PageID != p.ID() || ev.Data["frameId"] != "child-frame" {
+			t.Fatalf("console frameId 归属错误：%+v", ev)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("未收到 console 事件")
 	}
 }
 

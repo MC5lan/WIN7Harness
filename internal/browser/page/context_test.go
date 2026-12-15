@@ -38,6 +38,8 @@ func newCtxTransport() *ctxTransport {
 	return &ctxTransport{targets: map[string]Target{}}
 }
 
+func (t *ctxTransport) SharedBrowserSession() bool { return true }
+
 func (t *ctxTransport) Targets(context.Context) ([]Target, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()

@@ -41,6 +41,11 @@ type frameSession struct {
 	ready  bool // Protected by frameRegistry.mu.
 }
 
+type frameContextKey struct {
+	session *frameSession
+	id      int
+}
+
 func (s *frameSession) sessionKey() string {
 	if s == nil {
 		return ""
@@ -56,6 +61,7 @@ type frameRegistry struct {
 	root     *frameSession
 	frames   map[string]*frameState
 	sessions map[string]*frameSession // keyed by iframe target/frame ID
+	contexts map[frameContextKey]string
 	pending  []frameEvent
 	dropped  uint64
 }
@@ -71,6 +77,7 @@ func newFrameRegistry(id string, conn Conn) *frameRegistry {
 		root:     &frameSession{conn: conn, id: sessionID, root: id},
 		frames:   make(map[string]*frameState),
 		sessions: make(map[string]*frameSession),
+		contexts: make(map[frameContextKey]string),
 	}
 }
 
@@ -101,6 +108,30 @@ func enableChildAutoAttach(ctx context.Context, s *frameSession) error {
 	return s.conn.Call(ctx, "Target.setAutoAttach", map[string]bool{
 		"autoAttach": true, "flatten": true, "waitForDebuggerOnStart": false,
 	}, nil)
+}
+
+// frameForContext 把 Runtime.executionContextId 映射到所属 frame。
+// 尚未收到 executionContextCreated（或旧直连无 frameRegistry）时退回发起 session 的 root。
+func (r *frameRegistry) frameForContext(s *frameSession, contextID int) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if contextID != 0 {
+		if frameID := r.contexts[frameContextKey{session: s, id: contextID}]; frameID != "" {
+			return frameID
+		}
+	}
+	if s != nil {
+		return s.root
+	}
+	return ""
+}
+
+func (r *frameRegistry) forgetSessionContextsLocked(s *frameSession) {
+	for key := range r.contexts {
+		if key.session == s {
+			delete(r.contexts, key)
+		}
+	}
 }
 
 func (r *frameRegistry) sessionLocked(frameID string) *frameSession {

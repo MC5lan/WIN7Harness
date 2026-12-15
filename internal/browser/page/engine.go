@@ -18,9 +18,12 @@ import (
 // "点击后新标签出现"足够快，也不会给 Win7 带来明显压力。
 const discoveryInterval = 250 * time.Millisecond
 
-// maxAttachedPages 是 Engine 同时纳管的 page 连接上限。
+// maxAttachedPages 是旧 page 级直连传输以及非 Context 动态页面的纳管上限。
 //
-// Manager 自己还有 1 条主 CDP 连接，所以总连接数 ≤4（Win7 x86 上实测的稳定区间）。
+// Manager 自己还有 1 条主 CDP 连接，旧直连模式下总连接数 ≤4（Win7 x86 上实测的稳定区间）。
+// 只有声明 SharedBrowserSessionTransport 且返回 true 的 ContextTransport 才复用单条
+// browser socket：Context owned 页面按 MaxContexts / MaxPagesPerContext 单独限额，
+// 非 Context 页面（发现/AttachPage）继续使用 maxAttachedPages，两种配额互不挤占。
 const maxAttachedPages = 3
 
 // logf 是可选日志钩子，由装配层注入 core.Logf。
@@ -207,6 +210,49 @@ func (e *Engine) maxPagesPerContext() int {
 		return e.opts.MaxPagesPerContext
 	}
 	return core.DefaultMaxPagesPerContext
+}
+
+type pageCapacity struct {
+	used  int
+	limit int
+	kind  string
+	evict bool
+}
+
+// usesSharedBrowserSession 返回当前传输是否确实复用一条 browser 级连接。
+func (e *Engine) usesSharedBrowserSession() bool {
+	if _, ok := e.tr.(ContextTransport); !ok {
+		return false
+	}
+	tr, ok := e.tr.(SharedBrowserSessionTransport)
+	return ok && tr.SharedBrowserSession()
+}
+
+// pageCapacityLocked 返回当前页面所属配额；调用方必须持有 e.mu。
+//
+// 共享 browser session 的传输把 Context owned 页面与非 Context 动态页面分开计数：
+// 前者由 MaxContexts × MaxPagesPerContext 约束且不可 LRU 淘汰；后者沿用 3 页 LRU。
+// 其他传输仍按旧 page 级直连的总页面上限计数。
+func (e *Engine) pageCapacityLocked(owned bool) pageCapacity {
+	if !e.usesSharedBrowserSession() {
+		return pageCapacity{used: len(e.pages), limit: maxAttachedPages, kind: "页面连接数", evict: true}
+	}
+	used := 0
+	for _, p := range e.pages {
+		if p.owned == owned {
+			used++
+		}
+	}
+	if owned {
+		return pageCapacity{used: used, limit: e.maxContexts() * e.maxPagesPerContext(), kind: "Context 页面数", evict: false}
+	}
+	return pageCapacity{used: used, limit: maxAttachedPages, kind: "非 Context 页面连接数", evict: true}
+}
+
+func pageCapacityError(c pageCapacity) error {
+	pe := core.NewUnsupported("attach_page", c.kind)
+	pe.Hint = fmt.Sprintf("已纳管 %d 个页面（上限 %d）；先关闭不用的页面或切换 active 页面再重试", c.used, c.limit)
+	return pe
 }
 
 func (e *Engine) contextIdleTimeout() time.Duration {
@@ -438,11 +484,10 @@ func (e *Engine) dialAndRegister(ctx context.Context, t Target, opener string, o
 		return nil, core.NewClosed("attach_page", "引擎")
 	}
 	// 先确认容量可用：没有可淘汰对象时直接失败，不白白建连。
-	if len(e.pages) >= maxAttachedPages && e.pickVictimLocked(t.ID) == nil {
+	capacity := e.pageCapacityLocked(owned)
+	if capacity.used >= capacity.limit && (!capacity.evict || e.pickVictimLocked(t.ID) == nil) {
 		e.mu.Unlock()
-		pe := core.NewUnsupported("attach_page", "页面连接数")
-		pe.Hint = "已纳管 3 个页面连接（Manager 另有 1 条主连接）；先关闭不用的标签页或切换 active 页面"
-		return nil, pe
+		return nil, pageCapacityError(capacity)
 	}
 	// 先占位，避免发现循环与 AttachPage/NewPage 并发重复建连。
 	e.known[t.ID] = true
@@ -470,14 +515,26 @@ func (e *Engine) dialAndRegister(ctx context.Context, t Target, opener string, o
 		_ = conn.Close()
 		return existing, nil
 	}
-	// 建连成功后再淘汰：连接失败不能把还能用的页面赶走。
+	// 建连成功后再次校验容量：并发建连可能已经占满配额，不能静默突破上限。
+	capacity = e.pageCapacityLocked(owned)
 	var evicted *Page
-	if len(e.pages) >= maxAttachedPages {
+	if capacity.used >= capacity.limit {
+		if !capacity.evict {
+			delete(e.known, t.ID)
+			e.mu.Unlock()
+			_ = conn.Close()
+			return nil, pageCapacityError(capacity)
+		}
 		if victim := e.pickVictimLocked(t.ID); victim != nil {
 			delete(e.pages, victim.target.ID)
 			// 保留 known：避免下一轮 discovery 立刻把它接回来（否则会反复驱逐）。
 			e.known[victim.target.ID] = true
 			evicted = victim
+		} else {
+			delete(e.known, t.ID)
+			e.mu.Unlock()
+			_ = conn.Close()
+			return nil, pageCapacityError(capacity)
 		}
 	}
 	e.pages[t.ID] = p

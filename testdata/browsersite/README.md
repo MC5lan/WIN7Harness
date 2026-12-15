@@ -28,6 +28,7 @@ go run ./cmd/browsersite -addr 127.0.0.1:18080 -alt 127.0.0.1:18081
 | `dialog.html` | alert/confirm/prompt | `#btn-alert` `#btn-confirm` `#btn-prompt`；`window.__confirmResult` `window.__promptResult` |
 | `longpoll.html` | networkidle 反例（SPEC-025 AC-2） | 每 300ms XHR，500ms 静默窗口永不满足；`window.__longpollTicks` |
 | `table.html` | 表格导出回归 | `#bugs`（4 列 5 行）+ `#pagination`（含"下一页"） |
+| `context.html` | Context 隔离（Cookie / localStorage / cache / 权限） | `#ctx-value` `#ctx-write-cookie` `#ctx-write-local` `#ctx-write-both` `#ctx-refresh` `#ctx-cookie` `#ctx-local` `#ctx-permission`；`window.__contextProbe`（`writeCookie`/`writeLocal`/`writeBoth`/`refresh`/`snapshot`） |
 
 ## 服务端端点
 

@@ -1,10 +1,15 @@
 package tools
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"net"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func TestHTMLToText(t *testing.T) {
@@ -112,6 +117,44 @@ func TestCharsetAndTextual(t *testing.T) {
 	}
 	if isTextual("image/png") || !isTextual("application/json") || !isTextual("") {
 		t.Fatal("文本类型判断错误")
+	}
+}
+
+func TestSaveResponseBody(t *testing.T) {
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "a.zip")
+	payload := "PK\x03\x04 hello"
+	n, sum, err := saveResponseBody(strings.NewReader(payload), dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != int64(len(payload)) {
+		t.Fatalf("字节数 %d，期望 %d", n, len(payload))
+	}
+	want := fmt.Sprintf("%x", sha256.Sum256([]byte(payload)))
+	if sum != want {
+		t.Fatalf("sha256 %s，期望 %s", sum, want)
+	}
+	data, err := os.ReadFile(dest)
+	if err != nil || string(data) != payload {
+		t.Fatalf("落盘内容不对: %q %v", data, err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Fatalf("目录里应只有目标文件，实际 %d 个", len(entries))
+	}
+
+	// 读失败时不能留下目标文件或临时文件。
+	bad := filepath.Join(dir, "bad.bin")
+	if _, _, err := saveResponseBody(iotest.ErrReader(fmt.Errorf("boom")), bad); err == nil {
+		t.Fatal("读失败应返回错误")
+	}
+	if _, err := os.Stat(bad); !os.IsNotExist(err) {
+		t.Fatalf("失败后不应存在目标文件: %v", err)
+	}
+	entries, _ = os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Fatalf("失败后应只剩一个文件，实际 %d 个", len(entries))
 	}
 }
 

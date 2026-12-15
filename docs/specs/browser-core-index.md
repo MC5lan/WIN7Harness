@@ -26,7 +26,7 @@
 | SPEC-025 | 支持导航与等待条件 | done | P1 | 020, 024 | FR-1.16 | [SPEC-025](SPEC-025-navigation-waiting.md) |
 | SPEC-026 | 将 browser_observe/act 迁移到 Locator 且保持参数兼容 | done（WebView2 待复测） | P1 | 023, 025 | FR-1.17/1.18；NFR-5 | [SPEC-026](SPEC-026-tools-migration.md) |
 | SPEC-027 | 动作失败时归档截图与 DOM 摘要 | done | P2 | 026 | FR-1.19；NFR-6（部分） | [SPEC-027](SPEC-027-failure-artifacts.md) |
-| SPEC-028 | 交付 30 个 fixture 场景与性能基线 | draft（AC-1/AC-4 由 SPEC-033 完成） | P1 | 021…027 | FR-1.1/1.20；NFR-1/2/5 | [SPEC-028](SPEC-028-fixture-suite-perf-baseline.md) |
+| SPEC-028 | 交付 30 个 fixture 场景与性能基线 | done（2026-12-15 重测通过；AC-1/AC-4 由 SPEC-033 交付） | P1 | 021…027 | FR-1.1/1.20；NFR-1/2/5 | [SPEC-028](SPEC-028-fixture-suite-perf-baseline.md) |
 | SPEC-033 | 交付 30 个 fixture 与旧工具回归网，作为 M2 开工资格 | done | P1 | 021…027 | SPEC-028 AC-1/AC-4；FR-1.20；NFR-5 | [SPEC-033](SPEC-033-m2-baseline-fixture-net.md) |
 | SPEC-034 | 建立 browser 级 CDP 会话路由 | done | P1 | 033 | FR-2.2（M2-04/05）；NFR-8 | [SPEC-034](SPEC-034-browser-level-session-routing.md) |
 | SPEC-035 | 支持隔离 BrowserContext 的创建、列举与销毁 | done | P1 | 034 | FR-2.1（M2-01..03/14）；NFR-9 | [SPEC-035](SPEC-035-isolated-browser-context.md) |
@@ -81,8 +81,8 @@
 
 | 需求 | 票据 | 状态 |
 | :--- | :--- | :--- |
-| NFR-1 P95 < 150ms | SPEC-028 | 覆盖（开发机基线，延后重测） |
-| NFR-2 flake < 1% | SPEC-028 | 覆盖（延后重测） |
+| NFR-1 P95 < 150ms | SPEC-028 | 覆盖（2026-12-15 新传输层开发机基线：click P95 68.30ms / fill P95 73.73ms；Win7 待 release gate） |
+| NFR-2 flake < 1% | SPEC-028 | 覆盖（2026-12-15 新传输层 20 轮零失败，flake 0%） |
 | NFR-3 Win7 兼容 | SPEC-019（release gate） | 部分覆盖；M0–M7 全量待 M2+ |
 | NFR-4 amd64/386 构建 | SPEC-015/018/028、SPEC-041、SPEC-047/048 | 覆盖 |
 | NFR-5 旧工具不退化 | SPEC-026、SPEC-028、SPEC-033、SPEC-039、SPEC-047 | 覆盖 |
@@ -158,7 +158,7 @@ M3（共享契约先行，四条能力分支可并行）
 2. `SPEC-016`、`SPEC-018`、`SPEC-019`、`SPEC-021`
 3. `SPEC-022` → `SPEC-023` → `SPEC-024` → `SPEC-025`
 4. `SPEC-026` → `SPEC-027`
-5. `SPEC-028`（M1 收口，AC-2/AC-3 延后至传输层定稿）
+5. `SPEC-028`（M1 收口，2026-12-15 已在新传输层重测并 done）
 6. `SPEC-033` → `SPEC-034` → `SPEC-035` → `SPEC-036`
 7. `SPEC-037`、`SPEC-039`（可交错）
 8. `SPEC-038`（依赖 037）
@@ -185,7 +185,7 @@ M3（共享契约先行，四条能力分支可并行）
 | 025 | 是 | 是 | 是 | 否 | done |
 | 026 | 是 | 是 | 是 | WebView2 待复测 | done（Chromium109） |
 | 027 | 是 | 是 | 是 | 否（默认写 LocalDataDir + 3 天保留，已可配置） | done |
-| 028 | 是 | 是 | 是 | 30 fixture 与旧工具回归已由 SPEC-033 完成；性能/flake 基线待传输层定稿后重测 | draft |
+| 028 | 是 | 是 | 是 | 30 fixture 与旧工具回归已由 SPEC-033 完成；性能/flake 基线已于新传输层重测 | done |
 | 033 | 是 | 是 | 是 | 否 | done |
 | 034 | 是 | 是 | 是 | `setAutoAttach.filter` 待探测，非阻断 | done |
 | 035 | 是 | 是 | 是 | 否 | done |
@@ -203,7 +203,7 @@ M3（共享契约先行，四条能力分支可并行）
 - M3-12 按需求文档范围落地路径白名单、只读守卫与审计日志；M3 不新增交互式确认，危险动作确认仍归 M7-10。
 - NFR-7 已由 SPEC-042..046 覆盖；NFR-9 已由 SPEC-035/040 覆盖。
 - WebView2 矩阵本机采集于常青版 158（`docs/cdp-capability-matrix-webview2.md`）；Fixed 109 的 host 复测留给 SPEC-019 的 Win7 release gate。
-- SPEC-028 于 2026-12-13 拆分：AC-1/AC-4 移入 SPEC-033（M2 前置），AC-2/AC-3 延后至传输层定稿后重测。
+- SPEC-028 于 2026-12-13 拆分：AC-1/AC-4 移入 SPEC-033（M2 前置），AC-2/AC-3 延后至传输层定稿后重测；2026-12-15 已在新传输层重测并结票（flake 0%，P95 < 150ms，selftest ST78/ST79）。
 
 ## 6. 状态变更记录
 

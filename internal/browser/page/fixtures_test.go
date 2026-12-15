@@ -54,15 +54,13 @@ type fixtureEnv struct {
 // CI 设 W7H_REQUIRE_BROWSER=1 后必须失败，避免"全绿 + 全 skip"。
 func requireChromium109(t *testing.T) {
 	t.Helper()
-	if runtime.GOARCH != "amd64" {
-		// ADR-008：官方只提供 x64 快照，386 进程不提供独立 Chromium。
-		t.Skip("386 进程不提供 Chromium 109（ADR-008）")
+	_, err := chromium.Resolve(chromium.Options{})
+	skipReason, failReason := chromiumRequirement(runtime.GOARCH, err, os.Getenv("W7H_REQUIRE_BROWSER") == "1")
+	if skipReason != "" {
+		t.Skip(skipReason)
 	}
-	if _, err := chromium.Resolve(chromium.Options{}); err != nil {
-		if os.Getenv("W7H_REQUIRE_BROWSER") == "1" {
-			t.Fatalf("W7H_REQUIRE_BROWSER=1 但 Chromium 109 运行时不可用（先运行 scripts\\fetch_chromium109.ps1）：%v", err)
-		}
-		t.Skipf("Chromium 109 运行时不可用（先运行 scripts\\fetch_chromium109.ps1）：%v", err)
+	if failReason != "" {
+		t.Fatal(failReason)
 	}
 }
 
@@ -187,10 +185,9 @@ func TestFixtures(t *testing.T) {
 			defer func() {
 				_ = c.Close(context.Background())
 				if p != nil {
-					// Engine 同时最多纳管 3 条 page 连接，关闭后的连接由
-					// 250ms 的 discovery 循环异步回收。不等回收直接开下一页时，
-					// 28 号场景需要两页并行，会随机撞上上限（attach_page
-					// unsupported_capability）；这里等本场景的 page 真正被回收。
+					// Engine 的页面注册表由 250ms discovery 循环异步回收；
+					// 这里等本场景 owned page 从注册表消失，避免测试轮次间残留页面
+					// 影响后续容量与发现循环断言。
 					waitFixturePageReaped(t, env, p.ID())
 				}
 			}()
