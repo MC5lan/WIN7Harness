@@ -11,7 +11,7 @@ import (
 
 	"win7harness/internal/core"
 	"win7harness/internal/mcp"
-	"win7harness/internal/plugin"
+	"win7harness/pkg/plugin"
 )
 
 // pluginErrorInfo 是最近一次插件失败，供扩展页/市场页展示。

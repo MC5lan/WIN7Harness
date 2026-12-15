@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"win7harness/internal/core"
-	"win7harness/internal/plugin"
+	"win7harness/pkg/plugin"
 )
 
 // 最近一次插件错误同时出现在「已安装」和「市场」两个视图里。

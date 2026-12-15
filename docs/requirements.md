@@ -322,8 +322,8 @@
 
 ### 5.2 交付物
 
-- 代码：`internal/plugin`、`internal/webchat/plugin.go`、扩展页入口。
-- 测试：`internal/plugin/*_test.go`、`internal/webchat/plugin_*_test.go`。
+- 代码：`pkg/plugin`、`internal/webchat/plugin.go`、扩展页入口。
+- 测试：`pkg/plugin/*_test.go`、`internal/webchat/plugin_*_test.go`。
 - 文档：本文件、`plugin-spec.md`、`decisions.md`、`docs/specs/`。
 - 验证：`go test ./...`、amd64/386 构建、UI 审计、Win7 实机（M5）。
 

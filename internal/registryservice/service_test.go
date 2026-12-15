@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"win7harness/internal/plugin"
+	"win7harness/pkg/plugin"
 )
 
 func uploadRequest(t *testing.T, url, token, zipPath string) *http.Request {

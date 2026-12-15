@@ -6,7 +6,7 @@ import (
 
 	"win7harness/internal/core"
 	"win7harness/internal/mcp"
-	"win7harness/internal/plugin"
+	"win7harness/pkg/plugin"
 )
 
 // mcpSpecs 合并普通 MCP 与已启用插件，并检测服务名冲突。

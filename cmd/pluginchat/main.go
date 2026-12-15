@@ -17,9 +17,9 @@ import (
 	"win7harness/internal/core"
 	"win7harness/internal/llm"
 	"win7harness/internal/mcp"
-	"win7harness/internal/plugin"
 	"win7harness/internal/policy"
 	"win7harness/internal/tools"
+	"win7harness/pkg/plugin"
 )
 
 func main() {

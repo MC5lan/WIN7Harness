@@ -248,13 +248,58 @@ func readRootFile(zr *zip.ReadCloser, name string, maxBytes int64) ([]byte, erro
 	return data, nil
 }
 
-// extractZip 解压到 root，拒绝路径穿越、符号链接、非常规文件与超限大小。
-func extractZip(zr *zip.ReadCloser, root string) error {
+// validateZipEntries 只读校验 ZIP 条目：数量、路径、重复、符号链接、非常规文件与超限大小。
+// 返回常规文件数与解压总量；安装与提交校验共用。
+func validateZipEntries(zr *zip.ReadCloser) (files int, total int64, err error) {
 	if len(zr.File) > MaxZipFiles {
-		return fmt.Errorf("安装失败：ZIP 文件数 %d 超过上限 %d", len(zr.File), MaxZipFiles)
+		return 0, 0, fmt.Errorf("ZIP 文件数 %d 超过上限 %d", len(zr.File), MaxZipFiles)
 	}
-	var total, compressed int64
+	var compressed int64
 	seen := map[string]bool{}
+	for _, f := range zr.File {
+		rel, err := safeZipName(f.Name)
+		if err != nil {
+			return 0, 0, err
+		}
+		if rel == "" {
+			continue
+		}
+		if seen[rel] {
+			return 0, 0, fmt.Errorf("ZIP 存在重复条目：%s", rel)
+		}
+		seen[rel] = true
+
+		info := f.FileInfo()
+		if info.IsDir() {
+			continue
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return 0, 0, fmt.Errorf("ZIP 含符号链接：%s", rel)
+		}
+		if !info.Mode().IsRegular() {
+			return 0, 0, fmt.Errorf("ZIP 含非常规文件：%s", rel)
+		}
+		if f.UncompressedSize64 > uint64(MaxZipFileBytes) {
+			return 0, 0, fmt.Errorf("ZIP 单文件超过 %d MB：%s", MaxZipFileBytes>>20, rel)
+		}
+		files++
+		total += int64(f.UncompressedSize64)
+		compressed += int64(f.CompressedSize64)
+		if total > MaxZipTotalBytes {
+			return 0, 0, fmt.Errorf("ZIP 解压总量超过 %d MB", MaxZipTotalBytes>>20)
+		}
+	}
+	if compressed > 0 && total/compressed > MaxZipRatio {
+		return 0, 0, fmt.Errorf("ZIP 压缩比异常（%d:1），已拒绝", total/compressed)
+	}
+	return files, total, nil
+}
+
+// extractZip 解压到 root；条目安全与限额由 validateZipEntries 统一校验。
+func extractZip(zr *zip.ReadCloser, root string) error {
+	if _, _, err := validateZipEntries(zr); err != nil {
+		return err
+	}
 	for _, f := range zr.File {
 		rel, err := safeZipName(f.Name)
 		if err != nil {
@@ -263,64 +308,42 @@ func extractZip(zr *zip.ReadCloser, root string) error {
 		if rel == "" {
 			continue
 		}
-		if seen[rel] {
-			return fmt.Errorf("安装失败：ZIP 存在重复条目：%s", rel)
-		}
-		seen[rel] = true
-
 		info := f.FileInfo()
+		dest := filepath.Join(root, filepath.FromSlash(rel))
 		if info.IsDir() {
-			if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(rel)), 0o755); err != nil {
-				return fmt.Errorf("安装失败：创建目录：%w", err)
+			if err := os.MkdirAll(dest, 0o755); err != nil {
+				return fmt.Errorf("创建目录：%w", err)
 			}
 			continue
 		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("安装失败：ZIP 含符号链接：%s", rel)
-		}
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("安装失败：ZIP 含非常规文件：%s", rel)
-		}
-		if f.UncompressedSize64 > uint64(MaxZipFileBytes) {
-			return fmt.Errorf("安装失败：文件超过 %d MB：%s", MaxZipFileBytes>>20, rel)
-		}
-		total += int64(f.UncompressedSize64)
-		compressed += int64(f.CompressedSize64)
-		if total > MaxZipTotalBytes {
-			return fmt.Errorf("安装失败：解压总量超过 %d MB", MaxZipTotalBytes>>20)
-		}
-
-		dest := filepath.Join(root, filepath.FromSlash(rel))
+		// validateZipEntries 已校验；写盘前再确认一次目标仍在 root 内。
 		if r, relErr := filepath.Rel(root, dest); relErr != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
-			return fmt.Errorf("安装失败：路径逃逸安装目录：%s", rel)
+			return fmt.Errorf("路径逃逸安装目录：%s", rel)
 		}
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-			return fmt.Errorf("安装失败：创建目录：%w", err)
+			return fmt.Errorf("创建目录：%w", err)
 		}
 		out, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 		if err != nil {
-			return fmt.Errorf("安装失败：写入文件 %s：%w", rel, err)
+			return fmt.Errorf("写入文件 %s：%w", rel, err)
 		}
 		rc, err := f.Open()
 		if err != nil {
 			out.Close()
-			return fmt.Errorf("安装失败：读取 %s：%w", rel, err)
+			return fmt.Errorf("读取 %s：%w", rel, err)
 		}
 		n, copyErr := io.Copy(out, io.LimitReader(rc, MaxZipFileBytes+1))
 		rc.Close()
 		closeErr := out.Close()
 		if copyErr != nil {
-			return fmt.Errorf("安装失败：解压 %s：%w", rel, copyErr)
+			return fmt.Errorf("解压 %s：%w", rel, copyErr)
 		}
 		if closeErr != nil {
-			return fmt.Errorf("安装失败：写入 %s：%w", rel, closeErr)
+			return fmt.Errorf("写入 %s：%w", rel, closeErr)
 		}
 		if n > MaxZipFileBytes {
-			return fmt.Errorf("安装失败：文件超过 %d MB：%s", MaxZipFileBytes>>20, rel)
+			return fmt.Errorf("文件超过 %d MB：%s", MaxZipFileBytes>>20, rel)
 		}
-	}
-	if compressed > 0 && total/compressed > MaxZipRatio {
-		return fmt.Errorf("安装失败：压缩比异常（%d:1），已拒绝", total/compressed)
 	}
 	return nil
 }
@@ -336,20 +359,20 @@ func safeZipName(raw string) (string, error) {
 		return "", nil
 	}
 	if strings.ContainsRune(name, 0) {
-		return "", fmt.Errorf("安装失败：ZIP 条目含 NUL：%q", raw)
+		return "", fmt.Errorf("ZIP 条目含 NUL：%q", raw)
 	}
 	if strings.HasPrefix(name, "/") || strings.HasPrefix(name, "\\") {
-		return "", fmt.Errorf("安装失败：ZIP 含绝对路径：%s", raw)
+		return "", fmt.Errorf("ZIP 含绝对路径：%s", raw)
 	}
 	if len(name) >= 2 && name[1] == ':' {
-		return "", fmt.Errorf("安装失败：ZIP 含盘符路径：%s", raw)
+		return "", fmt.Errorf("ZIP 含盘符路径：%s", raw)
 	}
 	clean := path.Clean(name)
 	if clean == "." || clean == "/" {
 		return "", nil
 	}
 	if clean == ".." || strings.HasPrefix(clean, "../") {
-		return "", fmt.Errorf("安装失败：ZIP 含路径穿越：%s", raw)
+		return "", fmt.Errorf("ZIP 含路径穿越：%s", raw)
 	}
 	if strings.HasSuffix(name, "/") {
 		return "", nil

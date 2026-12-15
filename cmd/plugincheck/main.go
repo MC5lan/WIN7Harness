@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"win7harness/internal/plugin"
+	"win7harness/pkg/plugin"
 )
 
 type stringList []string

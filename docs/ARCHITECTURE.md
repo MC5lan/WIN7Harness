@@ -18,7 +18,7 @@ WebView2 Fixed 109 UI
           ├─ internal/tools 文件/命令/Git/测试/索引/MCP/技能/浏览器/办公工具
           ├─ internal/office/{common,xlsx,docx,pptx,vsdx} 纯 Go 高标准 OOXML 引擎与质检/探测
           ├─ internal/browser WebView2 CDP 自动化宿主、白名单、登录态与受控下载
-          ├─ internal/plugin 插件包/清单/索引/验签/依赖/生命周期
+          ├─ pkg/plugin 插件包/清单/索引/验签/依赖/生命周期
           ├─ internal/update 更新清单、签名、GitHub/Gitee 源、下载/替换
           ├─ internal/session 会话索引、轮次日志、快照/撤销、checkpoint
           └─ internal/core 配置、路径、存储基座与通用基础

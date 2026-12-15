@@ -17,11 +17,11 @@ import (
 	"win7harness/internal/browser"
 	"win7harness/internal/core"
 	"win7harness/internal/mcp"
-	"win7harness/internal/plugin"
 	"win7harness/internal/session"
 	"win7harness/internal/skills"
 	"win7harness/internal/tools"
 	"win7harness/internal/win32"
+	"win7harness/pkg/plugin"
 )
 
 func (b *Backend) mcpTemplates() []map[string]interface{} {

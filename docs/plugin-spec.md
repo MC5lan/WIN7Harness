@@ -338,7 +338,7 @@ my-plugin.zip
 }
 ```
 
-- 官方公钥内置在 `internal/plugin.OfficialIndexPubkey`（`registry/trust/index.pub` 是同一把钥匙）；默认索引地址指向 `registry/index.json`。私有源公钥必须显式导入并命名 `key_id`，不能覆盖 `official`。
+- 官方公钥内置在 `pkg/plugin.OfficialIndexPubkey`（`registry/trust/index.pub` 是同一把钥匙）；默认索引地址指向 `registry/index.json`。私有源公钥必须显式导入并命名 `key_id`，不能覆盖 `official`。
 - 签名缺失、未知 `key_id`、验签失败 → 拒绝使用该索引；`AllowUnsigned` 仅供开发模式，状态标记“未验证来源”。
 - 索引缓存：`plugins/.index/index.json`、`index.sig.json`、`meta.json`（URL、ETag、时间、验签状态）；二次请求带 `If-None-Match`/`If-Modified-Since`，304 复用缓存。
 - 网络/服务失败或离线模式：回退到上次**已验签**缓存并标记“离线/过期”；无缓存时返回明确错误。
@@ -466,12 +466,13 @@ func main() {
 | 索引校验工具/示例插件 | ✅ 已实现（plugincheck/pluginsign/示例/作者文档） | SPEC-013 |
 | Win7 amd64/386 实机验证 | ✅ 已完成（Win7 SP1 x64 VM，双架构自检/UI/生命周期/断网/真实模型/评测通过） | SPEC-014 |
 | CLI 插件管理 | ✅ 已实现（`pluginctl list/install/enable/disable/uninstall/rollback/check`；主程序 `plugin` 子命令） | Q6 |
+| 插件提交校验 | ✅ 已实现（`cmd/submissioncheck`：`registry/submissions/` 目录约定、只读 ZIP 校验、签名/指纹、重复与发布者变更检查、JSON 报告；CI 已接入） | Q6 |
 | WASM 沙箱 runtime | 实验性已实现（WASM MCP、显式能力、能力预算；见 SPEC-031） | ADR-014 |
 
 验证命令：
 
 ```powershell
-go test ./internal/plugin ./internal/webchat -count=1
+go test ./pkg/plugin ./internal/webchat -count=1
 go test ./... -count=1
 node scripts/audit_ui.js
 node internal/webchat/web/verify_ui.js

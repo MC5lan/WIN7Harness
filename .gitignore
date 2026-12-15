@@ -77,3 +77,6 @@ probe-run/
 #chace
 /.gocache/
 plugins/*/plugin.sig.json
+
+# submissioncheck 本地/CI 报告
+/submission-report.json

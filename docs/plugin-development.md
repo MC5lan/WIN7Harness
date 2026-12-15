@@ -113,11 +113,15 @@ go run ./cmd/plugincheck -index index.json `
 
 ## 9. 上架 PR
 
-1. 把 ZIP 上传到你的 HTTPS 托管（或 Release 附件）。
-2. 在官方 [`registry/`](../registry/README.md) 或你自己的索引仓库新增/更新条目，填 SHA256、size、author_pubkey。
-3. 用索引私钥签 `index.sig.json`，提交索引与签名。官方索引的密钥、重建和轮换流程见 [`registry/README.md`](../registry/README.md)。
-4. PR 描述附：变更说明、权限说明、测试方式、许可证、Win7 测试结果。
+官方市场走提交目录审核：把插件包放到 `registry/submissions/<id>/<version>/`，约定见 [`registry/submissions/README.md`](../registry/submissions/README.md)。
+
+1. 用作者私钥签清单，确保 `plugin.sig.json` 在 ZIP 根目录。
+2. 提交 PR：目录内恰好一个 ZIP，目录 ID/版本与清单完全一致。
+3. PR 描述附：变更说明、权限说明、测试方式、许可证、Win7 测试结果。
+4. CI 运行 `go run ./cmd/submissioncheck -submissions registry/submissions -index registry/index.json -keys registry/trust/index.keys` 并产出报告；维护者在插件市场控制台审核后合并，插件包归档到 GitHub Release，官方索引由维护者签名发布。
 5. 审核按 [`plugin-review-checklist.md`](plugin-review-checklist.md) 逐项检查。
+
+需要自己的索引源（私有分发）时，仍可按 [`registry/README.md`](../registry/README.md) 自建索引并签名。
 
 ## 10. 安全红线
 

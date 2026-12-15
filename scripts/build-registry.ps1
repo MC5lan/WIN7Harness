@@ -1,4 +1,4 @@
-﻿param(
+param(
   [string]$Go = "go",
   [string]$Version = "1.0.0",
   [string]$BaseURL = "https://raw.githubusercontent.com/MC5lan/WIN7Harness/main/registry/plugins",
@@ -62,7 +62,7 @@ try {
 
   $trustIndexPub = Join-Path $trust "index.pub"
   if ((Test-Path $trustIndexPub) -and ((Get-Content $trustIndexPub -Raw).Trim() -ne $indexPub)) {
-    throw "registry/trust/index.pub 与 keys/registry-index.pub 不一致。官方索引公钥是客户端的信任根；请恢复旧私钥，或显式轮换并同步 internal/plugin/index.go 的 OfficialIndexPubkey。"
+    throw "registry/trust/index.pub 与 keys/registry-index.pub 不一致。官方索引公钥是客户端的信任根；请恢复旧私钥，或显式轮换并同步 pkg/plugin/index.go 的 OfficialIndexPubkey。"
   }
 
   # ---------- 2. 构建双架构示例插件 ----------

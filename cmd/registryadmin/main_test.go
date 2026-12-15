@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"win7harness/internal/plugin"
+	"win7harness/pkg/plugin"
 )
 
 func TestRegistryAdminAddYankAndSign(t *testing.T) {

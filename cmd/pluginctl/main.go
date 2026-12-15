@@ -7,7 +7,7 @@ import (
 	"os"
 
 	"win7harness/internal/core"
-	"win7harness/internal/plugin"
+	"win7harness/pkg/plugin"
 )
 
 func main() {

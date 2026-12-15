@@ -82,7 +82,7 @@ go run ./cmd/bench `
 插件功能改动至少额外跑：
 
 ```powershell
-go test ./internal/plugin ./internal/webchat ./cmd/plugincheck -count=1
+go test ./pkg/plugin ./internal/webchat ./cmd/plugincheck -count=1
 go run ./cmd/plugincheck -index docs\examples\index.json `
   -packages docs\examples -keys docs\examples\keys\index.keys -offline
 ```
@@ -100,7 +100,7 @@ go run ./cmd/plugincheck -index registry\index.json `
 ```
 
 确认默认索引 URL（`plugin.DefaultIndexURL`）、内置公钥（`OfficialIndexPubkey`）和
-`registry/trust/index.pub` 三处一致；`go test ./internal/plugin -run TestOfficial` 会兜底检查。
+`registry/trust/index.pub` 三处一致；`go test ./pkg/plugin -run TestOfficial` 会兜底检查。
 
 ## 3. 打 tag
 

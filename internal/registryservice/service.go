@@ -32,7 +32,7 @@ import (
 
 	bolt "go.etcd.io/bbolt"
 
-	"win7harness/internal/plugin"
+	"win7harness/pkg/plugin"
 )
 
 const (

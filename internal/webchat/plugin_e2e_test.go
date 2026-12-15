@@ -11,8 +11,8 @@ import (
 
 	"win7harness/internal/core"
 	"win7harness/internal/mcp"
-	"win7harness/internal/plugin"
 	"win7harness/internal/tools"
+	"win7harness/pkg/plugin"
 )
 
 const fakeMCPPython = `import json,sys

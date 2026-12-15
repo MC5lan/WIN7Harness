@@ -1,6 +1,6 @@
 # 官方插件索引
 
-这个目录是 WIN7 Harness 官方插件市场的静态索引和信任根。客户端只接受签名索引；索引签名使用 `key_id=official` 的 Ed25519 公钥，公钥内置在客户端源码的 `internal/plugin.OfficialIndexPubkey`。
+这个目录是 WIN7 Harness 官方插件市场的静态索引和信任根。客户端只接受签名索引；索引签名使用 `key_id=official` 的 Ed25519 公钥，公钥内置在客户端源码的 `pkg/plugin.OfficialIndexPubkey`。
 
 ## 目录
 
@@ -173,7 +173,7 @@ go run ./cmd/registryserve `
 ## 密钥管理
 
 - 官方索引私钥是插件市场的信任根：泄露后可签发恶意索引。必须离线备份，最好放 CI secret 或硬件密钥库。
-- `registry/trust/index.pub` 与 `internal/plugin/index.go` 的 `OfficialIndexPubkey` 必须完全一致；`go test ./internal/plugin -run TestOfficial` 会检查。
+- `registry/trust/index.pub` 与 `pkg/plugin/index.go` 的 `OfficialIndexPubkey` 必须完全一致；`go test ./pkg/plugin -run TestOfficial` 会检查。
 - 轮换索引密钥需要发布新版客户端内置新公钥；旧客户端无法验证新索引，这是 Ed25519 信任根的预期行为。
 - 作者私钥泄漏只影响该插件发布者，轮换后同 ID 升级会要求用户显式确认发布者变更。
 

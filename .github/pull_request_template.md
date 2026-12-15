@@ -37,3 +37,18 @@
 ## 关联 Issue
 
 <!-- Closes #123 -->
+
+## 插件提交（仅插件 PR 填写）
+
+- [ ] 插件包已放在 `registry/submissions/<id>/<version>/`，目录内恰好一个 ZIP
+- [ ] 清单已签名（`plugin.sig.json`），且目录 ID/版本与清单一致
+- [ ] 已在本地运行 `go run ./cmd/submissioncheck -submissions registry/submissions -index registry/index.json -keys registry/trust/index.keys`
+
+插件 ID / 版本：
+
+新增或变化的权限：
+
+是否首次提交：
+
+<!-- 提交约定见 registry/submissions/README.md -->
+

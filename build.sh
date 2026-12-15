@@ -82,11 +82,11 @@ else
   echo "      !! 未设置 UPDATE_PUBKEY：本次构建跳过更新清单验签（仅开发）"
 fi
 if [ -n "${PLUGIN_INDEX_URL:-}" ]; then
-  LDFLAGS="$LDFLAGS -X win7harness/internal/plugin.DefaultIndexURL=$PLUGIN_INDEX_URL"
+  LDFLAGS="$LDFLAGS -X win7harness/pkg/plugin.DefaultIndexURL=$PLUGIN_INDEX_URL"
   echo "      插件索引：已覆盖默认 URL"
 fi
 if [ -n "${PLUGIN_INDEX_PUBKEY:-}" ]; then
-  LDFLAGS="$LDFLAGS -X win7harness/internal/plugin.OfficialIndexPubkey=$PLUGIN_INDEX_PUBKEY"
+  LDFLAGS="$LDFLAGS -X win7harness/pkg/plugin.OfficialIndexPubkey=$PLUGIN_INDEX_PUBKEY"
   echo "      插件索引：已覆盖官方公钥"
 fi
 for pair in "amd64:WIN7Harness-amd64.exe" "386:WIN7Harness-386.exe"; do

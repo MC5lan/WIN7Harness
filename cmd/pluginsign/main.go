@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"os"
 
-	"win7harness/internal/plugin"
+	"win7harness/pkg/plugin"
 )
 
 func main() {
