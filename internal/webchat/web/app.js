@@ -161,6 +161,12 @@ function toolIcon(name){
 }
 function isToolTab(tab){return !!TOOL_SETTINGS[SETTINGS_ALIASES[tab]||tab]}
 function appendText(el,text){if(text)el.appendChild(document.createTextNode(text))}
+// 统一空态 / 错误态 / 加载态卡片；hint 自动转义，action 传已构造的 HTML。
+function stateBlock(kind,title,hint,action){
+  const cls=kind==='error'?'is-error':kind==='empty'?'is-empty':'is-loading';
+  const body=String(hint||'').trim()?`<p class="help">${esc(hint)}</p>`:'';
+  return `<div class="settings-card state-block ${cls}"><h2>${esc(title)}</h2>${body}${action||''}</div>`;
+}
 function scroll(){if(autoScroll)chat.scrollTop=chat.scrollHeight;syncScrollBottomBtn()}
 function syncScrollBottomBtn(){
   const b=$('scrollBottomBtn');if(!b)return;
@@ -964,6 +970,32 @@ async function submitRename(){if(!renameID)return;const input=$('renameInput'),e
 let deleteID='';
 function showDelete(s){deleteID=s.id;const modal=$('deleteModal'),text=$('deleteText');if(!modal)return;if(text)text.textContent='确定删除“'+(s.title||'新会话')+'”？此操作不可撤销。';modal.classList.add('on');focusModal('deleteModal','.danger')}
 function closeDelete(){const modal=$('deleteModal');if(modal)modal.classList.remove('on');deleteID='';releaseModalFocus()}
+const SHORTCUTS=[
+ ['Ctrl+K','命令面板 / 页面跳转'],
+ ['Ctrl+S','立即保存设置'],
+ ['Ctrl+B','收起 / 展开左侧栏'],
+ ['Ctrl+,','打开设置'],
+ ['Ctrl+F','对话内查找'],
+ ['Enter','发送消息（可在外观与交互里改为 Ctrl+Enter）'],
+ ['Shift+Enter','换行'],
+ ['↑ / ↓','在命令面板与联想列表中选择'],
+ ['Esc','关闭弹窗 / 浮层 / 菜单'],
+ ['F11','全屏 / 窗口切换'],
+ ['?','打开快捷键帮助']
+];
+function renderShortcutList(){
+ const box=$('shortcutList');if(!box)return;
+ box.innerHTML=SHORTCUTS.map(x=>`<div class="shortcut-row"><kbd>${esc(x[0])}</kbd><span>${esc(x[1])}</span></div>`).join('');
+}
+function openShortcutHelp(){
+ renderShortcutList();
+ const m=$('shortcutModal');if(!m)return;
+ m.classList.add('on');focusModal('shortcutModal','.actions-right button');
+}
+function closeShortcutHelp(){
+ const m=$('shortcutModal');if(m)m.classList.remove('on');
+ releaseModalFocus();
+}
 async function submitDelete(){if(!deleteID)return;const before=appState.session_id;try{const st=await window.sessionDelete(deleteID);closeDelete();applyState(st);if(st.session_id!==before){renderHistory(st.history||[]);showView('chat')}else if(currentView==='settings'){renderSettings()}}catch(e){const text=$('deleteText');if(text)text.textContent='删除失败：'+e}}
 async function restoreAllArchived(){try{const st=await window.sessionRestoreAll();applyState(st);if(currentView==='settings')renderSettings()}catch(e){if(currentView==='chat')addMsg('WIN7 Harness','恢复失败：'+e,'error')}}
 
@@ -2696,15 +2728,15 @@ async function renderUsage(){
       renderUsageSessionView(u);
     }
   }catch(e){
-    c.innerHTML=renderUsageHeaderHTML(usageMode==='overview')+'<div class="settings-card"><h2>用量读取失败</h2><p class="help">'+esc(e)+'</p></div>';
+    c.innerHTML=renderUsageHeaderHTML(usageMode==='overview')+stateBlock('error','用量读取失败',e);
   }
 }
 function setUsageMsg(s){const e=$('usageMsg');if(e)e.textContent=s||''}
 function renderDiagnosticIntro(){const c=sectionTarget('diagnosticsContent');if(!c)return;c.innerHTML='<div class="settings-card"><h2>离线自检</h2><p class="help">在客户机当前环境中运行 77 项自检，覆盖沙箱、工具、权限、索引、后台任务、远程台和更新校验。自检不会调用模型，可能创建一个临时工作区。</p><div class="settings-actions mt12" ><button id="diagBtn" class="primary" data-onclick="runDiagnostics()">运行自检</button></div></div>'}
-async function runDiagnostics(){const btn=$('diagBtn');if(btn)btn.disabled=true;const c=sectionTarget('diagnosticsContent');if(c)c.innerHTML='<div class="settings-card">正在运行自检，请稍候…</div>';try{const r=await window.diagnostics()||{};if(c)c.innerHTML=`<div class="settings-card"><h2>自检结果 <small>${r.ok?'通过':'有失败'}</small></h2><div class="sgrid three"><div class="sfield"><label>通过</label><div class="aboutline stat-ok" >${r.pass}</div></div><div class="sfield"><label>失败</label><div class="aboutline stat-bad" >${r.fail}</div></div><div class="sfield"><label>跳过 / 总计</label><div class="aboutline stat" >${r.skip} / ${r.total}</div></div></div></div><div class="settings-card"><h2>明细</h2><pre class="diag-pre">${esc(r.text)}</pre></div>`}catch(e){if(c)c.innerHTML='<div class="settings-card"><h2>自检失败</h2><p class="help">'+esc(e)+'</p></div>'}finally{if(btn)btn.disabled=false}}
+async function runDiagnostics(){const btn=$('diagBtn');if(btn)btn.disabled=true;const c=sectionTarget('diagnosticsContent');if(c)c.innerHTML='<div class="settings-card">正在运行自检，请稍候…</div>';try{const r=await window.diagnostics()||{};if(c)c.innerHTML=`<div class="settings-card"><h2>自检结果 <small>${r.ok?'通过':'有失败'}</small></h2><div class="sgrid three"><div class="sfield"><label>通过</label><div class="aboutline stat-ok" >${r.pass}</div></div><div class="sfield"><label>失败</label><div class="aboutline stat-bad" >${r.fail}</div></div><div class="sfield"><label>跳过 / 总计</label><div class="aboutline stat" >${r.skip} / ${r.total}</div></div></div></div><div class="settings-card"><h2>明细</h2><pre class="diag-pre">${esc(r.text)}</pre></div>`}catch(e){if(c)c.innerHTML=stateBlock('error','自检失败',e)}finally{if(btn)btn.disabled=false}}
 let snapShowAll=false;
 function toggleSnapShowAll(){snapShowAll=!snapShowAll;renderWorkspace()}
-async function renderWorkspace(){const c=sectionTarget('workspaceContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取工作区…</div>';try{const w=await window.workspace()||{};const rows=(w.entries||[]).map(e=>`<tr><td>${ico(e.dir?'i-folder':'i-file','ico-sm')} ${esc(e.name)}</td><td>${e.dir?'目录':fmtNum(e.size)+' B'}</td><td>${esc(e.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">目录为空或不可读。</td></tr>';const wg=appState.workgroups||{};const wgroups=wg.groups||[];const grow=wgroups.map(g=>`<tr><td>${esc(g.name)}</td><td>${esc(g.workdir)}</td><td>${g.current?'当前':''}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">还没有工作区分组。</td></tr>';const uncWarn=w.is_unc?`<div class="settings-card"><h2>UNC 网络共享提示</h2><p class="help">当前工作区为 UNC 路径，大仓库遍历或执行脚本可能较慢；建议映射为本地盘符（如 <code>net use Z: \\\\server\\share</code>），或在「权限与安全」中添加受信任的 UNC 前缀。</p></div>`:'';const snapAll=w.snapshots||[];const snaps=((snapShowAll?snapAll:snapAll.slice(0,3)).map(s=>`<div class="snap-row"><div class="snap-meta"><div class="snap-path">${esc(s.path||'')}</div><div class="snap-sub">${esc(s.time||'')} · ${esc(s.op||'')}</div></div><button type="button" data-path="${esc(s.path||'')}" data-onclick="openSnapshotDir(this.dataset.path)">打开目录</button><button type="button" data-onclick="undoSnapshotUI('${esc(s.id)}')">撤销到此版本</button></div>`).join('')||'<p class="help">暂无文件修改快照。</p>')+(snapAll.length>3?`<div class="settings-actions mt10 snap-more"><button type="button" data-onclick="toggleSnapShowAll()">${snapShowAll?'收起':'显示全部 '+snapAll.length+' 条'}</button></div>`:'');c.innerHTML=`${uncWarn}<div class="settings-card"><h2>工作区 <small>${esc(w.workdir)}</small></h2><div class="sgrid"><div class="sfield"><label>Git</label><div class="aboutline">${w.git_ok?'已检测':'未检测到 Git 或不是仓库'}</div></div><div class="sfield"><label>配置文件</label><div class="aboutline">${esc(w.config)}</div></div></div>${w.git_ok?`<pre class="diag-pre mt12" >${esc(w.git)}</pre>`:''}</div><div class="settings-card"><h2>顶层文件 <small>最多显示 200 项</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>大小</th><th>修改</th></tr></thead><tbody>${rows}</tbody></table></div></div><div class="settings-card"><h2>文件修改快照 <small>支持按记录撤回改写</small></h2><div class="snap-list">${snaps}</div></div><div class="settings-card"><h2>工作区分组 <small>${wgroups.length} 个 · 当前 ${esc(wg.current||'未分组')}</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>分组</th><th>工作目录</th><th>状态</th></tr></thead><tbody>${grow}</tbody></table></div><div class="settings-actions mt10"><button class="primary" data-onclick="openWorkspaceManager()">管理工作区分组</button></div><p class="help">每个分组绑定一个目录；切换分组会切换引擎工作区，打开会话时自动回到对应目录。</p></div>`;setMsgTo('workspaceMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>工作区读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
+async function renderWorkspace(){const c=sectionTarget('workspaceContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取工作区…</div>';try{const w=await window.workspace()||{};const rows=(w.entries||[]).map(e=>`<tr><td>${ico(e.dir?'i-folder':'i-file','ico-sm')} ${esc(e.name)}</td><td>${e.dir?'目录':fmtNum(e.size)+' B'}</td><td>${esc(e.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">目录为空或不可读。</td></tr>';const wg=appState.workgroups||{};const wgroups=wg.groups||[];const grow=wgroups.map(g=>`<tr><td>${esc(g.name)}</td><td>${esc(g.workdir)}</td><td>${g.current?'当前':''}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">还没有工作区分组。</td></tr>';const uncWarn=w.is_unc?`<div class="settings-card"><h2>UNC 网络共享提示</h2><p class="help">当前工作区为 UNC 路径，大仓库遍历或执行脚本可能较慢；建议映射为本地盘符（如 <code>net use Z: \\\\server\\share</code>），或在「权限与安全」中添加受信任的 UNC 前缀。</p></div>`:'';const snapAll=w.snapshots||[];const snaps=((snapShowAll?snapAll:snapAll.slice(0,3)).map(s=>`<div class="snap-row"><div class="snap-meta"><div class="snap-path">${esc(s.path||'')}</div><div class="snap-sub">${esc(s.time||'')} · ${esc(s.op||'')}</div></div><button type="button" data-path="${esc(s.path||'')}" data-onclick="openSnapshotDir(this.dataset.path)">打开目录</button><button type="button" data-onclick="undoSnapshotUI('${esc(s.id)}')">撤销到此版本</button></div>`).join('')||'<p class="help">暂无文件修改快照。</p>')+(snapAll.length>3?`<div class="settings-actions mt10 snap-more"><button type="button" data-onclick="toggleSnapShowAll()">${snapShowAll?'收起':'显示全部 '+snapAll.length+' 条'}</button></div>`:'');c.innerHTML=`${uncWarn}<div class="settings-card"><h2>工作区 <small>${esc(w.workdir)}</small></h2><div class="sgrid"><div class="sfield"><label>Git</label><div class="aboutline">${w.git_ok?'已检测':'未检测到 Git 或不是仓库'}</div></div><div class="sfield"><label>配置文件</label><div class="aboutline">${esc(w.config)}</div></div></div>${w.git_ok?`<pre class="diag-pre mt12" >${esc(w.git)}</pre>`:''}</div><div class="settings-card"><h2>顶层文件 <small>最多显示 200 项</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>大小</th><th>修改</th></tr></thead><tbody>${rows}</tbody></table></div></div><div class="settings-card"><h2>文件修改快照 <small>支持按记录撤回改写</small></h2><div class="snap-list">${snaps}</div></div><div class="settings-card"><h2>工作区分组 <small>${wgroups.length} 个 · 当前 ${esc(wg.current||'未分组')}</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>分组</th><th>工作目录</th><th>状态</th></tr></thead><tbody>${grow}</tbody></table></div><div class="settings-actions mt10"><button class="primary" data-onclick="openWorkspaceManager()">管理工作区分组</button></div><p class="help">每个分组绑定一个目录；切换分组会切换引擎工作区，打开会话时自动回到对应目录。</p></div>`;setMsgTo('workspaceMsg','')}catch(e){c.innerHTML=stateBlock('error','工作区读取失败',e)}}
 async function openSnapshotDir(path){
   if(!path)return;
   try{await window.openPath(path)}catch(e){showToast('打开目录失败：'+e,true)}
@@ -2726,7 +2758,7 @@ async function renderKnowledge(){
   try{
     const k=await window.knowledge()||{};
     kbDocs=k.docs||[];kbResults=null;c.innerHTML=knowledgeHTML(k);renderKnowledgeRows();setMsgTo('knowledgeMsg','');
-  }catch(e){c.innerHTML='<div class="settings-card"><h2>资料库读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
+  }catch(e){c.innerHTML=stateBlock('error','资料库读取失败',e)}
 }
 function knowledgeHTML(k){
   return `<div class="settings-card"><h2>资料库 <small>${(k.docs||[]).length} 个文档</small></h2><p class="help">支持 UTF-8 / GBK 纯文本、Markdown、代码文件，以及 .xlsx/.xls/.docx/.pptx/.vsdx/.pdf；单文件 ≤ ${esc(k.max_mb||4)} MB。导入会复制到本机资料库，输入 <code>@资料库:</code> 时按需读取正文。</p><div class="kb-tools"><input id="kbSearch" type="search" placeholder="搜索名称或全文" value="${esc(kbQuery)}" data-oninput="filterKnowledge(this.value)"><button data-onclick="importKnowledgeFiles()">导入文档</button><button data-onclick="kbFullSearch()">全文搜索</button><button data-onclick="openKnown('knowledge')">打开目录</button></div><input id="kbFileInput" type="file" multiple hidden data-onchange="kbFilesChanged(this)"><div class="table-wrap"><table class="usage-table"><thead><tr><th>文档</th><th>大小</th><th>字数</th><th>导入</th><th>操作</th></tr></thead><tbody id="kbRows"></tbody></table></div><p id="knowledgeMsg" class="settings-foot"></p></div>`;
@@ -2759,7 +2791,7 @@ async function renderKnowledgeView(){
   try{
     const k=await window.knowledge()||{};
     kbvDocs=k.docs||[];kbvResults=null;c.innerHTML=knowledgeViewHTML(k);renderKnowledgeViewRows();setMsgTo('kbvMsg','');
-  }catch(e){c.innerHTML='<div class="settings-card"><h2>资料库读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
+  }catch(e){c.innerHTML=stateBlock('error','资料库读取失败',e)}
 }
 function knowledgeViewHTML(k){
   return `<div class="settings-card"><h2>资料库 <small>${(k.docs||[]).length} 个文档</small></h2><p class="help">支持 UTF-8 / GBK 纯文本、Markdown、代码文件，以及 .xlsx/.xls/.docx/.pptx/.vsdx/.pdf；单文件 ≤ ${esc(k.max_mb||4)} MB。导入会复制到本机资料库，输入 <code>@资料库:</code> 时按需读取正文。</p><div class="kb-tools"><input id="kbvSearch" type="search" placeholder="搜索名称或全文" value="${esc(kbvQuery)}" data-oninput="filterKnowledgeView(this.value)"><button data-onclick="importKnowledgeViewFiles()">导入文档</button><button data-onclick="kbvFullSearch()">全文搜索</button><button data-onclick="openKnown('knowledge')">打开目录</button></div><input id="kbvFileInput" type="file" multiple hidden data-onchange="kbvFilesChanged(this)"><div class="table-wrap"><table class="usage-table"><thead><tr><th>文档</th><th>大小</th><th>字数</th><th>导入</th><th>操作</th></tr></thead><tbody id="kbvRows"></tbody></table></div><p id="kbvMsg" class="settings-foot"></p></div>`;
@@ -2934,7 +2966,7 @@ async function renderAutomation(){
       const panel=document.querySelector('#automationContent .auto-panel[data-auto-panel="runs"]');
       if(panel){const box=document.createElement('div');box.innerHTML=taskFailCardHTML(n.task_failures||[]);while(box.firstChild)panel.appendChild(box.firstChild)}
     }catch(e){}
-  }catch(e){c.innerHTML='<div class="settings-card"><h2>自动化读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
+  }catch(e){c.innerHTML=stateBlock('error','自动化读取失败',e)}
 }
 async function autoAction(name,id,on){try{let a;if(name==='toggleSchedule'||name==='toggleWatch')a=await window[name](id,!!on);else if(name==='clearQueue')a=await window.clearQueue();else a=await window[name](id);renderAutomationData(a||{})}catch(e){setMsgTo('automationMsg','操作失败：'+e,'bad')}}
 async function addScheduleForm(){
@@ -3018,7 +3050,7 @@ async function submitResearch(){
 async function renderResearch(){
   const c=sectionTarget('researchContent');if(!c)return;
   c.innerHTML='<div class="settings-card">正在读取研究报告…</div>';
-  try{const v=await window.researchList()||{};renderResearchData(v)}catch(e){c.innerHTML='<div class="settings-card"><h2>研究报告读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
+  try{const v=await window.researchList()||{};renderResearchData(v)}catch(e){c.innerHTML=stateBlock('error','研究报告读取失败',e)}
 }
 function renderResearchData(v){
   const c=sectionTarget('researchContent');if(!c)return;
@@ -3184,7 +3216,7 @@ async function renderExtensions(){
     setMsgTo('extensionsMsg','');
     renderPluginSection(c,x);
     applyExtSubTab();
-  }catch(e){c.innerHTML='<div class="settings-card"><h2>扩展读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
+  }catch(e){c.innerHTML=stateBlock('error','扩展读取失败',e)}
 }
 
 let pluginPendingZip='', pluginMarketData={}, pluginMarketQuery='', pluginMarketInstalling='', pluginMarketAutoChecked=false, pluginPreviewTarget=null, pluginPreviewBlocked=false, pluginPreviewWasm=false;
@@ -3423,7 +3455,7 @@ function taskFailCardHTML(list){
   const rows=(list||[]).map(t=>`<tr><td>${esc(t.started)}</td><td>${esc(t.title)}</td><td>${esc(taskStatusLabel(t.status))}</td><td>${esc(t.error||'')}</td></tr>`).join('')||'<tr><td colspan="4" class="txt-muted">没有失败的后台任务。</td></tr>';
   return `<div class="settings-card"><h2>后台任务失败</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>时间</th><th>任务</th><th>状态</th><th>原因</th></tr></thead><tbody>${rows}</tbody></table></div><div class="settings-actions mt10"><button data-onclick="renderAutomation()">刷新</button></div></div>`;
 }
-async function renderNotices(){const c=sectionTarget('noticesContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取通知…</div>';try{const n=await window.notices()||{};const crashes=(n.crashes||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${fmtNum(x.size)} B</td><td>${esc(x.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">没有异常报告。</td></tr>';c.innerHTML=`<div class="settings-card"><h2>启动与配置</h2>${n.startup?`<p class="help txt-bad" >${esc(n.startup)}</p>`:'<p class="help">没有未处理的启动恢复提示。</p>'}${n.config_error?`<p class="help txt-bad" >配置错误：${esc(n.config_error)}</p>`:''}</div><div class="settings-card"><h2>异常报告</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>文件</th><th>大小</th><th>时间</th></tr></thead><tbody>${crashes}</tbody></table></div><div class="settings-actions mt10" ><button class="primary" data-onclick="exportDiagnosticsUI()">导出诊断包</button><label class="check"><input id="diagDump" type="checkbox" checked>包含 minidump（可能含内存片段）</label><button data-onclick="openKnown('crash')">打开报告目录</button><button data-onclick="openKnown('logs')">打开日志</button></div><p id="noticesMsg" class="settings-foot"></p></div>`;setMsgTo('noticesMsg','')}catch(e){c.innerHTML='<div class="settings-card"><h2>通知读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}async function exportDiagnosticsUI(){const dump=!!($('diagDump')&&$('diagDump').checked);setMsgTo('noticesMsg','正在导出诊断包…');try{const p=await window.exportDiagnostics(dump);setMsgTo('noticesMsg','已导出：'+p+'（已打开所在目录）','ok')}catch(e){setMsgTo('noticesMsg','导出失败：'+e,'bad')}}
+async function renderNotices(){const c=sectionTarget('noticesContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取通知…</div>';try{const n=await window.notices()||{};const crashes=(n.crashes||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${fmtNum(x.size)} B</td><td>${esc(x.mod)}</td></tr>`).join('')||'<tr><td colspan="3" class="txt-muted">没有异常报告。</td></tr>';c.innerHTML=`<div class="settings-card"><h2>启动与配置</h2>${n.startup?`<p class="help txt-bad" >${esc(n.startup)}</p>`:'<p class="help">没有未处理的启动恢复提示。</p>'}${n.config_error?`<p class="help txt-bad" >配置错误：${esc(n.config_error)}</p>`:''}</div><div class="settings-card"><h2>异常报告</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>文件</th><th>大小</th><th>时间</th></tr></thead><tbody>${crashes}</tbody></table></div><div class="settings-actions mt10" ><button class="primary" data-onclick="exportDiagnosticsUI()">导出诊断包</button><label class="check"><input id="diagDump" type="checkbox" checked>包含 minidump（可能含内存片段）</label><button data-onclick="openKnown('crash')">打开报告目录</button><button data-onclick="openKnown('logs')">打开日志</button></div><p id="noticesMsg" class="settings-foot"></p></div>`;setMsgTo('noticesMsg','')}catch(e){c.innerHTML=stateBlock('error','通知读取失败',e)}}async function exportDiagnosticsUI(){const dump=!!($('diagDump')&&$('diagDump').checked);setMsgTo('noticesMsg','正在导出诊断包…');try{const p=await window.exportDiagnostics(dump);setMsgTo('noticesMsg','已导出：'+p+'（已打开所在目录）','ok')}catch(e){setMsgTo('noticesMsg','导出失败：'+e,'bad')}}
 function updateCardHTML(){
   const u=updateInfo||{},p=appSettings||{};
   const repo=String(p.update_repo||'').trim()||'MC5lan/WIN7Harness';
@@ -3467,7 +3499,7 @@ async function checkUpdateUI(){updateInfo={checking:true};refreshUpdateCard();tr
 async function downloadUpdateUI(){if(updateInfo)updateInfo.downloading=true;refreshUpdateCard();try{const r=await window.downloadUpdate()||{};updateInfo=Object.assign({},updateInfo,{downloading:false,staged:true,version:r.version||updateInfo.version});refreshUpdateCard();showToast('更新包已下载并通过校验')}catch(e){updateInfo=Object.assign({},updateInfo,{downloading:false,error:'下载失败：'+e});refreshUpdateCard()}}
 function cancelUpdateInstall(){if(updateInfo)updateInfo.confirmInstall=false;refreshUpdateCard()}
 async function installUpdateUI(confirmed){if(!updateInfo||!updateInfo.staged)return;if(!confirmed){updateInfo.confirmInstall=true;refreshUpdateCard();return}updateInfo.installing=true;refreshUpdateCard();try{await window.installUpdate()}catch(e){updateInfo=Object.assign({},updateInfo,{installing:false,error:'安装失败：'+e});refreshUpdateCard()}}async function openKnown(kind){try{if(!await window.openKnownPath(kind))setMsgTo('noticesMsg','打开失败','bad')}catch(e){setMsgTo('noticesMsg','打开失败：'+e,'bad')}}
-async function renderCompare(left,right){const c=sectionTarget('compareContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取会话…</div>';try{const d=await window.compareSessions(left||'',right||'')||{};const opts=(d.sessions||[]).map(s=>`<option value="${esc(s.id)}" ${s.id===(left||d.active)?'selected':''}>${esc(s.title||'新会话')} · ${esc(s.updated)}</option>`).join('');const rightID=right||(d.right&&d.right.id)||'';const optsR=(d.sessions||[]).map(s=>`<option value="${esc(s.id)}" ${s.id===rightID?'selected':''}>${esc(s.title||'新会话')} · ${esc(s.updated)}</option>`).join('');const pane=(x,label)=>{if(!x)return `<div class="settings-card compare-col"><h2>${label}</h2><p class="help">没有选择会话。</p></div>`;const msgs=(x.messages||[]).map(m=>`<div class="compare-msg"><b>${esc(m.role)}</b>${esc(m.text)}</div>`).join('')||'<p class="help">空会话。</p>';return `<div class="settings-card compare-col"><h2>${esc(x.title||'新会话')} <small>${esc(label)}</small></h2>${msgs}</div>`};c.innerHTML=`<div class="settings-card"><div class="sgrid"><div class="sfield"><label>左侧会话</label><select id="cmpLeft">${opts}</select></div><div class="sfield"><label>右侧会话</label><select id="cmpRight">${optsR}</select></div></div><div class="settings-actions mt10" ><button class="primary" data-onclick="cmpLoad()">比较</button></div></div><div class="compare-grid">${pane(d.left,'左侧')}${pane(d.right,'右侧')}</div>`}catch(e){c.innerHTML='<div class="settings-card"><h2>会话读取失败</h2><p class="help">'+esc(e)+'</p></div>'}}
+async function renderCompare(left,right){const c=sectionTarget('compareContent');if(!c)return;c.innerHTML='<div class="settings-card">正在读取会话…</div>';try{const d=await window.compareSessions(left||'',right||'')||{};const opts=(d.sessions||[]).map(s=>`<option value="${esc(s.id)}" ${s.id===(left||d.active)?'selected':''}>${esc(s.title||'新会话')} · ${esc(s.updated)}</option>`).join('');const rightID=right||(d.right&&d.right.id)||'';const optsR=(d.sessions||[]).map(s=>`<option value="${esc(s.id)}" ${s.id===rightID?'selected':''}>${esc(s.title||'新会话')} · ${esc(s.updated)}</option>`).join('');const pane=(x,label)=>{if(!x)return `<div class="settings-card compare-col"><h2>${label}</h2><p class="help">没有选择会话。</p></div>`;const msgs=(x.messages||[]).map(m=>`<div class="compare-msg"><b>${esc(m.role)}</b>${esc(m.text)}</div>`).join('')||'<p class="help">空会话。</p>';return `<div class="settings-card compare-col"><h2>${esc(x.title||'新会话')} <small>${esc(label)}</small></h2>${msgs}</div>`};c.innerHTML=`<div class="settings-card"><div class="sgrid"><div class="sfield"><label>左侧会话</label><select id="cmpLeft">${opts}</select></div><div class="sfield"><label>右侧会话</label><select id="cmpRight">${optsR}</select></div></div><div class="settings-actions mt10" ><button class="primary" data-onclick="cmpLoad()">比较</button></div></div><div class="compare-grid">${pane(d.left,'左侧')}${pane(d.right,'右侧')}</div>`}catch(e){c.innerHTML=stateBlock('error','会话读取失败',e)}}
 async function cmpLoad(){const l=$('cmpLeft')?$('cmpLeft').value:'';const r=$('cmpRight')?$('cmpRight').value:'';await renderCompare(l,r)}
 function qrHTML(q){if(!q||!q.length)return '';return `<div class="qr">${q.map(row=>`<div class="qrrow">${row.map(on=>`<div class="qrcell ${on?'on':'off'}"></div>`).join('')}</div>`).join('')}</div>`}
 async function renderRemote(){
@@ -3486,7 +3518,7 @@ async function renderRemote(){
       switchRowHTML('把高危确认同步推到手机','s_remoteapproval',p.remote_approval)
     ],'默认关闭；打开局域网监听前请确认 Wi-Fi 与防火墙环境。')}<div class="settings-actions mt12"><button class="primary" data-onclick="saveRemoteSettings()">保存远程设置</button><span id="remoteSettingsMsg" class="help"></span></div></div><div class="settings-card"><h2>安全边界</h2><p class="help">远程端只能查看状态、发送一句话、停止任务；不能直接改配置或绕过电脑端审批。</p></div>`;
     setMsgTo('remoteMsg','');
-  }catch(e){c.innerHTML='<div class="settings-card"><h2>远程状态读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
+  }catch(e){c.innerHTML=stateBlock('error','远程状态读取失败',e)}
 }
 async function saveRemoteSettings(){
   const p=appSettings||{};
@@ -3613,7 +3645,7 @@ async function renderBrowser(){
         <div class="settings-actions mt10"><button type="button" class="ghost" data-onclick="goBrowserAutomation()">前往「自动化」创建定时任务</button></div>
       </div>`;
   }catch(e){
-    c.innerHTML='<div class="settings-card"><h2>浏览器状态读取失败</h2><p class="help">'+esc(e)+'</p></div>';
+    c.innerHTML=stateBlock('error','浏览器状态读取失败',e);
   }
 }
 function browserCfgPayload(){
@@ -3868,7 +3900,8 @@ function updateModelAutoHints(){
   const pid=$('s_provider')?$('s_provider').value:(appSettings.provider_id||'');
   const prov=(appSettings.providers||[]).find(x=>x.id===pid);
   const base=$('s_base')?$('s_base').value:(prov?prov.base_url:'');
-  const model=$('s_model')?$('s_model').value:(prov?prov.model:'');
+  // “模式与偏好”页没有模型输入框，回退到当前配置的模型而不是提供方的默认模型。
+  const model=$('s_model')?$('s_model').value:(appSettings.model||(prov?prov.model:''));
   const caps=inferModelCaps(base,model,prov&&prov.model_caps);
   const ctxSel=ni('s_ctx',appSettings.context_window||0);
   const effCtx=ctxSel>0?ctxSel:caps.context_window;
@@ -4561,6 +4594,7 @@ function paletteCommands(){
     {label:'复制最后一条回答',hint:'不用鼠标选中',group:'快捷操作',run:()=>copyLastAnswer()},
     {label:'切换主题',hint:'浅色 / 深色',group:'快捷操作',run:()=>cycleTheme()},
     {label:'切换全屏',hint:'F11',group:'快捷操作',run:()=>toggleFullscreen()},
+    {label:'快捷键帮助',hint:'? · 全部快捷键',group:'快捷操作',run:()=>openShortcutHelp()},
     {label:'工作区',hint:'文件 / Git',group:'工作台',run:()=>openSettingsTab('workspace')},
     {label:'资料库',hint:'导入 / 搜索 / @ 引用文档',group:'工作台',run:()=>openSheet('knowledge')},
     {label:'深度研究',hint:'搜索 / 核对 / 生成报告',group:'工作台',run:()=>openResearchModal()},
@@ -4568,6 +4602,7 @@ function paletteCommands(){
     {label:'远程指挥台',hint:'手机配对',group:'工作台',run:()=>openSettingsTab('remote')},
     {label:'浏览器自动化',hint:'内网抓取 / 登录态 / 白名单',group:'工作台',run:()=>openSettingsTab('browser')},
     {label:'设置 · 模型与端点',hint:'端点 / Key / 模型',group:'系统设置',run:()=>openSettingsTab('model')},
+    {label:'设置 · 模式与偏好',hint:'温度 / 思考强度 / 运行模式',group:'系统设置',run:()=>openSettingsTab('prefs')},
     {label:'设置 · 外观与交互',hint:'主题 / 字号',group:'系统设置',run:()=>openSettingsTab('look')},
     {label:'设置 · 权限与执行',hint:'审批 / 沙箱 / 钩子',group:'系统设置',run:()=>openSettingsTab('perm')},
     {label:'设置 · 网络与通知',hint:'代理 / 证书',group:'系统设置',run:()=>openSettingsTab('network')},
@@ -4615,6 +4650,9 @@ document.addEventListener('keydown',e=>{
     if(settingsDirty)flushSettingsAutoSave(true);else showToast('没有需要保存的修改');
     return;
   }
+  const keyTag=String((e.target&&e.target.tagName)||'').toLowerCase();
+  const typingTarget=['input','textarea','select'].indexOf(keyTag)>=0||!!(e.target&&e.target.isContentEditable);
+  if(e.key==='?'&&!typingTarget&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();openShortcutHelp();return}
   if((e.ctrlKey||e.metaKey)&&String(e.key||'').toLowerCase()==='k'){e.preventDefault();if(paletteOpen)closePalette();else openPalette();return}
   if((e.ctrlKey||e.metaKey)&&String(e.key||'').toLowerCase()==='f'&&currentView==='chat'){e.preventDefault();openChatFind();return}
   if(e.key==='F11'){e.preventDefault();toggleFullscreen();return}
@@ -4629,6 +4667,7 @@ document.addEventListener('keydown',e=>{
   else if($('researchReportModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeResearchReport()}
   else if($('agentModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeAgentModal()}
   else if($('kbModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeKbDoc()}
+  else if($('shortcutModal')&&$('shortcutModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeShortcutHelp()}
   else if($('runModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeTaskRun()}
   else if($('confirmModal')&&$('confirmModal').classList.contains('on')&&e.key==='Escape'){e.preventDefault();closeConfirmModal(false)}
   else if($('providerModal')&&$('providerModal').classList.contains('on')){

@@ -297,11 +297,11 @@
     sideStyle.display + '/' + Math.round(settingsRect.width) + '/' + innerWidth);
   check('settings-brand', !!document.querySelector('.snav-brand'), !!document.querySelector('.snav-brand'));
   const tabs = Array.from(document.querySelectorAll('.snavitem'));
-  check('settings-tabs-count', tabs.length === 7, tabs.length);
+  check('settings-tabs-count', tabs.length === 8, tabs.length);
   // 跳转入口统一在 Ctrl+K（置顶「工作台直达」），设置导航只放设置分区。
   check('settings-nav-has-no-jump-block', !document.querySelector('#settingsNav .snav-quick') && !document.querySelector('#settingsNav [data-onclick="showView(\'assistants\')"]'));
   // 合并后 11 个物理页承载 18 个逻辑分区：逐逻辑分区保留原有断言。
-  const SETTINGS_PAGE_TAB={model:'model',look:'look',perm:'perm',auto:'perm',browser:'browser',remote:'remote',workspace:'workspace',knowledge:'knowledge',research:'knowledge',sessions:'sessions',compare:'sessions',extensions:'extensions',network:'network',notices:'network',usage:'usage',budget:'usage',diagnostics:'diagnostics',tools:'diagnostics'};
+  const SETTINGS_PAGE_TAB={model:'model',prefs:'prefs',look:'look',perm:'perm',auto:'perm',browser:'browser',remote:'remote',workspace:'workspace',knowledge:'knowledge',research:'knowledge',sessions:'sessions',compare:'sessions',extensions:'extensions',network:'network',notices:'network',usage:'usage',budget:'usage',diagnostics:'diagnostics',tools:'diagnostics'};
   let shownTab = '';
   for (const name of Object.keys(SETTINGS_PAGE_TAB)) {
     const tab = tabs.find(t => t.dataset.tab === SETTINGS_PAGE_TAB[name]);
@@ -435,20 +435,23 @@
   check('settings-model-catalog', !!catalog && catalog.textContent.trim().length > 0, catalog ? catalog.textContent.trim().slice(0, 80) : 'missing');
   check('settings-model-filter', !!$('s_modelFilter'), $('s_modelFilter') ? $('s_modelFilter').type : 'missing');
   const ddl = id => { const el = $(id); return el && el.tagName === 'SELECT' ? el.options.length : -1; };
+  // 生成参数已移到“模式与偏好”页：先记住模型输入，切页后验证控件和自动提示。
+  const prevM = $('s_model') ? $('s_model').value : '';
+  if ($('s_model')) { $('s_model').value = 'claude-sonnet-4'; $('s_model').dispatchEvent(new Event('input', { bubbles: true })); }
+  window.openSettingsTab('prefs');
+  await waitFor(() => !!$('s_temp') && !!$('s_ctxHint'), 2500);
   check('settings-temp-select', ddl('s_temp') >= 6, ddl('s_temp'));
   check('settings-context-select', ddl('s_ctx') >= 6, ddl('s_ctx'));
   check('settings-maxtok-select', ddl('s_maxtok') >= 5, ddl('s_maxtok'));
   check('settings-maxround-select', ddl('s_maxrounds') >= 5, ddl('s_maxrounds'));
-  if ($('s_model') && $('s_ctxHint') && $('s_maxtokHint') && $('s_toolprofileHint')) {
-    const prevM = $('s_model').value;
-    $('s_model').value = 'claude-sonnet-4';
-    $('s_model').dispatchEvent(new Event('input', { bubbles: true }));
+  if ($('s_ctx') && $('s_maxtok') && $('s_ctxHint') && $('s_maxtokHint') && $('s_toolprofileHint')) {
     check('settings-model-auto-hint', $('s_ctxHint').textContent.indexOf('200K') >= 0, $('s_ctxHint').textContent);
     check('settings-ctx-auto-label', $('s_ctx').options[0].textContent.indexOf('200K') >= 0, $('s_ctx').options[0].textContent);
     check('settings-maxtok-auto-label', $('s_maxtok').options[0].textContent.indexOf('8.2k') >= 0, $('s_maxtok').options[0].textContent);
-    $('s_model').value = prevM;
-    $('s_model').dispatchEvent(new Event('input', { bubbles: true }));
   }
+  window.openSettingsTab('model');
+  await waitFor(() => !!$('s_model'), 2500);
+  if ($('s_model')) { $('s_model').value = prevM; $('s_model').dispatchEvent(new Event('input', { bubbles: true })); }
   window.openSettingsTab('look');
   check('settings-fontscale-select', ddl('s_fontscale') >= 5, ddl('s_fontscale'));
   check('settings-look-split-cards', document.querySelectorAll('#settingsContent .setgroup').length === 3 && !!$('s_theme') && !!$('s_lowmem') && !!$('s_vmmode') && !!$('s_disablegpu'),
