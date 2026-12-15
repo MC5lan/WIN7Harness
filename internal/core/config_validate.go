@@ -176,6 +176,12 @@ func (c *Config) Normalize() {
 	default:
 		c.PromptCache = "auto"
 	}
+	switch strings.ToLower(strings.TrimSpace(c.ParamMode)) {
+	case "chat", "engineering", "deep", "plan", "custom":
+		c.ParamMode = strings.ToLower(strings.TrimSpace(c.ParamMode))
+	default:
+		c.ParamMode = ""
+	}
 	switch strings.ToLower(strings.TrimSpace(c.SandboxMode)) {
 	case "restricted", "low":
 		c.SandboxMode = strings.ToLower(strings.TrimSpace(c.SandboxMode))

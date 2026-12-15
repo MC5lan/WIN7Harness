@@ -27,6 +27,7 @@ func TestSaveSettingsAppliesCategories(t *testing.T) {
 		ContextWindow:      32000,
 		ToolProfile:        "core",
 		PromptCache:        "off",
+		ParamMode:          "engineering",
 		SystemPrompt:       "be concise",
 		MaxToolRounds:      42,
 		SubAgentTimeout:    300,
@@ -78,6 +79,9 @@ func TestSaveSettingsAppliesCategories(t *testing.T) {
 	}
 	if cfg.Theme != "dark" || cfg.FontScale != 120 || cfg.MaxTokens != 4096 {
 		t.Fatalf("basic fields not applied: %+v", cfg)
+	}
+	if cfg.ParamMode != "engineering" || cfg.ToolProfile != "core" || cfg.PromptCache != "off" {
+		t.Fatalf("param fields not applied: mode=%q profile=%q cache=%q", cfg.ParamMode, cfg.ToolProfile, cfg.PromptCache)
 	}
 	if cfg.PermMode != "plan" || cfg.SandboxMode != "restricted" || len(cfg.PermRules) != 2 {
 		t.Fatalf("permission fields not applied: mode=%s sandbox=%s rules=%v", cfg.PermMode, cfg.SandboxMode, cfg.PermRules)

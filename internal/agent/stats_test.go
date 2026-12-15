@@ -182,3 +182,20 @@ func TestAnalyzeMessagesAndPreviewPromptStats(t *testing.T) {
 		t.Fatalf("PreviewPromptStats must not mutate prefixBreaks, got %d", breaks)
 	}
 }
+
+func TestAnalyzeMessagesImageOnlyPreview(t *testing.T) {
+	msgs := []llm.Message{
+		{Role: "user", Content: "hi"},
+		{Role: "user", Parts: []llm.Part{
+			llm.TextPart(imageCaptionText),
+			llm.ImagePart("data:image/png;base64,AAAA"),
+		}},
+	}
+	an := AnalyzeMessages(msgs)
+	if an.LastUser != "[图片]" {
+		t.Fatalf("LastUser = %q, want [图片]", an.LastUser)
+	}
+	if an.Images != 1 || an.UserInputs != 2 {
+		t.Fatalf("counts mismatch: %+v", an)
+	}
+}

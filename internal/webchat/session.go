@@ -74,6 +74,10 @@ type sessionRecord struct {
 	Title    string `json:"title"`
 	Group    string `json:"group,omitempty"`
 	Archived bool   `json:"archived,omitempty"`
+	// IsolatedWorkDir 非空时，本会话的引擎在该目录（通常是 git worktree）运行，
+	// 与其它会话的文件改动隔离。IsolatedRepo 是所属主仓库，用于安全移除。
+	IsolatedWorkDir string `json:"isolated_workdir,omitempty"`
+	IsolatedRepo    string `json:"isolated_repo,omitempty"`
 	// Order 是运行时从 session-order.json 注入的组内顺序；0 表示未手动排序。
 	// 不写进会话文件，避免拖拽排序时重写整份历史。
 	Order    int                `json:"-"`

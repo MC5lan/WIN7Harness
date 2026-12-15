@@ -101,3 +101,43 @@ func TestCapabilityHostFunctions(t *testing.T) {
 		t.Fatal("disallowed host wrote a file")
 	}
 }
+
+// TestHostCallBudget 验证能力调用预算耗尽后统一返回 -6，且 log 不受预算影响。
+func TestHostCallBudget(t *testing.T) {
+	wasm, err := os.ReadFile(filepath.Join("testdata", "capabilities", "capabilities.wasm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("from http"))
+	}))
+	defer srv.Close()
+
+	work := t.TempDir()
+	if err := os.WriteFile(filepath.Join(work, "input.txt"), []byte("hello capability"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var errOut bytes.Buffer
+	_, err = Run(context.Background(), wasm, Options{
+		Stderr: &errOut, Timeout: 10 * time.Second,
+		Args:      []string{"plugin", "input.txt", "output.txt", "http.txt", srv.URL},
+		WorkDir:   work,
+		AllowRead: true, AllowWrite: true, AllowHTTP: true, HTTPHosts: []string{"127.0.0.1"},
+		MaxHostCalls: 1,
+	})
+	if err != nil {
+		t.Fatalf("Run: %v stderr=%s", err, errOut.String())
+	}
+	logText := errOut.String()
+	for _, want := range []string{"read=16", "write=-6", "http=-6"} {
+		if !strings.Contains(logText, want) {
+			t.Fatalf("budget log missing %s: %s", want, logText)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(work, "output.txt")); err == nil {
+		t.Fatal("budget-exhausted write created a file")
+	}
+	if _, err := os.Stat(filepath.Join(work, "http.txt")); err == nil {
+		t.Fatal("budget-exhausted http created a file")
+	}
+}

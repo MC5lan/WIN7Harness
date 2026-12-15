@@ -22,11 +22,12 @@ func runWasmHost(args []string) int {
 	allowWrite := fs.Bool("allow-write", false, "允许 harness.write_file")
 	allowHTTP := fs.Bool("allow-http", false, "允许 harness.http_get")
 	httpHosts := fs.String("http-hosts", "", "逗号分隔的 HTTP 域名白名单")
+	maxHostCalls := fs.Uint64("max-host-calls", pluginwasm.DefaultMaxHostCalls, "能力宿主函数调用预算")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "用法：--wasm-host [--timeout 10m] [--memory-pages 4096] <module.wasm>")
+		fmt.Fprintln(os.Stderr, "用法：--wasm-host [--timeout 10m] [--memory-pages 4096] [--max-host-calls 10000] <module.wasm>")
 		return 2
 	}
 	wasm, err := os.ReadFile(fs.Arg(0))
@@ -45,6 +46,7 @@ func runWasmHost(args []string) int {
 		AllowWrite:       *allowWrite,
 		AllowHTTP:        *allowHTTP,
 		HTTPHosts:        splitComma(*httpHosts),
+		MaxHostCalls:     *maxHostCalls,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "WASM 运行失败：", err)

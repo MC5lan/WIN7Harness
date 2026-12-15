@@ -4,7 +4,10 @@ package webchat
 
 import (
 	"errors"
+	"fmt"
 	"strings"
+
+	"win7harness/internal/worktree"
 )
 
 // deleteSession removes a conversation from disk. Deleting the active session
@@ -19,6 +22,16 @@ func (b *Backend) deleteSession(id string) (map[string]interface{}, error) {
 		return nil, errors.New("该会话正在生成，先停止它再删除")
 	}
 	_ = b.saveCurrent()
+	// 隔离工作树先清理：有未提交改动时拒绝删除，避免丢代码。
+	if rec, err := b.store.load(id); err == nil && strings.TrimSpace(rec.IsolatedWorkDir) != "" {
+		if worktree.Exists(rec.IsolatedWorkDir) {
+			if err := worktree.Remove(rec.IsolatedRepo, rec.IsolatedWorkDir, false); err != nil {
+				return nil, fmt.Errorf("该会话有隔离工作区，先提交/清理改动或手动移除：%v", err)
+			}
+		} else if strings.TrimSpace(rec.IsolatedRepo) != "" {
+			_ = worktree.Prune(rec.IsolatedRepo)
+		}
+	}
 	if err := b.store.delete(id); err != nil {
 		return nil, err
 	}

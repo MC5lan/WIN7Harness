@@ -3,6 +3,7 @@ package tools
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -115,6 +116,18 @@ func TestReadFileAndOfficeFastPaths(t *testing.T) {
 	if err := os.WriteFile(vsdxPath, vsdxBytes, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	pdfPath := filepath.Join(dir, "memo.pdf")
+	pdfContent := "BT /F1 12 Tf 72 720 Td (PDF text body) Tj ET"
+	pdf := fmt.Sprintf("%%PDF-1.4\n"+
+		"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"+
+		"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"+
+		"3 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n"+
+		"4 0 obj\n<< /Length %d >>\nstream\n%s\nendstream\nendobj\n"+
+		"5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n%%%%EOF\n",
+		len(pdfContent), pdfContent)
+	if err := os.WriteFile(pdfPath, []byte(pdf), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := &Context{WorkDir: dir, PreApproved: true}
 	r1, err := runReadFile(ctx, map[string]interface{}{"path": "weekly.docx"})
@@ -124,6 +137,10 @@ func TestReadFileAndOfficeFastPaths(t *testing.T) {
 	r2, err := runReadFile(ctx, map[string]interface{}{"path": "flow.vsdx"})
 	if err != nil || !strings.Contains(r2.Output, "网关 --(调用)--> 服务") {
 		t.Fatalf("read_file vsdx failed: err=%v out=%q", err, r2.Output)
+	}
+	r3, err := runReadFile(ctx, map[string]interface{}{"path": "memo.pdf"})
+	if err != nil || !strings.Contains(r3.Output, "PDF text body") {
+		t.Fatalf("read_file pdf failed: err=%v out=%q", err, r3.Output)
 	}
 
 	wRes, err := runWordDoc(ctx, map[string]interface{}{"action": "read", "path": "weekly.docx"})

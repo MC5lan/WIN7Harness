@@ -142,6 +142,14 @@ func (s *knowledgeStore) add(name string, raw []byte) (knowledgeDoc, bool, error
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".xlsx":
 		text, err = decodeKnowledgeXLSX(raw)
+	case ".xls":
+		var tbl *coreutil.Table
+		tbl, _, err = coreutil.ParseXLSBytes(raw, "")
+		if err == nil && tbl != nil {
+			text = tbl.TSV()
+		}
+	case ".pdf":
+		text, err = coreutil.ExtractPDFText(raw)
 	case ".docx":
 		text, err = coreutil.ExtractDOCXText(raw)
 	case ".pptx":

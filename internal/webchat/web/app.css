@@ -2659,6 +2659,31 @@
   .theme-card[data-theme-id="dark"] .theme-swatch i:nth-child(3) { background: #E08A6B; }
   .theme-card b { font-size: var(--fs-sm); font-weight: 500; color: var(--text-primary); }
   .theme-card small { color: var(--text-tertiary); font-size: var(--fs-micro); line-height: 1.5; }
+  /* ── 运行模式卡 ── */
+  .mode-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-2);
+    margin-bottom: var(--sp-2);
+  }
+  .mode-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: var(--sp-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-card);
+    background: var(--surface-page);
+    color: var(--text-secondary);
+    text-align: left;
+    white-space: normal;
+  }
+  .mode-card:hover { border-color: var(--border-strong); color: var(--text-primary); }
+  .mode-card.is-active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .mode-card b { font-size: var(--fs-sm); font-weight: 500; color: var(--text-primary); }
+  .mode-card small { color: var(--text-tertiary); font-size: var(--fs-micro); line-height: 1.5; }
+  .mode-card .mode-spec { margin-top: 2px; color: var(--text-secondary); font-size: var(--fs-micro); }
   .theme-select-row { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); }
   .theme-select-row label { flex: none; color: var(--text-tertiary); font-size: var(--fs-micro); }
   .theme-select-row select { flex: 1; }

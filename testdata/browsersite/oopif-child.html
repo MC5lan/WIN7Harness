@@ -12,6 +12,8 @@
   <button id="child-btn" type="submit">子页面提交</button>
 </form>
 <pre id="child-result">未提交</pre>
+<div id="child-closed-host"></div>
+<pre id="child-closed-result">未点击</pre>
 <script>
 (function () {
   document.getElementById('child-form').addEventListener('submit', function (ev) {
@@ -20,6 +22,15 @@
     document.getElementById('child-result').textContent = 'submitted:' + v;
     window.__childSubmitted = v;
   });
+
+  var closedHost = document.getElementById('child-closed-host');
+  var closedRoot = closedHost.attachShadow({ mode: 'closed' });
+  closedRoot.innerHTML = '<button id="child-closed-btn" type="button">子页面闭合按钮</button>';
+  closedRoot.getElementById('child-closed-btn').addEventListener('click', function () {
+    document.getElementById('child-closed-result').textContent = 'child closed clicked';
+    window.__childClosedClicks = (window.__childClosedClicks || 0) + 1;
+  });
+  window.__childClosedClicks = 0;
 })();
 </script>
 </body>
