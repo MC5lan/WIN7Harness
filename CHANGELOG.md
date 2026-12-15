@@ -16,6 +16,7 @@
 - **Win7 验证**：Win7 SP1 x64 VM 双架构自检 75/0/2、UI 探针 269/269（断网错误横幅 270/270）、插件生命周期、断网本地安装、真实模型工具调用和 evalrun 通过；证据见 `docs/win7-plugin-validation-20261210.md` 与 `docs/evidence-v3.7.0-plugin-win7/`。
 - **依赖来源**：`PluginConfig.IndexURL` / `PreviousIndexURL` 记录插件来源索引；安装、启用、预览、升级、回滚都会拒绝跨索引源依赖。
 - **缺失依赖一键安装**：市场预览新增「安装缺失依赖」，按拓扑顺序安装并启用依赖，失败回滚本次新增；版本冲突、跨源和依赖环仍拒绝。插件 CLI 仍未排期。
+- **权限快照与升级确认**：安装/启用时记录 `ConsentedPermissions`；市场升级若新版本申请更多权限会被拒绝，预览页红色列出新增权限，用户确认后才带 `AllowPermissionExpansion` 重试；回滚同步恢复上一版权限快照。
 - **边界**：插件不是沙箱；清单签名不覆盖代码；官方市场目前只有 `example-echo` 示例插件，registry 运营后台/自助上传未建。
 
 ### Registry 服务（未发版）

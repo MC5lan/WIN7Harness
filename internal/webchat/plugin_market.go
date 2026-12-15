@@ -281,6 +281,7 @@ func (b *Backend) pluginMarketPreview(id, version string) (map[string]interface{
 	update := false
 	currentVersion := ""
 	var versionErr error
+	var added []string
 	if installed {
 		currentVersion = rec.Version
 		switch cmp := plugin.CompareVersions(v.Version, rec.Version); {
@@ -291,6 +292,7 @@ func (b *Backend) pluginMarketPreview(id, version string) (map[string]interface{
 		default:
 			update = true
 			depIssues = append(depIssues, plugin.CheckDependentsForVersion(b.cfg, id, v.Version)...)
+			added = plugin.PermissionDiff(plugin.ConsentedFor(rec), v.Permissions)
 		}
 	}
 	b.pluginMu.RUnlock()
@@ -301,7 +303,7 @@ func (b *Backend) pluginMarketPreview(id, version string) (map[string]interface{
 	if update {
 		warning = fmt.Sprintf("将从 %s 升级到 %s，并保留上一版用于回滚；%s", rec.Version, v.Version, warning)
 	}
-	return map[string]interface{}{
+	view := map[string]interface{}{
 		"id": p.ID, "name": p.Name, "version": v.Version, "author": p.Author,
 		"summary": p.Summary, "size": v.Size, "sha256": v.SHA256, "min_app": v.MinAppVersion,
 		"permissions":        plugin.PermissionInfos(v.Permissions),
@@ -311,11 +313,25 @@ func (b *Backend) pluginMarketPreview(id, version string) (map[string]interface{
 		"update":             update,
 		"current_version":    currentVersion,
 		"warning":            warning,
-	}, nil
+	}
+	if len(added) > 0 {
+		view["permission_added"] = plugin.PermissionInfos(added)
+		view["permission_added_summary"] = plugin.PermissionSummary(added)
+	}
+	return view, nil
 }
 
 // pluginMarketInstall 异步下载、校验并安装市场插件。
-func (b *Backend) pluginMarketInstall(id, version string) (out map[string]interface{}, err error) {
+func (b *Backend) pluginMarketInstall(id, version string) (map[string]interface{}, error) {
+	return b.pluginMarketInstallWith(id, version, false)
+}
+
+// pluginMarketInstallConfirmed 用于用户已在预览里确认新版本新增权限的升级。
+func (b *Backend) pluginMarketInstallConfirmed(id, version string) (map[string]interface{}, error) {
+	return b.pluginMarketInstallWith(id, version, true)
+}
+
+func (b *Backend) pluginMarketInstallWith(id, version string, allowExpansion bool) (out map[string]interface{}, err error) {
 	if b == nil || b.cfg == nil {
 		return nil, errors.New("配置未加载")
 	}
@@ -400,7 +416,7 @@ func (b *Backend) pluginMarketInstall(id, version string) (out map[string]interf
 		b.dispatch("pluginInstallProgress", map[string]interface{}{
 			"phase": "download", "id": p.ID, "version": v.Version, "received": 0, "total": v.Size,
 		})
-		inst, err := b.installMarketPackage(cfg, p, v, upgrade, c.Meta.URL)
+		inst, err := b.installMarketPackage(cfg, p, v, upgrade, c.Meta.URL, allowExpansion)
 		if err != nil {
 			b.recordPluginError(p.ID, err)
 			b.dispatch("pluginInstallDone", map[string]interface{}{
@@ -478,7 +494,7 @@ func (b *Backend) pluginMarketInstallDeps(id, version string) (out map[string]in
 				b.dispatch("pluginInstallProgress", map[string]interface{}{
 					"phase": "deps", "id": p.ID, "version": v.Version, "received": 0, "total": v.Size,
 				})
-				if _, e := b.installMarketPackage(b.cfg, p, v, false, c.Meta.URL); e != nil {
+				if _, e := b.installMarketPackage(b.cfg, p, v, false, c.Meta.URL, false); e != nil {
 					rollback(e)
 					return
 				}
@@ -561,7 +577,7 @@ func findInstalledPlugin(list []core.PluginConfig, id string) (core.PluginConfig
 	return core.PluginConfig{}, false
 }
 
-func (b *Backend) installMarketPackage(cfg *core.Config, p plugin.IndexPlugin, v plugin.IndexVersion, upgrade bool, sourceURL string) (*plugin.Installed, error) {
+func (b *Backend) installMarketPackage(cfg *core.Config, p plugin.IndexPlugin, v plugin.IndexVersion, upgrade bool, sourceURL string, allowExpansion bool) (*plugin.Installed, error) {
 	if cfg != nil && cfg.OfflineMode {
 		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download", errors.New("离线模式：不下载插件"))
 	}
@@ -644,7 +660,7 @@ func (b *Backend) installMarketPackage(cfg *core.Config, p plugin.IndexPlugin, v
 	opts := plugin.InstallOptions{
 		Source: "registry", ExpectedSHA256: v.SHA256,
 		ExpectedPubkey: v.AuthorPubkey, RequireSignature: true,
-		IndexURL: sourceURL,
+		IndexURL: sourceURL, AllowPermissionExpansion: allowExpansion,
 	}
 	b.pluginMu.Lock()
 	defer b.pluginMu.Unlock()

@@ -3335,10 +3335,12 @@ async function pluginMarketPreviewForm(id,version){
   const actionText=pv.update?'确认下载并升级':'确认下载并安装';
   const title=pv.update?'确认升级':'确认安装';
   const current=pv.update&&pv.current_version?`<p class="help">当前版本 ${esc(pv.current_version)} → v${esc(pv.version)}</p>`:'';
-  const installBtn=depIssues.length?'<button disabled>依赖不满足</button>':`<button class="primary" data-onclick="pluginMarketInstallConfirm('${esc(pv.id)}','${esc(pv.version)}')">${actionText}</button>`;
+  const added=(pv.permission_added||[]).map(x=>`${esc(x.label)}（${esc(x.code)}）`).join('<br>');
+  const addedBlock=added?`<p class="help txt-bad">新版本新增权限，需要你明确确认：<br>${added}</p>`:'';
+  const installBtn=depIssues.length?'<button disabled>依赖不满足</button>':`<button class="primary" data-onclick="pluginMarketInstallConfirm('${esc(pv.id)}','${esc(pv.version)}',${added?'true':'false'})">${actionText}</button>`;
   const depsBtn=depIssues.length?`<button data-onclick="pluginMarketInstallDepsUI('${esc(pv.id)}','${esc(pv.version)}')">安装缺失依赖</button>`:'';
   const box=$('pluginMarketPreviewBox');
-  box.innerHTML=`<div class="settings-card"><h2>${title} ${esc(pv.name)} <small>v${esc(pv.version)}</small></h2>${current}<p class="help">作者：${esc(pv.author||'')} · 大小：${esc(size)} · 整包 SHA256：${esc((pv.sha256||'').slice(0,16))}…</p><p class="help">权限：<br>${perms}</p>${deps}${depBlock}<p class="help">${esc(pv.warning)}</p><div class="settings-actions">${installBtn}${depsBtn}<button data-onclick="pluginMarketCancelPreview()">取消</button></div></div>`;
+  box.innerHTML=`<div class="settings-card"><h2>${title} ${esc(pv.name)} <small>v${esc(pv.version)}</small></h2>${current}<p class="help">作者：${esc(pv.author||'')} · 大小：${esc(size)} · 整包 SHA256：${esc((pv.sha256||'').slice(0,16))}…</p><p class="help">权限：<br>${perms}</p>${addedBlock}${deps}${depBlock}<p class="help">${esc(pv.warning)}</p><div class="settings-actions">${installBtn}${depsBtn}<button data-onclick="pluginMarketCancelPreview()">取消</button></div></div>`;
  }catch(e){setMsgTo('pluginMarketMsg','预览失败：'+e,'bad')}
 }
 function pluginMarketCancelPreview(){const box=$('pluginMarketPreviewBox');if(box)box.innerHTML='';pluginPreviewTarget=null;setMsgTo('pluginMarketMsg','已取消','')}
@@ -3349,12 +3351,13 @@ async function pluginMarketInstallDepsUI(id,version){
   if(r&&r.started===false)setMsgTo('pluginMarketMsg',r.message||'依赖已满足','ok');
  }catch(e){setMsgTo('pluginMarketMsg','依赖安装失败：'+e,'bad')}
 }
-async function pluginMarketInstallConfirm(id,version){
+async function pluginMarketInstallConfirm(id,version,allowExpansion){
  try{
   const box=$('pluginMarketPreviewBox');if(box)box.innerHTML='';
   pluginMarketInstalling=id;renderPluginMarketList();
   setMsgTo('pluginMarketMsg','正在下载并校验…','');
-  await window.pluginMarketInstall(id,version);
+  if(allowExpansion)await window.pluginMarketInstallConfirmed(id,version);
+  else await window.pluginMarketInstall(id,version);
  }catch(e){pluginMarketInstalling='';renderPluginMarketList();setMsgTo('pluginMarketMsg','安装启动失败：'+e,'bad')}
 }
 window.pluginMarketChanged=m=>{

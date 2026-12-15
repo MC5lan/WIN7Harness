@@ -127,6 +127,7 @@ func SetEnabled(cfg *core.Config, id string, enabled bool, save func(*core.Confi
 	if idx < 0 {
 		return fmt.Errorf("插件 %s 未安装", id)
 	}
+	var consented []string
 	if enabled {
 		rec := cfg.Plugins[idx]
 		m, err := ManifestFor(rec)
@@ -139,12 +140,17 @@ func SetEnabled(cfg *core.Config, id string, enabled bool, save func(*core.Confi
 		if issues := RuntimeIssues(NewRuntimeChecker().Check(m.Runtime, VersionDir(rec.ID, rec.Version))); len(issues) > 0 {
 			return NewError(StageRuntime, id, rec.Version, "enable", fmt.Errorf("%s", strings.Join(issues, "；")))
 		}
+		// 启用确认弹窗已展示当前权限；启用成功后刷新权限快照。
+		consented = append([]string(nil), m.Permissions...)
 	}
 	old := cfg.Plugins[idx].Enabled
 	if old == enabled {
 		return nil
 	}
 	cfg.Plugins[idx].Enabled = enabled
+	if consented != nil {
+		cfg.Plugins[idx].ConsentedPermissions = consented
+	}
 	if err := save(cfg); err != nil {
 		cfg.Plugins[idx].Enabled = old
 		return NewError(StageConfig, id, cfg.Plugins[idx].Version, "enable", err)

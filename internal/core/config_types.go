@@ -69,6 +69,9 @@ type PluginConfig struct {
 	// DisabledCapabilities 是用户显式撤销的 WASM 能力（fs.read/fs.write/net.http）。
 	// 旧配置没有该字段时视为清单声明的能力全部授予。
 	DisabledCapabilities []string `json:"disabled_caps,omitempty"`
+	// ConsentedPermissions 是用户在安装/启用时确认过的权限快照。
+	// 升级若申请更多权限，必须显式确认后才能继续。旧配置为空表示未知。
+	ConsentedPermissions []string `json:"consented_permissions,omitempty"`
 }
 
 // PluginIndexKey 是私有插件索引的受信任公钥。
