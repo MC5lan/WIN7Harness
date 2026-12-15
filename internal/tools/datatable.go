@@ -11,7 +11,7 @@ import (
 func init() {
 	register(Tool{
 		Name: "datatable",
-		Desc: "读取 CSV/TSV/JSON/JSONL/XLSX 并做结构化查询：看表结构、切片、选列、按条件过滤、求和、分组计数。查数据时用它代替写脚本，避免把整张表塞进上下文。",
+		Desc: "读取 CSV/TSV/JSON/JSONL/XLSX/XLS 并做结构化查询：看表结构、切片、选列、按条件过滤、求和、分组计数。查数据时用它代替写脚本，避免把整张表塞进上下文。",
 		Schema: `{
   "type":"object",
   "properties":{

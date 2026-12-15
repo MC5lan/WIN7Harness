@@ -251,13 +251,13 @@ func cellString(v interface{}) string {
 	}
 }
 
-// LoadTable 按扩展名读取表数据（支持 CSV / TSV / JSON / JSONL / XLSX）。
+// LoadTable 按扩展名读取表数据（支持 CSV / TSV / JSON / JSONL / XLSX / XLS）。
 func LoadTable(path string) (*Table, error) {
 	t, _, err := LoadTableSheet(path, "")
 	return t, err
 }
 
-// LoadTableSheet 按扩展名读取表数据；对于 .xlsx 支持指定 sheet，并返回全部工作表名。
+// LoadTableSheet 按扩展名读取表数据；对于 .xlsx / .xls 支持指定 sheet，并返回全部工作表名。
 func LoadTableSheet(path, sheet string) (*Table, []string, error) {
 	st, err := os.Stat(path)
 	if err != nil {
@@ -266,6 +266,8 @@ func LoadTableSheet(path, sheet string) (*Table, []string, error) {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".xlsx":
 		return LoadXLSXFile(path, sheet)
+	case ".xls":
+		return LoadXLSFile(path, sheet)
 	case ".json", ".jsonl", ".ndjson":
 		// 32MB 是给 32 位进程留出的保守上限：JSON 解析后的结构通常比原文大数倍。
 		const maxJSON = 32 << 20
@@ -527,6 +529,36 @@ func (t *Table) Markdown(maxRows int) string {
 			cells[j] = c
 		}
 		b.WriteString("| " + strings.Join(cells, " | ") + " |\n")
+	}
+	return b.String()
+}
+
+// TSV 渲染成制表符分隔文本（read_file 预览用）；单元格内换行/制表符压成空格。
+func (t *Table) TSV() string {
+	if t == nil {
+		return ""
+	}
+	clean := func(s string) string {
+		s = strings.ReplaceAll(s, "\r", " ")
+		s = strings.ReplaceAll(s, "\n", " ")
+		return strings.ReplaceAll(s, "\t", " ")
+	}
+	var b strings.Builder
+	cols := make([]string, len(t.Columns))
+	for i, c := range t.Columns {
+		cols[i] = clean(c)
+	}
+	b.WriteString(strings.Join(cols, "\t"))
+	for _, r := range t.Rows {
+		b.WriteString("\n")
+		cells := make([]string, len(r))
+		for i, c := range r {
+			cells[i] = clean(c)
+		}
+		b.WriteString(strings.Join(cells, "\t"))
+	}
+	if t.Truncated {
+		b.WriteString("\n[已截断：超过行数上限]")
 	}
 	return b.String()
 }

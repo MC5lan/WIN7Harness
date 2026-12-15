@@ -225,6 +225,33 @@ func (b *Backend) togglePlugin(id string, enabled bool) (map[string]interface{},
 	return b.pluginView(), nil
 }
 
+// togglePluginCapability 授予或撤销一个已声明的 WASM 能力；改动会影响 MCP 启动参数，
+// 因此与启停插件一样要求当前没有运行中的任务，成功后重载 MCP 与引擎。
+func (b *Backend) togglePluginCapability(id, code string, granted bool) (map[string]interface{}, error) {
+	if err := b.pluginBusyError("capability"); err != nil {
+		return nil, err
+	}
+	if b.cfg == nil {
+		return nil, errors.New("配置未加载")
+	}
+	b.pluginMu.Lock()
+	err := plugin.SetCapability(b.cfg, id, code, granted, func(c *core.Config) error {
+		return c.Save()
+	})
+	if err == nil {
+		core.PublishConfig(b.cfg)
+	}
+	b.pluginMu.Unlock()
+	if err != nil {
+		b.recordPluginError(id, err)
+		return nil, err
+	}
+	core.Logf("webchat: 插件 %s 能力 %s 授予=%v", id, code, granted)
+	b.bootMCP(true)
+	b.restartActiveEngine()
+	return b.pluginView(), nil
+}
+
 // uninstallPlugin 卸载插件；先停 MCP 释放 Windows 文件锁，再移目录、写配置。
 func (b *Backend) uninstallPlugin(id string) (map[string]interface{}, error) {
 	if err := b.pluginBusyError("uninstall"); err != nil {
@@ -334,6 +361,7 @@ func (b *Backend) pluginView() map[string]interface{} {
 				item["wasm"] = wasm
 				item["capabilities"] = caps
 				item["http_hosts"] = hosts
+				item["grants"] = plugin.CapabilityGrants(rec, m)
 			}
 			if st, ok := status[plugin.MCPServerName(rec.ID)]; ok {
 				item["connected"] = st.Alive

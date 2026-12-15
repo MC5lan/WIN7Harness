@@ -334,7 +334,7 @@ function mdInline(container,text){
       const label=mm?mm[1]:tok;
       const url=mm?mm[2].trim():'';
       if(/^https?:\/\//i.test(url)){
-        const a=document.createElement('a');a.textContent=label;a.href=url;a.target='_blank';a.rel='noreferrer';container.appendChild(a);
+        const a=document.createElement('a');a.textContent=label;a.href=url;a.rel='noreferrer';a.onclick=(e)=>{e.preventDefault();openExternal(url)};container.appendChild(a);
       }else{
         container.appendChild(document.createTextNode(label));
       }
@@ -751,7 +751,7 @@ async function reorderSessionDrop(draggedId,targetId,after){
   }catch(e){showToast('调整会话顺序失败：'+e,true)}
 }
 function sessionRow(s,archived){
-  const d=document.createElement('div');d.className='session'+(archived?' archived':'')+(s.id===appState.session_id?' active':'')+(s.running?' running':'');d.title=(s.title||'新会话')+'\n单击打开 · 双击改名 · 右键'+(archived?'可恢复':'可归档')+(s.running?'\n该会话正在后台运行':'');
+  const d=document.createElement('div');d.className='session'+(archived?' archived':'')+(s.id===appState.session_id?' active':'')+(s.running?' running':'');d.title=(s.title||'新会话')+'\n单击打开 · 双击改名 · 右键'+(archived?'可恢复':'可归档')+(s.running?'\n该会话正在后台运行':'')+(s.isolated?'\n隔离工作区：'+(s.isolated_dir||''):'');
   d.dataset.sessionId=s.id;
   const canDrag=!archived&&!((sessionSearch&&sessionSearch.value||'').trim());
   d.draggable=canDrag;
@@ -785,7 +785,7 @@ function sessionRow(s,archived){
   if(s.running){const dot=document.createElement('span');dot.className='session-running-dot';dot.title='运行中';d.appendChild(dot)}
   const label=document.createElement('span');label.className='session-title';label.textContent=s.title||'新会话';d.appendChild(label);
   if(!archived&&s.running){const t=document.createElement('span');t.className='session-time';t.textContent='运行中';d.appendChild(t)}
-  else if(!archived&&s.updated){const t=document.createElement('span');t.className='session-time';t.textContent=fmtRelTime(s.updated);d.appendChild(t)}
+  else if(!archived&&s.updated){const t=document.createElement('span');t.className='session-time';t.textContent=(s.isolated?'隔离 · ':'')+fmtRelTime(s.updated);d.appendChild(t)}
   if(archived){
     const restore=document.createElement('button');restore.className='session-restore';restore.textContent='恢复';restore.onclick=e=>{e.stopPropagation();archiveSession(s.id,false)};d.appendChild(restore);
   }else{
@@ -812,8 +812,26 @@ function sessionsSignature(){
   const wg=((appState.workgroups&&appState.workgroups.groups)||[]).map(g=>g.name+':'+(g.workdir||'')).join(',');
   const cur=(appState.workgroups&&appState.workgroups.current)||'';
   const coll=Object.keys(collapsedGroups).filter(k=>collapsedGroups[k]).sort().join(',');
-  const rows=list.map(s=>[s.id,s.title,s.updated,s.group,s.archived?1:0,s.running?1:0].join('|')).join(';');
+  const rows=list.map(s=>[s.id,s.title,s.updated,s.group,s.archived?1:0,s.running?1:0,s.isolated?1:0,s.isolated_dir||''].join('|')).join(';');
   return [appState.session_id,sq,wg,cur,defaultGroup,coll,rows].join('\u0001');
+}
+async function sessionIsolateForm(id,isolated){
+  if(!isolated){
+    const ok=await openConfirmModal('创建隔离工作区','为这个会话创建一个独立 git worktree？\n\n目录在主仓库同级的 .w7h-worktrees 下，本会话的改动不会影响其他会话。','创建');
+    if(!ok)return;
+    try{const st=await window.sessionIsolate(id);applyState(st);showToast('隔离工作区已创建')}
+    catch(e){showToast('创建失败：'+e,true)}
+    return
+  }
+  const ok=await openConfirmModal('移除隔离工作区','未提交的改动默认不会被删除。确定移除？','移除');
+  if(!ok)return;
+  try{const st=await window.sessionUnisolate(id,false);applyState(st);showToast('隔离工作区已移除')}
+  catch(e){
+    const force=await openConfirmModal('无法移除隔离工作区',String(e)+'\n\n强制删除会丢失未提交的改动，确定继续？','强制删除');
+    if(!force)return;
+    try{const st=await window.sessionUnisolate(id,true);applyState(st);showToast('已强制移除隔离工作区')}
+    catch(e2){showToast('移除失败：'+e2,true)}
+  }
 }
 function renderSessions(){
   const sig=sessionsSignature();
@@ -937,7 +955,7 @@ async function pickLocalFolderGroup(){
   }catch(e){showToast('选择文件夹失败：'+e,true)}
 }
 function hideSessionMenu(){if(sessionMenu)sessionMenu.hidden=true}
-function showSessionMenu(s,x,y){sessionMenu.textContent='';const head=document.createElement('div');head.className='ctxhead';head.textContent=s.title||'新会话';sessionMenu.appendChild(head);const rename=document.createElement('button');rename.textContent='重命名';rename.onclick=e=>{e.stopPropagation();hideSessionMenu();showRename(s)};sessionMenu.appendChild(rename);const grp=document.createElement('button');grp.textContent='移动到分组…';grp.onclick=e=>{e.stopPropagation();hideSessionMenu();showGroup(s)};sessionMenu.appendChild(grp);const b=document.createElement('button');b.textContent=s.archived?'恢复会话':'归档会话';b.onclick=e=>{e.stopPropagation();archiveSession(s.id,!s.archived)};sessionMenu.appendChild(b);const exp=document.createElement('button');exp.textContent='导出 Markdown';exp.onclick=e=>{e.stopPropagation();exportSessionById(s.id)};sessionMenu.appendChild(exp);const del=document.createElement('button');del.className='danger';del.textContent='删除会话';del.onclick=e=>{e.stopPropagation();hideSessionMenu();showDelete(s)};sessionMenu.appendChild(del);sessionMenu.hidden=false;const w=sessionMenu.offsetWidth||170,h=sessionMenu.offsetHeight||48;sessionMenu.style.left=Math.max(8,Math.min(x,innerWidth-w-8))+'px';sessionMenu.style.top=Math.max(8,Math.min(y,innerHeight-h-8))+'px'}
+function showSessionMenu(s,x,y){sessionMenu.textContent='';const head=document.createElement('div');head.className='ctxhead';head.textContent=s.title||'新会话';sessionMenu.appendChild(head);const rename=document.createElement('button');rename.textContent='重命名';rename.onclick=e=>{e.stopPropagation();hideSessionMenu();showRename(s)};sessionMenu.appendChild(rename);const grp=document.createElement('button');grp.textContent='移动到分组…';grp.onclick=e=>{e.stopPropagation();hideSessionMenu();showGroup(s)};sessionMenu.appendChild(grp);const b=document.createElement('button');b.textContent=s.archived?'恢复会话':'归档会话';b.onclick=e=>{e.stopPropagation();archiveSession(s.id,!s.archived)};sessionMenu.appendChild(b);const exp=document.createElement('button');exp.textContent='导出 Markdown';exp.onclick=e=>{e.stopPropagation();exportSessionById(s.id)};sessionMenu.appendChild(exp);const iso=document.createElement('button');iso.textContent=s.isolated?'移除隔离工作区…':'创建隔离工作区…';iso.onclick=e=>{e.stopPropagation();hideSessionMenu();sessionIsolateForm(s.id,!!s.isolated)};sessionMenu.appendChild(iso);if(s.isolated){const od=document.createElement('button');od.textContent='打开隔离目录';od.onclick=e=>{e.stopPropagation();hideSessionMenu();window.openPath(s.isolated_dir).catch(err=>showToast('打开目录失败：'+err,true))};sessionMenu.appendChild(od)}const del=document.createElement('button');del.className='danger';del.textContent='删除会话';del.onclick=e=>{e.stopPropagation();hideSessionMenu();showDelete(s)};sessionMenu.appendChild(del);sessionMenu.hidden=false;const w=sessionMenu.offsetWidth||170,h=sessionMenu.offsetHeight||48;sessionMenu.style.left=Math.max(8,Math.min(x,innerWidth-w-8))+'px';sessionMenu.style.top=Math.max(8,Math.min(y,innerHeight-h-8))+'px'}
 let renameID='';
 function showRename(s){renameID=s.id;const modal=$('renameModal'),input=$('renameInput'),err=$('renameError');if(!modal||!input)return;input.value=s.title||'';if(err)err.textContent='';modal.classList.add('on');focusModal('renameModal','#renameInput');setTimeout(()=>{try{input.select()}catch(e){}},40)}
 function closeRename(){const modal=$('renameModal');if(modal)modal.classList.remove('on');renameID='';releaseModalFocus()}
@@ -2672,7 +2690,7 @@ async function renderKnowledge(){
   }catch(e){c.innerHTML='<div class="settings-card"><h2>资料库读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
 }
 function knowledgeHTML(k){
-  return `<div class="settings-card"><h2>资料库 <small>${(k.docs||[]).length} 个文档</small></h2><p class="help">支持 UTF-8 / GBK 纯文本、Markdown 和代码文件；单文件 ≤ ${esc(k.max_mb||4)} MB。导入会复制到本机资料库，输入 <code>@资料库:</code> 时按需读取正文。</p><div class="kb-tools"><input id="kbSearch" type="search" placeholder="搜索名称或全文" value="${esc(kbQuery)}" data-oninput="filterKnowledge(this.value)"><button data-onclick="importKnowledgeFiles()">导入文档</button><button data-onclick="kbFullSearch()">全文搜索</button><button data-onclick="openKnown('knowledge')">打开目录</button></div><input id="kbFileInput" type="file" multiple hidden data-onchange="kbFilesChanged(this)"><div class="table-wrap"><table class="usage-table"><thead><tr><th>文档</th><th>大小</th><th>字数</th><th>导入</th><th>操作</th></tr></thead><tbody id="kbRows"></tbody></table></div><p id="knowledgeMsg" class="settings-foot"></p></div>`;
+  return `<div class="settings-card"><h2>资料库 <small>${(k.docs||[]).length} 个文档</small></h2><p class="help">支持 UTF-8 / GBK 纯文本、Markdown、代码文件，以及 .xlsx/.xls/.docx/.pptx/.vsdx/.pdf；单文件 ≤ ${esc(k.max_mb||4)} MB。导入会复制到本机资料库，输入 <code>@资料库:</code> 时按需读取正文。</p><div class="kb-tools"><input id="kbSearch" type="search" placeholder="搜索名称或全文" value="${esc(kbQuery)}" data-oninput="filterKnowledge(this.value)"><button data-onclick="importKnowledgeFiles()">导入文档</button><button data-onclick="kbFullSearch()">全文搜索</button><button data-onclick="openKnown('knowledge')">打开目录</button></div><input id="kbFileInput" type="file" multiple hidden data-onchange="kbFilesChanged(this)"><div class="table-wrap"><table class="usage-table"><thead><tr><th>文档</th><th>大小</th><th>字数</th><th>导入</th><th>操作</th></tr></thead><tbody id="kbRows"></tbody></table></div><p id="knowledgeMsg" class="settings-foot"></p></div>`;
 }
 function kbRow(d,snippet,scope){
   const desc=snippet||d.preview||'';
@@ -2705,7 +2723,7 @@ async function renderKnowledgeView(){
   }catch(e){c.innerHTML='<div class="settings-card"><h2>资料库读取失败</h2><p class="help">'+esc(e)+'</p></div>'}
 }
 function knowledgeViewHTML(k){
-  return `<div class="settings-card"><h2>资料库 <small>${(k.docs||[]).length} 个文档</small></h2><p class="help">支持 UTF-8 / GBK 纯文本、Markdown 和代码文件；单文件 ≤ ${esc(k.max_mb||4)} MB。导入会复制到本机资料库，输入 <code>@资料库:</code> 时按需读取正文。</p><div class="kb-tools"><input id="kbvSearch" type="search" placeholder="搜索名称或全文" value="${esc(kbvQuery)}" data-oninput="filterKnowledgeView(this.value)"><button data-onclick="importKnowledgeViewFiles()">导入文档</button><button data-onclick="kbvFullSearch()">全文搜索</button><button data-onclick="openKnown('knowledge')">打开目录</button></div><input id="kbvFileInput" type="file" multiple hidden data-onchange="kbvFilesChanged(this)"><div class="table-wrap"><table class="usage-table"><thead><tr><th>文档</th><th>大小</th><th>字数</th><th>导入</th><th>操作</th></tr></thead><tbody id="kbvRows"></tbody></table></div><p id="kbvMsg" class="settings-foot"></p></div>`;
+  return `<div class="settings-card"><h2>资料库 <small>${(k.docs||[]).length} 个文档</small></h2><p class="help">支持 UTF-8 / GBK 纯文本、Markdown、代码文件，以及 .xlsx/.xls/.docx/.pptx/.vsdx/.pdf；单文件 ≤ ${esc(k.max_mb||4)} MB。导入会复制到本机资料库，输入 <code>@资料库:</code> 时按需读取正文。</p><div class="kb-tools"><input id="kbvSearch" type="search" placeholder="搜索名称或全文" value="${esc(kbvQuery)}" data-oninput="filterKnowledgeView(this.value)"><button data-onclick="importKnowledgeViewFiles()">导入文档</button><button data-onclick="kbvFullSearch()">全文搜索</button><button data-onclick="openKnown('knowledge')">打开目录</button></div><input id="kbvFileInput" type="file" multiple hidden data-onchange="kbvFilesChanged(this)"><div class="table-wrap"><table class="usage-table"><thead><tr><th>文档</th><th>大小</th><th>字数</th><th>导入</th><th>操作</th></tr></thead><tbody id="kbvRows"></tbody></table></div><p id="kbvMsg" class="settings-foot"></p></div>`;
 }
 function renderKnowledgeViewRows(){
   const box=$('kbvRows');if(!box)return;
@@ -3142,7 +3160,8 @@ function renderPluginSection(host,x){
   const err=p.error?'<div class="help txt-bad">'+esc(p.error)+'</div>':'';
   const lastErr=p.last_error?'<div class="help txt-bad">最近错误'+(p.last_error_stage?' ['+esc(p.last_error_stage)+']':'')+'：'+esc(p.last_error)+' · '+esc(p.last_error_at||'')+'</div>':'';
   const rollback=p.previous?`<button data-onclick="pluginRollbackForm('${esc(p.id)}')">回滚 v${esc(p.previous)}</button>`:'';
-  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)} · ${esc(p.version)}</div></td><td>${verified}<div class="help">${esc(p.pubkey_fp||'')}${p.verified?' · 签名仅覆盖清单':''}</div></td><td>${esc(perms)}</td><td>${statePill}${err}${lastErr}</td><td><div class="settings-actions"><button data-onclick="pluginToggleForm('${esc(p.id)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>${rollback}<button data-onclick="pluginUninstallForm('${esc(p.id)}')">卸载</button></div></td></tr>`;
+  const grants=(p.grants||[]).map(g=>`<div class="help">${esc(g.label)}：${g.granted?'已授予':'<span class="txt-bad">已撤销</span>'} <button data-onclick="pluginCapabilityForm('${esc(p.id)}','${esc(g.code)}',${g.granted?'false':'true'})">${g.granted?'撤销':'授予'}</button></div>`).join('');
+  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)} · ${esc(p.version)}</div></td><td>${verified}<div class="help">${esc(p.pubkey_fp||'')}${p.verified?' · 签名仅覆盖清单':''}</div></td><td>${esc(perms)}${grants}</td><td>${statePill}${err}${lastErr}</td><td><div class="settings-actions"><button data-onclick="pluginToggleForm('${esc(p.id)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>${rollback}<button data-onclick="pluginUninstallForm('${esc(p.id)}')">卸载</button></div></td></tr>`;
  }).join('')||'<tr><td colspan="5" class="txt-muted">还没有安装插件。</td></tr>';
  const installed=$('extInstalledPanel');
  if(installed){
@@ -3184,6 +3203,12 @@ async function pluginInstallConfirm(){
  if(!pluginPendingZip){setMsgTo('pluginMsg','请先预览插件包','bad');return}
  try{await window.pluginInstallLocal(pluginPendingZip);pluginPendingZip='';setMsgTo('pluginMsg','已安装（默认禁用）','ok');await renderExtensions()}
  catch(e){setMsgTo('pluginMsg','安装失败：'+e,'bad')}
+}
+async function pluginCapabilityForm(id,code,granted){
+  const ok=await openConfirmModal('WASM 能力管理',`${granted?'授予':'撤销'}插件 ${id} 的能力 ${code}？${granted?'':'撤销后插件会失去该能力，MCP 将重启。'}`,'确定');
+  if(!ok)return;
+  try{await window.pluginCapabilityToggle(id,code,granted);await renderExtensions();setMsgTo('pluginMsg','能力已更新','ok')}
+  catch(e){setMsgTo('pluginMsg','能力修改失败：'+e,'bad')}
 }
 async function pluginToggleForm(id,enable){
  try{
@@ -3386,6 +3411,14 @@ function updateCardHTML(){
 }
 // 外链一律交给系统默认浏览器；Go 侧只接受 http/https。
 async function openExternal(url){try{await window.openExternalURL(String(url||''))}catch(e){showToast('打开链接失败：'+e,true)}}
+// 主界面只应停留在本地页面：http(s) 链接统一交给系统浏览器，避免 WebView 导航离开 UI 或弹出新窗口。
+document.addEventListener('click',e=>{
+  const a=e.target&&e.target.closest?e.target.closest('a[href]'):null;
+  if(!a)return;
+  const href=a.getAttribute('href')||'';
+  if(/^https?:\/\//i.test(href)){e.preventDefault();openExternal(href)}
+},true);
+window.open=function(url){if(url)openExternal(String(url));return null};
 async function importLocalUpdateUI(){try{const r=await window.importLocalUpdate()||{};if(r.canceled)return;updateInfo=Object.assign({},updateInfo,{staged:true,version:r.file||'本地包',error:''});refreshUpdateCard();showToast('已导入更新包：'+(r.file||''))}catch(e){updateInfo=Object.assign({},updateInfo,{error:'导入失败：'+e});refreshUpdateCard();showToast('导入失败：'+e,true)}}
 function refreshUpdateCard(){const c=$('updateCard');if(c)c.outerHTML=updateCardHTML()}
 async function checkUpdateUI(){updateInfo={checking:true};refreshUpdateCard();try{const r=await window.checkUpdate()||{};updateInfo=Object.assign({},r,{checked:true});refreshUpdateCard();if(r.newer)showToast('发现新版本 '+(r.version||''))}catch(e){updateInfo={error:'检查失败：'+e,checked:true};refreshUpdateCard()}}

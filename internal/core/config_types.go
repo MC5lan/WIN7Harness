@@ -66,6 +66,9 @@ type PluginConfig struct {
 	Verified bool `json:"verified,omitempty"`
 	// PubkeyFingerprint 是作者公钥指纹，用于展示与升级时的发布者变更检测。
 	PubkeyFingerprint string `json:"pubkey_fp,omitempty"`
+	// DisabledCapabilities 是用户显式撤销的 WASM 能力（fs.read/fs.write/net.http）。
+	// 旧配置没有该字段时视为清单声明的能力全部授予。
+	DisabledCapabilities []string `json:"disabled_caps,omitempty"`
 }
 
 // PluginIndexKey 是私有插件索引的受信任公钥。
