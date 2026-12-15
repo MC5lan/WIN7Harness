@@ -254,7 +254,7 @@ jobs:
             'TestCoreE2EShadowScopeLocator','TestCoreE2EElementRefReusedTestIDFailsDetached',
             'TestCoreE2ELegacySelect','TestCoreE2EDeepElementRef',
             'TestCoreE2ELegacySelectFailureArtifactsOnce','TestCoreE2ECDPSessionRouting','TestCoreE2EOOPIF',
-            'TestCoreE2EDetached',
+            'TestCoreE2EDetached','TestCoreE2EClosedShadow',
             'TestFailureArtifactsChromium109E2E',
             'TestFixtures',
             'TestBrowserToolsRegression'
