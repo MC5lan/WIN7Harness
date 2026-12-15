@@ -41,6 +41,10 @@
 - **旧版 Excel `.xls` 读取**：新增 BIFF8 解析（OLE 复合文档复用 excelize 已带入的 `mscfb` 依赖），支持共享字符串（含 CONTINUE 跨段）、LABELSST/LABEL/NUMBER/RK/MULRK/BOOLERR/FORMULA 缓存值与 STRING；`datatable`、`read_file`、`excel_sheet`、资料库与附件导入均可读，加密文件和 BIFF5 给出明确错误。
 - **PDF 文本层提取**：新增零依赖 PDF 读取（间接对象、对象流、Flate/ASCIIHex、PNG 预测器、页面树资源继承、WinAnsi 与 ToUnicode CMap），`read_file`、资料库与附件可提取 PDF 文本；加密 PDF 与扫描件（需要 OCR）明确不支持。
 
+### 界面与交互
+
+- **UI 一致性批次 A**：设置页空态/错误态统一为状态卡片 `stateBlock`；新增快捷键帮助面板（`?` 或命令面板打开，含 `<kbd>` 样式与快捷键总表）；语法高亮颜色改为主题令牌（`--tok-*`，浅色/深色/高对比各一套）；命令面板补充“设置 · 模式与偏好”。静态 UI 校验增至 118 项。
+
 ### 设置
 
 - **拆分“模式与偏好”**：创造力（温度）、思考强度、用户全局指令、运行模式卡片与自定义参数从“模型与端点”独立成一页，设置导航变为 8 页；模型页只保留端点接入与默认工作目录。
