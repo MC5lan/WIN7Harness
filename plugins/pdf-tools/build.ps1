@@ -5,10 +5,12 @@ try {
     $env:CGO_ENABLED = '0'
     go build -trimpath -ldflags "-s -w" -o pdf-tools.exe .
     if ($LASTEXITCODE -ne 0) { throw '构建失败' }
-    $ver = (Get-Content harness-plugin.json -Raw | ConvertFrom-Json).version
+    $ver = (Get-Content harness-plugin.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
     $zip = "pdf-tools-$ver.zip"
     Remove-Item $zip -ErrorAction SilentlyContinue
-    Compress-Archive -Path harness-plugin.json, pdf-tools.exe -DestinationPath $zip -Force
+    $files = @('harness-plugin.json', 'pdf-tools.exe')
+    if (Test-Path plugin.sig.json) { $files += 'plugin.sig.json' }
+    Compress-Archive -Path $files -DestinationPath $zip -Force
     Write-Host "已生成 pdf-tools.exe 与 $zip"
 } finally {
     Pop-Location
