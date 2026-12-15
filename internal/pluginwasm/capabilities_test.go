@@ -130,6 +130,83 @@ func TestWriteByteBudget(t *testing.T) {
 	}
 }
 
+// TestWriteBackupBeforeOverwrite 验证覆盖已有文件前会留下原内容备份与 manifest。
+func TestWriteBackupBeforeOverwrite(t *testing.T) {
+	wasm, err := os.ReadFile(filepath.Join("testdata", "capabilities", "capabilities.wasm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := t.TempDir()
+	if err := os.WriteFile(filepath.Join(work, "input.txt"), []byte("hello capability"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "output.txt"), []byte("old content"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	backup := filepath.Join(t.TempDir(), "run-1")
+	var errOut bytes.Buffer
+	if _, err := Run(context.Background(), wasm, Options{
+		Stderr: &errOut, Timeout: 10 * time.Second,
+		Args:    []string{"plugin", "input.txt", "output.txt", "http.txt", ""},
+		WorkDir: work, AllowRead: true, AllowWrite: true, BackupDir: backup,
+	}); err != nil {
+		t.Fatalf("Run: %v stderr=%s", err, errOut.String())
+	}
+	got, err := os.ReadFile(filepath.Join(work, "output.txt"))
+	if err != nil || string(got) != "hello capability" {
+		t.Fatalf("output=%q err=%v", got, err)
+	}
+	ents, err := os.ReadDir(backup)
+	if err != nil || len(ents) != 2 {
+		t.Fatalf("backup entries=%v err=%v", ents, err)
+	}
+	manifest, err := os.ReadFile(filepath.Join(backup, "manifest.txt"))
+	if err != nil || !strings.Contains(string(manifest), "output.txt") {
+		t.Fatalf("manifest=%q err=%v", manifest, err)
+	}
+	var restored string
+	for _, e := range ents {
+		if e.Name() == "manifest.txt" {
+			continue
+		}
+		data, _ := os.ReadFile(filepath.Join(backup, e.Name()))
+		restored = string(data)
+	}
+	if restored != "old content" {
+		t.Fatalf("backup content=%q", restored)
+	}
+}
+
+// TestWriteBackupBudget 验证备份超限时拒绝写入（-8），原文件保持不变。
+func TestWriteBackupBudget(t *testing.T) {
+	wasm, err := os.ReadFile(filepath.Join("testdata", "capabilities", "capabilities.wasm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := t.TempDir()
+	if err := os.WriteFile(filepath.Join(work, "input.txt"), []byte("hello capability"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "output.txt"), []byte("old content"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var errOut bytes.Buffer
+	if _, err := Run(context.Background(), wasm, Options{
+		Stderr: &errOut, Timeout: 10 * time.Second,
+		Args:    []string{"plugin", "input.txt", "output.txt", "http.txt", ""},
+		WorkDir: work, AllowRead: true, AllowWrite: true,
+		BackupDir: filepath.Join(t.TempDir(), "run-1"), MaxBackupBytes: 3,
+	}); err != nil {
+		t.Fatalf("Run: %v stderr=%s", err, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "write=-8") {
+		t.Fatalf("backup budget log=%s", errOut.String())
+	}
+	if got, _ := os.ReadFile(filepath.Join(work, "output.txt")); string(got) != "old content" {
+		t.Fatalf("超限后不应改写原文件：%q", got)
+	}
+}
+
 // TestHostCallBudget 验证能力调用预算耗尽后统一返回 -6，且 log 不受预算影响。
 func TestHostCallBudget(t *testing.T) {
 	wasm, err := os.ReadFile(filepath.Join("testdata", "capabilities", "capabilities.wasm"))

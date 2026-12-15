@@ -34,6 +34,7 @@
 - **HTTP 白名单与能力确认**：清单新增可选 `mcp.http_hosts`；`net.http` 只在该白名单存在时开放。安装预览会列出 WASM 能力并要求勾选确认，启用确认弹窗重复展示能力与 HTTP 白名单。
 - **显式能力函数**：`harness.log` / `harness.read_file` / `harness.write_file` / `harness.http_get`；默认拒绝，读写需显式开启且限制在工作区内（解析符号链接/junction），HTTP 需开启并配置域名白名单。清单 `fs.read`/`fs.write` 映射到文件能力，`net.http` 暂不自动开放。新增 Rust 能力测试模块与 `TestCapabilityHostFunctions`（含路径穿越与域名白名单拒绝），Win7 amd64/386 实测。
 - **能力授予与调用预算**：扩展页可对已装 WASM 插件逐项授予/撤销 `fs.read` / `fs.write` / `net.http`，撤销记录写入 `disabled_caps`，宿主启动参数同步收敛；`--wasm-host` 新增 `--max-host-calls`（默认 10000，超出返回 `-6`，`harness.log` 不计入）与 `--max-write-mb`（默认 64 MiB，超出返回 `-7`）。新增未授权导入、内存上限、损坏模块与写预算回归，并记录开发机基准（8.62 ms/op、2.90 MB/op）。wazero v1.6 没有指令级 fuel API，纯计算仍由墙钟超时终止。
+- **WASM 写前备份**：`write_file` 覆盖已有文件前把原内容备份到 `数据目录/wasm-write-backups/<run>`（含 `manifest.txt`，保留 7 天），单次运行备份上限 64 MiB，失败返回 `-8` 并拒绝写入；工具调用本身仍走主程序 `ask`/`plan` 权限策略。
 
 ### 办公文档
 
