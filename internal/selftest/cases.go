@@ -100,6 +100,8 @@ func allCases() []testCase {
 		{"ST75", "任务排队不丢", "自动化", caseTaskQueue},
 		{"ST76", "更新暂存与架构校验", "网络", caseUpdateStage},
 		{"ST77", "配置与清单损坏留证", "诊断", caseConfigQuarantine},
+		{"ST78", "浏览器核心启动（Chromium 109）", "平台", caseBrowserCoreLaunch},
+		{"ST79", "浏览器核心点击冒烟", "平台", caseBrowserCoreClick},
 	}
 }
 
