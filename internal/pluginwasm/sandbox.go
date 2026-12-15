@@ -49,6 +49,9 @@ type Options struct {
 	// 的总调用次数；0 使用 DefaultMaxHostCalls。harness.log 不计入，
 	// 否则预算耗尽后连错误信息都看不到。
 	MaxHostCalls uint64
+	// MaxWriteBytes 限制一次运行中 write_file 累计写入的字节数；
+	// 0 使用 DefaultMaxWriteBytes。
+	MaxWriteBytes uint64
 }
 
 // DefaultMaxHostCalls 是能力宿主函数的默认调用预算。
@@ -56,10 +59,16 @@ type Options struct {
 // （wazero v1.6 没有指令级 fuel API）。
 const DefaultMaxHostCalls uint64 = 10000
 
-// hostBudget 是单次运行的宿主能力调用计数器。
+// DefaultMaxWriteBytes 是单次运行累计写入上限（64 MiB），
+// 防止插件用很多次小写入把工作区塞满。
+const DefaultMaxWriteBytes uint64 = 64 << 20
+
+// hostBudget 是单次运行的宿主能力调用与写入字节计数器。
 type hostBudget struct {
-	limit uint64
-	used  uint64
+	limit      uint64
+	used       uint64
+	writeLimit uint64
+	written    uint64
 }
 
 // take 在预算内返回 true；超出后所有能力调用统一返回 -6。
@@ -71,6 +80,18 @@ func (h *hostBudget) take() bool {
 		return false
 	}
 	h.used++
+	return true
+}
+
+// takeWrite 在累计写入未超限时记账并返回 true；超出返回 -7。
+func (h *hostBudget) takeWrite(n int) bool {
+	if h == nil {
+		return true
+	}
+	if n < 0 || h.written+uint64(n) > h.writeLimit {
+		return false
+	}
+	h.written += uint64(n)
 	return true
 }
 
@@ -123,7 +144,11 @@ func Run(ctx context.Context, wasm []byte, opts Options) (*Result, error) {
 	if budgetLimit == 0 {
 		budgetLimit = DefaultMaxHostCalls
 	}
-	budget := &hostBudget{limit: budgetLimit}
+	writeLimit := opts.MaxWriteBytes
+	if writeLimit == 0 {
+		writeLimit = DefaultMaxWriteBytes
+	}
+	budget := &hostBudget{limit: budgetLimit, writeLimit: writeLimit}
 	harness := r.NewHostModuleBuilder("harness")
 	harness.NewFunctionBuilder().WithGoModuleFunction(api.GoModuleFunc(func(_ context.Context, m api.Module, stack []uint64) {
 		level := api.DecodeU32(stack[0])
@@ -227,6 +252,9 @@ func writeFileCapability(m api.Module, opts Options, budget *hostBudget, pathPtr
 	p, err := sandboxPath(opts.WorkDir, path)
 	if err != nil {
 		return -3
+	}
+	if !budget.takeWrite(len(data)) {
+		return -7
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return -4

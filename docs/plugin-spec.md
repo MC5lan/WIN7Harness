@@ -375,7 +375,7 @@ my-plugin.zip
 
 未来若要强制隔离，应增加 WASM runtime（能力白名单、内存/超时限制），而不是在 Win7 上假装进程沙箱。
 
-WASM 运行时（实验性，ADR-014）：`mcp.command` 以 `.wasm` 结尾时，宿主用内置的 wazero WASI 沙箱运行模块；没有文件系统、网络或环境变量，只有 stdin/stdout/stderr，并受内存上限与超时约束。当前不支持 `mcp.args` / `mcp.env`。宿主提供显式能力函数 `harness.log/read_file/write_file/http_get`：默认拒绝，读写需开启且限制在工作区内，HTTP 需显式开启并配置域名白名单。清单的 `fs.read`/`fs.write` 映射为文件能力，`net.http` 配合 `mcp.http_hosts` 映射为白名单 HTTP；安装预览与启用确认会展示这些能力。已装插件可在扩展页逐项授予/撤销能力，宿主能力调用有预算上限（`--max-host-calls`，默认 10000）；wazero v1.6 没有指令级 fuel API，纯计算仍由墙钟超时终止。MCP stdio 已有 Rust WASI echo 回归（`TestMCPServerOverWASM`），能力函数有 `TestCapabilityHostFunctions` 与预算回归 `TestHostCallBudget`。
+WASM 运行时（实验性，ADR-014）：`mcp.command` 以 `.wasm` 结尾时，宿主用内置的 wazero WASI 沙箱运行模块；没有文件系统、网络或环境变量，只有 stdin/stdout/stderr，并受内存上限与超时约束。当前不支持 `mcp.args` / `mcp.env`。宿主提供显式能力函数 `harness.log/read_file/write_file/http_get`：默认拒绝，读写需开启且限制在工作区内，HTTP 需显式开启并配置域名白名单。清单的 `fs.read`/`fs.write` 映射为文件能力，`net.http` 配合 `mcp.http_hosts` 映射为白名单 HTTP；安装预览与启用确认会展示这些能力。已装插件可在扩展页逐项授予/撤销能力，宿主能力调用有预算上限（`--max-host-calls`，默认 10000）与累计写入上限（`--max-write-mb`，默认 64 MiB）；wazero v1.6 没有指令级 fuel API，纯计算仍由墙钟超时终止。MCP stdio 已有 Rust WASI echo 回归（`TestMCPServerOverWASM`），能力函数有 `TestCapabilityHostFunctions` 与预算回归 `TestHostCallBudget`。
 
 ## 13. 示例
 
