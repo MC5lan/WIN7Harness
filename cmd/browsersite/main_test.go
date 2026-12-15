@@ -12,12 +12,12 @@ import (
 	"testing"
 )
 
-// pages 是按 SPEC-017/021 交付的 17 个 fixture 页面；oopif-child.html 是 iframe 子资源，不计入。
+// pages 是 fixture 页面（含 SPEC-040 的 context.html）；oopif-child.html 是 iframe 子资源，不计入。
 var pages = []string{
 	"form.html", "multipart.html", "download.html", "pdf.html", "shadow.html",
 	"oopif.html", "slow.html", "animated.html", "blocked.html", "auth.html",
 	"sw.html", "canvas.html", "popup.html", "dialog.html", "table.html",
-	"frame.html", "longpoll.html",
+	"frame.html", "longpoll.html", "context.html",
 }
 
 func siteRoot(t *testing.T) string {

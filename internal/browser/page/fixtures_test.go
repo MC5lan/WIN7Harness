@@ -187,10 +187,9 @@ func TestFixtures(t *testing.T) {
 			defer func() {
 				_ = c.Close(context.Background())
 				if p != nil {
-					// Engine 同时最多纳管 3 条 page 连接，关闭后的连接由
-					// 250ms 的 discovery 循环异步回收。不等回收直接开下一页时，
-					// 28 号场景需要两页并行，会随机撞上上限（attach_page
-					// unsupported_capability）；这里等本场景的 page 真正被回收。
+					// Engine 的页面注册表由 250ms discovery 循环异步回收；
+					// 这里等本场景 owned page 从注册表消失，避免测试轮次间残留页面
+					// 影响后续容量与发现循环断言。
 					waitFixturePageReaped(t, env, p.ID())
 				}
 			}()

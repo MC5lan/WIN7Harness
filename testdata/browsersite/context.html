@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: context isolation</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 16px; }
+  .row { margin: 10px 0; }
+  code { padding: 1px 5px; background: #f3f3f3; }
+  pre { padding: 10px; background: #f7f7f7; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1 id="context-title">fixture Context 隔离</h1>
+<p>本页写入 <code>w7h_context_probe</code> 并回显 Cookie、localStorage 与 geolocation 权限探针，供两个隔离 Context 对比。</p>
+
+<div class="row">
+  <label for="ctx-value">写入值</label>
+  <input id="ctx-value" type="text" placeholder="例如 alpha / beta">
+  <button id="ctx-write-cookie" type="button">写 Cookie</button>
+  <button id="ctx-write-local" type="button">写 localStorage</button>
+  <button id="ctx-write-both" type="button">写 Cookie + localStorage</button>
+  <button id="ctx-refresh" type="button">刷新可见值</button>
+</div>
+
+<dl>
+  <dt>当前 Cookie</dt><dd><code id="ctx-cookie">loading</code></dd>
+  <dt>当前 localStorage</dt><dd><code id="ctx-local">loading</code></dd>
+  <dt>权限探针（geolocation）</dt><dd><code id="ctx-permission">probing</code></dd>
+</dl>
+<pre id="ctx-state">{"cookie":"","localStorage":"","permission":"probing"}</pre>
+
+<script>
+(function () {
+  var KEY = 'w7h_context_probe';
+  var COOKIE = 'w7h_context_probe';
+  var lastPermission = 'probing';
+
+  function decodeSafe(value) {
+    try { return decodeURIComponent(value); } catch (e) { return value; }
+  }
+
+  function cookieValue() {
+    var parts = document.cookie ? document.cookie.split(';') : [];
+    for (var i = 0; i < parts.length; i++) {
+      var item = parts[i].trim();
+      var at = item.indexOf('=');
+      if (at >= 0 && decodeSafe(item.slice(0, at)) === COOKIE) {
+        return decodeSafe(item.slice(at + 1));
+      }
+    }
+    return '';
+  }
+
+  function localValue() {
+    try { return localStorage.getItem(KEY) || ''; } catch (e) { return 'error:' + e.name; }
+  }
+
+  function snapshot() {
+    return { cookie: cookieValue(), localStorage: localValue(), permission: lastPermission };
+  }
+
+  function render(state) {
+    document.getElementById('ctx-cookie').textContent = state.cookie || '<empty>';
+    document.getElementById('ctx-local').textContent = state.localStorage || '<empty>';
+    document.getElementById('ctx-permission').textContent = state.permission || 'unknown';
+    document.getElementById('ctx-state').textContent = JSON.stringify(state);
+  }
+
+  function writeCookie(value) {
+    document.cookie = COOKIE + '=' + encodeURIComponent(String(value)) + '; path=/; max-age=3600; SameSite=Lax';
+    var state = snapshot();
+    render(state);
+    return state;
+  }
+
+  function writeLocal(value) {
+    localStorage.setItem(KEY, String(value));
+    var state = snapshot();
+    render(state);
+    return state;
+  }
+
+  function queryPermission() {
+    if (!navigator.permissions || !navigator.permissions.query) {
+      lastPermission = 'unsupported';
+      return Promise.resolve(lastPermission);
+    }
+    return navigator.permissions.query({ name: 'geolocation' }).then(function (status) {
+      lastPermission = status && status.state ? status.state : 'unknown';
+      return lastPermission;
+    }).catch(function () {
+      lastPermission = 'error';
+      return lastPermission;
+    });
+  }
+
+  var probe = {
+    key: KEY,
+    cookie: cookieValue,
+    local: localValue,
+    snapshot: snapshot,
+    permission: queryPermission,
+    writeCookie: writeCookie,
+    writeLocal: writeLocal,
+    writeBoth: function (value) {
+      writeCookie(value);
+      return writeLocal(value);
+    },
+    refresh: function () {
+      return queryPermission().then(function () {
+        var state = snapshot();
+        render(state);
+        return state;
+      });
+    }
+  };
+
+  window.__contextProbe = probe;
+  document.getElementById('ctx-write-cookie').addEventListener('click', function () {
+    writeCookie(document.getElementById('ctx-value').value);
+  });
+  document.getElementById('ctx-write-local').addEventListener('click', function () {
+    writeLocal(document.getElementById('ctx-value').value);
+  });
+  document.getElementById('ctx-write-both').addEventListener('click', function () {
+    probe.writeBoth(document.getElementById('ctx-value').value);
+  });
+  document.getElementById('ctx-refresh').addEventListener('click', function () {
+    probe.refresh();
+  });
+  window.addEventListener('storage', function () { probe.refresh(); });
+  probe.refresh();
+})();
+</script>
+</body>
+</html>

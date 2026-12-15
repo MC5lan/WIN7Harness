@@ -101,3 +101,8 @@ go test ./internal/browser/core/... -run TestEngineContract -count=1
   - 沙箱内 `-race` 因 cgo 不可用会失败，以上 race 结果在沙箱外执行；Context 隔离的端到端断言按票据范围留给 SPEC-040。
 - CI 变更：修改 `.github/workflows/ci.yml`，在 Linux `test` job 增加 `CGO_ENABLED=1` 的 `go test ./internal/browser/page/... ./internal/browser/core/... -race -count=1` 步骤；现有 Linux/Windows 单测与 `e2e-browser` 的 required 列表不变。本地 YAML/命令校验通过，未在 GitHub 实际运行。
 - 关联提交：`b91b717`（主体实现）、`d1ae10c`（补 Context/Target 测试并修复 E2E 失败）。当前分支未 push。
+- 2026-12-15（SPEC-040 联调与代码审查修复）：
+  - 新增 `SharedBrowserSessionTransport`（`SharedBrowserSession() bool`）显式声明页面复用同一条 browser 级连接；只有同时实现 `ContextTransport` 且该声明为 true 的传输才启用 Context 配额，旧 page 级直传/未声明共享的传输仍保留 3 页总上限。
+  - Context owned 页面与非 Context 页面（`AttachPage`/discovery）分开计数：owned 页面由 `MaxContexts × MaxPagesPerContext` 约束且不可 LRU 淘汰，非 Context 页面单独使用 3 页 LRU；active 外部页面不再挤占 Context 名额。
+  - `dialAndRegister` 在 `Dial` 后持锁二次复核配额；若已满且无 victim（owned 配额已满，或非 Context/旧传输无可淘汰页面），关闭新连接、清理 `known` 占位并返回结构化 `unsupported_capability`，防止并发突破页面上限。
+  - 新增 `TestEngineContextTransportPageLimitFollowsContextConfig`（含 active 外部页面）、`TestEngineContextQuotaSeparatesNonContextPages`、`TestEngineRejectsConcurrentOverflowAfterDial` 与非共享传输约束覆盖。

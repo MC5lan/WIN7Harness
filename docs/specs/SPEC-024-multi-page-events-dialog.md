@@ -103,3 +103,8 @@ go test ./internal/tools -run TestBrowserTabs -count=1
 
 - 落实连接上限：Engine 最多纳管 3 个 page（Manager 另有 1 条主连接，合计 ≤4）；active 与 Context 新建的 owned 页面不参与淘汰，其余按 LRU 只断 WS，**不关闭用户标签**；无可淘汰对象时返回 `unsupported_capability`。
 - 事件回调与 dialog handler 增加 recover：单个订阅方 panic 不再拖垮进程；handler panic 等价于超时未决策，按 dismiss 处理。
+
+## 补充（2026-12-15，M2 联调与审查）
+
+- 为 `load` / `domcontentloaded` / `console` / `pageerror` 事件补充 `Data["frameId"]`；其中 Runtime 事件按 `Runtime.executionContextCreated` 的 `executionContextId → frameId` 映射定位实际 frame，缺失映射时回退发起 session 的 root frame。
+- 旧 page 级直连的 3 页总上限保留给未声明共享 browser session 的传输；共享 browser session 的 ContextTransport 改为 Context owned 配额与非 Context 3 页 LRU 分开计数（详见 SPEC-035）。
