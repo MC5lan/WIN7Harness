@@ -4605,11 +4605,9 @@ function paletteCommands(){
     {label:'设置 · 模式与偏好',hint:'温度 / 思考强度 / 运行模式',group:'系统设置',run:()=>openSettingsTab('prefs')},
     {label:'设置 · 外观与交互',hint:'主题 / 字号',group:'系统设置',run:()=>openSettingsTab('look')},
     {label:'设置 · 权限与执行',hint:'审批 / 沙箱 / 钩子',group:'系统设置',run:()=>openSettingsTab('perm')},
-    {label:'设置 · 网络与通知',hint:'代理 / 证书',group:'系统设置',run:()=>openSettingsTab('network')},
+    {label:'设置 · 网络与通知',hint:'代理 / 证书 / 通知 / 更新',group:'系统设置',run:()=>openSettingsTab('network')},
     {label:'设置 · 预算与单价',hint:'价格 / 预算',group:'系统设置',run:()=>openSettingsTab('budget')},
-    {label:'自检与诊断',hint:'离线自检 / 关于',group:'系统设置',run:()=>openSettingsTab('diagnostics')},
-    {label:'通知与更新',hint:'更新 / 异常报告',group:'系统设置',run:()=>openSettingsTab('notices')},
-    {label:'关于与工具',hint:'版本 / 运行时',group:'系统设置',run:()=>openSettingsTab('tools')}
+    {label:'自检与诊断',hint:'离线自检 / 关于 / 工具',group:'系统设置',run:()=>openSettingsTab('diagnostics')}
   ];
 }
 function openPalette(){
