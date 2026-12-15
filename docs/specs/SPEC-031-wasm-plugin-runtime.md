@@ -75,7 +75,8 @@ WASM 插件仍通过 stdin/stdout 交换 MCP JSON-RPC，但默认**没有 WASI**
 - **模块校验回归（2026-12-15）**：新增未授权导入拒绝、内存上限（超限拒绝/等于上限允许）、损坏模块不 panic、墙钟超时与能力/写入预算测试。
 - **资源基线（2026-12-15，开发机）**：`go test ./internal/pluginwasm -run '^$' -bench BenchmarkRunMCPEcho -benchmem -benchtime 5x` 在 Windows amd64（Ryzen 5 5600H）得到 **8.62 ms/op、2.90 MB/op、2517 allocs/op**（一次完整 WASM 实例化 + `initialize`/`tools/list`/`tools/call` 往返）。这是开发机基线，不是 Win7 真机数字；Win7 启动时间与 RSS 仍需在真机补测。
 - **权限快照（2026-12-15）**：`PluginConfig.ConsentedPermissions` 记录安装/启用时确认过的权限；市场升级若新版本扩张权限会被拒绝，预览页展示新增权限，确认后才以 `AllowPermissionExpansion` 重试；回滚恢复上一版快照。
-- **仍未实现**：指令级燃料计数（wazero v1.6 没有 fuel API，纯计算仍靠内存上限 + 墙钟超时终止）、WASM 写操作的权限确认与快照；WASM 插件默认仍无文件/网络/环境能力。
+- **写前备份（2026-12-15）**：`harness.write_file` 覆盖已有文件前把原内容复制到 `--backup-dir`（默认 `数据目录/wasm-write-backups/<run>`）并追加 `manifest.txt`；单次运行备份上限 64 MiB，超限或失败返回 `-8` 且拒绝写入；运行目录保留 7 天。WASM 插件工具调用本身已走主程序权限策略（`ask` 确认、`plan` 拒绝），宿主进程无法再弹一次确认。
+- **仍未实现**：指令级燃料计数（wazero v1.6 没有 fuel API，纯计算仍靠内存上限 + 墙钟超时终止）；写前备份尚未接入会话 `/undo` 快照（宿主进程拿不到 session ID）；WASM 插件默认仍无文件/网络/环境能力。
 
 ## 验收标准（草案）
 
