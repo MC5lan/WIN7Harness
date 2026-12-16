@@ -68,9 +68,21 @@ type Page struct {
 	loaderID string // 无 frameRegistry 的旧页级直连仍用 loader 判断导航失效
 
 	// uploadMu 串行化页面级文件选择器拦截；chooserWait 仅供一个进行中的上传使用。
-	uploadMu      sync.Mutex
-	chooserWaitMu sync.Mutex
-	chooserWait   *fileChooserWait
+	uploadMu              sync.Mutex
+	chooserWaitMu         sync.Mutex
+	chooserWait           *fileChooserWait
+	downloadScope         *downloadScope
+	downloadMu            sync.Mutex
+	downloadStates        map[string]*downloadState
+	deniedDownloads       map[string]struct{}
+	downloadOrder         []string
+	completedDownloads    []core.DownloadRecord
+	downloadSubs          []*downloadSub
+	downloadNotify        chan struct{}
+	droppedDownloadEvents int64
+	fallbackRoot          string
+	fallbackDir           string
+	fallbackGen           uint64
 
 	// lastUsed 是最近一次使用时间（UnixNano），供 Engine 的 LRU 淘汰使用。
 	lastUsed int64
@@ -78,17 +90,21 @@ type Page struct {
 
 func newPage(e *Engine, t Target, conn Conn, opener string, owned bool) *Page {
 	p := &Page{
-		engine:   e,
-		target:   t,
-		conn:     conn,
-		opener:   opener,
-		owned:    owned,
-		url:      t.URL,
-		handlers: map[string][]core.EventHandler{},
-		queue:    make(chan core.Event, 1024),
-		done:     make(chan struct{}),
-		inflight: map[string]bool{},
-		handles:  map[*ElementHandle]struct{}{},
+		engine:          e,
+		target:          t,
+		conn:            conn,
+		opener:          opener,
+		owned:           owned,
+		url:             t.URL,
+		handlers:        map[string][]core.EventHandler{},
+		queue:           make(chan core.Event, 1024),
+		done:            make(chan struct{}),
+		inflight:        map[string]bool{},
+		handles:         map[*ElementHandle]struct{}{},
+		downloadScope:   defaultDownloadScope(e),
+		downloadStates:  map[string]*downloadState{},
+		deniedDownloads: map[string]struct{}{},
+		downloadNotify:  make(chan struct{}, 1),
 	}
 	if _, ok := conn.(FrameSessionConn); ok {
 		p.frames = newFrameRegistry(t.ID, conn)
@@ -148,6 +164,8 @@ func (p *Page) start() {
 	_ = p.conn.Call(ctx, "Page.setLifecycleEventsEnabled", map[string]interface{}{"enabled": true}, nil)
 	_ = p.conn.Call(ctx, "Network.enable", nil, nil)
 	go p.dispatchLoop()
+	p.enforceReadOnlyDownloadGuard()
+	p.applyInheritedDownloadConfig()
 }
 
 func (p *Page) frameIDForContext(contextID int) string {
@@ -279,6 +297,9 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 				Data:    map[string]string{"frameId": p.frameIDForContext(ev.ExceptionDetails.ExecutionContextID)},
 			})
 		}
+	case "Browser.downloadWillBegin", "Page.downloadWillBegin",
+		"Browser.downloadProgress", "Page.downloadProgress":
+		p.handleDownloadEvent(method, raw)
 	case "Page.javascriptDialogOpening":
 		var ev struct {
 			Type          string `json:"type"`

@@ -57,6 +57,11 @@ type Engine struct {
 	policyMu sync.RWMutex
 	policy   GuardPolicy
 
+	// downloadPolicyMu 串行化只读策略切换与下载配置下发，避免 deny/allow 反向覆盖。
+	// downloadGuardReadOnly 记录当前页面是否处于由本引擎下发的下载 deny 状态。
+	downloadPolicyMu      sync.Mutex
+	downloadGuardReadOnly bool
+
 	mu       sync.Mutex
 	contexts []*Context
 	pages    map[string]*Page
@@ -65,6 +70,9 @@ type Engine struct {
 	closed   bool
 	stop     chan struct{}
 	stopOnce sync.Once
+
+	downloadDefaultOnce sync.Once
+	downloadDefault     *downloadScope
 }
 
 // GuardPolicy 返回当前生效的只读/白名单策略。
@@ -104,9 +112,34 @@ func NewEngineWithGuardPolicy(opts core.EngineOptions, tr Transport, policy Guar
 
 // SetGuardPolicy 替换动态守卫策略；新建的页面连接与已安装的 guard 都会读到新值。
 func (e *Engine) SetGuardPolicy(policy GuardPolicy) {
+	if e == nil {
+		return
+	}
+	e.downloadPolicyMu.Lock()
+	defer e.downloadPolicyMu.Unlock()
 	e.policyMu.Lock()
 	e.policy = policy
 	e.policyMu.Unlock()
+	e.reconcileDownloadGuardLocked()
+}
+
+// reconcileDownloadGuardLocked 在持有 downloadPolicyMu 时同步当前策略到浏览器下载行为。
+func (e *Engine) reconcileDownloadGuardLocked() {
+	pages := e.Pages()
+	if e.localFilesReadOnly() {
+		for _, p := range pages {
+			p.enforceReadOnlyDownloadGuardLocked()
+		}
+		e.downloadGuardReadOnly = true
+		return
+	}
+	if !e.downloadGuardReadOnly {
+		return
+	}
+	for _, p := range pages {
+		p.restoreInteractiveDownloadGuardLocked()
+	}
+	e.downloadGuardReadOnly = false
 }
 
 func (e *Engine) guardPolicy() GuardPolicy {
@@ -221,10 +254,15 @@ func (e *Engine) defaultContext(opt core.ContextOptions) (core.Context, error) {
 }
 
 func newContext(e *Engine, opt core.ContextOptions, browserContextID string) *Context {
+	scope := defaultDownloadScope(e)
+	if browserContextID != "" {
+		scope = newDownloadScope(e, browserContextID)
+	}
 	return &Context{
 		engine:           e,
 		opts:             opt,
 		browserContextID: browserContextID,
+		downloadScope:    scope,
 		lastUsed:         time.Now().UnixNano(),
 	}
 }
@@ -504,6 +542,10 @@ func (e *Engine) discoverOnce() {
 }
 
 func (e *Engine) dialAndRegister(ctx context.Context, t Target, opener string, owned bool) (*Page, error) {
+	return e.dialAndRegisterWithScope(ctx, t, opener, owned, nil)
+}
+
+func (e *Engine) dialAndRegisterWithScope(ctx context.Context, t Target, opener string, owned bool, scope *downloadScope) (*Page, error) {
 	e.mu.Lock()
 	if existing, ok := e.pages[t.ID]; ok {
 		existing.touch()
@@ -532,6 +574,9 @@ func (e *Engine) dialAndRegister(ctx context.Context, t Target, opener string, o
 		return nil, err
 	}
 	p := newPage(e, t, conn, opener, owned)
+	if scope != nil {
+		p.downloadScope = scope
+	}
 
 	e.mu.Lock()
 	if e.closed {
@@ -568,9 +613,15 @@ func (e *Engine) dialAndRegister(ctx context.Context, t Target, opener string, o
 			return nil, pageCapacityError(capacity)
 		}
 	}
+	openerPage := e.pages[opener]
+	if scope == nil && openerPage != nil {
+		scope = openerPage.downloadScope
+	}
+	if scope != nil {
+		p.downloadScope = scope
+	}
 	e.pages[t.ID] = p
 	e.known[t.ID] = true
-	openerPage := e.pages[opener]
 	e.mu.Unlock()
 
 	if evicted != nil {
@@ -613,6 +664,7 @@ type Context struct {
 	opts   core.ContextOptions
 	// browserContextID 为空表示默认持久 Context（user-data-dir）；非空为临时隔离 Context。
 	browserContextID string
+	downloadScope    *downloadScope
 
 	mu           sync.Mutex
 	pages        []core.Page
@@ -692,7 +744,7 @@ func (c *Context) NewPage(ctx context.Context, opt core.PageOptions) (core.Page,
 		return nil, err
 	}
 
-	p, err := c.engine.dialAndRegister(ctx, t, "", true)
+	p, err := c.engine.dialAndRegisterWithScope(ctx, t, "", true, c.downloadScope)
 	if err != nil {
 		c.finishCreating()
 		_ = c.engine.tr.CloseTarget(ctx, t.ID)
