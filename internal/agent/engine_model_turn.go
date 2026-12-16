@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"win7harness/internal/core"
 	"win7harness/internal/llm"
 )
 
@@ -174,6 +175,15 @@ func (e *Engine) callModelTurn(ctx context.Context, msgs []llm.Message) modelTur
 	})
 	// 用真实 prompt_tokens 校准本地估算。
 	e.calibratePromptTokens(msgs, usage)
+
+	// 思考的观测：只在日志里留摘要（长度/段数），不落全文。
+	// 没有这行，事后无法区分“模型没吐思考”和“harness 丢了思考”。
+	if n := reasoning.Len(); n > 0 {
+		core.Logf("agent: 模型思考 %d 字节 / %d 段（finish=%q）", n, reasoningBlocks, finishReason)
+	} else {
+		core.Logf("agent: 模型本轮无思考（finish=%q content=%d tools=%d）", finishReason, content.Len(), len(calls))
+	}
+	e.logReasoning(reasoning.Len(), reasoningBlocks, finishReason)
 
 	return modelTurn{
 		content:      content.String(),

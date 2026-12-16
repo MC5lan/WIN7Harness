@@ -135,14 +135,40 @@ func TestMessageToolFieldsPreserved(t *testing.T) {
 	}
 }
 
-func TestMessageJSONOmitsReasoning(t *testing.T) {
+// 持久化（会话文件/journal）必须保住思考内容；发给模型前才由 wireMessages 剥掉。
+func TestMessageJSONRoundTripsReasoning(t *testing.T) {
 	m := Message{Role: "assistant", Content: "结论", Reasoning: "很长的思考过程"}
 	b, err := json.Marshal(m)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(b), "reasoning_content") || strings.Contains(string(b), "思考过程") {
-		t.Fatalf("reasoning_content 不应再发回模型：%s", string(b))
+	if !strings.Contains(string(b), "reasoning_content") || !strings.Contains(string(b), "思考过程") {
+		t.Fatalf("持久化序列化丢了 reasoning：%s", string(b))
+	}
+	var back Message
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.Reasoning != m.Reasoning || back.Content != m.Content {
+		t.Fatalf("往返失败：%+v", back)
+	}
+}
+
+func TestWireMessagesStripsReasoning(t *testing.T) {
+	in := []Message{
+		{Role: "user", Content: "hi"},
+		{Role: "assistant", Content: "答", Reasoning: "上一轮思考"},
+	}
+	out := wireMessages(in)
+	if out[1].Reasoning != "" {
+		t.Fatalf("wireMessages 没剥掉 reasoning：%q", out[1].Reasoning)
+	}
+	if out[1].Content != "答" || out[0].Content != "hi" {
+		t.Fatalf("wireMessages 改坏了正常字段：%+v", out)
+	}
+	// 不能修改调用方的消息（切片元素是值拷贝，但这里显式断言一下）。
+	if in[1].Reasoning != "上一轮思考" {
+		t.Fatalf("wireMessages 修改了输入：%+v", in)
 	}
 }
 

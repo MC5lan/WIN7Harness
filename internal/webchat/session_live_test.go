@@ -61,6 +61,50 @@ func TestStateUsesLiveEngineHistoryAndLiveBuffers(t *testing.T) {
 	}
 }
 
+// tool_start 会清空 live 缓冲（避免与 History 重复），前提是引擎已经把带
+// reasoning 的 assistant 消息写入 History。这个不变量没有类型保证，只能钉测试：
+// 清空后 state() 仍必须能从 History 看到那段思考。
+func TestToolStartClearsLiveReasoningButHistoryKeepsIt(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	dir := t.TempDir()
+	cfg := core.DefaultConfig()
+	cfg.WorkDir = dir
+	store := &sessionStore{dir: t.TempDir()}
+
+	rec := &sessionRecord{
+		ID:       "sess-tool-round",
+		Title:    "工具轮",
+		Messages: []llm.Message{{Role: "user", Content: "hi"}},
+	}
+	if err := store.save(rec); err != nil {
+		t.Fatal(err)
+	}
+	eng := agent.New(nil, "m", dir)
+	eng.LoadHistory([]llm.Message{
+		{Role: "user", Content: "hi"},
+		{Role: "assistant", Content: "先看看", Reasoning: "已落历史的思考",
+			ToolCalls: []llm.ToolCall{{ID: "c1", Function: llm.FunctionCall{Name: "read_file", Arguments: `{"path":"a.txt"}`}}}},
+	})
+	rt := &sessionRuntime{eng: eng, rec: rec, model: "m"}
+	b := &Backend{cfg: cfg, workDir: dir, store: store, session: rec, eng: eng, model: "m"}
+	b.putRuntime(rt)
+
+	b.emitFor(rec.ID, agent.Event{Kind: "reasoning", Text: "在途思考"})
+	if _, r, _, _ := rt.liveSnapshot(true); r != "在途思考" {
+		t.Fatalf("live reasoning = %q", r)
+	}
+	b.emitFor(rec.ID, agent.Event{Kind: "tool_start", ID: "c1", Name: "read_file", Args: `{"path":"a.txt"}`})
+	if _, r, _, _ := rt.liveSnapshot(true); r != "" {
+		t.Fatalf("tool_start 后 live reasoning 应清空，实际 %q", r)
+	}
+
+	st := b.state()
+	hist, ok := st["history"].([]map[string]interface{})
+	if !ok || len(hist) != 2 || hist[1]["reasoning"] != "已落历史的思考" {
+		t.Fatalf("History 里的思考丢了：%+v", st["history"])
+	}
+}
+
 func TestBackgroundErrorPersistedAndExposedInState(t *testing.T) {
 	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
 	dir := t.TempDir()
