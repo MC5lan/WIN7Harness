@@ -1,0 +1,362 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GO_VERSION: "1.20.14"
+  CGO_ENABLED: "0"
+
+jobs:
+  build:
+    name: build (${{ matrix.goarch }})
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        goarch: [amd64, 386]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+      - name: 依赖准入
+        run: go run ./cmd/depguard
+      - name: 插件示例索引校验
+        run: go run ./cmd/plugincheck -index docs/examples/index.json -packages docs/examples -keys docs/examples/keys/index.keys -offline
+      - name: 官方插件索引校验
+        run: go run ./cmd/plugincheck -index registry/index.json -packages registry/plugins -keys registry/trust/index.keys -offline
+      - name: 插件提交校验
+        if: matrix.goarch == 'amd64'
+        run: go run ./cmd/submissioncheck -submissions registry/submissions -index registry/index.json -keys registry/trust/index.keys -json submission-report.json
+      - name: 上传插件提交报告
+        if: always() && matrix.goarch == 'amd64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: submission-report
+          path: submission-report.json
+          if-no-files-found: ignore
+      - name: UI 静态审计
+        run: |
+          node scripts/audit_ui.js
+          node internal/webchat/web/verify_ui.js
+      - name: 代码卫生门禁
+        run: python3 scripts/check.py
+      - name: 编译全部包
+        env:
+          GOOS: windows
+          GOARCH: ${{ matrix.goarch }}
+        run: go build ./...
+      - name: 安装 rsrc（图标资源编译器）
+        # verify_exe.py 要求产物含 .rsrc 图标段；纯 go build 没有，
+        # 因此先用 rsrc 生成 syso（与 build.sh 的交叉编译段一致）。
+        run: go install github.com/akavel/rsrc@v0.10.2
+      - name: 编译产物
+        env:
+          GOOS: windows
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          mkdir -p dist
+          "$(go env GOPATH)/bin/rsrc" -arch "${{ matrix.goarch }}" \
+            -ico build/win7harness.ico -o cmd/win7harness/rsrc.syso
+          go build -trimpath -buildvcs=false \
+            -ldflags "-s -w -H=windowsgui" \
+            -o dist/WIN7Harness-${{ matrix.goarch }}.exe ./cmd/win7harness
+          rm -f cmd/win7harness/rsrc.syso
+          ls -lh dist/
+      - name: PE 结构校验
+        run: python3 tools/verify_exe.py dist/WIN7Harness-${{ matrix.goarch }}.exe --want-arch ${{ matrix.goarch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe-${{ matrix.goarch }}
+          path: dist/*.exe
+
+  vet:
+    name: vet
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+      - name: go vet
+        env:
+          GOOS: windows
+        run: go vet -unsafeptr=false ./...
+      - name: 浏览器核心依赖方向（ADR-003）
+        # core 包必须只依赖标准库，否则 fake 驱动单测与 Sidecar 替换都会失效。
+        # AC-2 原本只有手工命令，这里变成门禁。
+        env:
+          GOOS: windows
+        run: |
+          if go list -deps ./internal/browser/core | grep -E 'net/http|browser/cdp|browser/chromium|internal/tools'; then
+            echo "::error file=internal/browser/core::core 包引入了被禁止的依赖（ADR-003）"
+            exit 1
+          fi
+      - name: 禁止旧 CDP session 隧道
+        run: |
+          if grep -R -n -E 'sendMessageToTarget|receivedMessageFromTarget' internal/browser --include='*.go'; then
+            echo "::error::internal/browser 禁止使用旧 CDP session 隧道"
+            exit 1
+          fi
+
+  meta:
+    name: meta
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: 版本号单一来源（非阻断）
+        run: |
+          SRC=$(sed -n 's/^const Version = "\(.*\)"/\1/p' internal/core/config.go)
+          README=$(grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' README.md | head -1 | sed 's/^v//')
+          CHANGELOG=$(grep -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | head -1 | sed -E 's/^## \[//')
+          echo "core.Version=$SRC README=$README CHANGELOG=$CHANGELOG"
+          if [ "$SRC" != "$README" ]; then
+            echo "::warning title=README 版本与 core.Version 不一致::core.Version=$SRC README=$README"
+          fi
+          if [ "$SRC" != "$CHANGELOG" ]; then
+            echo "::warning title=CHANGELOG 版本与 core.Version 不一致::core.Version=$SRC CHANGELOG=$CHANGELOG"
+          fi
+
+  selftest:
+    name: selftest (windows)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+      - name: 编译 selftest_run
+        run: go build -trimpath -o dist/selftest_run.exe ./cmd/selftest_run
+      - name: 运行核心自检（离线，模型未配置时跳过）
+        env:
+          WIN7HARNESS_HOME: ${{ runner.temp }}\win7h-selftest
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:WIN7HARNESS_HOME\workspace" | Out-Null
+          .\dist\selftest_run.exe -out "$env:WIN7HARNESS_HOME\reports" "$env:WIN7HARNESS_HOME\workspace"
+
+      - name: 上传自检报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selftest-report
+          path: ${{ runner.temp }}/win7h-selftest/reports/**
+          if-no-files-found: ignore
+
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2022]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+      - name: 单测（Linux 侧只跑可跨平台包）
+        if: runner.os == 'Linux'
+        # 仅此步骤开启 cgo，覆盖 SPEC-034 CDP、SPEC-035 Context 与 SPEC-037 Handle 的竞态检测。
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race ./internal/core/... ./internal/llm/... ./internal/eval/... ./internal/coreutil/... ./internal/browser/core/... ./internal/browser/cdp/... ./internal/browser/locator ./internal/browser/page -count=1
+      - name: 编译 internal/tools 测试（Linux 侧只编译）
+        # tools 的运行测试大量依赖 Windows，但测试代码本身必须能在 Linux 编译；
+        # 之前 hooks_env_test.go 引用已删除的 withHookEnv，直到非 Windows 开发环境才暴露。
+        if: runner.os == 'Linux'
+        run: go test -c ./internal/tools -o /tmp/tools.test
+      - name: 单测（Windows 全量）
+        if: runner.os == 'Windows'
+        run: go test ./... -count=1 -timeout 15m
+      - name: bench fixture 校验（benchfixtures tag）
+        # 生成器 fixture 要跑 17 次 go test，默认 go test ./... 太慢；
+        # 这里单独跑，改 internal/bench 生成逻辑时也必须通过。
+        if: runner.os == 'Windows'
+        run: go test -tags benchfixtures ./internal/bench -count=1 -timeout 10m
+      - name: bench 基线结构与任务集
+        # 不调用模型，确保公开基线仍覆盖当前 22 个任务；版本漂移只告警，不阻断 PR。
+        if: runner.os == 'Windows'
+        run: go run ./cmd/bench -check-baseline -baseline docs/bench-baseline-v1.0.0-win7.json
+      - name: 单测（Windows 386 关键包）
+        # Win7 的 32 位用户仍占大头；386 的 Job Object 布局、MSAA、int 溢出
+        # 在 amd64 上测不出来。这里只跑关键包，成本约 1 分钟。
+        if: runner.os == 'Windows'
+        env:
+          GOARCH: "386"
+        run: go test ./internal/core/... ./internal/tools/... ./internal/agent/... ./internal/webchat/... ./internal/selftest/... ./internal/win32/... -count=1 -timeout 15m
+
+  e2e-browser:
+    name: e2e (chromium109, windows)
+    # 真跑浏览器核心 E2E：缺运行时、出现任何 skip、关键用例没跑，都让 job 失败。
+    # 没有这层门禁时 windows-2022 上 8 个 TestCoreE2E* 会全部 t.Skip，
+    # SPEC-021~026 的验收标准等于无人执行；SPEC-033 的 30 fixture 与 7 工具回归同理。
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: 恢复 Chromium 109 运行时
+        id: cx109
+        uses: actions/cache@v4
+        with:
+          # 运行时已被 .gitignore 忽略；key 跟随 fetch 脚本（含 revision 与 SHA256），
+          # 换 revision 会自动失效，不会拿到旧包。
+          path: third_party/chromium109/runtime
+          key: chromium109-win-x64-${{ hashFiles('scripts/fetch_chromium109.ps1') }}
+
+      - name: 下载 Chromium 109（仅未精确命中缓存时）
+        if: steps.cx109.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./scripts/fetch_chromium109.ps1
+
+      - name: 校验运行时版本
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:GITHUB_WORKSPACE 'third_party\chromium109\runtime\1070054\x64\chrome.exe'
+          if (-not (Test-Path $exe)) { throw "Chromium 109 运行时缺失：$exe" }
+          $ver = (Get-Item $exe).VersionInfo.FileVersion
+          if ($ver -notlike '109.*') { throw "版本不符：$ver（期望 109.x）" }
+          "Chromium $ver @ $exe"
+
+      - name: 浏览器 E2E（零 Skip 门禁）
+        shell: pwsh
+        env:
+          WIN7H_CHROMIUM109_DIR: ${{ github.workspace }}\third_party\chromium109\runtime\1070054\x64
+          # 测试侧据此把 "缺运行时" 从 skip 改成 fail（见 requireChromium109）。
+          W7H_REQUIRE_BROWSER: "1"
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/e2e | Out-Null
+          $log = "dist/e2e/e2e.jsonl"
+          go test ./internal/browser/... ./internal/tools -count=1 -timeout 20m -v -json `
+            -run 'TestCoreE2E|TestFailureArtifacts|TestRealChromium109Open|TestLaunch|TestFormatSnapshot|TestSnapshot|TestFixtures|TestBrowser|TestPerf|TestM2' |
+            Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $events = Get-Content $log | ForEach-Object { try { $_ | ConvertFrom-Json } catch {} }
+          $skipped = @($events | Where-Object { $_.Action -eq 'skip' -and $_.Test })
+          if ($skipped.Count -gt 0) {
+            Write-Host ("::error::E2E 被跳过：" + (($skipped | ForEach-Object { $_.Test }) -join ', '))
+            exit 1
+          }
+
+          # 只查 skip 不够：正则写错导致关键用例根本没跑也会全绿，这里要求它们都出现 pass。
+          $required = @(
+            'TestCoreE2ESelectors','TestCoreE2EActionability','TestCoreE2EActions',
+            'TestCoreE2EMultiPage','TestCoreE2ENavigation','TestCoreE2EToolsAct',
+            'TestCoreE2EParallelPages','TestCoreE2ETabs','TestRealChromium109Open',
+            'TestLaunchReportsVersionAndCloses','TestCoreE2EInspectAndPrecedence',
+            'TestCoreE2EElementRefMissingTestIDFailsDetached','TestCoreE2EFrameElementRefFailsClosed',
+            'TestCoreE2EShadowScopeLocator','TestCoreE2EElementRefReusedTestIDFailsDetached',
+            'TestCoreE2ELegacySelect','TestCoreE2EDeepElementRef',
+            'TestCoreE2ELegacySelectFailureArtifactsOnce','TestCoreE2ECDPSessionRouting','TestCoreE2EOOPIF',
+            'TestCoreE2EDetached','TestCoreE2EClosedShadow',
+            'TestFailureArtifactsChromium109E2E',
+            'TestFixtures',
+            'TestPerf',
+            'TestBrowserToolsRegression',
+            'TestBrowserMigrationE2E',
+            'TestM2RegressionSuite',
+            'TestM2RegressionSuite/ContextIsolation',
+            'TestM2RegressionSuite/CrossOriginIframe',
+            'TestM2RegressionSuite/OpenShadow',
+            'TestM2RegressionSuite/ClosedShadow',
+            'TestM2RegressionSuite/HandleRetry',
+            'TestM2RegressionSuite/AutoAttachDisabled',
+            'TestM2RegressionSuite/Parallel'
+          )
+          $passed = @($events | Where-Object { $_.Action -eq 'pass' -and $_.Test } | ForEach-Object { $_.Test })
+          $missing = @($required | Where-Object { $passed -notcontains $_ })
+          if ($missing.Count -gt 0) {
+            Write-Host ("::error::关键 E2E 未执行：" + ($missing -join ', '))
+            exit 1
+          }
+          "E2E 通过：$($passed.Count) 个用例，0 skip"
+
+      - name: Win7 验证脚本浏览器冒烟（非 Win7，只验证脚本链路）
+        # 真正的 Win7 证据仍由用户侧 release gate 产出；这里保证
+        # scripts/win7_validation.ps1 -BrowserSmoke 在 PR 上可跑通、
+        # 报告字段闭环（browser_smoke / smoke_ok / 109.x / 截图）。
+        # 用 always() 让 E2E 变红时也能暴露脚本链路问题；smoke_ok 含 selftest，
+        # 因此本步骤与 selftest job 有重叠，但报告断言才是这里的判定依据。
+        if: always()
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force dist/win7val -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path dist/win7val | Out-Null
+          go build -trimpath -o dist/selftest_run.exe ./cmd/selftest_run
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go build -trimpath -o dist/browsersite.exe ./cmd/browsersite
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/stage_chromium109.ps1 -Dist dist -Arch x64
+
+          $site = Start-Process -FilePath (Join-Path $env:GITHUB_WORKSPACE 'dist\browsersite.exe') `
+            -ArgumentList '-addr','127.0.0.1:18080','-alt','127.0.0.1:18081' `
+            -PassThru -WindowStyle Hidden `
+            -RedirectStandardOutput (Join-Path $env:GITHUB_WORKSPACE 'dist\browsersite.log') `
+            -RedirectStandardError (Join-Path $env:GITHUB_WORKSPACE 'dist\browsersite.err.log')
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 20; $i++) {
+              try {
+                $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:18080/form.html' -TimeoutSec 2
+                if ($r.StatusCode -eq 200) { $ready = $true; break }
+              } catch {}
+              Start-Sleep -Milliseconds 500
+            }
+            if (-not $ready) { throw 'browsersite 未在 127.0.0.1:18080 就绪' }
+
+            $outDir = Join-Path $env:GITHUB_WORKSPACE 'dist\win7val'
+            & ./scripts/win7_validation.ps1 -AllowNonWin7 -BrowserSmoke `
+              -Selftest (Join-Path $env:GITHUB_WORKSPACE 'dist\selftest_run.exe') `
+              -Workspace (Join-Path $env:RUNNER_TEMP 'win7val-workspace') `
+              -OutDir $outDir
+            $validationExit = $LASTEXITCODE
+
+            $reportPath = Join-Path $outDir 'win7-validation.json'
+            if (-not (Test-Path $reportPath)) { throw "报告未生成：$reportPath（exit=$validationExit）" }
+            $report = Get-Content $reportPath -Raw | ConvertFrom-Json
+            if ($report.browser_smoke -ne 'pass') {
+              throw "browser_smoke=$($report.browser_smoke)：$($report.browser_smoke_detail)"
+            }
+            if (-not $report.smoke_ok) {
+              throw "smoke_ok=false：selftest_ok=$($report.selftest_ok) bench_ok=$($report.bench_ok) browser_smoke=$($report.browser_smoke)"
+            }
+            if ($report.browser_smoke_version -notlike '109.*') {
+              throw "browser_smoke_version=$($report.browser_smoke_version)（期望 109.x）"
+            }
+            if (-not (Test-Path -LiteralPath $report.browser_smoke_screenshot)) {
+              throw "截图不存在：$($report.browser_smoke_screenshot)"
+            }
+            if ($validationExit -ne 0) {
+              throw "win7_validation.ps1 exit=$validationExit，但报告字段为 pass/smoke_ok；检查脚本退出码"
+            }
+            "browser_smoke=pass version=$($report.browser_smoke_version) ($($report.browser_smoke_version_source)) screenshot=$($report.browser_smoke_screenshot) smoke_ok=$($report.smoke_ok)"
+          } finally {
+            if ($site -and -not $site.HasExited) { Stop-Process -Id $site.Id -Force }
+          }
+
+      - name: 失败上传日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-logs
+          path: |
+            dist/e2e/**
+            dist/win7val/**
+            dist/browsersite*.log
+          if-no-files-found: ignore

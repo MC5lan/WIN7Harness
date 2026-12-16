@@ -1,0 +1,82 @@
+# 发布与构建产物
+/dist/
+/eval-out/
+/bench-out/
+/rsi-out/
+/.rsi/
+*.exe
+*.syso
+*.zip
+release/*.zip
+# 官方插件包由索引固定整包哈希，必须入库
+!registry/plugins/*.zip
+
+# WebView2 Fixed Version 运行时（由 scripts/fetch_webview2.ps1 下载）
+/third_party/webview2/runtime/
+
+# 本地渲染/截图/评测二进制（源码仓库不提交）
+/_render/
+/shots/
+/evalrun
+docs/*.png
+
+# 运行时数据（绝不提交）
+sessions/
+snapshots/
+/selftest/
+attachments/
+updates/
+crash/
+exports/
+data/
+harness.log
+harness.log.1
+last_run.json
+codeindex.json
+config.json
+
+# 密钥与更新私钥
+keys/
+*.key
+update_private.key
+update_public.key
+
+# 临时文件
+temp/
+output/
+__pycache__/
+*.bak
+release/SHA256SUMS.txt
+
+# 本地解压的发布目录（只保留安装包/整合包，不提交）
+/release/v*/
+release/SHA256SUMS-*.txt
+
+# 本机隔离测试实例（含本机配置/会话，绝不提交）
+/testrun/
+
+# 示例构建输出（含本机生成的私钥/ZIP）
+/docs/examples/build/
+
+# WASM 测试模块的 Rust 构建目录
+/internal/pluginwasm/testdata/*/target/
+
+# Chromium 109 独立运行时（由 scripts/fetch_chromium109.ps1 下载）
+/third_party/chromium109/runtime/
+
+#docs/pr
+/docs/pr
+
+# AI 工作日志（不入库）
+.workbuddy/
+# UI 探针报告（本地留证，不入库）
+probe-run/
+/dist-rebuild/
+/tmp-*
+
+#chace
+/.gocache/
+plugins/*/plugin.sig.json
+
+# submissioncheck 本地/CI 报告
+/submission-report.json

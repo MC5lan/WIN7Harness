@@ -1,0 +1,1587 @@
+//go:build windows
+
+// Package webchat is the experimental WebView2 front end for WIN7 Harness.
+//
+// It deliberately uses the existing agent/engine layer rather than the GDI
+// app package: the GDI app is tightly coupled to Canvas input and painting.
+// This package is a small controller that can be migrated into a shared
+// service layer once the WebView2 UI reaches feature parity.
+package webchat
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+	"win7harness/internal/session"
+
+	webview2 "github.com/jchv/go-webview2"
+
+	"win7harness/internal/agent"
+	"win7harness/internal/bootstrap"
+	"win7harness/internal/browser"
+	"win7harness/internal/core"
+	"win7harness/internal/llm"
+	"win7harness/internal/remote"
+	"win7harness/internal/update"
+	"win7harness/internal/win32"
+)
+
+const (
+	runtimeVersion = "109.0.1518.78"
+	appTitle       = "WIN7 Harness"
+)
+
+// Options configures the WebView2 host.
+type Options struct {
+	// RuntimeDir overrides the Fixed Version runtime directory.
+	RuntimeDir string
+	// Debug enables WebView2 developer tools and default context menus.
+	// Keep it false in normal runs.
+	Debug bool
+}
+
+// Available reports whether a Fixed Version runtime can be found. The main
+// executable uses this to prefer the WebView2 UI when the runtime is packaged.
+func Available() bool {
+	_, err := resolveRuntime()
+	return err == nil
+}
+
+func windowWidth() uint {
+	if work, ok := win32.MonitorWorkAreaAt(0, 0); ok {
+		if w := int(work.Right-work.Left) - 40; w > 0 && w < 1280 {
+			return uint(w)
+		}
+	}
+	return 1280
+}
+
+func windowHeight() uint {
+	if work, ok := win32.MonitorWorkAreaAt(0, 0); ok {
+		if h := int(work.Bottom-work.Top) - 40; h > 0 && h < 860 {
+			return uint(h)
+		}
+	}
+	return 860
+}
+
+// Run creates the WebView2 window and blocks until it closes.
+func Run(cfg *core.Config, opt Options) int {
+	runtimeDir := strings.TrimSpace(opt.RuntimeDir)
+	if runtimeDir == "" {
+		var err error
+		runtimeDir, err = resolveRuntime()
+		if err != nil {
+			core.Logf("webchat: runtime not found: %v", err)
+			win32.MsgBox(0, "WebView2 Fixed Version 109 运行时未找到。\n\n"+err.Error()+
+				"\n\n请先运行 scripts\\fetch_webview2.ps1，或把 WebView2\\"+runtimeVersion+
+				" 放到程序目录。", appTitle, win32.MB_ICONERROR|win32.MB_OK)
+			return 1
+		}
+	}
+	core.Logf("webchat: runtime=%s", runtimeDir)
+
+	dataPath := filepath.Join(core.LocalDataDir(), "webview2")
+	if err := os.MkdirAll(dataPath, 0o755); err != nil {
+		dataPath = filepath.Join(os.TempDir(), "win7harness-webview2")
+		_ = os.MkdirAll(dataPath, 0o755)
+	}
+	core.Logf("webchat: data=%s", dataPath)
+
+	if cfg.DisableGPU || cfg.VMMode || strings.TrimSpace(os.Getenv("WIN7H_DISABLE_GPU")) == "1" {
+		extra := strings.TrimSpace(os.Getenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"))
+		if !strings.Contains(extra, "--disable-gpu") {
+			if extra != "" {
+				extra += " "
+			}
+			extra += "--disable-gpu"
+			_ = os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", extra)
+		}
+	}
+
+	w := webview2.NewWithOptions(webview2.WebViewOptions{
+		Debug:                   opt.Debug,
+		AutoFocus:               true,
+		DataPath:                dataPath,
+		BrowserExecutableFolder: runtimeDir,
+		WindowOptions: webview2.WindowOptions{
+			Title:  appTitle,
+			Width:  windowWidth(),
+			Height: windowHeight(),
+			Center: true,
+		},
+	})
+	if w == nil {
+		core.Logf("webchat: NewWithOptions returned nil")
+		win32.MsgBox(0, "WebView2 窗口创建失败。\n\n运行时："+runtimeDir, appTitle, win32.MB_ICONERROR|win32.MB_OK)
+		return 1
+	}
+	defer w.Destroy()
+	applyWindowIcon(w)
+	// 标题栏 X / Alt+F4 改成收进托盘；真正退出走托盘菜单或安装更新。
+	mainHWND := win32.HWND(uintptr(w.Window()))
+	installCloseToTray(mainHWND)
+	onBeforeHide = func(h win32.HWND) { saveWindowGeometry(h, cfg) }
+	// 默认普通窗口启动；WIN7H_FULLSCREEN=1 可开启启动即全屏。
+	if startFullscreen() {
+		if mainHWND != 0 {
+			win32.SetFullscreen(mainHWND, true)
+			core.Logf("webchat: 启动全屏")
+		}
+	} else if mainHWND != 0 && cfg.WinW >= 640 && cfg.WinH >= 480 {
+		win32.RestoreWindowPlacement(mainHWND, cfg.WinX, cfg.WinY, cfg.WinW, cfg.WinH, cfg.WinMax)
+	}
+
+	b := &Backend{
+		cfg:        cfg,
+		w:          w,
+		runtimeDir: runtimeDir,
+		workDir:    workDir(cfg),
+		store:      newSessionStore(),
+	}
+	b.bind()
+	startTray(win32.HWND(uintptr(w.Window())), b)
+	defer stopTray()
+	if reportPath := strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_TEST_REPORT")); reportPath != "" {
+		_ = w.Bind("testReport", func(payload string) error {
+			if err := core.WriteFileAtomic(reportPath, []byte(payload), 0o600); err != nil {
+				return err
+			}
+			// WIN7H_WEBCHAT_PROBE_STAY 是手工验收用的“留在指定页面”开关：
+			// 写完后不自动关窗，便于对错误横幅/插件页截图。
+			if strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_PROBE_STAY")) == "" {
+				go func() {
+					time.Sleep(300 * time.Millisecond)
+					w.Terminate()
+				}()
+			}
+			return nil
+		})
+		if strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_PROBE_STAY")) != "" {
+			_ = w.Bind("probeStay", func() map[string]string {
+				return map[string]string{
+					"view": strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_PROBE_VIEW")),
+					"url":  strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_PROBE_MARKET_URL")),
+					"keys": strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_PROBE_MARKET_KEYS")),
+				}
+			})
+		}
+		time.AfterFunc(3*time.Second, func() {
+			w.Dispatch(func() { w.Eval(testProbeJS) })
+		})
+	}
+	w.SetHtml(renderIndexHTML())
+	b.initEngine()
+	// 更新替换脚本会等待这个标记；延迟到窗口/页面/引擎都初始化后再写。
+	scheduleUpdateHealth(3 * time.Second)
+	if v := strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_VIEW")); v != "" {
+		time.AfterFunc(2*time.Second, func() {
+			b.dispatch("showView", v)
+		})
+	}
+	defer func() {
+		b.stopStreamCoalescer()
+		b.stopScheduler()
+		browser.Shutdown()
+		if b.eng != nil {
+			b.eng.Stop()
+		}
+		_, _ = b.stopRemote()
+		_ = b.saveCurrent()
+		saveWindowGeometry(win32.HWND(uintptr(w.Window())), b.cfg)
+		win32.ForgetFullscreen(win32.HWND(uintptr(w.Window())))
+	}()
+	w.Run()
+	return 0
+}
+
+// sessionRuntime 是一个会话的独立运行时：每个会话都有自己的引擎，
+// 切换会话不会 reset 正在运行的引擎，因此多个会话可以同时跑。
+type sessionRuntime struct {
+	eng   *agent.Engine
+	rec   *sessionRecord
+	model string
+	note  string
+
+	liveMu        sync.Mutex
+	liveContent   strings.Builder
+	liveReasoning strings.Builder
+	liveStatus    string
+	lastError     string
+}
+
+func (rt *sessionRuntime) resetLive(clearErr bool) {
+	if rt == nil {
+		return
+	}
+	rt.liveMu.Lock()
+	rt.liveContent.Reset()
+	rt.liveReasoning.Reset()
+	rt.liveStatus = ""
+	if clearErr {
+		rt.lastError = ""
+	}
+	rt.liveMu.Unlock()
+}
+
+func (rt *sessionRuntime) recordEvent(ev agent.Event) {
+	if rt == nil {
+		return
+	}
+	rt.liveMu.Lock()
+	switch ev.Kind {
+	case "content":
+		rt.liveContent.WriteString(ev.Text)
+	case "reasoning":
+		rt.liveReasoning.WriteString(ev.Text)
+	case "status":
+		rt.liveStatus = ev.Text
+	case "tool_start":
+		// 前导正文与思考已由引擎 appendAssistant 写入 History()，清空本轮在途缓冲。
+		rt.liveContent.Reset()
+		rt.liveReasoning.Reset()
+	case "turn_end":
+		rt.liveContent.Reset()
+		rt.liveReasoning.Reset()
+		rt.liveStatus = ""
+		rt.lastError = ""
+	case "error", "budget":
+		rt.liveContent.Reset()
+		rt.liveReasoning.Reset()
+		rt.liveStatus = ""
+		if strings.TrimSpace(ev.Text) != "" {
+			rt.lastError = ev.Text
+		}
+	}
+	rt.liveMu.Unlock()
+}
+
+func (rt *sessionRuntime) liveSnapshot(running bool) (content, reasoning, status, lastErr string) {
+	if rt == nil {
+		return "", "", "", ""
+	}
+	rt.liveMu.Lock()
+	if running {
+		content = rt.liveContent.String()
+		reasoning = rt.liveReasoning.String()
+		status = rt.liveStatus
+	} else {
+		lastErr = rt.lastError
+	}
+	rt.liveMu.Unlock()
+	return content, reasoning, status, lastErr
+}
+
+// Backend bridges the WebView page and the agent engine.
+type Backend struct {
+	cfg        *core.Config
+	w          webview2.WebView
+	runtimeDir string
+	workDir    string
+
+	eng   *agent.Engine
+	model string
+	note  string
+
+	store     *sessionStore
+	sessionMu sync.Mutex
+	session   *sessionRecord
+
+	// 原生选图时记录“会话副本 → 原图路径”，发送时提示模型只读原图、修改副本。
+	attachOriginMu sync.Mutex
+	attachOrigins  map[string]string
+
+	// 每个会话一个引擎；b.eng/b.session 只是「当前显示」的运行时。
+	runtimesMu sync.Mutex
+	runtimes   map[string]*sessionRuntime
+
+	// pluginMu 串行化插件配置/目录变更（本地安装、市场安装、启停、卸载），
+	// 避免后台下载安装与界面操作同时改 b.cfg.Plugins。
+	pluginMu          sync.RWMutex
+	pluginInstallBusy atomic.Bool
+	marketBusy        atomic.Bool
+	pluginErrMu       sync.Mutex
+	pluginErrors      map[string]pluginErrorInfo
+
+	confirmMu   sync.Mutex
+	confirmCh   chan bool
+	confirmTool string
+	autoAllow   map[string]bool
+	diffMu      sync.Mutex
+	diffCh      chan []int
+
+	remoteMu sync.Mutex
+	remote   *remote.Server
+
+	updateMu     sync.Mutex
+	lastUpdate   *update.UpdateCheck
+	stagedUpdate string
+
+	runOnce  sync.Once
+	runStore *taskRunStore
+
+	kbOnce  sync.Once
+	kbStore *knowledgeStore
+
+	researchOnce sync.Once
+	researchDB   *researchStore
+	researchBusy atomic.Bool
+
+	schedMu      sync.Mutex
+	schedStop    chan struct{}
+	schedActive  atomic.Int32
+	schedRunMu   sync.Mutex
+	schedRunning map[string]bool
+	runGate      sync.Mutex
+
+	// 任务运行中保存的设置先暂存，下一次发消息/新建会话时再落地并重建引擎。
+	settingsMu      sync.Mutex
+	pendingSettings *settingsForm
+
+	// 流式 reasoning/content 合并缓冲：避免逐 token 往 WebView2 发 Eval 拖垮 Win7 软渲染。
+	streamMu      sync.Mutex
+	streamSID     string
+	streamKind    string
+	streamBuf     strings.Builder
+	streamTimer   *time.Timer
+	streamStopped bool
+	dispatchFn    func(fn string, v interface{})
+}
+
+func (b *Backend) bind() {
+	_ = b.w.Bind("state", b.state)
+	_ = b.w.Bind("send", b.send)
+	_ = b.w.Bind("sendWithAttachments", b.sendWithAttachments)
+	_ = b.w.Bind("attachFiles", b.attachFiles)
+	_ = b.w.Bind("pickImageFiles", b.pickImageFiles)
+	_ = b.w.Bind("attachLocalPaths", b.attachLocalPaths)
+	_ = b.w.Bind("slash", b.slash)
+	_ = b.w.Bind("stopGeneration", b.stop)
+	_ = b.w.Bind("sessionNew", b.newSession)
+	_ = b.w.Bind("sessionNewInGroup", b.newSessionInGroup)
+	_ = b.w.Bind("sessionSelect", b.selectSession)
+	_ = b.w.Bind("sessionReorder", b.sessionReorder)
+	_ = b.w.Bind("sessionArchive", b.archiveSession)
+	_ = b.w.Bind("sessionRename", b.renameSession)
+	_ = b.w.Bind("sessionDelete", b.deleteSession)
+	_ = b.w.Bind("sessionIsolate", b.isolateSession)
+	_ = b.w.Bind("sessionUnisolate", b.unisolateSession)
+	_ = b.w.Bind("sessionRestoreAll", b.restoreAllArchived)
+	_ = b.w.Bind("sessionExport", b.exportSession)
+	_ = b.w.Bind("sessionGroup", b.sessionGroup)
+	_ = b.w.Bind("workGroupAdd", b.workGroupAdd)
+	_ = b.w.Bind("workGroupRemove", b.workGroupRemove)
+	_ = b.w.Bind("workGroupSwitch", b.workGroupSwitch)
+	_ = b.w.Bind("contextList", b.contextList)
+	_ = b.w.Bind("contextResolve", b.contextResolve)
+	_ = b.w.Bind("slashList", b.slashList)
+	_ = b.w.Bind("copySkill", b.copySkill)
+	_ = b.w.Bind("toggleSkill", b.toggleSkill)
+	_ = b.w.Bind("setPermMode", b.setPermMode)
+	_ = b.w.Bind("fetchModels", b.fetchModels)
+	_ = b.w.Bind("downloadUpdate", b.downloadUpdate)
+	_ = b.w.Bind("importLocalUpdate", b.importLocalUpdate)
+	_ = b.w.Bind("installUpdate", b.installUpdate)
+	_ = b.w.Bind("settings", b.settings)
+	_ = b.w.Bind("portableStatus", b.portableStatus)
+	_ = b.w.Bind("unlockPortable", b.unlockPortable)
+	_ = b.w.Bind("setPortablePassword", b.setPortablePassword)
+	_ = b.w.Bind("clearPortableSecrets", b.clearPortableSecrets)
+	_ = b.w.Bind("saveSettings", b.saveSettings)
+	_ = b.w.Bind("saveLookPrefs", b.saveLookPrefs)
+	_ = b.w.Bind("addProvider", b.addProvider)
+	_ = b.w.Bind("removeProvider", b.removeProvider)
+	_ = b.w.Bind("probeEndpoint", b.probeEndpoint)
+	_ = b.w.Bind("probeEndpointAsync", b.probeEndpointAsync)
+	_ = b.w.Bind("updateRuntime", b.updateRuntime)
+	_ = b.w.Bind("usage", b.usage)
+	_ = b.w.Bind("usageOverview", b.usageOverview)
+	_ = b.w.Bind("diagnostics", b.diagnostics)
+	_ = b.w.Bind("exportDiagnostics", b.exportDiagnostics)
+	_ = b.w.Bind("workspace", b.workspace)
+	_ = b.w.Bind("extensions", b.extensions)
+	_ = b.w.Bind("pluginPreview", b.pluginPreview)
+	_ = b.w.Bind("pluginEnablePreview", b.pluginEnablePreview)
+	_ = b.w.Bind("pluginInstallLocal", b.installPluginLocal)
+	_ = b.w.Bind("pluginToggle", b.togglePlugin)
+	_ = b.w.Bind("pluginCapabilityToggle", b.togglePluginCapability)
+	_ = b.w.Bind("pluginUninstall", b.uninstallPlugin)
+	_ = b.w.Bind("pluginRollback", b.rollbackPlugin)
+	_ = b.w.Bind("pluginReloadAfterUpgrade", b.reloadAfterPluginUpgrade)
+	_ = b.w.Bind("pluginMarketRefresh", b.pluginMarketRefresh)
+	_ = b.w.Bind("pluginIndexSave", b.pluginIndexSave)
+	_ = b.w.Bind("pluginIndexReset", b.pluginIndexReset)
+	_ = b.w.Bind("pluginMarketPreview", b.pluginMarketPreview)
+	_ = b.w.Bind("pluginMarketInstall", b.pluginMarketInstall)
+	_ = b.w.Bind("pluginMarketInstallConfirmed", b.pluginMarketInstallConfirmed)
+	_ = b.w.Bind("pluginMarketInstallDeps", b.pluginMarketInstallDeps)
+	_ = b.w.Bind("automation", b.automation)
+	_ = b.w.Bind("addSchedule", b.addSchedule)
+	_ = b.w.Bind("addWatch", b.addWatch)
+	_ = b.w.Bind("runScheduleNow", b.runScheduleNow)
+	_ = b.w.Bind("taskRun", b.taskRun)
+	_ = b.w.Bind("exportTaskRun", b.exportTaskRun)
+	_ = b.w.Bind("taskBoard", b.taskBoard)
+	_ = b.w.Bind("knowledge", b.knowledgeView)
+	_ = b.w.Bind("importKnowledge", b.importKnowledge)
+	_ = b.w.Bind("deleteKnowledge", b.deleteKnowledge)
+	_ = b.w.Bind("knowledgeDoc", b.knowledgeDoc)
+	_ = b.w.Bind("searchKnowledge", b.searchKnowledge)
+	_ = b.w.Bind("saveAgent", b.saveAgent)
+	_ = b.w.Bind("deleteAgent", b.deleteAgent)
+	_ = b.w.Bind("startResearch", b.startResearch)
+	_ = b.w.Bind("startResearchWithSource", b.startResearchWithSource)
+	_ = b.w.Bind("researchList", b.researchList)
+	_ = b.w.Bind("researchReport", b.researchReport)
+	_ = b.w.Bind("researchDelete", b.deleteResearch)
+	_ = b.w.Bind("researchExport", b.exportResearch)
+	_ = b.w.Bind("notices", b.notices)
+	_ = b.w.Bind("checkUpdate", b.checkUpdate)
+	_ = b.w.Bind("openKnownPath", b.openKnown)
+	_ = b.w.Bind("openPath", b.openPath)
+	_ = b.w.Bind("openExternalURL", b.openExternalURL)
+	_ = b.w.Bind("browseWorkDir", b.browseWorkDir)
+	_ = b.w.Bind("browseCA", b.browseCA)
+	_ = b.w.Bind("compareSessions", b.compare)
+	_ = b.w.Bind("remoteState", b.remoteState)
+	_ = b.w.Bind("remoteStart", b.startRemote)
+	_ = b.w.Bind("remoteStop", b.stopRemote)
+	_ = b.w.Bind("browserStatus", b.browserStatus)
+	_ = b.w.Bind("browserSave", b.browserSave)
+	_ = b.w.Bind("browserLogin", b.browserLogin)
+	_ = b.w.Bind("browserTest", b.browserTest)
+	_ = b.w.Bind("browserPreview", b.browserPreview)
+	_ = b.w.Bind("browserAddHost", b.browserAddHost)
+	_ = b.w.Bind("browserStop", b.browserStop)
+	_ = b.w.Bind("browserClearProfile", b.browserClearProfile)
+	_ = b.w.Bind("mcpTemplates", b.mcpTemplates)
+	_ = b.w.Bind("installMCP", b.installMCP)
+	_ = b.w.Bind("reloadMCP", b.reloadMCP)
+	_ = b.w.Bind("uiError", func(msg string) {
+		core.Logf("webchat: UI error: %s", msg)
+	})
+	_ = b.w.Bind("toggleSchedule", b.toggleSchedule)
+	_ = b.w.Bind("removeSchedule", b.removeSchedule)
+	_ = b.w.Bind("toggleWatch", b.toggleWatch)
+	_ = b.w.Bind("removeWatch", b.removeWatch)
+	_ = b.w.Bind("killBackground", b.killBackground)
+	_ = b.w.Bind("removeQueue", b.removeQueue)
+	_ = b.w.Bind("clearQueue", b.clearQueue)
+	_ = b.w.Bind("confirmResult", b.confirmResult)
+	_ = b.w.Bind("confirmChoice", b.confirmChoice)
+	_ = b.w.Bind("diffResult", b.diffResult)
+	_ = b.w.Bind("regenerate", b.regenerate)
+	_ = b.w.Bind("editResend", b.editResend)
+	_ = b.w.Bind("searchSessions", b.searchSessions)
+	_ = b.w.Bind("undoSnapshot", b.undoSnapshot)
+	_ = b.w.Bind("toggleWindowFullscreen", b.toggleFullscreen)
+	_ = b.w.Bind("windowFullscreenState", b.fullscreenState)
+}
+
+// windowHandle 返回 WebView2 主窗口句柄。
+func (b *Backend) windowHandle() win32.HWND {
+	if b.w == nil {
+		return 0
+	}
+	return win32.HWND(uintptr(b.w.Window()))
+}
+
+// toggleFullscreen 在「全屏」与「进入全屏前的窗口状态」之间切换。
+// 绑定回调本身就在主线程（与窗口消息循环同线程），直接改窗口即可；
+// 早期版本用 Dispatch 投递，实测在绑定回调里不会被执行。
+func (b *Backend) toggleFullscreen() map[string]interface{} {
+	h := b.windowHandle()
+	if h == 0 {
+		return map[string]interface{}{"fullscreen": false, "error": "窗口句柄不可用"}
+	}
+	full := !win32.IsFullscreen(h)
+	got := win32.SetFullscreen(h, full)
+	core.Logf("webchat: fullscreen 请求=%v 实际=%v", full, got)
+	return map[string]interface{}{"fullscreen": got}
+}
+
+func (b *Backend) fullscreenState() map[string]interface{} {
+	return map[string]interface{}{"fullscreen": win32.IsFullscreen(b.windowHandle())}
+}
+
+func (b *Backend) initEngine() {
+	b.bootMCP(false)
+	b.loadInitialSession()
+	// 上次打开的是哪个分组，就把工作区切回那个目录，避免跨项目改错文件。
+	if rec := b.activeSession(); rec != nil && strings.TrimSpace(rec.Group) != "" {
+		if g := loadWorkGroups().find(rec.Group); g != nil {
+			_ = b.switchWorkDir(g.WorkDir)
+		}
+	}
+	if b.eng == nil {
+		_ = b.startEngine(b.activeSession())
+	}
+	b.startScheduler()
+}
+
+func (b *Backend) runtimeFor(id string) *sessionRuntime {
+	b.runtimesMu.Lock()
+	defer b.runtimesMu.Unlock()
+	return b.runtimes[id]
+}
+
+func (b *Backend) putRuntime(rt *sessionRuntime) {
+	if rt == nil || rt.rec == nil {
+		return
+	}
+	b.runtimesMu.Lock()
+	defer b.runtimesMu.Unlock()
+	if b.runtimes == nil {
+		b.runtimes = map[string]*sessionRuntime{}
+	}
+	b.runtimes[rt.rec.ID] = rt
+}
+
+func (b *Backend) dropRuntime(id string) {
+	b.runtimesMu.Lock()
+	defer b.runtimesMu.Unlock()
+	delete(b.runtimes, id)
+}
+
+func (b *Backend) sessionRunning(id string) bool {
+	rt := b.runtimeFor(id)
+	return rt != nil && rt.eng != nil && rt.eng.Running()
+}
+
+// startEngine 为指定会话创建（或复用）独立引擎。已有运行时直接复用，
+// 绝不 reset 正在运行的引擎；这是多会话并行的关键。
+func (b *Backend) startEngine(rec *sessionRecord) error {
+	if rec == nil {
+		rec = b.activeSession()
+	}
+	sid := ""
+	if rec != nil {
+		sid = rec.ID
+		if rt := b.runtimeFor(rec.ID); rt != nil {
+			b.eng = rt.eng
+			b.model = rt.model
+			b.note = rt.note
+			b.sessionMu.Lock()
+			b.session = rt.rec
+			b.sessionMu.Unlock()
+			session.SetCurrentConv(rec.ID)
+			return nil
+		}
+	}
+
+	p := b.cfg.Provider()
+	model := strings.TrimSpace(b.cfg.Model)
+	if model == "" {
+		model = strings.TrimSpace(p.Model)
+	}
+	model = core.NormalizeModelID(p.BaseURL, model)
+	if strings.TrimSpace(p.BaseURL) == "" || (strings.TrimSpace(p.APIKey) == "" && !p.NoAuth) {
+		b.eng = nil
+		b.model = ""
+		b.note = "尚未配置模型端点和 API Key。请先在设置里配置并保存，保存后会自动生效。"
+		return nil
+	}
+	engineDir := b.workDir
+	if rec != nil && strings.TrimSpace(rec.IsolatedWorkDir) != "" {
+		engineDir = rec.IsolatedWorkDir
+	}
+	e, used, warn, err := bootstrap.NewEngineFor(b.cfg, p, model, engineDir, bootstrap.Options{
+		Emit:        func(ev agent.Event) { b.emitFor(sid, ev) },
+		Confirm:     b.confirm,
+		ConfirmDiff: b.confirmDiff,
+	})
+	if err != nil {
+		b.note = "模型客户端初始化失败：" + err.Error()
+		return err
+	}
+	e.TurnLogDir = core.SessionsDir()
+	e.OnRunDone = func() { b.onSessionRunDone(sid) }
+	b.eng = e
+	b.model = used
+	b.note = warn
+	if rec != nil {
+		b.attachSession(e, rec)
+		rt := &sessionRuntime{eng: e, rec: rec, model: used, note: b.note}
+		b.putRuntime(rt)
+	}
+	return nil
+}
+
+// activateSession 切换到指定会话；已有运行中的运行时直接恢复指针，
+// 不会打断它。没有运行时就创建新引擎。
+func (b *Backend) activateSession(rec *sessionRecord) error {
+	if rec == nil {
+		return nil
+	}
+	if rt := b.runtimeFor(rec.ID); rt != nil {
+		b.eng = rt.eng
+		b.model = rt.model
+		b.note = rt.note
+		b.sessionMu.Lock()
+		b.session = rt.rec
+		b.sessionMu.Unlock()
+		session.SetCurrentConv(rec.ID)
+		return nil
+	}
+	return b.startEngine(rec)
+}
+
+func (b *Backend) loadInitialSession() {
+	records := b.store.list()
+	var rec *sessionRecord
+	for _, candidate := range records {
+		if candidate.Archived {
+			continue
+		}
+		if loaded, err := b.store.load(candidate.ID); err == nil {
+			rec = loaded
+		}
+		break
+	}
+	if rec == nil {
+		rec = &sessionRecord{ID: newSessionID(), Title: "新会话"}
+		_ = b.store.save(rec)
+	}
+	b.sessionMu.Lock()
+	b.session = rec
+	b.sessionMu.Unlock()
+	core.Logf("webchat: session=%s title=%q messages=%d", rec.ID, rec.Title, len(rec.Messages))
+}
+
+func (b *Backend) activeSession() *sessionRecord {
+	b.sessionMu.Lock()
+	defer b.sessionMu.Unlock()
+	return b.session
+}
+
+func (b *Backend) attachSession(e *agent.Engine, rec *sessionRecord) {
+	if e == nil || rec == nil {
+		return
+	}
+	// 运行中的引擎不能被重置：多会话并行时切换回来必须保留原状态。
+	if e.Running() {
+		return
+	}
+	e.Reset()
+	e.LoadHistory(rec.Messages)
+	if rec.Stats != nil {
+		tools := make([]agent.ToolStat, 0, len(rec.Stats.ToolStats))
+		for _, ts := range rec.Stats.ToolStats {
+			tools = append(tools, agent.ToolStat{
+				Name:  ts.Name,
+				Calls: ts.Calls,
+				Fails: ts.Fails,
+				Total: time.Duration(ts.TotalMs) * time.Millisecond,
+				Max:   time.Duration(ts.MaxMs) * time.Millisecond,
+			})
+		}
+		e.RestoreUsageStats(agent.UsageRestore{
+			Turns:        rec.Stats.Turns,
+			TokIn:        rec.Stats.TokIn,
+			TokOut:       rec.Stats.TokOut,
+			Cached:       rec.Stats.Cached,
+			CacheW:       rec.Stats.CacheW,
+			LastHit:      rec.Stats.LastHit,
+			FastTurns:    rec.Stats.FastTurns,
+			FastTokIn:    rec.Stats.FastTokIn,
+			FastTokOut:   rec.Stats.FastTokOut,
+			SubTurns:     rec.Stats.SubTurns,
+			SubTokIn:     rec.Stats.SubTokIn,
+			SubTokOut:    rec.Stats.SubTokOut,
+			CompactCount: rec.Stats.CompactCount,
+			Timing:       rec.Stats.Timing,
+			Tools:        tools,
+		})
+	}
+	e.SetSessionID(rec.ID)
+	// 快照按会话隔离；不设置的话所有会话都会落到 _none，
+	// 撤销时可能恢复另一个会话的文件。
+	session.SetCurrentConv(rec.ID)
+	// 上次异常退出留下的 turnlog：只提示，不自动改历史；用户输入 /resume 再恢复。
+	if e.TurnLogDir != "" {
+		if phase, tool, ok := agent.PendingTurnLog(e.TurnLogDir, rec.ID); ok {
+			msg := "上次任务在 " + phase + " 状态中断"
+			if tool != "" {
+				msg += "（最后工具：" + tool + "）"
+			}
+			msg += "；输入 /resume 继续。"
+			if !strings.Contains(b.note, "输入 /resume") {
+				if strings.TrimSpace(b.note) != "" {
+					b.note += "\n"
+				}
+				b.note += msg
+			}
+		}
+	}
+}
+
+func (b *Backend) saveCurrent() error {
+	return b.saveCurrentWithUpdated(true)
+}
+
+// saveCurrentKeepUpdated 切换会话前落盘当前状态，但不刷新 Updated：
+// 单纯来回切换不应改变侧栏的“最新在前”排序。
+func (b *Backend) saveCurrentKeepUpdated() error {
+	return b.saveCurrentWithUpdated(false)
+}
+
+func (b *Backend) saveCurrentWithUpdated(touchUpdated bool) error {
+	b.sessionMu.Lock()
+	rec := b.session
+	if rec == nil {
+		b.sessionMu.Unlock()
+		return nil
+	}
+	if b.eng != nil {
+		rec.Messages = b.eng.History()
+		rec.Stats = snapshotSessionStats(b.eng, rec.Stats, time.Now())
+	}
+	var err error
+	if touchUpdated {
+		err = b.store.save(rec)
+	} else {
+		err = b.store.saveKeepUpdated(rec)
+	}
+	b.sessionMu.Unlock()
+	return err
+}
+
+// saveSessionByID 保存指定会话（后台会话 turn_end 时不能再用 saveCurrent，
+// 否则会把当前显示会话的历史覆盖成后台会话的）。
+func (b *Backend) saveSessionByID(id string) error {
+	if strings.TrimSpace(id) == "" {
+		return b.saveCurrent()
+	}
+	rt := b.runtimeFor(id)
+	if rt == nil || rt.rec == nil {
+		return nil
+	}
+	b.sessionMu.Lock()
+	defer b.sessionMu.Unlock()
+	if rt.eng != nil {
+		rt.rec.Messages = rt.eng.History()
+		rt.rec.Stats = snapshotSessionStats(rt.eng, rt.rec.Stats, time.Now())
+	}
+	return b.store.save(rt.rec)
+}
+
+func (b *Backend) newSession() (map[string]interface{}, error) {
+	targetGroup := ""
+	if cur := b.activeSession(); cur != nil {
+		targetGroup = strings.TrimSpace(cur.Group)
+	} else {
+		targetGroup = strings.TrimSpace(loadWorkGroups().Current)
+	}
+	return b.createOrReuseSession(targetGroup)
+}
+
+func (b *Backend) newSessionInGroup(group string) (map[string]interface{}, error) {
+	group = strings.TrimSpace(group)
+	if group == "未分组" {
+		group = ""
+	}
+	return b.createOrReuseSession(group)
+}
+
+func (b *Backend) createOrReuseSession(targetGroup string) (map[string]interface{}, error) {
+	// 允许在别的会话运行时新建会话；当前会话的历史先落盘。
+	_ = b.saveCurrent()
+	targetGroup = normalizeSessionGroup(targetGroup)
+	if targetGroup == "未分组" {
+		targetGroup = ""
+	}
+	cur := b.activeSession()
+	if isReusableEmptySession(cur) && strings.EqualFold(strings.TrimSpace(cur.Group), targetGroup) {
+		if targetGroup != "" {
+			f := loadWorkGroups()
+			if g := f.find(targetGroup); g != nil {
+				f.Current = g.Name
+				_ = saveWorkGroups(f)
+				if err := b.switchWorkDir(g.WorkDir); err != nil {
+					return nil, err
+				}
+			}
+		}
+		st := b.state()
+		st["reused"] = true
+		return st, nil
+	}
+	for _, c := range b.store.list() {
+		cand := c
+		if isReusableEmptySession(&cand) && strings.EqualFold(strings.TrimSpace(cand.Group), targetGroup) {
+			st, err := b.selectSession(cand.ID)
+			if err != nil {
+				return nil, err
+			}
+			st["reused"] = true
+			return st, nil
+		}
+	}
+	var canonicalGroup string
+	if targetGroup != "" {
+		f := loadWorkGroups()
+		g := f.find(targetGroup)
+		if g == nil {
+			f.Groups = append(f.Groups, workGroup{Name: targetGroup, WorkDir: b.workDir})
+			canonicalGroup = targetGroup
+		} else {
+			canonicalGroup = g.Name
+		}
+		f.Current = canonicalGroup
+		if err := saveWorkGroups(f); err != nil {
+			return nil, err
+		}
+		if g != nil {
+			if err := b.switchWorkDir(g.WorkDir); err != nil {
+				return nil, err
+			}
+		}
+	}
+	rec := &sessionRecord{ID: newSessionID(), Title: "新会话", Group: canonicalGroup}
+	if err := b.store.save(rec); err != nil {
+		return nil, err
+	}
+	b.sessionMu.Lock()
+	b.session = rec
+	b.sessionMu.Unlock()
+	b.clearAutoAllow()
+	if err := b.activateSession(rec); err != nil {
+		return nil, err
+	}
+	b.dispatch("sessionsChanged", b.sessionsView())
+	return b.state(), nil
+}
+
+func (b *Backend) selectSession(id string) (map[string]interface{}, error) {
+	// 允许多会话并行：切走正在运行的会话不会停止它。
+	if strings.TrimSpace(id) == "" {
+		return b.state(), nil
+	}
+	_ = b.saveCurrentKeepUpdated()
+	rec, err := b.store.load(id)
+	if err != nil {
+		return nil, fmt.Errorf("读取会话失败：%v", err)
+	}
+	// 会话归属的分组绑定了别的工作目录时，先同步当前分组并切工作区再挂引擎。
+	if g := strings.TrimSpace(rec.Group); g != "" {
+		f := loadWorkGroups()
+		if grp := f.find(g); grp != nil {
+			f.Current = grp.Name
+			_ = saveWorkGroups(f)
+			if err := b.switchWorkDir(grp.WorkDir); err != nil {
+				return nil, err
+			}
+		}
+	}
+	b.sessionMu.Lock()
+	b.session = rec
+	b.sessionMu.Unlock()
+	b.clearAutoAllow()
+	if err := b.activateSession(rec); err != nil {
+		return nil, err
+	}
+	return b.state(), nil
+}
+
+func (b *Backend) clearAutoAllow() {
+	b.confirmMu.Lock()
+	b.autoAllow = nil
+	b.confirmMu.Unlock()
+}
+
+func (b *Backend) state() map[string]interface{} {
+	running := b.eng != nil && b.eng.Running()
+	note := b.note
+	if b.eng == nil && note == "" {
+		note = "尚未配置模型。"
+	}
+	rec := b.activeSession()
+	history := []map[string]interface{}{}
+	sessionID := ""
+	if rec != nil {
+		sessionID = rec.ID
+		msgs := rec.Messages
+		if b.eng != nil {
+			if live := b.eng.History(); len(live) > 0 || running {
+				msgs = live
+			}
+		}
+		history = historyView(msgs)
+	}
+	liveContent, liveReasoning, liveStatus, lastErr := b.runtimeFor(sessionID).liveSnapshot(running)
+	return map[string]interface{}{
+		"ready":            b.eng != nil,
+		"running":          running,
+		"model":            b.model,
+		"reasoning_effort": b.cfg.ReasoningEffort,
+		"workdir":          b.workDir,
+		"provider":         b.cfg.Provider().Name,
+		"note":             note,
+		"runtime":          b.runtimeDir,
+		"version":          core.Version,
+		"go":               runtime.GOOS + "/" + runtime.GOARCH,
+		"session_id":       sessionID,
+		"sessions":         b.sessionsView(),
+		"workgroups":       b.workGroupsView(),
+		"history":          history,
+		"pending_settings": b.hasPendingSettings(),
+		"live_content":     liveContent,
+		"live_reasoning":   liveReasoning,
+		"live_status":      liveStatus,
+		"last_error":       lastErr,
+	}
+}
+
+func (b *Backend) sessionsView() []map[string]interface{} {
+	records := b.store.list()
+	out := make([]map[string]interface{}, 0, len(records))
+	for _, rec := range records {
+		out = append(out, map[string]interface{}{
+			"id":           rec.ID,
+			"title":        rec.Title,
+			"group":        rec.Group,
+			"archived":     rec.Archived,
+			"empty":        len(rec.Messages) == 0,
+			"running":      b.sessionRunning(rec.ID),
+			"isolated":     strings.TrimSpace(rec.IsolatedWorkDir) != "",
+			"isolated_dir": rec.IsolatedWorkDir,
+			"updated":      rec.Updated.Format(time.RFC3339),
+		})
+	}
+	return out
+}
+
+func (b *Backend) send(text string) (map[string]interface{}, error) {
+	return b.sendWithAttachments(text, "[]")
+}
+
+func (b *Backend) stop() error {
+	if b.eng != nil {
+		b.eng.Stop()
+	}
+	_ = b.saveCurrent()
+	return nil
+}
+
+func (b *Backend) regenerate() (map[string]interface{}, error) {
+	if b.eng == nil {
+		return nil, errors.New("引擎未就绪")
+	}
+	if b.eng.Running() {
+		return nil, errors.New("正在生成，请先停止当前任务")
+	}
+	_ = b.saveCurrent()
+	b.sessionMu.Lock()
+	rec := b.session
+	if rec == nil {
+		b.sessionMu.Unlock()
+		return nil, errors.New("当前没有活动会话")
+	}
+	lastIdx := -1
+	lastText := ""
+	for i := len(rec.Messages) - 1; i >= 0; i-- {
+		if rec.Messages[i].Role == "user" && strings.TrimSpace(rec.Messages[i].Content) != "" {
+			lastIdx = i
+			lastText = rec.Messages[i].Content
+			break
+		}
+	}
+	if lastIdx < 0 {
+		b.sessionMu.Unlock()
+		return nil, errors.New("当前会话没有可重新生成的提问")
+	}
+	rec.Messages = append([]llm.Message(nil), rec.Messages[:lastIdx]...)
+	_ = b.store.save(rec)
+	b.sessionMu.Unlock()
+	b.attachSession(b.eng, rec)
+	b.runtimeFor(rec.ID).resetLive(true)
+	if _, err := b.send(lastText); err != nil {
+		return nil, err
+	}
+	// 必须返回完整 state：前端拿到 {"ok":true} 会 applyState，把 sessions 清空。
+	return b.state(), nil
+}
+
+func (b *Backend) editResend(userIdx int, newText string) (map[string]interface{}, error) {
+	newText = strings.TrimSpace(newText)
+	if newText == "" {
+		return nil, errors.New("请输入新的内容")
+	}
+	if b.eng == nil {
+		return nil, errors.New("引擎未就绪")
+	}
+	if b.eng.Running() {
+		return nil, errors.New("正在生成，请先停止当前任务")
+	}
+	_ = b.saveCurrent()
+	b.sessionMu.Lock()
+	rec := b.session
+	if rec == nil {
+		b.sessionMu.Unlock()
+		return nil, errors.New("当前没有活动会话")
+	}
+	targetMsgIdx := -1
+	seen := 0
+	for i, m := range rec.Messages {
+		if m.Role == "user" && strings.TrimSpace(m.Content) != "" {
+			if seen == userIdx {
+				targetMsgIdx = i
+				break
+			}
+			seen++
+		}
+	}
+	if targetMsgIdx < 0 {
+		b.sessionMu.Unlock()
+		return nil, errors.New("未找到对应的用户消息")
+	}
+	rec.Messages = append([]llm.Message(nil), rec.Messages[:targetMsgIdx]...)
+	_ = b.store.save(rec)
+	b.sessionMu.Unlock()
+	b.attachSession(b.eng, rec)
+	b.runtimeFor(rec.ID).resetLive(true)
+	if _, err := b.send(newText); err != nil {
+		return nil, err
+	}
+	// 同 regenerate：返回完整 state，避免前端 applyState 清空侧栏会话。
+	return b.state(), nil
+}
+
+func (b *Backend) searchSessions(query string) []map[string]interface{} {
+	q := strings.ToLower(strings.TrimSpace(query))
+	if q == "" || b.store == nil {
+		return []map[string]interface{}{}
+	}
+	records := b.store.list()
+	out := make([]map[string]interface{}, 0, 16)
+	for _, rec := range records {
+		msgs := rec.Messages
+		if len(msgs) == 0 {
+			if loaded, err := b.store.load(rec.ID); err == nil && loaded != nil {
+				msgs = loaded.Messages
+			}
+		}
+		hits := 0
+		snippet := ""
+		if strings.Contains(strings.ToLower(rec.Title), q) {
+			hits++
+			snippet = rec.Title
+		}
+		for _, m := range msgs {
+			if strings.TrimSpace(m.Content) == "" {
+				continue
+			}
+			low := strings.ToLower(m.Content)
+			if idx := strings.Index(low, q); idx >= 0 {
+				hits++
+				if snippet == "" {
+					snippet = excerptAround(m.Content, q, 60)
+				}
+			}
+		}
+		if hits == 0 {
+			continue
+		}
+		out = append(out, map[string]interface{}{
+			"id":       rec.ID,
+			"title":    rec.Title,
+			"group":    rec.Group,
+			"archived": rec.Archived,
+			"updated":  rec.Updated.Format(time.RFC3339),
+			"hits":     hits,
+			"snippet":  snippet,
+		})
+		if len(out) >= 30 {
+			break
+		}
+	}
+	return out
+}
+
+func excerptAround(text, q string, radius int) string {
+	clean := strings.Join(strings.Fields(text), " ")
+	r := []rune(clean)
+	low := strings.ToLower(clean)
+	byteIdx := strings.Index(low, q)
+	if byteIdx < 0 {
+		return clipRunes(clean, radius*2)
+	}
+	runeIdx := len([]rune(clean[:byteIdx]))
+	start := runeIdx - radius/2
+	if start < 0 {
+		start = 0
+	}
+	end := start + radius*2
+	if end > len(r) {
+		end = len(r)
+	}
+	s := string(r[start:end])
+	if start > 0 {
+		s = "…" + s
+	}
+	if end < len(r) {
+		s += "…"
+	}
+	return s
+}
+
+func saveWindowGeometry(h win32.HWND, cfg *core.Config) {
+	if h == 0 || cfg == nil || win32.IsFullscreen(h) {
+		return
+	}
+	max := win32.IsZoomed(h)
+	cfg.WinMax = max
+	if !max {
+		if r, ok := win32.WindowRect(h); ok && r.Width() >= 480 && r.Height() >= 360 {
+			cfg.WinX = int(r.Left)
+			cfg.WinY = int(r.Top)
+			cfg.WinW = int(r.Width())
+			cfg.WinH = int(r.Height())
+		}
+	}
+	_ = cfg.Save()
+}
+
+func (b *Backend) confirmResult(ok bool) error {
+	b.confirmMu.Lock()
+	ch := b.confirmCh
+	b.confirmCh = nil
+	b.confirmTool = ""
+	b.confirmMu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- ok:
+		default:
+		}
+	}
+	return nil
+}
+
+// confirmDiff asks the WebView page to review structured hunks. Selected
+// indices are returned to the engine; an empty slice rejects the write.
+func (b *Backend) confirmDiff(title, path string, hunks []core.DiffHunk, allowPartial bool) []int {
+	b.diffMu.Lock()
+	if b.diffCh != nil {
+		b.diffMu.Unlock()
+		return nil
+	}
+	ch := make(chan []int, 1)
+	b.diffCh = ch
+	b.diffMu.Unlock()
+
+	payload := map[string]interface{}{
+		"title":         title,
+		"path":          path,
+		"allow_partial": allowPartial,
+		"hunks":         diffHunksView(hunks),
+	}
+	b.dispatch("diffRequest", payload)
+	select {
+	case sel := <-ch:
+		return sel
+	case <-time.After(10 * time.Minute):
+		b.diffMu.Lock()
+		if b.diffCh == ch {
+			b.diffCh = nil
+		}
+		b.diffMu.Unlock()
+		return nil
+	}
+}
+
+func (b *Backend) diffResult(selected []int) error {
+	b.diffMu.Lock()
+	ch := b.diffCh
+	b.diffCh = nil
+	b.diffMu.Unlock()
+	if ch != nil {
+		if selected == nil {
+			selected = []int{}
+		}
+		select {
+		case ch <- selected:
+		default:
+		}
+	}
+	return nil
+}
+
+func diffHunksView(hunks []core.DiffHunk) []map[string]interface{} {
+	out := make([]map[string]interface{}, 0, len(hunks))
+	for _, h := range hunks {
+		lines := make([]map[string]interface{}, 0, len(h.Lines))
+		for _, l := range h.Lines {
+			lines = append(lines, map[string]interface{}{
+				"old": l.OldNo, "new": l.NewNo, "prefix": string(l.Prefix), "text": l.Text,
+			})
+		}
+		out = append(out, map[string]interface{}{"title": h.Title, "lines": lines})
+	}
+	return out
+}
+
+// confirm is called by the engine from its worker goroutine. It blocks until
+// the page answers; the UI is asked through the WebView message loop.
+func (b *Backend) confirm(title, detail string) bool {
+	tool := confirmToolName(title)
+	b.confirmMu.Lock()
+	// 高危命令哪怕点过「本会话允许」也仍然逐次确认：记住的只是中低风险的重复打扰。
+	// 高危字样在 permBanner 拼出的标题里（"需要授权：run_command（高危命令需逐次确认）"）。
+	if tool != "" && b.autoAllow[tool] && !strings.Contains(title, "高危") && !strings.Contains(detail, "高危") {
+		b.confirmMu.Unlock()
+		core.Logf("webchat: confirm auto-allowed tool=%s", tool)
+		return true
+	}
+	if b.confirmCh != nil {
+		b.confirmMu.Unlock()
+		return false
+	}
+	ch := make(chan bool, 1)
+	b.confirmCh = ch
+	b.confirmTool = tool
+	b.confirmMu.Unlock()
+
+	b.dispatch("confirmRequest", map[string]interface{}{
+		"title":  title,
+		"detail": detail,
+		"tool":   tool,
+	})
+	select {
+	case ok := <-ch:
+		return ok
+	case <-time.After(10 * time.Minute):
+		b.confirmMu.Lock()
+		if b.confirmCh == ch {
+			b.confirmCh = nil
+			b.confirmTool = ""
+		}
+		b.confirmMu.Unlock()
+		return false
+	}
+}
+
+// confirmChoice is the richer confirmation path used by the modal. It keeps
+// the existing Allow/Deny contract but can also remember a tool for this
+// session or persist an allow rule.
+func (b *Backend) confirmChoice(choice string) error {
+	switch strings.TrimSpace(choice) {
+	case "allow":
+		return b.confirmResult(true)
+	case "deny":
+		return b.confirmResult(false)
+	case "session", "always":
+		b.confirmMu.Lock()
+		tool := b.confirmTool
+		if tool != "" {
+			if b.autoAllow == nil {
+				b.autoAllow = map[string]bool{}
+			}
+			b.autoAllow[tool] = true
+		}
+		b.confirmMu.Unlock()
+		if tool == "" {
+			return errors.New("当前确认没有可记住的工具")
+		}
+		var perr error
+		if choice == "always" {
+			if perr = b.persistAllowRule(tool); perr != nil {
+				core.Logf("webchat: persist allow rule failed: %v", perr)
+			}
+		}
+		_ = b.confirmResult(true)
+		return perr
+	default:
+		return fmt.Errorf("未知确认选项 %q", choice)
+	}
+}
+
+func (b *Backend) persistAllowRule(tool string) error {
+	if b.cfg == nil {
+		return errors.New("配置未加载")
+	}
+	rule := "allow:" + tool + ":*"
+	for _, existing := range b.cfg.PermRules {
+		if strings.EqualFold(strings.TrimSpace(existing), rule) {
+			return nil
+		}
+	}
+	b.cfg.PermRules = append(b.cfg.PermRules, rule)
+	if err := b.cfg.Save(); err != nil {
+		b.cfg.PermRules = b.cfg.PermRules[:len(b.cfg.PermRules)-1]
+		return fmt.Errorf("保存权限规则失败: %w", err)
+	}
+	core.PublishConfig(b.cfg)
+	core.Logf("webchat: persisted allow rule %s", rule)
+	return nil
+}
+
+// confirmToolName extracts the tool from permBanner titles such as
+// "需要授权：run_command（高风险）". Non-tool confirmations return "".
+func confirmToolName(title string) string {
+	t := strings.TrimSpace(title)
+	for _, prefix := range []string{"需要授权：", "需要授权:"} {
+		i := strings.Index(t, prefix)
+		if i < 0 {
+			continue
+		}
+		rest := strings.TrimSpace(t[i+len(prefix):])
+		if j := strings.IndexAny(rest, " \t\r\n（(：:"); j >= 0 {
+			rest = rest[:j]
+		}
+		rest = strings.TrimSpace(rest)
+		if rest != "" {
+			return rest
+		}
+	}
+	return ""
+}
+
+func (b *Backend) emit(ev agent.Event) {
+	sid := ""
+	if rec := b.activeSession(); rec != nil {
+		sid = rec.ID
+	}
+	b.emitFor(sid, ev)
+}
+
+func (b *Backend) onSessionRunDone(sid string) {
+	_ = b.saveSessionByID(sid)
+	b.dispatch("sessionsChanged", b.sessionsView())
+}
+
+const (
+	streamCoalesceInterval = 60 * time.Millisecond
+	streamCoalesceMaxBytes = 4096
+)
+
+func (b *Backend) enqueueStreamDelta(sid, kind, text string) {
+	if text == "" {
+		return
+	}
+	var flushSID, flushKind, flushText string
+	b.streamMu.Lock()
+	if (b.streamSID != "" && (b.streamSID != sid || b.streamKind != kind)) && b.streamBuf.Len() > 0 {
+		flushSID = b.streamSID
+		flushKind = b.streamKind
+		flushText = b.streamBuf.String()
+		b.streamBuf.Reset()
+	}
+	b.streamSID = sid
+	b.streamKind = kind
+	b.streamBuf.WriteString(text)
+	if b.streamBuf.Len() >= streamCoalesceMaxBytes {
+		if b.streamTimer != nil {
+			b.streamTimer.Stop()
+			b.streamTimer = nil
+		}
+		curSID := b.streamSID
+		curKind := b.streamKind
+		curText := b.streamBuf.String()
+		b.streamBuf.Reset()
+		b.streamSID = ""
+		b.streamKind = ""
+		b.streamMu.Unlock()
+		if flushText != "" {
+			b.dispatchStreamDelta(flushSID, flushKind, flushText)
+		}
+		b.dispatchStreamDelta(curSID, curKind, curText)
+		return
+	}
+	if !b.streamStopped && b.streamTimer == nil {
+		b.streamTimer = time.AfterFunc(streamCoalesceInterval, b.flushStreamDelta)
+	}
+	b.streamMu.Unlock()
+
+	if flushText != "" {
+		b.dispatchStreamDelta(flushSID, flushKind, flushText)
+	}
+}
+
+func (b *Backend) flushStreamDelta() {
+	b.streamMu.Lock()
+	if b.streamTimer != nil {
+		b.streamTimer.Stop()
+		b.streamTimer = nil
+	}
+	sid := b.streamSID
+	kind := b.streamKind
+	text := b.streamBuf.String()
+	b.streamBuf.Reset()
+	b.streamSID = ""
+	b.streamKind = ""
+	b.streamMu.Unlock()
+
+	if text != "" {
+		b.dispatchStreamDelta(sid, kind, text)
+	}
+}
+
+func (b *Backend) stopStreamCoalescer() {
+	b.streamMu.Lock()
+	b.streamStopped = true
+	if b.streamTimer != nil {
+		b.streamTimer.Stop()
+		b.streamTimer = nil
+	}
+	sid := b.streamSID
+	kind := b.streamKind
+	text := b.streamBuf.String()
+	b.streamBuf.Reset()
+	b.streamSID = ""
+	b.streamKind = ""
+	b.streamMu.Unlock()
+
+	if text != "" {
+		b.dispatchStreamDelta(sid, kind, text)
+	}
+}
+
+func (b *Backend) dispatchStreamDelta(sid, kind, text string) {
+	b.dispatch("agentEvent", map[string]interface{}{
+		"kind":       kind,
+		"session_id": sid,
+		"text":       text,
+		"id":         "",
+		"name":       "",
+		"args":       "",
+		"err":        false,
+	})
+}
+
+// emitFor 带会话 ID 的事件路由：后台会话的流式事件也会发到页面，
+// UI 只渲染当前会话，其他会话只更新侧栏运行状态。
+func (b *Backend) emitFor(sid string, ev agent.Event) {
+	rt := b.runtimeFor(sid)
+	rt.recordEvent(ev)
+	if ev.Kind == "reasoning" || ev.Kind == "content" {
+		b.enqueueStreamDelta(sid, ev.Kind, ev.Text)
+		return
+	}
+	b.flushStreamDelta()
+	core.Logf("webchat: event session=%s kind=%s", sid, ev.Kind)
+	msg := map[string]interface{}{
+		"kind":       ev.Kind,
+		"session_id": sid,
+		"text":       ev.Text,
+		"id":         ev.ID,
+		"name":       ev.Name,
+		"args":       ev.Args,
+		"err":        ev.Err,
+	}
+	if ev.Dur > 0 {
+		msg["dur_ms"] = ev.Dur.Milliseconds()
+	}
+	if ev.Detail != "" {
+		msg["detail"] = ev.Detail
+	}
+	switch ev.Kind {
+	case "turn_end":
+		msg["usage"] = map[string]interface{}{
+			"prompt_tokens":     ev.Usage.PromptTokens,
+			"completion_tokens": ev.Usage.CompletionTokens,
+			"total_tokens":      ev.Usage.TotalTokens,
+			"cached_tokens":     ev.Usage.CachedTokens,
+		}
+		// The LLM client clears its effort after a reasoning-only fallback.
+		// Persist that capability downgrade so the next launch does not pay
+		// for the same failed effort on every turn.
+		if b.cfg != nil && rt != nil && rt.eng != nil && rt.eng.Client != nil &&
+			strings.TrimSpace(b.cfg.ReasoningEffort) != "" &&
+			strings.TrimSpace(b.cfg.ReasoningEffort) != "auto" &&
+			strings.TrimSpace(rt.eng.Client.ReasoningEffort) == "" {
+			b.cfg.ReasoningEffort = "auto"
+			_ = b.cfg.Save()
+			core.PublishConfig(b.cfg)
+			msg["effort_fallback"] = true
+			core.Logf("webchat: reasoning effort downgraded to auto after fallback")
+		}
+		if err := b.saveSessionByID(sid); err == nil {
+			b.dispatch("sessionsChanged", b.sessionsView())
+		}
+	case "error", "budget":
+		if err := b.saveSessionByID(sid); err == nil {
+			b.dispatch("sessionsChanged", b.sessionsView())
+		}
+	}
+	b.dispatch("agentEvent", msg)
+}
+
+func (b *Backend) dispatch(fn string, v interface{}) {
+	if b.dispatchFn != nil {
+		b.dispatchFn(fn, v)
+		return
+	}
+	if b.w == nil {
+		return
+	}
+	data, err := json.Marshal(v)
+	if err != nil {
+		return
+	}
+	script := "window." + fn + "(" + string(data) + ")"
+	b.w.Dispatch(func() {
+		b.w.Eval(script)
+	})
+}
+
+func workDir(cfg *core.Config) string {
+	if strings.TrimSpace(cfg.WorkDir) != "" {
+		return cfg.WorkDir
+	}
+	if wd, err := os.Getwd(); err == nil {
+		return wd
+	}
+	return "."
+}
+
+// startFullscreen 决定启动时是否直接全屏。默认关闭（普通窗口启动）；
+// WIN7H_FULLSCREEN=1/true/on/yes 时开启启动即全屏。
+func startFullscreen() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("WIN7H_FULLSCREEN")))
+	switch v {
+	case "1", "true", "on", "yes":
+		return true
+	default:
+		return false
+	}
+}
+
+func resolveRuntime() (string, error) {
+	if v := strings.TrimSpace(os.Getenv("WIN7H_WEBVIEW2_RUNTIME")); v != "" {
+		if abs, err := filepath.Abs(v); err == nil && hasRuntime(abs) {
+			return abs, nil
+		}
+		return "", fmt.Errorf("WIN7H_WEBVIEW2_RUNTIME 指向的目录没有 msedgewebview2.exe：%s", v)
+	}
+	arch := "x64"
+	if runtime.GOARCH == "386" {
+		arch = "x86"
+	}
+	exeDir := "."
+	if exe, err := os.Executable(); err == nil {
+		exeDir = filepath.Dir(exe)
+	}
+	candidates := []string{
+		filepath.Join(exeDir, "WebView2", runtimeVersion, arch),
+		filepath.Join("third_party", "webview2", "runtime", runtimeVersion, arch),
+		filepath.Join(exeDir, "..", "third_party", "webview2", "runtime", runtimeVersion, arch),
+	}
+	for _, p := range candidates {
+		if abs, err := filepath.Abs(p); err == nil && hasRuntime(abs) {
+			return abs, nil
+		}
+	}
+	return "", fmt.Errorf("查找路径：\n%s", strings.Join(candidates, "\n"))
+}
+
+func hasRuntime(dir string) bool {
+	st, err := os.Stat(filepath.Join(dir, "msedgewebview2.exe"))
+	return err == nil && !st.IsDir()
+}

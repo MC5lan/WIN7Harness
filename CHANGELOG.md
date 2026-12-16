@@ -1,0 +1,80 @@
+# 更新日志
+
+本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
+
+从 1.0.0 起版本线重新起算：此前 3.x 及更早的发布记录已随 1.0.0 发布删除。
+
+## [1.0.0] - 2026-12-16
+
+> 全新起点：包含插件系统、Registry 服务、WASM 沙箱、办公文档与浏览器核心的当前实现。
+
+### 插件系统
+
+- **本地插件**：ZIP 安装/卸载、严格清单、路径穿越防护、清单 Ed25519 验签、整包 SHA256、权限确认与持续展示、启用/禁用与 MCP 工具注册。
+- **插件市场**：签名索引读取/缓存/离线回退、浏览/搜索/安装、同 ID 升级与一版回滚、依赖检查与卸载保护、外部运行时只检测不安装、统一阶段错误与最近错误。
+- **工具链与示例**：`cmd/plugincheck`、`cmd/pluginsign`、`docs/examples/` 示例插件与作者/审核文档；`cmd/plugine2e`、`cmd/pluginchat` 验证辅助工具。
+- **Win7 验证**：Win7 SP1 x64 VM 双架构自检与 UI 探针通过，插件生命周期、断网本地安装、真实模型工具调用和 evalrun 已验证。
+- **依赖来源**：`PluginConfig.IndexURL` / `PreviousIndexURL` 记录插件来源索引；安装、启用、预览、升级、回滚都会拒绝跨索引源依赖。
+- **缺失依赖一键安装**：市场预览新增「安装缺失依赖」，按拓扑顺序安装并启用依赖，失败回滚本次新增；版本冲突、跨源和依赖环仍拒绝。插件 CLI 仍未排期。
+- **权限快照与升级确认**：安装/启用时记录 `ConsentedPermissions`；市场升级若新版本申请更多权限会被拒绝，预览页红色列出新增权限，用户确认后才带 `AllowPermissionExpansion` 重试；回滚同步恢复上一版权限快照。
+- **边界**：插件不是沙箱；清单签名不覆盖代码；官方市场目前只有 `example-echo` 示例插件，registry 运营后台/自助上传未建。
+
+### Registry 服务
+
+- **MVP 后端**：新增 `cmd/registryserve` + `internal/registryservice`：bbolt 元数据/审计、隔离区上传、签名校验、维护者审核、公开索引与插件下载、可选 GitHub OAuth。索引签名仍由离线 `registryadmin` 完成。
+- **审核 SLA 与显式替换**：`-review-sla` 记录到期时间，新增 `/api/v1/queue` 和 `/api/v1/metrics`；维护者可用 `replace=1` + 原因 + 旧 SHA256 发起同版本替换，旧包归档、pending 记录新旧哈希，替换同样走多审核者批准。
+- **边界**：已带每 IP 限流、上传大小限制、可配置扫描钩子、备份/恢复和多审核者批准；GitHub OAuth 已用真实账号联调成功。
+
+### WASM 沙箱
+
+- **wazero 接入**：按 ADR-014 新增纯 Go `wazero` v1.6.0 依赖，新增 `internal/pluginwasm`：WASI 仅 stdin/stdout/stderr，无文件系统/环境变量/网络，支持内存上限与超时。已通过 Go 1.20、宿主 amd64/386 与 Win7 amd64/386 spike。
+- **WASM 宿主模式**：新增 `--wasm-host`；清单 `mcp.command` 以 `.wasm` 结尾时自动由宿主沙箱启动，暂不接受 `mcp.args`/`mcp.env`。
+- **WASM MCP 回归**：新增 Rust WASI echo MCP 测试模块（源码与预编译 wasm 入库），`TestMCPServerOverWASM` 覆盖 `initialize`/`tools/list`/`tools/call`；Win7 amd64/386 已跑通 hello WASI 与 MCP 模块。
+- **官方索引镜像回退**：官方默认源网络失败时自动尝试 Gitee 镜像；签名仍用同一把官方公钥校验。私有源不会自动外发。
+- **HTTP 白名单与能力确认**：清单新增可选 `mcp.http_hosts`；`net.http` 只在该白名单存在时开放。安装预览会列出 WASM 能力并要求勾选确认，启用确认弹窗重复展示能力与 HTTP 白名单。
+- **显式能力函数**：`harness.log` / `harness.read_file` / `harness.write_file` / `harness.http_get`；默认拒绝，读写需显式开启且限制在工作区内（解析符号链接/junction），HTTP 需开启并配置域名白名单。清单 `fs.read`/`fs.write` 映射到文件能力，`net.http` 暂不自动开放。新增 Rust 能力测试模块与 `TestCapabilityHostFunctions`（含路径穿越与域名白名单拒绝），Win7 amd64/386 实测。
+- **能力授予与调用预算**：扩展页可对已装 WASM 插件逐项授予/撤销 `fs.read` / `fs.write` / `net.http`，撤销记录写入 `disabled_caps`，宿主启动参数同步收敛；`--wasm-host` 新增 `--max-host-calls`（默认 10000，超出返回 `-6`，`harness.log` 不计入）与 `--max-write-mb`（默认 64 MiB，超出返回 `-7`）。新增未授权导入、内存上限、损坏模块与写预算回归，并记录开发机基准（8.62 ms/op、2.90 MB/op）。wazero v1.6 没有指令级 fuel API，纯计算仍由墙钟超时终止。
+- **WASM 写前备份**：`write_file` 覆盖已有文件前把原内容备份到 `数据目录/wasm-write-backups/<run>`（含 `manifest.txt`，保留 7 天），单次运行备份上限 64 MiB，失败返回 `-8` 并拒绝写入；工具调用本身仍走主程序 `ask`/`plan` 权限策略。
+
+### 办公文档
+
+- **旧版 Excel `.xls` 读取**：新增 BIFF8 解析（OLE 复合文档复用 excelize 已带入的 `mscfb` 依赖），支持共享字符串（含 CONTINUE 跨段）、LABELSST/LABEL/NUMBER/RK/MULRK/BOOLERR/FORMULA 缓存值与 STRING；`datatable`、`read_file`、`excel_sheet`、资料库与附件导入均可读，加密文件和 BIFF5 给出明确错误。
+- **PDF 文本层提取**：新增零依赖 PDF 读取（间接对象、对象流、Flate/ASCIIHex、PNG 预测器、页面树资源继承、WinAnsi 与 ToUnicode CMap），`read_file`、资料库与附件可提取 PDF 文本；加密 PDF 与扫描件（需要 OCR）明确不支持。
+
+### 界面与交互
+
+- **UI 一致性批次 A**：设置页空态/错误态统一为状态卡片 `stateBlock`；新增快捷键帮助面板（`?` 或命令面板打开，含 `<kbd>` 样式与快捷键总表）；语法高亮颜色改为主题令牌（`--tok-*`，浅色/深色/高对比各一套）；命令面板补充“设置 · 模式与偏好”。静态 UI 校验增至 118 项。
+
+### 设置
+
+- **拆分“模式与偏好”**：创造力（温度）、思考强度、用户全局指令、运行模式卡片与自定义参数从“模型与端点”独立成一页，设置导航变为 8 页；模型页只保留端点接入与默认工作目录。
+
+### 模型与端点兼容
+
+- **多条 system 消息自动合并**：部分 OpenAI 兼容端点只接受一条、且必须位于开头的 system 消息（400 `system message must be at the beginning`）。稳定段/动态段两条 system 消息被拒绝时，自动合并为一条重发一次，并在本次会话记住该端点，后续请求直接合并；正常端点仍保持两段，以命中提示缓存。
+
+### MCP 与子进程
+
+- **关闭路径去重**：MCP 客户端的 `Close`/`reap` 共享同一个 `exec.Cmd.Wait` 完成信号，并且只在 `taskkill`/Job 终止都失败时才兜底 `Process.Kill`，避免对已退出进程重复 `TerminateProcess`。
+
+### 输入框
+
+- **附件入口合并**：回形针改为两项菜单（图片或文件 / 从本机选图片），移除重复的图片按钮；原生选图保留原图路径，消息中明确原图只读、修改只写会话副本。
+
+### 流式与会话恢复
+
+- **附件选择修复**：输入框回形针与资料库导入的文件选择恢复可用。
+- **流式空闲超时**：持续吐字的慢速流不再被总超时误杀；首包/中途静默超时会给出明确提示，5xx/504 错误文案更可读。
+- **切换会话不丢正文**：切走再切回正在运行的会话会恢复已生成的正文与思考内容，避免看起来像“回复不完整”。
+
+### 会话与侧栏
+
+- **切换会话不再移动侧栏位置**：切换前落盘只保存内容、不刷新 `Updated`，来回切换不会把未手动排序的会话顶到“最新在前”的位置。
+- **会话拖动排序**：侧栏会话支持拖动调整组内顺序，顺序持久化到本机 `session-order.json`；新会话仍按“最新在前”置顶，归档或换组不会串位。
+- **会话隔离工作区**：会话右键可创建独立 git worktree（主仓库同级 `.w7h-worktrees`，分支 `w7h/<会话>`），该会话的引擎只在隔离目录里读写，并行会话不再互相覆盖；隔离标记、打开目录、移除（未提交改动默认拒绝，可强制删除）与删除会话前的保护一并接入。
+
+### 浏览器核心
+
+- **M2 能力落地（Chromium 109 x64）**：browser 级 CDP `sessionId` 路由；隔离 BrowserContext（Cookie/cache/localStorage/默认权限）；跨域 iframe/OOPIF；元素句柄失效重试；closed shadow root 定位。
+- **WebView2 能力边界**：Context 隔离、OOPIF、closed shadow（显式 `closed=` 选择器）返回 `unsupported_capability`，不静默降级；普通选择器零命中保持正常无匹配/等待语义；需要 M2 能力时使用 `browser.engine=chromium109`。
+- **回归与限制**：M2 的 7 组回归场景已覆盖（`-race -count=20` 零失败）；Win7 真机与 4GB 内存结论仍归 SPEC-019 release gate，SPEC-028 的 flake/P95 基线仍待传输层定稿后重测。
