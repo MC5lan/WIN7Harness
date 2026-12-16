@@ -195,10 +195,11 @@ func (b *Backend) extensions() map[string]interface{} {
 	return map[string]interface{}{
 		"skills": skillItems, "agents": agentItems, "agent_warn": agentWarn,
 		"mcp_status": mcpStatus, "mcp_config": configured, "devices": deviceItems,
-		"memory":         len(core.LoadMemory(b.workDir)),
-		"plugins":        b.pluginView()["installed"],
-		"plugin_warning": plugin.SandboxWarning,
-		"plugin_market":  b.pluginMarketCached(),
+		"memory":          len(core.LoadMemory(b.workDir)),
+		"plugins":         b.pluginView()["installed"],
+		"plugin_warning":  plugin.SandboxWarning,
+		"plugin_market":   b.pluginMarketCached(),
+		"plugin_services": b.pluginServiceList(),
 	}
 }
 

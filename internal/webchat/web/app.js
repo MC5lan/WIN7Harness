@@ -3233,12 +3233,15 @@ function renderPluginSection(host,x){
   const err=p.error?'<div class="help txt-bad">'+esc(p.error)+'</div>':'';
   const lastErr=p.last_error?'<div class="help txt-bad">最近错误'+(p.last_error_stage?' ['+esc(p.last_error_stage)+']':'')+'：'+esc(p.last_error)+' · '+esc(p.last_error_at||'')+'</div>':'';
   const rollback=p.previous?`<button data-onclick="pluginRollbackForm('${esc(p.id)}')">回滚 v${esc(p.previous)}</button>`:'';
+  const settingsBtn=p.has_settings?`<button data-onclick="pluginSettingsForm('${esc(p.id)}')">配置</button>`:'';
+  const svc=(p.provides||[]).length?`<div class="help">服务：${p.provides.map(esc).join('、')}</div>`:'';
   const grants=(p.grants||[]).map(g=>`<div class="help">${esc(g.label)}：${g.granted?'已授予':'<span class="txt-bad">已撤销</span>'} <button data-onclick="pluginCapabilityForm('${esc(p.id)}','${esc(g.code)}',${g.granted?'false':'true'})">${g.granted?'撤销':'授予'}</button></div>`).join('');
-  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)} · ${esc(p.version)}</div></td><td>${verified}<div class="help">${esc(p.pubkey_fp||'')}${p.verified?' · 签名仅覆盖清单':''}</div></td><td>${esc(perms)}${grants}</td><td>${statePill}${err}${lastErr}</td><td><div class="settings-actions"><button data-onclick="pluginToggleForm('${esc(p.id)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>${rollback}<button data-onclick="pluginUninstallForm('${esc(p.id)}')">卸载</button></div></td></tr>`;
+  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)} · ${esc(p.version)}</div>${svc}</td><td>${verified}<div class="help">${esc(p.pubkey_fp||'')}${p.verified?' · 签名仅覆盖清单':''}</div></td><td>${esc(perms)}${grants}</td><td>${statePill}${err}${lastErr}</td><td><div class="settings-actions"><button data-onclick="pluginToggleForm('${esc(p.id)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>${settingsBtn}${rollback}<button data-onclick="pluginUninstallForm('${esc(p.id)}')">卸载</button></div></td></tr>`;
  }).join('')||'<tr><td colspan="5" class="txt-muted">还没有安装插件。</td></tr>';
  const installed=$('extInstalledPanel');
  if(installed){
-  installed.innerHTML=`<div class="table-wrap"><table class="usage-table"><thead><tr><th>插件</th><th>来源</th><th>权限</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  installed.innerHTML=`<div class="table-wrap"><table class="usage-table"><thead><tr><th>插件</th><th>来源</th><th>权限</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div><div id="pluginSettingsBox"></div><div class="settings-card"><h2>服务引擎 <small>插件提供的能力</small></h2><div id="extServicePanel"></div><span class="help" id="pluginServiceMsg"></span></div>`;
+  renderPluginServicePanel(x.plugin_services||[]);
  }
  const market=$('extMarketPanel');
  if(market){market.replaceChildren(pluginMarketCard(x.plugin_market||{}))}
@@ -3247,6 +3250,52 @@ function renderPluginSection(host,x){
    pluginMarketAutoChecked=true;
    try{Promise.resolve(window.pluginMarketRefresh()).catch(()=>{})}catch(_){}
  }
+}
+function renderPluginServicePanel(list){
+ const host=$('extServicePanel');if(!host)return;
+ const items=list||[];
+ if(!items.length){host.innerHTML='<p class="help">没有可用的服务契约。</p>';return}
+ host.innerHTML=items.map(s=>{
+  const cands=s.candidates||[];
+  const opts=cands.map(c=>`<option value="${esc(c.id)}" ${s.selected===c.id?'selected':''}>${esc(c.name)} v${esc(c.version)}${c.enabled?'':'（已禁用）'}</option>`).join('');
+  const sel=cands.length?`<select data-onchange="pluginServiceSelectChange('${esc(s.service)}',this.value)"><option value="">未选择</option>${opts}</select>`:'<p class="help">还没有插件提供该服务，去插件市场安装。</p>';
+  return `<div class="sfield"><label>${esc(s.service)} <small>${esc(s.summary||'')}</small></label>${sel}<div class="settings-actions mt10"><button data-onclick="pluginServiceRunTest('${esc(s.service)}')">测试引擎</button>${s.sensitive?'<span class="help">该服务会接触你的录音等敏感数据。</span>':''}</div></div>`;
+ }).join('');
+}
+async function pluginServiceSelectChange(service,id){
+ try{await window.pluginServiceSet(service,id);await renderExtensions();setMsgTo('pluginServiceMsg','已更新服务引擎','ok')}
+ catch(e){setMsgTo('pluginServiceMsg','切换失败：'+e,'bad')}
+}
+async function pluginServiceRunTest(service){
+ setMsgTo('pluginServiceMsg','正在调用插件…','');
+ try{const out=await window.pluginServiceTest(service);setMsgTo('pluginServiceMsg','插件返回：'+(out||'（空文本）'),'ok')}
+ catch(e){setMsgTo('pluginServiceMsg','调用失败：'+e,'bad')}
+}
+async function pluginSettingsForm(id){
+ const box=$('pluginSettingsBox');if(!box)return;
+ box.innerHTML='<div class="settings-card">正在读取插件设置…</div>';
+ try{
+  const d=await window.pluginSettingsGet(id);
+  const fields=(d.settings||[]).map(f=>{
+   let input='';
+   if(f.type==='enum'){input=`<select data-setting-key="${esc(f.key)}">${(f.enum||[]).map(o=>`<option ${o===(f.value||'')?'selected':''}>${esc(o)}</option>`).join('')}</select>`}
+   else if(f.type==='bool'){input=`<select data-setting-key="${esc(f.key)}"><option value="false">false</option><option value="true" ${f.value==='true'?'selected':''}>true</option></select>`}
+   else if(f.type==='secret'){input=`<input type="password" data-setting-key="${esc(f.key)}" placeholder="${f.has_value?'已设置；留空保持不变':'未设置'}" autocomplete="new-password">`}
+   else{input=`<input data-setting-key="${esc(f.key)}" value="${esc(f.value||'')}">`}
+   return `<div class="sfield"><label>${esc(f.label)}${f.required?' *':''}</label>${input}${f.help?`<div class="help">${esc(f.help)}</div>`:''}</div>`;
+  }).join('')||'<p class="help">该插件没有声明设置项。</p>';
+  box.innerHTML=`<div class="settings-card"><h2>配置 ${esc(d.name||d.id)} <small>${esc(d.id)}</small></h2>${(d.provides||[]).length?`<p class="help">提供：${d.provides.map(esc).join('、')}</p>`:''}<div class="sgrid">${fields}</div><div class="settings-actions mt10"><button class="primary" data-onclick="pluginSettingsSubmit('${esc(d.id)}')">保存设置</button><button data-onclick="pluginSettingsClose()">关闭</button><span class="help" id="pluginSettingsMsg"></span></div></div>`;
+ }catch(e){box.innerHTML='';setMsgTo('pluginMsg','读取设置失败：'+e,'bad')}
+}
+function pluginSettingsClose(){const box=$('pluginSettingsBox');if(box)box.innerHTML=''}
+async function pluginSettingsSubmit(id){
+ const values={};
+ document.querySelectorAll('#pluginSettingsBox [data-setting-key]').forEach(el=>{
+  if(el.type==='password'&&!el.value)return; // secret 留空表示保持不变
+  values[el.dataset.settingKey]=el.value;
+ });
+ try{await window.pluginSettingsSave(id,values);setMsgTo('pluginSettingsMsg','已保存，插件将重连','ok');await renderExtensions()}
+ catch(e){setMsgTo('pluginSettingsMsg','保存失败：'+e,'bad')}
 }
 async function pluginPreviewForm(){
  const el=$('pluginZipPath');const p=el?el.value.trim():'';

@@ -113,6 +113,8 @@ my-plugin.zip
 | `runtime` | object[] | 否 | `{command, min_version}`，≤ 8 项；安装/启用/升级时检测，见 §6 |
 | `mcp` | object | 是 | MCP stdio 启动定义 |
 | `tags` | string[] | 否 | ≤ 8 个，每个 ≤ 24 字符 |
+| `provides` | string[] | 否 | 声明的服务能力，≤ 8 项；当前支持 `audio.transcribe`，见 §3.4 |
+| `settings` | object[] | 否 | 声明式设置表单，≤ 32 项；见 §3.4 |
 
 清单使用**严格 JSON**：未知字段、尾随内容、类型错误一律拒绝，避免“看起来生效、实际被忽略”的配置。
 
@@ -128,6 +130,35 @@ my-plugin.zip
 
 > `mcp.env` 中的值会传给子进程；敏感值请由用户在插件设置或系统环境中提供，不要写进公开包。
 > 只有 `mcp.command` 以 `.wasm` 结尾时 `http_hosts` 才用于 WASM 宿主；声明 `net.http` 却没有白名单会被拒绝启动。
+
+### 3.4 服务与设置
+
+`provides` 声明插件提供的服务，`settings` 声明由宿主渲染的设置表单；两者都是可选字段，老插件不受影响。
+
+当前服务契约：
+
+| 服务 | 工具 | 说明 |
+| :--- | :--- | :--- |
+| `audio.transcribe` | `asr.transcribe` | 接收 `{audio_path, language, format, sample_rate}`，返回 `{text}`；单次 2 分钟超时；会接触用户录音 |
+
+`settings` 每项字段：
+
+| 字段 | 说明 |
+| :--- | :--- |
+| `key` | 必填，`^[a-z][a-z0-9_]{0,47}$`，同一清单内唯一 |
+| `label` | 必填，1–64 字符 |
+| `type` | 必填：`string` / `secret` / `bool` / `enum` / `path` |
+| `default` | 可选，≤ 1024 字节；`secret` 不允许默认值 |
+| `required` | 是否必填 |
+| `enum` | 仅 `enum` 类型：1–16 个选项，默认值必须在其中 |
+| `help` | 可选说明，≤ 200 字符 |
+
+设置值整体加密保存在配置里（标准模式为 DPAPI），宿主只在插件启动时注入：
+
+- **原生 MCP**：写入 `<数据目录>/plugin-data/<id>/config.json`（0600），并注入环境变量 `WIN7H_PLUGIN_CONFIG` 指向它；插件自己的 `mcp.env` 不能覆盖该变量。
+- **WASM**：宿主以 `--config` 传入同一份 JSON，模块通过 `harness.config(key)` 读取，且只能读到清单声明过的键。
+
+设置界面在「扩展与插件 → 已装插件」中按清单渲染，保存后会重连插件。声明 `provides` 的插件同时出现在「服务引擎」卡片里，可设为默认引擎并做一次测试调用。
 
 ## 4. 权限
 
@@ -376,7 +407,7 @@ my-plugin.zip
 
 未来若要强制隔离，应增加 WASM runtime（能力白名单、内存/超时限制），而不是在 Win7 上假装进程沙箱。
 
-WASM 运行时（实验性，ADR-014）：`mcp.command` 以 `.wasm` 结尾时，宿主用内置的 wazero WASI 沙箱运行模块；没有文件系统、网络或环境变量，只有 stdin/stdout/stderr，并受内存上限与超时约束。当前不支持 `mcp.args` / `mcp.env`。宿主提供显式能力函数 `harness.log/read_file/write_file/http_get`：默认拒绝，读写需开启且限制在工作区内，HTTP 需显式开启并配置域名白名单。清单的 `fs.read`/`fs.write` 映射为文件能力，`net.http` 配合 `mcp.http_hosts` 映射为白名单 HTTP；安装预览与启用确认会展示这些能力。已装插件可在扩展页逐项授予/撤销能力，宿主能力调用有预算上限（`--max-host-calls`，默认 10000）与累计写入上限（`--max-write-mb`，默认 64 MiB）；覆盖已有文件前会备份到 `数据目录/wasm-write-backups/<run>`（含 manifest，保留 7 天），备份失败则拒绝写入。插件工具调用本身仍走主程序 `ask`/`plan` 权限策略。wazero v1.6 没有指令级 fuel API，纯计算仍由墙钟超时终止。MCP stdio 已有 Rust WASI echo 回归（`TestMCPServerOverWASM`），能力函数有 `TestCapabilityHostFunctions` 与预算回归 `TestHostCallBudget`。
+WASM 运行时（实验性，ADR-014）：`mcp.command` 以 `.wasm` 结尾时，宿主用内置的 wazero WASI 沙箱运行模块；没有文件系统、网络或环境变量，只有 stdin/stdout/stderr，并受内存上限与超时约束。当前不支持 `mcp.args` / `mcp.env`。宿主提供显式能力函数 `harness.log/read_file/write_file/http_get/config`：默认拒绝，读写需开启且限制在工作区内，HTTP 需显式开启并配置域名白名单，`config` 只能读取清单声明过的设置键。清单的 `fs.read`/`fs.write` 映射为文件能力，`net.http` 配合 `mcp.http_hosts` 映射为白名单 HTTP；安装预览与启用确认会展示这些能力。已装插件可在扩展页逐项授予/撤销能力，宿主能力调用有预算上限（`--max-host-calls`，默认 10000）与累计写入上限（`--max-write-mb`，默认 64 MiB）；覆盖已有文件前会备份到 `数据目录/wasm-write-backups/<run>`（含 manifest，保留 7 天），备份失败则拒绝写入。插件工具调用本身仍走主程序 `ask`/`plan` 权限策略。wazero v1.6 没有指令级 fuel API，纯计算仍由墙钟超时终止。MCP stdio 已有 Rust WASI echo 回归（`TestMCPServerOverWASM`），能力函数有 `TestCapabilityHostFunctions` 与预算回归 `TestHostCallBudget`。
 
 ## 13. 示例
 

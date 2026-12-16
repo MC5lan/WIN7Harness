@@ -62,6 +62,10 @@ func MCPSpecWithWorkspace(rec core.PluginConfig, workspace string) (core.MCPServ
 	if cmd != "" && !filepath.IsAbs(cmd) && (isRelativeCommand(cmd) || strings.ContainsAny(cmd, `/\`)) {
 		spec.Command = filepath.Join(base, filepath.FromSlash(cmd))
 	}
+	confPath, err := writePluginConfig(rec, m)
+	if err != nil {
+		return core.MCPServer{}, err
+	}
 	if strings.HasSuffix(strings.ToLower(spec.Command), ".wasm") {
 		if len(spec.Args) > 0 {
 			return core.MCPServer{}, fmt.Errorf("插件 %s：WASM 插件暂不支持 mcp.args", m.ID)
@@ -97,7 +101,13 @@ func MCPSpecWithWorkspace(rec core.PluginConfig, workspace string) (core.MCPServ
 			}
 			args = append(args, "--allow-http", "--http-hosts", strings.Join(m.MCP.HTTPHosts, ","))
 		}
+		if confPath != "" {
+			// WASM 不暴露环境变量，设置文件通过参数交给宿主读取。
+			args = append(args, "--config", confPath)
+		}
 		spec.Args = args
+	} else if confPath != "" {
+		spec.Env = append(spec.Env, "WIN7H_PLUGIN_CONFIG="+confPath)
 	}
 	return spec, nil
 }

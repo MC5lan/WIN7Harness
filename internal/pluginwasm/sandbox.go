@@ -47,6 +47,8 @@ type Options struct {
 	// AllowHTTP 开放 harness.http_get；HTTPHosts 是必需的域名白名单。
 	AllowHTTP bool
 	HTTPHosts []string
+	// Settings 是插件清单声明过的设置键值；harness.config 只能读取这里的键。
+	Settings map[string]string
 	// MaxHostCalls 限制一次运行中能力宿主函数（read_file/write_file/http_get）
 	// 的总调用次数；0 使用 DefaultMaxHostCalls。harness.log 不计入，
 	// 否则预算耗尽后连错误信息都看不到。
@@ -203,6 +205,11 @@ func Run(ctx context.Context, wasm []byte, opts Options) (*Result, error) {
 		outPtr, outCap := api.DecodeU32(stack[2]), api.DecodeU32(stack[3])
 		stack[0] = api.EncodeI32(httpGetCapability(c, m, opts, budget, urlPtr, urlLen, outPtr, outCap))
 	}), []api.ValueType{api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32}, []api.ValueType{api.ValueTypeI32}).Export("http_get")
+	harness.NewFunctionBuilder().WithGoModuleFunction(api.GoModuleFunc(func(_ context.Context, m api.Module, stack []uint64) {
+		keyPtr, keyLen := api.DecodeU32(stack[0]), api.DecodeU32(stack[1])
+		outPtr, outCap := api.DecodeU32(stack[2]), api.DecodeU32(stack[3])
+		stack[0] = api.EncodeI32(configCapability(m, opts, budget, keyPtr, keyLen, outPtr, outCap))
+	}), []api.ValueType{api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32, api.ValueTypeI32}, []api.ValueType{api.ValueTypeI32}).Export("config")
 	if _, err := harness.Instantiate(ctx); err != nil {
 		return nil, fmt.Errorf("初始化能力宿主失败：%w", err)
 	}
@@ -256,6 +263,30 @@ func readFileCapability(m api.Module, opts Options, budget *hostBudget, pathPtr,
 	if err != nil {
 		return -4
 	}
+	if uint32(len(data)) > outCap || !m.Memory().Write(outPtr, data) {
+		return -5
+	}
+	return int32(len(data))
+}
+
+// configCapability 读取插件声明过的设置项。
+// 返回 -1 表示未配置/未知键（不区分，避免泄露其他插件的键）。
+func configCapability(m api.Module, opts Options, budget *hostBudget, keyPtr, keyLen, outPtr, outCap uint32) int32 {
+	if len(opts.Settings) == 0 {
+		return -1
+	}
+	if !budget.take() {
+		return -6
+	}
+	key, ok := readGuestString(m, keyPtr, keyLen)
+	if !ok {
+		return -2
+	}
+	val, ok := opts.Settings[key]
+	if !ok {
+		return -1
+	}
+	data := []byte(val)
 	if uint32(len(data)) > outCap || !m.Memory().Write(outPtr, data) {
 		return -5
 	}

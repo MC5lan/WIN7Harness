@@ -72,6 +72,9 @@ type PluginConfig struct {
 	// ConsentedPermissions 是用户在安装/启用时确认过的权限快照。
 	// 升级若申请更多权限，必须显式确认后才能继续。旧配置为空表示未知。
 	ConsentedPermissions []string `json:"consented_permissions,omitempty"`
+	// SettingsEnc 是插件声明式设置的值，整体加密存储（secret 与非 secret 一视同仁）。
+	// 键必须在插件清单 settings 里声明；运行时用 PluginSetting 解密读取。
+	SettingsEnc map[string]string `json:"settings_enc,omitempty"`
 }
 
 // PluginIndexKey 是私有插件索引的受信任公钥。
@@ -292,6 +295,8 @@ type Config struct {
 	PluginIndexURL string `json:"plugin_index_url,omitempty"`
 	// PluginIndexKeys 是私有索引的受信任公钥；key_id=official 的项会被忽略。
 	PluginIndexKeys []PluginIndexKey `json:"plugin_index_keys,omitempty"`
+	// PluginServices 记录每类服务选中的插件 ID，如 audio.transcribe -> asr-cloud。
+	PluginServices map[string]string `json:"plugin_services,omitempty"`
 
 	// PermMode 权限模式：ask（默认，写操作询问）/ auto（自动）/ plan（只读）。
 	PermMode string `json:"perm_mode,omitempty"`
