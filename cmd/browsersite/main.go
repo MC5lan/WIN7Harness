@@ -346,6 +346,9 @@ func handleDownload(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return
 		}
+		if flusher, ok := w.(http.Flusher); ok {
+			flusher.Flush()
+		}
 		remaining -= int64(written)
 	}
 }

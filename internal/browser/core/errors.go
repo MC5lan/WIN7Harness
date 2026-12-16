@@ -47,6 +47,10 @@ const (
 	CodePathNotAllowed Code = "path_not_allowed"
 	// CodeReadOnly：只读模式拒绝本地文件操作（SPEC-042）。
 	CodeReadOnly Code = "read_only"
+	// CodeDownloadFailed：下载被浏览器取消或下载流程失败（SPEC-044）。
+	CodeDownloadFailed Code = "download_failed"
+	// CodeValidationFailed：已完成下载的最终文件、字节数或稳定性校验失败（SPEC-044）。
+	CodeValidationFailed Code = "validation_failed"
 )
 
 // PwError 是浏览器内核的统一错误载体。
@@ -258,6 +262,34 @@ func NewReadOnly(op, action string) *PwError {
 		Op:    op,
 		Cause: errors.New(cause),
 		Hint:  "改用 interactive 模式，或选择允许的动作",
+	}
+}
+
+// NewDownloadFailed 构造下载失败/取消错误（SPEC-044）。
+func NewDownloadFailed(op, target, reason string) *PwError {
+	if strings.TrimSpace(reason) == "" {
+		reason = "下载未完成或已被浏览器取消"
+	}
+	return &PwError{
+		Kind:     CodeDownloadFailed,
+		Op:       op,
+		Selector: target,
+		Cause:    errors.New(reason),
+		Hint:     "检查下载是否被页面/浏览器取消，并确认目标目录可写",
+	}
+}
+
+// NewValidationFailed 构造下载产物校验失败错误（SPEC-044）。
+func NewValidationFailed(op, target, reason string) *PwError {
+	if strings.TrimSpace(reason) == "" {
+		reason = "下载产物校验失败"
+	}
+	return &PwError{
+		Kind:     CodeValidationFailed,
+		Op:       op,
+		Selector: target,
+		Cause:    errors.New(reason),
+		Hint:     "确认下载事件状态、最终文件已落稳且实际字节数符合预期",
 	}
 }
 
