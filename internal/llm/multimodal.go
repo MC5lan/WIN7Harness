@@ -127,14 +127,14 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 
 // MarshalJSON 让带图的消息序列化成 content 数组，不带图的仍然输出字符串。
 // 这样老服务端/纯文本模型看到的请求体与 v1.7 完全一致，不会因为多模态改动而回归。
+//
+// Reasoning 在这里保留，因为同一个类型也用于本地持久化（会话文件、turn journal、
+// 导出）。发给模型前由 wireMessages 显式剥掉：DeepSeek 等推理模型会把历史思考当成
+// “自己还要继续想”的信号，长任务里可能每轮重新生成几万字思考、正文为空。
 func (m Message) MarshalJSON() ([]byte, error) {
 	w := wireMessage{
-		Role: m.Role,
-		// 不把上一轮的 reasoning_content 再发回模型：
-		// DeepSeek 等推理模型会把它当成“自己还要继续想”的信号，长任务里可能
-		// 每轮重新生成几万字思考、正文为空，上下文越滚越大。Reasoning 只留在
-		// 本地 UI/会话展示，不进入请求体，也不进上下文预算。
-		Reasoning:  "",
+		Role:       m.Role,
+		Reasoning:  m.Reasoning,
 		Name:       m.Name,
 		ToolCalls:  m.ToolCalls,
 		ToolCallID: m.ToolCallID,

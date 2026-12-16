@@ -299,8 +299,10 @@ type chatChunk struct {
 			ToolCalls        []toolCallDelta `json:"tool_calls"`
 		} `json:"delta"`
 		Message struct {
-			Content   string          `json:"content"`
-			ToolCalls []toolCallDelta `json:"tool_calls"`
+			Content          string          `json:"content"`
+			ReasoningContent string          `json:"reasoning_content"`
+			Reasoning        string          `json:"reasoning"`
+			ToolCalls        []toolCallDelta `json:"tool_calls"`
 		} `json:"message"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
@@ -714,6 +716,17 @@ func sanitize(msgs []Message) []Message {
 	return out
 }
 
+// wireMessages 返回真正发给模型的消息：清理非法结构，并剥掉本地保存的
+// reasoning_content。Reasoning 只用于 UI/会话展示，回灌会让推理模型把
+// 历史思考当成“还要继续想”的信号（见 Message.MarshalJSON）。
+func wireMessages(msgs []Message) []Message {
+	out := sanitize(msgs)
+	for i := range out {
+		out[i].Reasoning = ""
+	}
+	return out
+}
+
 const (
 	maxContentBytes  = 8 << 20 // 单次回复正文上限 8MB
 	maxToolArgsBytes = 1 << 20 // 单个工具调用参数上限 1MB
@@ -859,16 +872,23 @@ func (c *Client) readSSETraced(ctx context.Context, cancelStream context.CancelF
 				}
 			}
 			d := choice.Delta
-			if d.ReasoningContent != "" {
-				reasoningBuf.WriteString(d.ReasoningContent)
-				if h.OnReasoning != nil {
-					h.OnReasoning(d.ReasoningContent)
-				}
+			// 思考的字段名各家不同（reasoning_content / reasoning），
+			// 且有的端点放在 delta、有的只在 message 里给一次。
+			// 与正文/工具调用一样做回退，避免静默丢弃。
+			reasoningText := d.ReasoningContent
+			if reasoningText == "" {
+				reasoningText = d.Reasoning
 			}
-			if d.Reasoning != "" {
-				reasoningBuf.WriteString(d.Reasoning)
+			if reasoningText == "" {
+				reasoningText = choice.Message.ReasoningContent
+			}
+			if reasoningText == "" {
+				reasoningText = choice.Message.Reasoning
+			}
+			if reasoningText != "" {
+				reasoningBuf.WriteString(reasoningText)
 				if h.OnReasoning != nil {
-					h.OnReasoning(d.Reasoning)
+					h.OnReasoning(reasoningText)
 				}
 			}
 			content := d.Content
@@ -997,6 +1017,7 @@ func (c *Client) readWhole(resp *http.Response, h Handlers) (Usage, string, bool
 			Message struct {
 				Content          string          `json:"content"`
 				ReasoningContent string          `json:"reasoning_content"`
+				Reasoning        string          `json:"reasoning"`
 				ToolCalls        []toolCallDelta `json:"tool_calls"`
 			} `json:"message"`
 		} `json:"choices"`
@@ -1013,8 +1034,12 @@ func (c *Client) readWhole(resp *http.Response, h Handlers) (Usage, string, bool
 		return usage, "", false, errors.New("响应中没有 choices")
 	}
 	m := out.Choices[0].Message
-	if m.ReasoningContent != "" && h.OnReasoning != nil {
-		h.OnReasoning(m.ReasoningContent)
+	reasoning := m.ReasoningContent
+	if reasoning == "" {
+		reasoning = m.Reasoning
+	}
+	if reasoning != "" && h.OnReasoning != nil {
+		h.OnReasoning(reasoning)
 	}
 	if m.Content != "" && h.OnContent != nil {
 		h.OnContent(m.Content)

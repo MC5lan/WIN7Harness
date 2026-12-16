@@ -100,7 +100,6 @@ func DefaultConfig() *Config {
 		ShowThinking: true,
 		// 8 千字符约等于 2 千 token，够放结论与关键证据，又不至于挤掉主对话的上下文
 		SubTaskMaxChars: 8000,
-		ReasoningOn:     false,
 		Browser: BrowserConfig{
 			Engine:                 "auto",
 			Mode:                   "readonly",

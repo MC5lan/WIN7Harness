@@ -3,6 +3,7 @@
 package webchat
 
 import (
+	"strings"
 	"testing"
 
 	"win7harness/internal/core"
@@ -63,6 +64,35 @@ func TestSessionStoreMultimodalRoundTrip(t *testing.T) {
 	}
 	if len(got.Messages) != 2 || got.Messages[0].Content != "这张图是什么" || !got.Messages[0].HasImages() {
 		t.Fatalf("带图消息未完整还原：%+v", got.Messages)
+	}
+}
+
+// 思考内容要能随会话落盘并读回：UI 重开会话、/export 都依赖它。
+func TestSessionStoreReasoningRoundTrip(t *testing.T) {
+	store := &sessionStore{dir: t.TempDir()}
+	rec := &sessionRecord{
+		ID:    "web-20261216-120000.000",
+		Title: "思考往返",
+		Messages: []llm.Message{
+			{Role: "user", Content: "为什么"},
+			{Role: "assistant", Content: "因为", Reasoning: "先分析，再回答"},
+		},
+	}
+	if err := store.save(rec); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.load(rec.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Messages[1].Reasoning != "先分析，再回答" {
+		t.Fatalf("reasoning 未随会话保存：%+v", got.Messages[1])
+	}
+	if hist := historyView(got.Messages); len(hist) != 2 || hist[1]["reasoning"] != "先分析，再回答" {
+		t.Fatalf("historyView 未恢复 reasoning：%+v", hist)
+	}
+	if md := sessionMarkdown(got); !strings.Contains(md, "先分析，再回答") {
+		t.Fatalf("磁盘导出丢了思考过程：%s", md)
 	}
 }
 

@@ -37,7 +37,6 @@ type settingsForm struct {
 	ShowInspector   bool   `json:"show_inspector"`
 	CostBoard       bool   `json:"cost_board"`
 	LowMemory       bool   `json:"low_memory"`
-	ReasoningOn     bool   `json:"reasoning_on"`
 	ReasoningEffort string `json:"reasoning_effort"`
 	NoFoldTools     bool   `json:"no_fold_tools"`
 	DiffPreview     string `json:"diff_preview"`
@@ -214,7 +213,6 @@ func (b *Backend) applySettingsNow(f settingsForm) (map[string]interface{}, erro
 	cfg.ShowInsp = f.ShowInspector
 	cfg.CostBoard = f.CostBoard
 	cfg.LowMemory = f.LowMemory
-	cfg.ReasoningOn = f.ReasoningOn
 	cfg.ReasoningEffort = choose(f.ReasoningEffort, []string{"auto", "low", "medium", "high"}, "auto")
 	cfg.NoFoldTools = f.NoFoldTools
 	cfg.DiffPreview = choose(f.DiffPreview, []string{"off", "large", "always"}, "large")
@@ -327,7 +325,7 @@ func engineConfigSignature(cfg *core.Config, p core.Provider) string {
 	return strings.Join([]string{
 		p.ID, p.BaseURL, p.APIKey, boolStr(p.NoAuth),
 		cfg.Model, cfg.WorkDir, cfg.ToolProfile, cfg.PromptCache,
-		cfg.SystemPrompt, cfg.ReasoningEffort, boolStr(cfg.ReasoningOn),
+		cfg.SystemPrompt, cfg.ReasoningEffort,
 		boolStr(cfg.LowMemory), cfg.PermMode, boolStr(cfg.AutoApprove),
 		cfg.SandboxMode, strings.Join(cfg.PermRules, ";"), strings.Join(cfg.PermDirs, ";"),
 		strings.Join(cfg.TrustedUNC, ";"),
@@ -390,7 +388,6 @@ func (b *Backend) settingsView() map[string]interface{} {
 		"show_inspector":   cfg.ShowInsp,
 		"cost_board":       cfg.CostBoard,
 		"low_memory":       cfg.LowMemory,
-		"reasoning_on":     cfg.ReasoningOn,
 		"reasoning_effort": cfg.ReasoningEffort,
 		"no_fold_tools":    cfg.NoFoldTools,
 		"diff_preview":     cfg.DiffPreview,

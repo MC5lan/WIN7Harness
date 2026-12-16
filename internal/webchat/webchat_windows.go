@@ -244,7 +244,9 @@ func (rt *sessionRuntime) recordEvent(ev agent.Event) {
 	case "status":
 		rt.liveStatus = ev.Text
 	case "tool_start":
-		// 前导正文与思考已由引擎 appendAssistant 写入 History()，清空本轮在途缓冲。
+		// 不变量：引擎派发 tool_start 前已把 assistant（含 reasoning）写入 History()，
+		// 这里只清在途缓冲，避免实时快照与 History 重复。改动事件顺序必须同步调整，
+		// 回归见 TestToolStartClearsLiveReasoningButHistoryKeepsIt。
 		rt.liveContent.Reset()
 		rt.liveReasoning.Reset()
 	case "turn_end":

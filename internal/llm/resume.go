@@ -175,7 +175,7 @@ func (c *Client) chatOnce(ctx context.Context, msgs []Message, tools []ToolDef,
 	if len(msgs) == 0 {
 		return Usage{}, "", false, errors.New("消息为空")
 	}
-	wireMsgs := sanitize(msgs)
+	wireMsgs := wireMessages(msgs)
 	if c.systemMerged() {
 		// 端点已确认只接受单条 system 消息：直接合并，省掉一次必然 400 的请求。
 		wireMsgs, _ = mergeSystemMessages(wireMsgs)
@@ -213,7 +213,7 @@ func (c *Client) chatOnce(ctx context.Context, msgs []Message, tools []ToolDef,
 		// "system message must be at the beginning"）。把稳定段/动态段
 		// 合并成一条后重发一次；成功后记住，后续请求直接合并。
 		if merged, changed := mergeSystemMessages(msgs); changed {
-			wireMsgs = sanitize(merged)
+			wireMsgs = wireMessages(merged)
 			c.markPromptCache(wireMsgs)
 			req.Messages = wireMsgs
 			if retryBody, mErr := json.Marshal(req); mErr == nil {

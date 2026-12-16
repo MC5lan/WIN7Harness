@@ -1243,6 +1243,8 @@
 
   /* 思考过程：折叠为一行摘要 */
   .reasoning { margin: 0 0 var(--sp-3); }
+  /* 「显示思考过程」关闭：实时与历史思考块统一隐藏，数据仍保留。 */
+  .hide-thinking .reasoning { display: none; }
   .reasoning > summary {
     list-style: none;
     display: inline-flex;
