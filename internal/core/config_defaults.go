@@ -40,6 +40,7 @@ func (c *Config) Clone() *Config {
 	cp.Plugins = append([]PluginConfig(nil), c.Plugins...)
 	cp.PluginIndexKeys = append([]PluginIndexKey(nil), c.PluginIndexKeys...)
 	cp.Browser.AllowedHosts = append([]string(nil), c.Browser.AllowedHosts...)
+	cp.Browser.AllowedLocalPaths = append([]string(nil), c.Browser.AllowedLocalPaths...)
 	cp.MCPServers = make([]MCPServer, len(c.MCPServers))
 	for i, m := range c.MCPServers {
 		m.Args = append([]string(nil), m.Args...)

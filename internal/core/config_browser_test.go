@@ -3,6 +3,8 @@ package core
 import (
 	"encoding/json"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -72,6 +74,55 @@ func TestBrowserConfigDefaultsCloneAndNormalize(t *testing.T) {
 	}
 	if !strings.HasSuffix(BrowserProfileDir(), "browser-profile") {
 		t.Fatalf("BrowserProfileDir=%q", BrowserProfileDir())
+	}
+}
+
+func TestBrowserAllowedLocalPathsDefaultNormalizeCloneRoundTrip(t *testing.T) {
+	def := DefaultConfig()
+	if len(def.Browser.AllowedLocalPaths) != 0 {
+		t.Fatalf("默认 AllowedLocalPaths 应为空，实际 %v", def.Browser.AllowedLocalPaths)
+	}
+
+	cfg := DefaultConfig()
+	sep := string(filepath.Separator)
+	cfg.Browser.AllowedLocalPaths = []string{
+		"  " + filepath.Join("custom", "..", "artifacts") + sep + "." + "  ",
+		"",
+		"   ",
+		filepath.Join("artifacts") + sep,
+		filepath.Join("CaseDir") + sep + "child" + sep + "..",
+		filepath.Join("casedir") + sep + "CHILD" + sep + "..",
+	}
+	cfg.Normalize()
+
+	want := []string{"artifacts", "CaseDir"}
+	if runtime.GOOS != "windows" {
+		want = append(want, "casedir")
+	}
+	if !reflect.DeepEqual(cfg.Browser.AllowedLocalPaths, want) {
+		t.Fatalf("Normalize AllowedLocalPaths=%v，期望 %v", cfg.Browser.AllowedLocalPaths, want)
+	}
+
+	cp := cfg.Clone()
+	if len(cp.Browser.AllowedLocalPaths) == 0 {
+		t.Fatal("Clone() 丢失 Browser.AllowedLocalPaths")
+	}
+	cp.Browser.AllowedLocalPaths[0] = "mutated"
+	if !reflect.DeepEqual(cfg.Browser.AllowedLocalPaths, want) {
+		t.Fatalf("Clone() 未深拷贝 Browser.AllowedLocalPaths：原值变为 %v", cfg.Browser.AllowedLocalPaths)
+	}
+
+	raw, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded Config
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	decoded.Normalize()
+	if !reflect.DeepEqual(decoded.Browser.AllowedLocalPaths, want) {
+		t.Fatalf("JSON roundtrip AllowedLocalPaths=%v，期望 %v", decoded.Browser.AllowedLocalPaths, want)
 	}
 }
 

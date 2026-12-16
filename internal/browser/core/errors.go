@@ -43,6 +43,10 @@ const (
 	CodeCanceled Code = "canceled"
 	// CodeNavigation：导航失败（DNS、连接重置、协议错误），对应 SPEC-025 AC-5。
 	CodeNavigation Code = "navigation_failed"
+	// CodePathNotAllowed：本地文件路径不在允许的目录范围内（SPEC-042）。
+	CodePathNotAllowed Code = "path_not_allowed"
+	// CodeReadOnly：只读模式拒绝本地文件操作（SPEC-042）。
+	CodeReadOnly Code = "read_only"
 )
 
 // PwError 是浏览器内核的统一错误载体。
@@ -227,6 +231,33 @@ func NewNavigation(op, target string, cause error) *PwError {
 		Selector: target,
 		Cause:    cause,
 		Hint:     "检查 URL、代理与网络连通性；404/500 属于正常响应，不报此错",
+	}
+}
+
+// NewPathNotAllowed 构造本地路径越界错误（SPEC-042）。
+func NewPathNotAllowed(op, reason string) *PwError {
+	if reason == "" {
+		reason = "本地文件路径不在允许范围内"
+	}
+	return &PwError{
+		Kind:  CodePathNotAllowed,
+		Op:    op,
+		Cause: errors.New(reason),
+		Hint:  "仅允许 DownloadsDir() 或配置白名单目录内的本地文件",
+	}
+}
+
+// NewReadOnly 构造只读模式拒绝本地文件操作的错误（SPEC-042）。
+func NewReadOnly(op, action string) *PwError {
+	cause := "只读模式拒绝本地文件操作"
+	if action != "" {
+		cause = fmt.Sprintf("只读模式拒绝本地文件操作：%s", action)
+	}
+	return &PwError{
+		Kind:  CodeReadOnly,
+		Op:    op,
+		Cause: errors.New(cause),
+		Hint:  "改用 interactive 模式，或选择允许的动作",
 	}
 }
 
