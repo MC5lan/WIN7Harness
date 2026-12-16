@@ -410,21 +410,6 @@ func coreEngineOptions(cfg core.BrowserConfig) pwcore.EngineOptions {
 		}
 		localPaths = append(localPaths, p)
 	}
-	localPaths := make([]string, 0, 1+len(cfg.AllowedLocalPaths))
-	localPaths = append(localPaths, DownloadsDir())
-	dataDir := core.LocalDataDir()
-	for _, raw := range cfg.AllowedLocalPaths {
-		p := strings.TrimSpace(raw)
-		if p == "" {
-			continue
-		}
-		if filepath.IsAbs(p) {
-			p = filepath.Clean(p)
-		} else {
-			p = filepath.Join(dataDir, p)
-		}
-		localPaths = append(localPaths, p)
-	}
 	return pwcore.EngineOptions{
 		Name:                   cfg.Engine,
 		Capabilities:           caps,
