@@ -102,7 +102,14 @@ func (p *LocalPathPolicy) canonicalize(rawPath string) (string, error) {
 		return "", errors.New("没有主白名单目录")
 	}
 	if filepath.IsAbs(rawPath) {
-		root, rest, ok := p.matchAbsoluteRoot(rawPath)
+		// 根目录已被解析成长名/真实路径；输入可能仍是 8.3 短名（如 MC5L~1）
+		// 或含链接。先按同一规则规范化已存在前缀，再做前缀匹配，避免同一
+		// 目录因写法不同被误判为白名单外。
+		abs, err := resolveExistingPrefix(rawPath)
+		if err != nil {
+			return "", err
+		}
+		root, rest, ok := p.matchAbsoluteRoot(abs)
 		if !ok {
 			return "", errLocalPathOutside
 		}
@@ -137,13 +144,21 @@ func canonicalRoot(rawRoot string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	cur := filepath.Clean(abs)
-	// 正常环境优先由标准库完整解析祖先与根自身的链接。
+	return resolveExistingPrefix(abs)
+}
+
+// resolveExistingPrefix 把路径的已存在前缀解析为真实长路径，再拼回尚不存在的尾段。
+//
+// Windows 下同一目录可能有 8.3 短名、不同大小写与链接等多种写法；白名单比较
+// 必须在统一写法上进行，否则合法的本地文件会被误拒。
+func resolveExistingPrefix(path string) (string, error) {
+	cur := filepath.Clean(path)
+	// 正常环境优先由标准库完整解析祖先与路径自身的链接。
 	if resolved, err := filepath.EvalSymlinks(cur); err == nil {
 		return filepath.Clean(resolved), nil
 	}
 	// 末级尚不存在时从完整路径向上找到最近存在的祖先，避免逐级打开受 ACL
-	// 限制的祖先目录；找到后对祖先解析链接，再把缺失尾段拼回规范根路径。
+	// 限制的祖先目录；找到后对祖先解析链接，再把缺失尾段拼回规范路径。
 	existing := cur
 	var missing []string
 	for {

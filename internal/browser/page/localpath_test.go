@@ -54,7 +54,13 @@ func canonicalLocalTestPath(t *testing.T, path string) string {
 	if err != nil {
 		t.Fatalf("Abs(%q): %v", path, err)
 	}
-	return filepath.Clean(abs)
+	// 与策略实现使用同一套规范化：Windows 下短名（MC5L~1）、链接与大小写
+	// 都会影响字符串比较，测试期望不能只做 Abs+Clean。
+	resolved, err := resolveExistingPrefix(abs)
+	if err != nil {
+		t.Fatalf("resolveExistingPrefix(%q): %v", abs, err)
+	}
+	return resolved
 }
 
 func sameLocalTestPath(a, b string) bool {
