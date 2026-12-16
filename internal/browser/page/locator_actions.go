@@ -11,6 +11,10 @@ import (
 	"win7harness/internal/browser/locator"
 )
 
+// actionabilityGraceTimeout 是共享预算耗尽、尚未完成任何 actionability
+// 采样时补做一次归因采样的上限；它只读页面状态，不会执行动作。
+const actionabilityGraceTimeout = 250 * time.Millisecond
+
 // perform 实现 SPEC-022 的两段等待与 SPEC-037 的句柄生命周期：
 //  1. 等选择器出现（LocatorTimeout）；
 //  2. 捕获固定归属句柄，等 actionability 满足（ActionTimeout），并在副作用
@@ -367,6 +371,13 @@ func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptio
 			if ctx.Err() == nil && lastFail != nil {
 				return lastFail
 			}
+			// 共享预算可能被定位/句柄捕获耗尽，导致一次 actionability 采样都没做；
+			// 此时补一次只读归因，避免把“不可见/被遮挡”误报成裸 timeout。
+			if ctx.Err() == nil && lastFail == nil {
+				if classified := l.classifyActionabilityOnce(ctx, route.handle, req, op); classified != nil {
+					return classified
+				}
+			}
 			return be
 		}
 		m, ferr := route.handle.inspect(workCtx, op)
@@ -526,6 +537,28 @@ func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptio
 			return core.NewCanceled(op, l.raw, err)
 		}
 	}
+}
+
+// classifyActionabilityOnce 在共享预算耗尽时补做一次 actionability 采样，
+// 仅用于把裸 timeout 归因为具体条件失败（如 not_visible）。
+//
+// 单次采样无法证明“不稳定”，因此 stable 条件不参与归因；任何错误都返回 nil，
+// 由调用方继续返回原 timeout。
+func (l *Locator) classifyActionabilityOnce(ctx context.Context, h *ElementHandle, req locator.Requirement, op string) error {
+	if l == nil || h == nil {
+		return nil
+	}
+	graceCtx, cancel := context.WithTimeout(ctx, actionabilityGraceTimeout)
+	defer cancel()
+	m, err := h.inspect(graceCtx, op)
+	if err != nil {
+		return nil
+	}
+	ok, reason, detail := locator.Check(locator.StateFromMatch(m), req)
+	if ok || reason == locator.CondStable {
+		return nil
+	}
+	return actionabilityError(op, l.raw, reason, detail)
 }
 
 // clampSleep 把轮询间隔夹到剩余预算内，避免"最后一睡"越过总 deadline。

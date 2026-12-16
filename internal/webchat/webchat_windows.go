@@ -428,6 +428,8 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("pluginSettingsSave", b.pluginSettingsSave)
 	_ = b.w.Bind("pluginServiceSet", b.pluginServiceSet)
 	_ = b.w.Bind("pluginServiceTest", b.pluginServiceTest)
+	_ = b.w.Bind("voiceEngine", b.voiceEngine)
+	_ = b.w.Bind("transcribeAudio", b.transcribeAudio)
 	_ = b.w.Bind("automation", b.automation)
 	_ = b.w.Bind("addSchedule", b.addSchedule)
 	_ = b.w.Bind("addWatch", b.addWatch)

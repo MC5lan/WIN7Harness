@@ -4322,3 +4322,9 @@
   .snap-sub { font-size: var(--fs-micro); color: var(--text-tertiary); margin-top: 2px; }
   .is-disabled { opacity: 0.58; }
 }
+
+/* 语音输入：录音中状态 */
+.voicebtn.recording{color:var(--accent);background:var(--accent-soft)}
+.voicebtn.recording .ico{animation:voicePulse 1.2s ease-in-out infinite}
+@keyframes voicePulse{0%,100%{opacity:1}50%{opacity:.45}}
+

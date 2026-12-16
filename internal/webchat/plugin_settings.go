@@ -2,6 +2,7 @@ package webchat
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -179,6 +180,49 @@ func (b *Backend) pluginServiceSet(service, id string) (map[string]interface{}, 
 
 // pluginServiceTest 用一段短静音 WAV 调一次服务，验证插件能启动并响应。
 func (b *Backend) pluginServiceTest(service string) (string, error) {
+	return b.callService(service, silentWAV(500), "zh")
+}
+
+// voiceEngine 返回当前语音引擎，供输入框判断是否可用。
+func (b *Backend) voiceEngine() map[string]interface{} {
+	out := map[string]interface{}{"id": "", "name": "", "enabled": false}
+	if b.cfg == nil {
+		return out
+	}
+	b.pluginMu.RLock()
+	defer b.pluginMu.RUnlock()
+	id := b.cfg.PluginServices[plugin.AudioTranscribe.Name]
+	rec, ok := plugin.Find(b.cfg, id)
+	if !ok {
+		return out
+	}
+	out["id"], out["enabled"] = rec.ID, rec.Enabled
+	if m, err := plugin.ManifestFor(rec); err == nil {
+		out["name"] = m.Name
+	}
+	return out
+}
+
+// transcribeAudio 接收前端录制的 WAV（base64），交给选定的服务插件转写。
+func (b *Backend) transcribeAudio(b64 string) (string, error) {
+	data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(b64))
+	if err != nil {
+		return "", errors.New("音频数据不是合法 base64")
+	}
+	if len(data) < 44 || len(data) > maxVoiceBytes {
+		return "", fmt.Errorf("音频大小不合法（%d 字节）", len(data))
+	}
+	if string(data[0:4]) != "RIFF" || string(data[8:12]) != "WAVE" {
+		return "", errors.New("不是 WAV 音频")
+	}
+	return b.callService(plugin.AudioTranscribe.Name, data, "zh")
+}
+
+// maxVoiceBytes 是前端录音的上限（约 2 分钟 16 kHz 单声道 16 位）。
+const maxVoiceBytes = 8 << 20
+
+// callService 启动选定的服务插件，写临时音频并调用约定工具。
+func (b *Backend) callService(service string, audio []byte, language string) (string, error) {
 	spec, ok := plugin.LookupService(service)
 	if !ok {
 		return "", fmt.Errorf("未知服务：%s", service)
@@ -206,16 +250,16 @@ func (b *Backend) pluginServiceTest(service string) (string, error) {
 	}
 	defer client.Close()
 
-	audio, err := writeProbeWAV(b.workDir)
+	audioPath, err := writeProbeAudio(b.workDir, audio)
 	if err != nil {
 		return "", err
 	}
-	defer os.Remove(audio)
+	defer os.Remove(audioPath)
 
 	ctx, cancel := context.WithTimeout(context.Background(), spec.Timeout)
 	defer cancel()
 	out, err := client.CallToolContext(ctx, spec.Tool, map[string]interface{}{
-		"audio_path": audio, "language": "zh", "format": "wav", "sample_rate": 16000,
+		"audio_path": audioPath, "language": language, "format": "wav", "sample_rate": 16000,
 	})
 	if err != nil {
 		return "", err
@@ -223,9 +267,9 @@ func (b *Backend) pluginServiceTest(service string) (string, error) {
 	return out, nil
 }
 
-// writeProbeWAV 在插件可读目录写一段 0.5 秒静音 WAV，返回路径。
+// writeProbeAudio 在插件可读目录写临时音频，返回路径。
 // WASM 插件的读能力限制在工作区内，因此优先用工作区。
-func writeProbeWAV(workDir string) (string, error) {
+func writeProbeAudio(workDir string, data []byte) (string, error) {
 	dir := strings.TrimSpace(workDir)
 	if dir == "" {
 		dir = os.TempDir()
@@ -235,7 +279,7 @@ func writeProbeWAV(workDir string) (string, error) {
 		return "", err
 	}
 	path := filepath.Join(dir, fmt.Sprintf("probe-%d.wav", time.Now().UnixNano()))
-	if err := os.WriteFile(path, silentWAV(500), 0o600); err != nil {
+	if err := os.WriteFile(path, data, 0o600); err != nil {
 		return "", err
 	}
 	return path, nil

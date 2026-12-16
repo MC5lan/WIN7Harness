@@ -3297,6 +3297,103 @@ async function pluginSettingsSubmit(id){
  try{await window.pluginSettingsSave(id,values);setMsgTo('pluginSettingsMsg','已保存，插件将重连','ok');await renderExtensions()}
  catch(e){setMsgTo('pluginSettingsMsg','保存失败：'+e,'bad')}
 }
+// ── 语音输入：WebView2 采集 → 16 kHz 单声道 WAV → 服务插件转写 ──
+let voiceStream=null, voiceCtx=null, voiceNode=null, voiceChunks=[], voiceLimitTimer=null;
+function voiceSupported(){return !!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&(window.AudioContext||window.webkitAudioContext))}
+function voiceMsg(text,kind){
+ const el=$('voiceMsg');if(!el)return;
+ el.textContent=text||'';
+ el.classList.toggle('txt-bad',kind==='bad');
+}
+async function toggleVoiceInput(){
+ if(voiceStream){await stopVoiceInput(true);return}
+ if(!voiceSupported()){voiceMsg('当前环境不支持麦克风','bad');return}
+ let eng={};try{eng=await window.voiceEngine()||{}}catch(_){}
+ if(!eng.id){openToolSheet('extensions');setMsgTo('pluginServiceMsg','请先安装语音插件并设为引擎','bad');return}
+ try{
+  voiceStream=await navigator.mediaDevices.getUserMedia({audio:true});
+  const AC=window.AudioContext||window.webkitAudioContext;
+  voiceCtx=new AC();
+  const src=voiceCtx.createMediaStreamSource(voiceStream);
+  const node=voiceCtx.createScriptProcessor(4096,1,1);
+  voiceChunks=[];
+  node.onaudioprocess=e=>{voiceChunks.push(new Float32Array(e.inputBuffer.getChannelData(0)))};
+  src.connect(node);node.connect(voiceCtx.destination);
+  voiceNode=node;
+  $('micBtn').classList.add('recording');
+  $('micBtn').title='停止并转写';
+  voiceMsg('录音中，点击停止…最长 2 分钟');
+  voiceLimitTimer=setTimeout(()=>stopVoiceInput(true),120000);
+ }catch(e){releaseVoice();$('micBtn').classList.remove('recording');voiceMsg('麦克风不可用：'+e,'bad')}
+}
+function releaseVoice(){
+ if(voiceLimitTimer){clearTimeout(voiceLimitTimer);voiceLimitTimer=null}
+ if(voiceNode){try{voiceNode.disconnect()}catch(_){} voiceNode=null}
+ if(voiceCtx){try{voiceCtx.close()}catch(_){} voiceCtx=null}
+ if(voiceStream){voiceStream.getTracks().forEach(x=>x.stop());voiceStream=null}
+}
+async function stopVoiceInput(transcribe){
+ const chunks=voiceChunks, rate=voiceCtx?voiceCtx.sampleRate:44100;
+ releaseVoice();
+ const btn=$('micBtn');if(btn){btn.classList.remove('recording');btn.title='语音输入（点击开始/停止）'}
+ if(!transcribe||!chunks.length){voiceMsg('');return}
+ if(btn)btn.disabled=true;
+ voiceMsg('正在转写…');
+ try{
+  const pcm=mergeVoiceChunks(chunks);
+  const wav=encodeVoiceWAV(downsamplePCM(pcm,rate,16000),16000);
+  const text=await window.transcribeAudio(bytesToBase64(wav));
+  insertTranscription(text);
+  voiceMsg('');
+ }catch(e){voiceMsg('转写失败：'+e,'bad')}
+ finally{if(btn)btn.disabled=false}
+}
+function mergeVoiceChunks(chunks){
+ let n=0;for(const c of chunks)n+=c.length;
+ const out=new Float32Array(n);let o=0;
+ for(const c of chunks){out.set(c,o);o+=c.length}
+ return out;
+}
+function downsamplePCM(data,from,to){
+ if(from===to)return data;
+ const ratio=from/to, outLen=Math.floor(data.length/ratio), out=new Float32Array(outLen);
+ for(let i=0;i<outLen;i++){
+  const pos=i*ratio, idx=Math.floor(pos), frac=pos-idx;
+  const a=data[idx]||0, b=idx+1<data.length?data[idx+1]:a;
+  out[i]=a+(b-a)*frac;
+ }
+ return out;
+}
+function encodeVoiceWAV(samples,rate){
+ const buf=new ArrayBuffer(44+samples.length*2), v=new DataView(buf);
+ const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+ w(0,'RIFF');v.setUint32(4,36+samples.length*2,true);w(8,'WAVE');w(12,'fmt ');
+ v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+ v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+ w(36,'data');v.setUint32(40,samples.length*2,true);
+ for(let i=0,o=44;i<samples.length;i++,o+=2){
+  const s=Math.max(-1,Math.min(1,samples[i]));
+  v.setInt16(o,s<0?s*0x8000:s*0x7FFF,true);
+ }
+ return new Uint8Array(buf);
+}
+function bytesToBase64(bytes){
+ let bin='';const step=0x8000;
+ for(let i=0;i<bytes.length;i+=step)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+step));
+ return btoa(bin);
+}
+function insertTranscription(text){
+ const t=String(text||'').trim();if(!t)return;
+ const el=$('input');if(!el)return;
+ const start=el.selectionStart??el.value.length, end=el.selectionEnd??start;
+ const before=el.value.slice(0,start), after=el.value.slice(end);
+ const insert=(before&&!/\s$/.test(before)?' ':'')+t+(after&&!/^\s/.test(after)?' ':'');
+ el.value=before+insert+after;
+ const pos=start+insert.length;
+ try{el.setSelectionRange(pos,pos)}catch(_){}
+ el.dispatchEvent(new Event('input',{bubbles:true}));
+ el.focus();
+}
 async function pluginPreviewForm(){
  const el=$('pluginZipPath');const p=el?el.value.trim():'';
  if(!p){setMsgTo('pluginMsg','请填写 ZIP 路径','bad');return}
