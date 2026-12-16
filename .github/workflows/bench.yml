@@ -1,0 +1,69 @@
+name: bench
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 每周一 02:00（北京时间）跑一次；需要仓库配置 BENCH_BASE_URL / BENCH_API_KEY。
+    - cron: "0 18 * * 0"
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    name: agent bench (22 tasks)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.20.14"
+          cache: true
+
+      - name: 校验 bench 基线结构与任务集
+        # 不需要模型凭据：至少保证公开基线没有和 22 个任务集脱节。
+        shell: pwsh
+        run: go run ./cmd/bench -check-baseline -baseline docs/bench-baseline-v1.0.0-win7.json
+
+      - name: 检查 bench 凭据
+        id: creds
+        shell: pwsh
+        env:
+          BENCH_BASE_URL: ${{ secrets.BENCH_BASE_URL }}
+          BENCH_API_KEY: ${{ secrets.BENCH_API_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:BENCH_BASE_URL) -or [string]::IsNullOrWhiteSpace($env:BENCH_API_KEY)) {
+            Write-Host "::warning title=bench skipped::BENCH_BASE_URL / BENCH_API_KEY 未配置，本轮没有真实模型成绩"
+            Add-Content -Path $env:GITHUB_OUTPUT -Value "run=false" -Encoding utf8
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Value "### bench 未运行"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Value "未配置 BENCH_BASE_URL / BENCH_API_KEY，本轮只校验了基线结构，没有真实模型成绩。"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Value ""
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Value "- 基线文件：docs/bench-baseline-v1.0.0-win7.json"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Value "- 最近一次真实运行：1.0.0，22/22，deepseek-flash，244.3s（2026-12-16，本机 Windows）"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Value "- 刷新方法见 docs/release-process.md 的 bench 小节"
+          } else {
+            Add-Content -Path $env:GITHUB_OUTPUT -Value "run=true" -Encoding utf8
+          }
+
+      - name: 跑 bench 并对照基线
+        if: steps.creds.outputs.run == 'true'
+        shell: pwsh
+        env:
+          BENCH_BASE_URL: ${{ secrets.BENCH_BASE_URL }}
+          BENCH_API_KEY: ${{ secrets.BENCH_API_KEY }}
+          BENCH_MODEL: ${{ vars.BENCH_MODEL || 'deepseek-flash' }}
+        run: |
+          go run ./cmd/bench `
+            -base-url $env:BENCH_BASE_URL `
+            -model $env:BENCH_MODEL `
+            -baseline docs/bench-baseline-v1.0.0-win7.json `
+            -gate `
+            -out bench-out
+
+      - name: 上传报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-report
+          path: bench-out/**
+          if-no-files-found: ignore

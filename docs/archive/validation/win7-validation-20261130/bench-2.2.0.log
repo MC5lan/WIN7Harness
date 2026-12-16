@@ -1,0 +1,761 @@
+﻿bench.exe :   ┬╖ σ╖Ñσà╖ run_command
+At C:\win7val\win7_validation.ps1:237 char:14
++             & <<<<  $BenchExe @benchArgs 2>&1 | Out-File -FilePath $benchLog 
+-Encoding utf8
+    + CategoryInfo          : NotSpecified: (  ┬╖ σ╖Ñσà╖ run_command:String) [ 
+   ], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  ┬╖ σ╖Ñσà╖ read_file
+  ┬╖ $ go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ $ where go 2>&1 & dir C:\Go\bin 2>&1 & dir C:\win7val 2>&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ toolchain
+
+  ┬╖ $ echo GOROOT=%GOROOT% & echo GOPATH=%GOPATH% & echo PATH=%PATH%
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-a
+rgsfix-3448113032\args.go∩╝ê665 σ¡ùΦèé ΓåÆ 773 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ read_file
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ $ go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ toolchain
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ where go
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-s
+lug-878449640\slug.go∩╝ê158 σ¡ùΦèé ΓåÆ 163 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-d
+edupe-2324698581\dedupe.go∩╝ê260 σ¡ùΦèé ΓåÆ 291 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ glob
+
+  ┬╖ σ╖Ñσà╖ toolchain
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ $ go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ toolchain
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-j
+sonfield-1922613963\user.go∩╝ê331 σ¡ùΦèé ΓåÆ 323 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ glob
+
+  ┬╖ $ go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ toolchain
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ apply_patch
+
+  ┬╖ τ╗ôµ₧£ apply_patch∩╝ÜΦíÑΣ╕üσ╖▓σ║öτö¿∩╝îσà▒σåÖσàÑ 1 Σ╕¬µûçΣ╗╢∩╝Ü
+- C:\Users\agent\AppData\Local\Temp\w7h-bench-multifile-3214143552\config\confi
+g.go
+
+config/config.go
+@@ +2 Φíî / -2 Φíî @@
+ΓÇª
+ 
+ // Normalize Σ┐«µ¡úΘ¥₧µ│òσÇ╝∩╝îΦ┐öσ¢₧Σ╕ÇΣ╗╜σÅ»τö¿τÜäΘàìτ╜«πÇé
+ func (c Config) Normalize() Config {
+-    if c.Retries < 0 {
+-        c.Retries = 0
++    if c.Retries <= 0 {
++        c.Retries = 1
+     }
+     if c.TiΓÇª
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-m
+ultifile-3214143552\client\client.go∩╝ê410 σ¡ùΦèé ΓåÆ 422 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8
+, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ read_file
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ $ go test ./...
+
+  ┬╖ σ╖Ñσà╖ toolchain
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ where go 2>nul & if exist C:\Go\bin\go.exe echo FOUND C:\Go\bin\go.exe &
+ if exist C:\win7val\go\bin\go.exe echo FOUND win7val
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set PATH=C:\go1.20\bin;%PATH% && go test ./...
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-r
+unerev-1852619944\rev.go∩╝ê165 σ¡ùΦèé ΓåÆ 165 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set PATH=C:\go1.20\bin;%PATH% && go vet ./... && go test ./... -count=1
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ where go 2>&1 & echo --- & set | findstr /i "^PATH=" & echo --- & dir /b
+ C:\ 2>&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set PATH=C:\go1.20\bin;%PATH% & go version & set GOPATH=C:\gopath & set 
+GOCACHE=C:\gocache & go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set "PATH=C:\go1.20\bin;%PATH%"& set "GOPATH=C:\gopath"& set "GOCACHE=C:
+\gocache386"& go env GOCACHE & go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-a
+vgfloat-247884402\mean.go∩╝ê162 σ¡ùΦèé ΓåÆ 171 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set "PATH=C:\go1.20\bin;%PATH%"& set "GOPATH=C:\gopath"& set "GOCACHE=C:
+\gocache386"& go vet ./... & go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ read_file
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ go test ./...
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ toolchain
+  ┬╖ $ where go & echo --- & dir C:\Go\bin\go.exe & echo --- & dir "C:\Program 
+Files\Go\bin\go.exe"
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./...
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-c
+lamp-4061556055\clamp.go∩╝ê87 σ¡ùΦèé ΓåÆ 115 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... & echo EXIT=%errorlevel%
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ $ go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ toolchain
+
+  ┬╖ τ╗ôµ₧£ run_command∩╝ÜΘöÖΦ»»∩╝ÜµïÆτ╗¥σà¿τ¢ÿµÉ£τ┤ó∩╝êwhere /r C:\ go.exe 2>n
+ul∩╝ë∩╝ÜΦ»╖τö¿ list_dir / glob µîçσÉæσà╖Σ╜ôτ¢«σ╜ò∩╝îµêûτ¢┤µÄÑΦ»╗Φ┐ÉΦíîτÄ»σóâΘçî
+σ╖▓τƒÑτÜäµò░µì«/µèÇΦâ╜/τ¿ïσ║ÅΦ╖»σ╛ä∩╝¢µƒÑ PATH ΘçîτÜäτ¿ïσ║Åτö¿ where <σÉìσ¡ù>∩╝
+îΣ╕ìΦªü /r C:\
+
+[σñ▒Φ┤ÑΦ»èµû¡] µ£¬σ╜Æτ▒╗τÜäσñ▒Φ┤Ñ
+- σÅ»Φâ╜σÄƒσ¢á∩╝ÜΘöÖΦ»»Σ┐íµü»µ▓íµ£ëσæ╜Σ╕¡σ╖▓τƒÑµ¿íσ╝ÅπÇé
+- σ╗║Φ««Σ╕ïΣ╕Çµ¡Ñ∩╝ÜµèèσÄƒσºïΘöÖΦ»»Φ»╗Σ╕ÇΘüìσåìσå│σ«ÜΣ╕ïΣ╕Çµ¡Ñ∩╝¢σÉîΣ╕ÇΦ░âτö¿Σ╕
+ìΦªüσÄƒµá╖ΘçìσÅæ∩╝îσàêµö╣σÅÿΣ╕ÇΣ╕¬σëìµÅÉ∩╝êΦ╖»σ╛ä / σÅéµò░ / σ╖Ñσà╖∩╝ëπÇé
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-p
+arsebool-1102100749\parse.go∩╝ê262 σ¡ùΦèé ΓåÆ 288 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ read_file
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ toolchain
+
+  ┬╖ σ╖Ñσà╖ glob
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set PATH=C:\go1.20\bin;%PATH% && go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-m
+apmerge-2966954032\config.go∩╝ê187 σ¡ùΦèé ΓåÆ 326 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set PATH=C:\go1.20\bin;%PATH% && go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ repo_map
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ go test ./...
+
+  ┬╖ σ╖Ñσà╖ toolchain
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ τ╗ôµ₧£ read_file∩╝ÜΘöÖΦ»»∩╝ÜC:\Users\agent\AppData\Local\Temp\w7h-bench-sv
+cmiss-1596415778\service µÿ»τ¢«σ╜ò∩╝îΦ»╖τö¿ list_dir
+
+[σñ▒Φ┤ÑΦ»èµû¡] µ£¬σ╜Æτ▒╗τÜäσñ▒Φ┤Ñ
+- σÅ»Φâ╜σÄƒσ¢á∩╝ÜΘöÖΦ»»Σ┐íµü»µ▓íµ£ëσæ╜Σ╕¡σ╖▓τƒÑµ¿íσ╝ÅπÇé
+- σ╗║Φ««Σ╕ïΣ╕Çµ¡Ñ∩╝ÜµèèσÄƒσºïΘöÖΦ»»Φ»╗Σ╕ÇΘüìσåìσå│σ«ÜΣ╕ïΣ╕Çµ¡Ñ∩╝¢σÉîΣ╕ÇΦ░âτö¿Σ╕
+ìΦªüσÄƒµá╖ΘçìσÅæ∩╝îσàêµö╣σÅÿΣ╕ÇΣ╕¬σëìµÅÉ∩╝êΦ╖»σ╛ä / σÅéµò░ / σ╖Ñσà╖∩╝ëπÇé
+
+  ┬╖ σ╖Ñσà╖ list_dir
+
+  ┬╖ σ╖Ñσà╖ list_dir
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./...
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ read_file
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ write_file
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe vet ./... && C:\go1.20\bin\go.exe test ./...
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ read_file
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ go test ./...
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ list_dir
+
+  ┬╖ $ where go & if exist C:\Go\bin\go.exe echo C:\Go\bin\go.exe & if exist C:
+\win7val\go\bin\go.exe echo C:\win7val\go\bin\go.exe
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ glob
+
+  ┬╖ $ echo GOROOT=%GOROOT% & echo GOPATH=%GOPATH% & echo PATH=%PATH%
+
+  ┬╖ τ╗ôµ₧£ glob∩╝ÜΘöÖΦ»»∩╝ÜµïÆτ╗¥σ£¿τö¿µê╖µò░µì«µá╣τ¢«σ╜ò C:\Users\agent σüÜΘÇ
+Æσ╜ÆµúÇτ┤ó∩╝ÜΦ»╖τ╝⌐σ░Åσê░σà╖Σ╜ôΘí╣τ¢«/µèÇΦâ╜τ¢«σ╜ò
+
+[σñ▒Φ┤ÑΦ»èµû¡] µ£¬σ╜Æτ▒╗τÜäσñ▒Φ┤Ñ
+- σÅ»Φâ╜σÄƒσ¢á∩╝ÜΘöÖΦ»»Σ┐íµü»µ▓íµ£ëσæ╜Σ╕¡σ╖▓τƒÑµ¿íσ╝ÅπÇé
+- σ╗║Φ««Σ╕ïΣ╕Çµ¡Ñ∩╝ÜµèèσÄƒσºïΘöÖΦ»»Φ»╗Σ╕ÇΘüìσåìσå│σ«ÜΣ╕ïΣ╕Çµ¡Ñ∩╝¢σÉîΣ╕ÇΦ░âτö¿Σ╕
+ìΦªüσÄƒµá╖ΘçìσÅæ∩╝îσàêµö╣σÅÿΣ╕ÇΣ╕¬σëìµÅÉ∩╝êΦ╖»σ╛ä / σÅéµò░ / σ╖Ñσà╖∩╝ëπÇé
+
+  ┬╖ σ╖Ñσà╖ list_dir
+
+  ┬╖ σ╖Ñσà╖ list_dir
+
+  ┬╖ σ╖Ñσà╖ list_dir
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set PATH=C:\go1.20\bin;%PATH% && set GOROOT=C:\go1.20 && set GOPATH=C:\g
+opath && set GOFLAGS= && set GO111MODULE=on && go test ./...
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set "PATH=C:\go1.20\bin;%PATH%" & set "GOROOT=C:\go1.20" & set "GOPATH=C
+:\gopath" & set "GO111MODULE=on" & go test ./...
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-h
+ttp404-3561848250\handler.go∩╝ê320 σ¡ùΦèé ΓåÆ 421 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set "PATH=C:\go1.20\bin;%PATH%" & set "GOROOT=C:\go1.20" & set "GOPATH=C
+:\gopath" & set "GO111MODULE=on" & go test ./...
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ $ go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ toolchain
+
+  ┬╖ $ set PATH=%PATH%;C:\Go\bin & go version
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ $ set PATH=C:\go1.20\bin;%PATH% & go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-p
+aging-3957712486\page.go∩╝ê131 σ¡ùΦèé ΓåÆ 137 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set PATH=C:\go1.20\bin;%PATH% & go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-r
+etrymax-275475133\retry.go∩╝ê91 σ¡ùΦèé ΓåÆ 87 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_tests
+
+  ┬╖ $ go test ./...
+
+  ┬╖ σ╖Ñσà╖ run_tests
+
+  ┬╖ $ go test ./...
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ toolchain
+
+  ┬╖ $ where go & echo --- & dir C:\Go\bin\go.exe & echo --- & dir "C:\Program 
+Files\Go\bin\go.exe"
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set PATH=C:\go1.20\bin;%PATH% & go test ./...
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ read_file
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ go test ./...
+
+  ┬╖ σ╖Ñσà╖ list_dir
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ where go 2>nul & echo --- & dir "C:\Go" /b 2>nul
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ dir /b "C:\Users\agent\go\bin" 2>nul & echo --- & dir /b "C:\Program Fil
+es\Go\bin" 2>nul & echo --- & dir /b "C:\tools" 2>nul & echo --- & dir /b "C:\d
+ev" 2>nul
+
+  ┬╖ $ dir /b C:\ 2>nul
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ dir /b C:\go1.20\bin 2>nul & echo --- & set GOROOT=C:\go1.20\& set PATH=
+C:\go1.20\bin;%PATH%& go version
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set PATH=C:\go1.20\bin;%PATH%& go test ./...
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-t
+tlcache-1905304742\cache.go∩╝ê422 σ¡ùΦèé ΓåÆ 473 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set PATH=C:\go1.20\bin;%PATH%& go vet ./... & go test ./...
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ read_file
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ go test ./...
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ list_dir
+
+  ┬╖ $ where go 2>nul & dir /b C:\Go\bin\go.exe C:\win7val\go\bin\go.exe 2>nul
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ dir /b C:\go1.20\bin\go.exe
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set PATH=C:\go1.20\bin;%PATH% && go env GOVERSION && go test ./...
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-e
+rrwrap-1843780600\errs.go∩╝ê155 σ¡ùΦèé ΓåÆ 155 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set PATH=C:\go1.20\bin;%PATH% && go test ./... && go vet ./...
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ read_file
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ $ go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ where go & dir C:\win7val & dir "C:\Program Files\Go\bin" & dir C:\Go\bi
+n
+
+  ┬╖ σ╖Ñσà╖ toolchain
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set PATH=C:\go1.20\bin;%PATH% && set GOCACHE=%TEMP%\gocache && go test .
+/... 2>&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set "PATH=C:\go1.20\bin;%PATH%" & set "GOCACHE=%TEMP%\gocache" & go test
+ ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-p
+athjoin-2709364905\path.go∩╝ê107 σ¡ùΦèé ΓåÆ 270 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ set "PATH=C:\go1.20\bin;%PATH%" & set "GOCACHE=%TEMP%\gocache" & go test
+ ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ toolchain
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-s
+tablesort-113848831\sort.go∩╝ê188 σ¡ùΦèé ΓåÆ 194 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ $ go test ./...
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ $ where go & dir C:\win7val
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ glob
+
+  ┬╖ $ if exist C:\Go\bin\go.exe (echo C:\Go\bin\go.exe) else (echo NO_GO_C) & 
+if exist "C:\Program Files\Go\bin\go.exe" (echo PF_GO) else (echo NO_PF)
+
+  ┬╖ τ╗ôµ₧£ glob∩╝ÜΘöÖΦ»»∩╝ÜµïÆτ╗¥σ£¿τö¿µê╖µò░µì«µá╣τ¢«σ╜ò C:\Users\agent σüÜΘÇ
+Æσ╜ÆµúÇτ┤ó∩╝ÜΦ»╖τ╝⌐σ░Åσê░σà╖Σ╜ôΘí╣τ¢«/µèÇΦâ╜τ¢«σ╜ò
+
+[σñ▒Φ┤ÑΦ»èµû¡] µ£¬σ╜Æτ▒╗τÜäσñ▒Φ┤Ñ
+- σÅ»Φâ╜σÄƒσ¢á∩╝ÜΘöÖΦ»»Σ┐íµü»µ▓íµ£ëσæ╜Σ╕¡σ╖▓τƒÑµ¿íσ╝ÅπÇé
+- σ╗║Φ««Σ╕ïΣ╕Çµ¡Ñ∩╝ÜµèèσÄƒσºïΘöÖΦ»»Φ»╗Σ╕ÇΘüìσåìσå│σ«ÜΣ╕ïΣ╕Çµ¡Ñ∩╝¢σÉîΣ╕ÇΦ░âτö¿Σ╕
+ìΦªüσÄƒµá╖ΘçìσÅæ∩╝îσàêµö╣σÅÿΣ╕ÇΣ╕¬σëìµÅÉ∩╝êΦ╖»σ╛ä / σÅéµò░ / σ╖Ñσà╖∩╝ëπÇé
+
+  ┬╖ σ╖Ñσà╖ toolchain
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./...
+
+  ┬╖ σ╖Ñσà╖ edit_file
+
+  ┬╖ τ╗ôµ₧£ edit_file∩╝Üσ╖▓Σ┐«µö╣ C:\Users\agent\AppData\Local\Temp\w7h-bench-c
+ancel-2632467005\worker.go∩╝ê126 σ¡ùΦèé ΓåÆ 183 σ¡ùΦèé∩╝îΣ┐¥τòÖ utf-8, LF∩╝ë
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe vet ./... & C:\go1.20\bin\go.exe test ./...
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ $ go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ $ where go & dir C:\win7val & dir C:\Go\bin
+
+  ┬╖ σ╖Ñσà╖ toolchain
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ if exist C:\go\bin\go.exe echo C:\go\bin\go.exe & if exist C:\Go\bin\go.
+exe echo C:\Go\bin\go.exe & if exist "C:\Program Files\Go\bin\go.exe" echo PFGO
+ & dir /b C:\ 2>nul
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ write_file
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1 & C:\go1.20\bin\go.exe vet ./... 2>
+&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ list_dir
+
+  ┬╖ $ go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ toolchain
+
+  ┬╖ σ╖Ñσà╖ list_dir
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ list_dir
+
+  ┬╖ σ╖Ñσà╖ read_file
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ σ╖Ñσà╖ grep
+
+  ┬╖ σ╖Ñσà╖ apply_patch
+
+  ┬╖ τ╗ôµ₧£ apply_patch∩╝ÜΦíÑΣ╕üσ╖▓σ║öτö¿∩╝îσà▒σåÖσàÑ 10 Σ╕¬µûçΣ╗╢∩╝Ü
+- C:\Users\agent\AppData\Local\Temp\w7h-bench-longhorizon-4166177061\p01\p01.go
+- C:\Users\agent\AppData\Local\Temp\w7h-bench-longhorizon-4166177061\p02\p02.go
+- C:\Users\agent\AppData\Local\Temp\w7h-bench-longhorizon-4166177061\p03\p03.go
+- C:\Users\agent\AppData\Local\Temp\w7h-beΓÇª
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ repo_map
+
+  ┬╖ σ╖Ñσà╖ list_dir
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ read_file
+  ┬╖ σ╖Ñσà╖ read_file
+
+  ┬╖ $ go test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ if exist C:\Go\bin\go.exe (echo C:\Go\bin\go.exe) & if exist C:\win7val\
+go\bin\go.exe (echo C:\win7val\go\bin\go.exe) & echo PATH=%PATH%
+
+  ┬╖ $ type calc\use01.go & type calc\use02.go & type calc\use10.go
+
+  ┬╖ σ╖Ñσà╖ toolchain
+
+  ┬╖ σ╖Ñσà╖ list_dir
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+  ┬╖ σ╖Ñσà╖ grep
+
+  ┬╖ σ╖Ñσà╖ apply_patch
+
+  ┬╖ τ╗ôµ₧£ apply_patch∩╝ÜΦíÑΣ╕üσ╖▓σ║öτö¿∩╝îσà▒σåÖσàÑ 11 Σ╕¬µûçΣ╗╢∩╝Ü
+- C:\Users\agent\AppData\Local\Temp\w7h-bench-refactor-685200274\calc\calc.go
+- C:\Users\agent\AppData\Local\Temp\w7h-bench-refactor-685200274\calc\use01.go
+- C:\Users\agent\AppData\Local\Temp\w7h-bench-refactor-685200274\calc\use02.go
+- C:\Users\agent\AppData\Local\Temp\w7h-bench-ΓÇª
+
+  ┬╖ σ╖Ñσà╖ run_command
+
+  ┬╖ $ C:\go1.20\bin\go.exe test ./... 2>&1
+
+# Agent Bench µèÑσæè
+
+- µù╢Θù┤∩╝Ü2026-11-30 16:04:24
+- ΘÇÜΦ┐ç∩╝Ü22 / 22
+- µÇ╗ΦÇùµù╢∩╝Ü295.2s
+- τëêµ£¼∩╝Ü2.2.0
+- µ¿íσ₧ï∩╝Üdeepseek-flash
+
+| Σ╗╗σèí | τ╗ôµ₧£ | ΦÇùµù╢ | token | Φ»┤µÿÄ |
+| --- | --- | --- | --- | --- |
+| argsfix | pass | 12.3s | 73046 | µ╡ïΦ»òΘÇÜΦ┐çπÇé /  / µö╣Σ║åΣ╗ÇΣ╣ê∩╝Üσ£¿ `args.go` τÜä `Parse` Σ╕¡µû░σó₧ `strings.HasPrefix(a, "--timeout=")` σêåµö»∩╝îτö¿ `parseSeconds` Φºúµ₧Éτ¡ëσÅ╖σÅ│Σ╛ºτÜäσÇ╝∩╝îσÄƒµ¥ÑτÜä `--timeout 90` σêåµö»Σ┐¥µîüΣ╕ìσÅÿπÇéµ£¬Σ┐«µö╣Σ╗╗Σ╜òµ╡ïΦ»òµûçΣ╗╢πÇügo.mod µêû go.sum∩╝¢ΓÇª |
+| slug | pass | 11.9s | 57874 | µ╡ïΦ»òΘÇÜΦ┐çπÇé /  / µö╣σè¿∩╝Ü`slug.go` Σ╕¡ `Slug` τö▒ `strings.ReplaceAll(strings.ToLower(s), " ", "-")` µö╣Σ╕║ `strings.Join(strings.Fields(strings.ToLower(s)), "-")`∩╝îτö¿ `strings.FielΓÇª |
+| dedupe | pass | 9.6s | 57215 | µ╡ïΦ»òΘÇÜΦ┐çπÇéΘªûµ¼íµèÑΘöÖσÅ¬µÿ» `go` Σ╕ìσ£¿ PATH∩╝îµö╣τö¿ `C:\go1.20\bin\go.exe` σÉÄΦ┐ÉΦíîµ¡úσ╕╕πÇé /  / µö╣Σ║åΣ╗ÇΣ╣ê∩╝Üσ£¿ `dedupe.go` τÜäσ╛¬τÄ»ΘçîσèáΣ╕è `if seen[s] { continue }`∩╝îσàêµƒÑΘçìσåìΦ«░σ╜òσ╣╢Φ┐╜σèá∩╝îΣ╜┐ `Unique` τ£ƒµ¡úσÄ╗Θçìσ╣╢Σ┐¥τòÖΘªûµ¼íσç║τÄ░Θí║σ║ÅπÇé |
+| jsonfield | pass | 10.1s | 57304 | µèè `user.go` Σ╕¡ `User.Email` τÜä JSON µáçτ¡╛Σ╗Ä `json:"email_address,omitempty"` µö╣Σ╕║ `json:"email,omitempty"`∩╝î`go test ./...` τÄ░σ╖▓ΘÇÜΦ┐ç∩╝ê2 Σ╕¬τö¿Σ╛ï∩╝îΘÇÇσç║τáü 0∩╝ëπÇé |
+| multifile | pass | 12.8s | 79979 | `go test ./...` σà¿Θâ¿ΘÇÜΦ┐ç∩╝êclientπÇüconfig Σ╕ñΣ╕¬σîàσ¥ç ok∩╝ëπÇé /  / µö╣σè¿∩╝êσÅ¬σè¿Σ║åΘ¥₧µ╡ïΦ»òµ║Éτáü∩╝ë∩╝Ü / - `config/config.go`∩╝Ü`Normalize` Σ╕¡ `Retries <= 0` µù╢τ╜«Σ╕║ 1∩╝êσÄƒµ¥Ñµÿ» `< 0` τ╜« 0∩╝ë∩╝î`TimeoutSec <= 0` Σ╗ìτ╜« 30ΓÇª |
+| runerev | pass | 11.1s | 57090 | µö╣σè¿∩╝Ü`rev.go` Σ╕¡ `Reverse` µèè `[]byte(s)` µö╣Σ╕║ `[]rune(s)`∩╝îµîë Unicode σ¡ùτ¼ªΦÇîΘ¥₧σ¡ùΦèéσÅìΦ╜¼∩╝î`go vet` Σ╕Ä `go test ./...` σ¥çΘÇÜΦ┐çπÇé |
+| avgfloat | pass | 21.7s | 66646 | µèè `mean.go` τ¼¼ 11 Φíîτö▒ `float64(sum / len(xs))` µö╣Σ╕║ `float64(sum) / float64(len(xs))`∩╝îσàêΦ╜¼µ╡«τé╣σåìτ¢╕ΘÖñ∩╝¢`go vet` Σ╕Ä `go test ./...` σ¥çΘÇÜΦ┐ç∩╝êµ│¿∩╝Üµ£¼µ£║ `go` Σ╕ìσ£¿ PATH∩╝îΘ£Çσàê `set PATH=C:\go1.2ΓÇª |
+| clamp | pass | 10.3s | 56967 | `go test ./...` σ╖▓ΘÇÜΦ┐çπÇéΦíÑσààΦ»┤µÿÄ∩╝Ü`go` Σ╕ìσ£¿ PATH Σ╕¡∩╝îµêæΣ╜┐τö¿τÜäµÿ» `C:\go1.20\bin\go.exe`πÇé /  / µêæσ£¿ `clamp.go` τÜä `Clamp` σç╜µò░Σ╕¡µû░σó₧Σ║å `if v > hi { return hi }` σêåµö»∩╝îΣ╜┐σç╜µò░σÉîµù╢σñäτÉåΣ╕ïτòîσÆîΣ╕èτòî∩╝îσ¢áµ¡ñ `Clamp(10ΓÇª |
+| parsebool | pass | 10.6s | 57976 | σ£¿ `parse.go` τÜä `Parse` σêåµö»Σ╕¡∩╝îµêæµèè `yes`/`on` σ╜ÆσàÑ trueπÇü`no`/`off` σ╜ÆσàÑ false∩╝êσÄƒµ£ë `strings.ToLower(strings.TrimSpace(...))` Σ┐¥Φ»üσñºσ░ÅσåÖΣ╕ìµòÅµäƒ∩╝îΘ¥₧µ│òσÇ╝Σ╗ìΦ┐öσ¢₧ `errors.New("invalid bool")`∩╝ë∩╝¢ΓÇª |
+| mapmerge | pass | 11.7s | 57684 | `go test ./...` σ╖▓ΘÇÜΦ┐ç∩╝ê`ok mapmerge`∩╝ëπÇéΘí║Σ╛┐Φ»┤µÿÄ∩╝Ü`go` Σ╕ìσ£¿ PATH Σ╕è∩╝îΘ£ÇΦªüτö¿ `C:\go1.20\bin\go.exe`πÇé /  / µö╣σè¿∩╝ê`config.go` Σ╕¡τÜä `Merge`∩╝ë∩╝ÜΣ╕ìσåìσÉæ `base.Values` σÄƒσ£░σåÖσàÑ∩╝îµö╣Σ╕║µû░σ╗║ map∩╝îσàêσñìσê╢ base τÜäσà¿Θâ¿Θö«ΓÇª |
+| svcmiss | pass | 11.9s | 67762 | σ╖▓Σ┐«σñì∩╝Ü`service/service.go` τÜä `Lookup` µö╣Σ╕║µúÇµƒÑ `s.Get` τÜä `ok` Φ┐öσ¢₧σÇ╝∩╝îσÅûΣ╕ìσê░ id µù╢Φ┐öσ¢₧ `fmt.Errorf("service: id %q not found", id)` ΦÇîΘ¥₧Θ¥ÖΘ╗ÿΦ┐öσ¢₧τ⌐║Σ╕▓∩╝êσÅ¬µö╣Σ║åΦ┐ÖΣ╕ÇΣ╕¬Θ¥₧µ╡ïΦ»òµûçΣ╗╢∩╝ëπÇéΘ¬îΦ»ü∩╝Ü`go vet ./...` Σ╕Ä `gΓÇª |
+| http404 | pass | 16.8s | 103547 | µ╡ïΦ»òσ╖▓ΘÇÜΦ┐ç∩╝ê`go test ./...` ΓåÆ ok http404∩╝ëπÇé /  / µö╣σè¿∩╝Ü`handler.go` Σ╕¡µö╣τö¿ `name, ok := db[id]` σêñµû¡Φ«░σ╜òµÿ»σÉªσ¡ÿσ£¿∩╝îΣ╕ìσ¡ÿσ£¿µù╢Φ░âτö¿ `http.Error(w, ..., http.StatusNotFound)` Φ┐öσ¢₧ 404∩╝îΣ╕ìσåìΦ╛ôσç║ 200 + τ⌐║ΓÇª |
+| paging | pass | 9.1s | 56510 | µö╣σÑ╜Σ║å∩╝Üµèè `page.go` ΘçîτÜäσüÅτº╗Φ«íτ«ùΣ╗Ä `page * size` µö╣Σ╕║ `(page - 1) * size`∩╝îΦ┐Öµá╖τ¼¼ 1 Θí╡σüÅτº╗Σ╕║ 0∩╝îτ¼¼ 3 Θí╡µîëµ»ÅΘí╡ 10 µ¥íΦ«íτ«ùµù╢σüÅτº╗Σ╕║ 20∩╝ê`go test ./...` σ╖▓ΘÇÜΦ┐ç∩╝ëπÇé |
+| retrymax | pass | 12.1s | 66072 | σ╖▓Σ┐«σñì∩╝Ü`retry.go` Σ╕¡ `MaxAttempts` σÄ╗µÄëΣ║å `n-1` τÜäσüÅτº╗∩╝îτ¢┤µÄÑΦ┐öσ¢₧ `n`∩╝ê`n<=0` Σ╗ìΦ┐öσ¢₧ 0∩╝ëπÇéσ¢á go Σ╕ìσ£¿ PATH∩╝îτö¿ `C:\go1.20\bin\go` Φ┐ÉΦíî `go test ./...`∩╝îτ╗ôµ₧£ `ok retrymax`πÇé |
+| ttlcache | pass | 16.5s | 90601 | µ╡ïΦ»òσ╖▓ΘÇÜΦ┐çπÇé /  / µö╣σè¿∩╝Üσ£¿ `cache.go` τÜä `Get` Σ╕¡σó₧σèáΦ┐çµ£ƒσêñµû¡ ΓÇö σ╜ô `now` Σ╕ìµù⌐Σ║Ä `e.Expires`∩╝êσì│ `now >= Expires`∩╝îτö¿ `!now.Before(...)` σêñµû¡∩╝ëµù╢τ¢┤µÄÑΦ┐öσ¢₧ `("", false)`∩╝îµ£¬µö╣σè¿Σ╗╗Σ╜òµ╡ïΦ»òµûçΣ╗╢πÇü`go.mod` µêû `go.suΓÇª |
+| errwrap | pass | 11.4s | 67105 | σ╖▓Σ┐«σñì∩╝Üµèè `errs.go` Σ╕¡ `Wrap` τÜäµá╝σ╝Åσè¿Φ»ìΣ╗Ä `%v` µö╣Σ╕║ `%w`∩╝îΣ╜┐ΘöÖΦ»»Θô╛Σ┐¥τòÖ `ErrNotFound`∩╝î`errors.Is` µêÉτ½ï∩╝¢`go test ./...` Σ╕Ä `go vet ./...` σ¥çΘÇÜΦ┐ç∩╝îµ£¬µö╣σè¿µ╡ïΦ»òµûçΣ╗╢Σ╕Äµ¿íσ¥ùµûçΣ╗╢πÇé |
+| pathjoin | pass | 23.0s | 84009 | µ╡ïΦ»òσ╖▓ΘÇÜΦ┐çπÇé /  / - µö╣σè¿∩╝Ü`path.go` Σ╕¡τÜä `Join` σÄƒµ£¼τö¿ `strings.Join(parts, "/")` τ¢┤µÄÑµï╝µÄÑ∩╝¢τÄ░σ£¿µö╣Σ╕║Φ░âτö¿ `filepath.Join(parts...)`∩╝îσ¢áµ¡ñΣ╝ÜΣ╜┐τö¿σ╣│σÅ░Φ╖»σ╛äσêåΘÜöτ¼ª∩╝êWindows Σ╕ïΣ╕║ `\`∩╝ë∩╝îσ╣╢Φç¬σè¿µ╕àτÉåσñÜΣ╜ÖσêåΘÜöτ¼ªπÇüσ┐╜τòÑτ⌐║τëçµ«╡πÇé / - Θ¬îΦ»ü∩╝ÜΓÇª |
+| stablesort | pass | 10.4s | 65592 | µêæµèè `sort.go` ΘçîτÜä `sort.Slice` µìóµêÉΣ║å `sort.SliceStable`∩╝îΦ┐Öµá╖ Key τ¢╕σÉîµù╢Σ╝ÜΣ┐¥µîüσÄƒσºïΘí║σ║Å∩╝¢Φ┐ÉΦíî `go test ./...` σÉÄΘ¬îΦ»üΘÇÜΦ┐çπÇé |
+| cancel | pass | 13.3s | 81963 | `go test ./...` τÄ░σ╖▓ΘÇÜΦ┐ç∩╝î`go vet` µ▓íµ£ëσæèΦ¡ªπÇé /  / µö╣σè¿σÅ¬µ╢ëσÅè `worker.go`∩╝Üσ£¿µ»Åµ¼íΦ░âτö¿ `fn(i)` σëì∩╝îτö¿Θ¥₧Θÿ╗σí₧τÜä `select` µúÇµƒÑ `ctx.Done()`∩╝¢σªéµ₧£ ctx σ╖▓σÅûµ╢ê∩╝îσ░▒τ¢┤µÄÑΦ┐öσ¢₧∩╝îΣ╕ìσåìτ╗ºτ╗¡σ╛¬τÄ»πÇéµ╡ïΦ»òµûçΣ╗╢Σ╕Ä go.mod σ¥çµ£¬µö╣σè¿πÇé /  / Θ¬îΦ»ü∩╝Ü`C:ΓÇª |
+| csvparse | pass | 17.3s | 72920 | µö╣σ«îΣ║å∩╝Ü`parse.go` Σ╕¡τÜä `Parse` Σ╕ìσåìτö¿ `strings.Split`∩╝îΦÇîµö╣Σ╕║ΘÇÉσ¡ùτ¼ªµë½µÅÅ∩╝îµîëσ╝òσÅ╖τè╢µÇüσî║σêåσ¡ùµ«╡σåàσñûτÜäΘÇùσÅ╖σ╣╢σëÑτª╗σ╝òσÅ╖∩╝êµö»µîü `""` Φ╜¼Σ╣ë∩╝ë∩╝î`go test ./...` σ╖▓ΘÇÜΦ┐ç∩╝îµ£¬µö╣σè¿Σ╗╗Σ╜òµ╡ïΦ»òµûçΣ╗╢Σ╕Ä `go.mod`/`go.sum`πÇé /  / µö╣Σ║åΣ╗ÇΣ╣ê∩╝Üµèè `Parse` Σ╗Äτ¢┤µÄÑΓÇª |
+| longhorizon | pass | 14.1s | 84359 | `go test ./...` σ╖▓σà¿Θâ¿ΘÇÜΦ┐çπÇéσÉäσîàσÄƒµ£ëτÜä `func Value() int { return 0 }` Θâ╜Φó½µö╣µêÉΦ┐öσ¢₧ p01~p10 σÉäΦç¬τÜäτ╝ûσÅ╖ 1~10∩╝¢σÅ¬µö╣σè¿Σ║åΦ┐Ö 10 Σ╕¬Θ¥₧µ╡ïΦ»òµ║ÉµûçΣ╗╢∩╝îµ▓íµ£ëµö╣σè¿Σ╗╗Σ╜ò `*_test.go`πÇü`go.mod` µêû `go.sum`πÇé |
+| refactor | pass | 17.2s | 97639 | σ╖▓σ░å `calc/calc.go` Σ╕¡τÜä `Old` Θçìσæ╜σÉìΣ╕║ `Compute`∩╝îσ╣╢µèè `use01.go` Φç│ `use10.go` ΘçîτÜä 10 σñäΦ░âτö¿σà¿Θâ¿µ¢┤µû░Σ╕║ `Compute`∩╝îµ▓íµ£ëµö╣σè¿µ╡ïΦ»òµûçΣ╗╢πÇügo.mod σÆî go.sumπÇéΣ╣ïσÉÄΦ┐ÉΦíî `go test ./...` σ╣╢ΘÇÜΦ┐ç∩╝ê`ok refactor/calΓÇª |
+
+µèÑσæè∩╝Ü C:\win7val\out-220\bench\20261130-160912
+## Bench σƒ║τ║┐σ»╣µ»ö
+
+- σƒ║τ║┐∩╝Ü2.1.0 22/22
+- µ£¼µ¼í∩╝Ü2.2.0 22/22
+- ΘÇÜΦ┐çµò░σÅÿσîû∩╝Ü+0
+

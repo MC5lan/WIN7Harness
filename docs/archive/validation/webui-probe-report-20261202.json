@@ -1,0 +1,431 @@
+{
+  "ok": true,
+  "started": "2026-12-02T03:22:00.793Z",
+  "duration_ms": 7535,
+  "user_agent": "Mozilla/5.0 (Windows NT 6.1; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36 Edg/109.0.1518.78",
+  "checks": [
+    {
+      "name": "page-loaded",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "bindings-ready",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "backend.state",
+      "ok": true,
+      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"model\":\"\",\"note\":\"尚未配置模型端点和 API Key。请先在设置里配置，再重新启动 WebView2 界面。\",\"provider\":\"OpenCode Go / Go Plus\",\"ready\":false,\"reasoning_effort\":\"\",\"running\":false,\"runtime\":\"C:\\\\win7val\\\\webview2"
+    },
+    {
+      "name": "initial-not-ready",
+      "ok": true,
+      "detail": "尚未配置模型端点和 API Key。请先在设置里配置，再重新启动 WebView2 界面。"
+    },
+    {
+      "name": "onboarding-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "composer-editable",
+      "ok": true,
+      "detail": "probe input"
+    },
+    {
+      "name": "composer-send-before-config-opens-settings",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "nav-automation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "nav-chat",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "nav-settings",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-tabs-count",
+      "ok": true,
+      "detail": "15"
+    },
+    {
+      "name": "settings-model",
+      "ok": true,
+      "detail": "接入方式 OpenAI Chat Completions 兼容端点提供方OpenCode Go / Go Plus自定义 OpenAI 兼容端点本地模型（Oll"
+    },
+    {
+      "name": "settings-controls-model",
+      "ok": true,
+      "detail": "16"
+    },
+    {
+      "name": "settings-look",
+      "ok": true,
+      "detail": "外观与交互 与 GDI 暖纸 / 深色 / 高对比主题同源主题浅色 · 暖纸深色 · 暖炭高对比对话字号（80–200%）差异预览关闭大块变更始终Enter 发"
+    },
+    {
+      "name": "settings-controls-look",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "settings-perm",
+      "ok": true,
+      "detail": "权限与审批 程序侧闸门，优先于模型提示词审批模式每次确认自动执行只读计划auto 仍会对删除、复制、解释器等高危操作逐次确认。子进程沙箱off（默认）restr"
+    },
+    {
+      "name": "settings-controls-perm",
+      "ok": true,
+      "detail": "5"
+    },
+    {
+      "name": "settings-network",
+      "ok": true,
+      "detail": "网络与证书代理跟随系统直连手动手动代理补充根证书（PEM）选择证书网络超时（秒）跳过 TLS 证书校验（仅排障）更新更新源GitHub Releases签名清单"
+    },
+    {
+      "name": "settings-controls-network",
+      "ok": true,
+      "detail": "16"
+    },
+    {
+      "name": "settings-budget",
+      "ok": true,
+      "detail": "预算与成本单会话花费上限（美元，0=不限）单会话 token 上限（0=不限）输入单价（美元/百万 token）输出单价（美元/百万 token）子代理超时（秒"
+    },
+    {
+      "name": "settings-controls-budget",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "settings-auto",
+      "ok": true,
+      "detail": "自动化执行自动验证auto（改完跑构建/测试）off子任务并行上限（1–8）工具钩子 pre_tool / post_tool / turn_end还没有钩子。"
+    },
+    {
+      "name": "settings-controls-auto",
+      "ok": true,
+      "detail": "6"
+    },
+    {
+      "name": "settings-workspace",
+      "ok": true,
+      "detail": "工作区 C:\\Users\\agent\\WIN7Harness-WorkspaceGit未检测到 Git 或不是仓库配置文件C:\\win7val\\uitestda"
+    },
+    {
+      "name": "settings-controls-workspace",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "settings-extensions",
+      "ok": true,
+      "detail": "技能 9 个名称范围说明bug-reprobuiltin先复现、再定位、最后修根因的缺陷处理流程context-recoverybuiltin长任务中断、上下文"
+    },
+    {
+      "name": "settings-controls-extensions",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "name": "settings-usage",
+      "ok": true,
+      "detail": "用量与成本尚未配置模型或当前会话没有可用引擎。"
+    },
+    {
+      "name": "settings-controls-usage",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "settings-remote",
+      "ok": true,
+      "detail": "远程指挥台 已停止当前未启动。配置端口 8765，监听范围：仅本机，协议：HTTP。启动指挥台安全边界远程端只能查看状态、发送一句话、停止任务；不能直接改配置或"
+    },
+    {
+      "name": "settings-controls-remote",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "settings-sessions",
+      "ok": true,
+      "detail": "会话归档 0 个全部恢复没有匹配的已归档会话"
+    },
+    {
+      "name": "settings-controls-sessions",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "settings-diagnostics",
+      "ok": true,
+      "detail": "离线自检在客户机当前环境中运行 77 项自检，覆盖沙箱、工具、权限、索引、后台任务、远程台和更新校验。自检不会调用模型，可能创建一个临时工作区。运行自检"
+    },
+    {
+      "name": "settings-controls-diagnostics",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "settings-notices",
+      "ok": true,
+      "detail": "启动与配置没有未处理的启动恢复提示。更新检查更新更新包会校验 SHA256/签名；安装会关闭当前程序并自动重启，失败时脚本会回滚。异常报告文件大小时间没有异常报"
+    },
+    {
+      "name": "settings-controls-notices",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "name": "settings-compare",
+      "ok": true,
+      "detail": "左侧会话新会话 · 12-02 11:21右侧会话新会话 · 12-02 11:21比较新会话 左侧空会话。右侧没有选择会话。"
+    },
+    {
+      "name": "settings-controls-compare",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "name": "settings-tools",
+      "ok": true,
+      "detail": "关于版本WIN7 Harness v3.0.2WebView2 运行时C:\\win7val\\webview2-109-x64配置文件C:\\win7val\\uit"
+    },
+    {
+      "name": "settings-controls-tools",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "ctab-chat",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ctab-usage",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ctab-workspace",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette-filter",
+      "ok": true,
+      "detail": "6"
+    },
+    {
+      "name": "palette-command-count",
+      "ok": true,
+      "detail": "18"
+    },
+    {
+      "name": "palette-run",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "confirm-modal-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "confirm-modal-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "diff-modal-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "diff-modal-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "session-menu-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "session-menu-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rename-modal-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "delete-modal-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "portable-modal-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "portable-modal-close",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "theme-dark-preview",
+      "ok": true,
+      "detail": "dark"
+    },
+    {
+      "name": "theme-light-preview",
+      "ok": true,
+      "detail": "light"
+    },
+    {
+      "name": "backend.saveSettings",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "model-configured-ready",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "backend.settings-configured",
+      "ok": true,
+      "detail": "{\"api_key_hint\":\"留空保持现有 Key；填写则覆盖。\",\"auto_approve\":true,\"auto_download_update\":false,\"base_url\":\"http://127.0.0.1:9/v1\",\"budget_tokens\":0,\"budget_warn\":false,\"check_update_on_start\":false,\"config_path\":\"C:\\\\win7val\\\\uite"
+    },
+    {
+      "name": "api-key-persisted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "composer-still-editable",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "effort-control",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "backend.usage",
+      "ok": true,
+      "detail": "{\"break_line\":\"还没有可统计的调用\",\"cached\":0,\"compact_count\":0,\"cost\":0,\"cost_plain\":0,\"fast_cost\":0,\"fast_model\":\"\",\"fast_tok_in\":0,\"fast_tok_out\":0,\"fast_turns\":0,\"hit_rate\":0,\"last_hit\":0,\"model\":\"probe-model\",\"prefix_chars\":"
+    },
+    {
+      "name": "backend.workspace",
+      "ok": true,
+      "detail": "{\"config\":\"C:\\\\win7val\\\\uitestdata\\\\config.json\",\"entries\":[],\"exists\":true,\"git\":\"\",\"git_ok\":false,\"workdir\":\"C:\\\\Users\\\\agent\\\\WIN7Harness-Workspace\"}"
+    },
+    {
+      "name": "backend.extensions",
+      "ok": true,
+      "detail": "{\"agent_warn\":\"\",\"agents\":[],\"devices\":[],\"mcp_config\":[],\"mcp_status\":[],\"memory\":0,\"skills\":[{\"category\":\"修复\",\"desc\":\"先复现、再定位、最后修根因的缺陷处理流程\",\"name\":\"bug-repro\",\"readonly\":true,\"scope\":\"builtin\"},{\"category\":\"协作\",\"desc\":"
+    },
+    {
+      "name": "backend.automation",
+      "ok": true,
+      "detail": "{\"background\":[],\"queue\":[],\"sched_err\":\"\",\"schedules\":[],\"watch_err\":\"\",\"watches\":[]}"
+    },
+    {
+      "name": "backend.notices",
+      "ok": true,
+      "detail": "{\"config_error\":\"\",\"crashes\":[],\"startup\":\"\"}"
+    },
+    {
+      "name": "backend.compare",
+      "ok": true,
+      "detail": "{\"active\":\"web-20261202-112203.512\",\"left\":{\"id\":\"web-20261202-112203.512\",\"messages\":[],\"title\":\"新会话\"},\"right\":{\"id\":\"web-20261202-112157.800\",\"messages\":[],\"title\":\"新会话\"},\"sessions\":[{\"id\":\"web-20261202-112203.512\",\"ti"
+    },
+    {
+      "name": "backend.remote-state",
+      "ok": true,
+      "detail": "{\"code\":\"\",\"https\":false,\"lan\":false,\"note\":\"\",\"pair\":\"\",\"port\":8765,\"qr\":[],\"running\":false,\"url\":\"\"}"
+    },
+    {
+      "name": "backend.mcp-templates",
+      "ok": true,
+      "detail": "[{\"desc\":\"在指定目录内读写文件，比内置文件工具更细粒度\",\"id\":\"filesystem\",\"installed\":false,\"name\":\"文件系统\",\"needs\":\"需要 Node.js（npx）\",\"net\":true,\"params\":[{\"env\":false,\"key\":\"dir\",\"prompt\":\"允许访问的目录绝对路径\",\"required\":true,\"sensitive\":false}]},{\"de"
+    },
+    {
+      "name": "backend.portable-status",
+      "ok": true,
+      "detail": "{\"locked\":false,\"mode\":false,\"password_set\":false,\"present\":false}"
+    },
+    {
+      "name": "backend.diagnostics",
+      "ok": true,
+      "detail": "{\"fail\":0,\"ok\":true,\"pass\":75,\"skip\":2,\"text\":\"WIN7 Harness 自检 v3.0.2\\n系统：Windows/amd64   时间：2026-12-02 11:22:04\\n沙箱：C:\\\\win7val\\\\uitestdata\\\\webui-diagnostics\\n-----------------------------------------------------------"
+    },
+    {
+      "name": "backend.session-new",
+      "ok": true,
+      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"model\":\"probe-model\",\"note\":\"\",\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasoning_effort\":\"high\",\"running\":false,\"runtime\":\"C:\\\\win7val\\\\webview2-109-x64\",\"session_id\":\"web-202"
+    },
+    {
+      "name": "backend.session-rename",
+      "ok": true,
+      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"model\":\"probe-model\",\"note\":\"\",\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasoning_effort\":\"high\",\"running\":false,\"runtime\":\"C:\\\\win7val\\\\webview2-109-x64\",\"session_id\":\"web-202"
+    },
+    {
+      "name": "backend.session-archive",
+      "ok": true,
+      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"model\":\"probe-model\",\"note\":\"\",\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasoning_effort\":\"high\",\"running\":false,\"runtime\":\"C:\\\\win7val\\\\webview2-109-x64\",\"session_id\":\"web-202"
+    },
+    {
+      "name": "backend.session-restore",
+      "ok": true,
+      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"model\":\"probe-model\",\"note\":\"\",\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasoning_effort\":\"high\",\"running\":false,\"runtime\":\"C:\\\\win7val\\\\webview2-109-x64\",\"session_id\":\"web-202"
+    },
+    {
+      "name": "backend.session-delete",
+      "ok": true,
+      "detail": "{\"go\":\"windows/amd64\",\"history\":[],\"model\":\"probe-model\",\"note\":\"\",\"provider\":\"OpenCode Go / Go Plus\",\"ready\":true,\"reasoning_effort\":\"high\",\"running\":false,\"runtime\":\"C:\\\\win7val\\\\webview2-109-x64\",\"session_id\":\"web-202"
+    },
+    {
+      "name": "button-probe-count",
+      "ok": true,
+      "detail": "70"
+    },
+    {
+      "name": "ui-errors",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "failures": [],
+  "errors": [],
+  "buttons": 70
+}

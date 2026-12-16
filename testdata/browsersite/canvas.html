@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: canvas</title>
+</head>
+<body>
+<h1 id="canvas-title">fixture Canvas</h1>
+<canvas id="board" width="240" height="120" style="border:1px solid #ccc"></canvas>
+<p>左上角坐标为 (10,10) 的红色方块，便于截图与像素断言。</p>
+<pre id="canvas-info">未绘制</pre>
+<button id="redraw" type="button">重绘</button>
+
+<script>
+(function () {
+  var canvas = document.getElementById('board');
+  var ctx = canvas.getContext('2d');
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#d0021b';
+    ctx.fillRect(10, 10, 40, 40);
+    document.getElementById('canvas-info').textContent = 'drawn ' + canvas.width + 'x' + canvas.height;
+    window.__canvasDrawn = true;
+  }
+  draw();
+  document.getElementById('redraw').addEventListener('click', draw);
+  window.__canvasPixel = function (x, y) {
+    return Array.prototype.slice.call(ctx.getImageData(x, y, 1, 1).data);
+  };
+})();
+</script>
+</body>
+</html>

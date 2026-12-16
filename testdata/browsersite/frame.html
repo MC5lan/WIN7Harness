@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: frame</title>
+</head>
+<body>
+<h1 id="frame-title">fixture 同源 iframe</h1>
+<!-- 主文档故意放一个与子页面同构的按钮（同 id / 同 tag），
+     用来验证"编号 → 稳定选择器"不会把子页面元素解析成主文档这个孪生元素。 -->
+<button id="child-btn" type="button" onclick="window.__mainClicked=(window.__mainClicked||0)+1">主文档孪生按钮</button>
+<iframe id="same-frame" name="same-frame" src="/oopif-child.html" width="480" height="200"></iframe>
+<pre id="frame-status">未点击</pre>
+</body>
+</html>

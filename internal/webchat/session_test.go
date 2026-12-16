@@ -1,0 +1,189 @@
+//go:build windows
+
+package webchat
+
+import (
+	"testing"
+
+	"win7harness/internal/core"
+	"win7harness/internal/llm"
+)
+
+func TestSessionStoreRoundTrip(t *testing.T) {
+	store := &sessionStore{dir: t.TempDir()}
+	rec := &sessionRecord{
+		ID:    "web-20261201-120000.000",
+		Title: "测试会话",
+		Messages: []llm.Message{
+			{Role: "user", Content: "你好"},
+			{Role: "assistant", Content: "OK"},
+		},
+	}
+	if err := store.save(rec); err != nil {
+		t.Fatal(err)
+	}
+	list := store.list()
+	if len(list) != 1 || list[0].ID != rec.ID || list[0].Title != rec.Title {
+		t.Fatalf("session list = %+v", list)
+	}
+	got, err := store.load(rec.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Messages) != 2 || got.Messages[0].Content != "你好" {
+		t.Fatalf("loaded messages = %+v", got.Messages)
+	}
+	if got.Updated.IsZero() {
+		t.Fatal("Updated not set")
+	}
+}
+
+func TestSessionStoreMultimodalRoundTrip(t *testing.T) {
+	// 带图消息会写成 content 数组。修复前 json.Unmarshal 到 string 失败，
+	// list() 会跳过整条会话，用户看到的就是“会话丢了”。
+	store := &sessionStore{dir: t.TempDir()}
+	rec := &sessionRecord{
+		ID:    "web-20261205-173201.014",
+		Title: "带图会话",
+		Messages: []llm.Message{
+			{Role: "user", Content: "这张图是什么", Parts: []llm.Part{llm.ImagePart("data:image/png;base64,AAA")}},
+			{Role: "assistant", Content: "是一张图"},
+		},
+	}
+	if err := store.save(rec); err != nil {
+		t.Fatal(err)
+	}
+	list := store.list()
+	if len(list) != 1 || list[0].ID != rec.ID {
+		t.Fatalf("带图会话未被列出：%+v", list)
+	}
+	got, err := store.load(rec.ID)
+	if err != nil {
+		t.Fatalf("带图会话读取失败：%v", err)
+	}
+	if len(got.Messages) != 2 || got.Messages[0].Content != "这张图是什么" || !got.Messages[0].HasImages() {
+		t.Fatalf("带图消息未完整还原：%+v", got.Messages)
+	}
+}
+
+func TestSessionViewAndSafety(t *testing.T) {
+	if got := safeSessionID("../a b"); got != "ab" {
+		t.Fatalf("safeSessionID = %q", got)
+	}
+	if got := sessionTitle("  多个   空格  "); got != "多个 空格" {
+		t.Fatalf("sessionTitle = %q", got)
+	}
+	hist := historyView([]llm.Message{
+		{Role: "user", Content: "u"},
+		{Role: "tool", Content: "tool-result"},
+		{Role: "assistant", Content: "a"},
+		{Role: "assistant"},
+	})
+	if len(hist) != 2 || hist[0]["role"] != "你" || hist[1]["text"] != "a" {
+		t.Fatalf("historyView = %+v", hist)
+	}
+}
+
+func TestHistoryViewRestoresToolCallsAndReasoning(t *testing.T) {
+	hist := historyView([]llm.Message{
+		{
+			Role:      "assistant",
+			Reasoning: "先检查",
+			ToolCalls: []llm.ToolCall{{
+				ID:       "call-1",
+				Function: llm.FunctionCall{Name: "read_file", Arguments: `{"path":"a.txt"}`},
+			}},
+		},
+		{Role: "tool", ToolCallID: "call-1", Content: "contents"},
+	})
+	if len(hist) != 1 || hist[0]["reasoning"] != "先检查" {
+		t.Fatalf("historyView = %+v", hist)
+	}
+	tools, ok := hist[0]["tools"].([]map[string]interface{})
+	if !ok || len(tools) != 1 || tools[0]["name"] != "read_file" || tools[0]["detail"] != "contents" {
+		t.Fatalf("tools = %+v", hist[0]["tools"])
+	}
+}
+
+func TestNewSessionReusesEmpty(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	dir := t.TempDir()
+	cfg := core.DefaultConfig()
+	cfg.WorkDir = dir
+	store := &sessionStore{dir: t.TempDir()}
+
+	emptyA := &sessionRecord{ID: "empty-a", Title: "新会话", Group: "projA"}
+	if err := store.save(emptyA); err != nil {
+		t.Fatal(err)
+	}
+	b := &Backend{cfg: cfg, workDir: dir, store: store, session: emptyA}
+
+	// 1. 当前已是空会话且就在 projA 时，newSession() 复用 empty-a 而不新建文件。
+	st, err := b.newSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st["session_id"] != "empty-a" || st["reused"] != true || len(store.list()) != 1 {
+		t.Fatalf("expected reuse current empty session in projA, got id=%v reused=%v count=%d", st["session_id"], st["reused"], len(store.list()))
+	}
+
+	// 2. 当前在 projA 的空会话，但点了 projB 的 +：在 projB 单独建一个空会话，不挪走 empty-a。
+	st, err = b.newSessionInGroup("projB")
+	if err != nil {
+		t.Fatal(err)
+	}
+	idB, _ := st["session_id"].(string)
+	if idB == "" || idB == "empty-a" || st["reused"] == true || len(store.list()) != 2 {
+		t.Fatalf("expected separate new empty session in projB, got id=%v reused=%v count=%d", idB, st["reused"], len(store.list()))
+	}
+	if gotA, err := store.load("empty-a"); err != nil || gotA.Group != "projA" {
+		t.Fatalf("empty-a should remain in projA, got %+v err=%v", gotA, err)
+	}
+
+	// 3. 再点一次 projB 的 +：复用 projB 自己的空会话（count 仍为 2）。
+	st, err = b.newSessionInGroup("projB")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st["session_id"] != idB || st["reused"] != true || len(store.list()) != 2 {
+		t.Fatalf("expected reuse projB empty session, got id=%v reused=%v count=%d", st["session_id"], st["reused"], len(store.list()))
+	}
+
+	// 4. 切换到 projA 的有内容会话后点「新会话」，应按当前分组 projA 复用 empty-a（不是 projB 的 idB）。
+	nonEmptyA := &sessionRecord{
+		ID: "non-empty-a", Title: "已有提问", Group: "projA",
+		Messages: []llm.Message{{Role: "user", Content: "hi"}},
+	}
+	if err := store.save(nonEmptyA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.selectSession("non-empty-a"); err != nil {
+		t.Fatal(err)
+	}
+	st, err = b.newSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st["session_id"] != "empty-a" || st["reused"] != true || len(store.list()) != 3 {
+		t.Fatalf("expected reuse empty-a for projA, got id=%v reused=%v count=%d", st["session_id"], st["reused"], len(store.list()))
+	}
+
+	// 5. projA 删除默认空会话、仅剩手工改名的空会话时，不应劫持改名空会话，应新建。
+	if _, err := b.selectSession("non-empty-a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.delete("empty-a"); err != nil {
+		t.Fatal(err)
+	}
+	renamedEmpty := &sessionRecord{ID: "renamed-empty", Title: "保留标题", Group: "projA"}
+	if err := store.save(renamedEmpty); err != nil {
+		t.Fatal(err)
+	}
+	st, err = b.newSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st["session_id"] == "renamed-empty" || st["session_id"] == "non-empty-a" || st["session_id"] == idB || st["reused"] == true || len(store.list()) != 4 {
+		t.Fatalf("expected new session in projA instead of hijacking renamed empty, got id=%v reused=%v count=%d", st["session_id"], st["reused"], len(store.list()))
+	}
+}

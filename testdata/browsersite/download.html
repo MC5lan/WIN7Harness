@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: download</title>
+</head>
+<body>
+<h1 id="download-title">fixture 下载</h1>
+
+<p>体积：<span id="declared-size">20971520</span> 字节</p>
+<p><a id="dl-link" href="/download/big.bin?size=20971520" download="big.bin">下载 big.bin（20MB）</a></p>
+<p><a id="dl-small" href="/download/big.bin?size=1024" download="small.bin">下载 small.bin（1KB）</a></p>
+<button id="dl-js" type="button">JS 触发下载</button>
+<pre id="download-log">尚未触发</pre>
+
+<script>
+(function () {
+  function trigger(size, name) {
+    var a = document.createElement('a');
+    a.href = '/download/big.bin?size=' + size;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    document.getElementById('download-log').textContent = '已触发 ' + name + ' size=' + size;
+  }
+  document.getElementById('dl-js').addEventListener('click', function () { trigger(20971520, 'big-js.bin'); });
+  window.__triggerDownload = trigger;
+})();
+</script>
+</body>
+</html>
