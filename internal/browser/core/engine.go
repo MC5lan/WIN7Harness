@@ -36,7 +36,7 @@ func (t Timeouts) Normalize() Timeouts {
 	return t
 }
 
-// Capability 是引擎可选能力的位集。零值表示未声明 M2 能力（fail closed）。
+// Capability 是引擎可选能力的位集。零值表示未声明可选能力（fail closed）。
 type Capability uint32
 
 const (
@@ -46,8 +46,12 @@ const (
 	CapabilityOOPIF
 	// CapabilityClosedShadow：closed shadow root 内元素定位。
 	CapabilityClosedShadow
+	// CapabilityFileUpload：文件选择器拦截与本地文件上传（M3）。
+	CapabilityFileUpload
 	// CapabilitiesM2 是 M2 可选能力对应的引擎能力集。
 	CapabilitiesM2 = CapabilityContextIsolation | CapabilityOOPIF | CapabilityClosedShadow
+	// CapabilitiesM3 是 M3 已声明可选能力集。
+	CapabilitiesM3 = CapabilityFileUpload
 )
 
 // Has 报告当前位集是否包含 want 中的全部能力。

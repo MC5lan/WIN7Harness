@@ -39,3 +39,31 @@
   - `git diff --check`：通过。
 - 未验证：未在 GitHub Actions 上运行，无法确认远端 required checks/branch protection 配置；本机 `gh` 未登录，`actionlint` 未安装，因此使用 yaml.v3 与结构断言代替。
 - 待处理：由 `implement-spec` 恢复 SPEC-041 复验并更新票据 AC-2/status；提交/推送后由 GitHub 实际运行确认 `e2e (chromium109, windows)` 绿灯。
+
+
+## CI-20261216-01 · 2026-12-16 · SPEC-043 M3 文件上传 · 专项修复
+
+- 记录 ID：CI-20261216-01
+- 结论：已更新
+- 触发依据：`docs/specs/SPEC-043-m3-file-upload.md` 记录 `CI 影响：待评估`：新增的 `TestM3E2EUpload` 未进入 `.github/workflows/ci.yml` 的 `e2e-browser` `-run` 正则与 `$required` 清单；该 job 的 `$skipped` 门禁无法发现关键用例因未匹配正则而从未运行（缺必需检查/假绿风险）。
+- 范围：SPEC-043（M3 文件选择器拦截与多文件上传）的 CI 覆盖缺口。
+- 复核基线：
+  - git HEAD：`36a9cdc3f75adc3b000cd6ad054e84d85c113907`（工作区 dirty，未提交）
+  - 相关输入文件 SHA256（修改前基线）：
+    - `.github/workflows/ci.yml`：`019c12d983a9e66cc39770793406bbc4cb9cdde7a221de654fafd798a040cd75`
+    - `docs/specs/SPEC-043-m3-file-upload.md`：`e446e500a391774ffe2ad546cd56cc9d721f3b0b0eb9c717e2d98a2951ec307a`
+    - `internal/browser/page/filechooser.go`：`041c3a4386d9b10e126bef4bed50a89f09f09479706b5a22b0d723050d98dcdc`
+    - `internal/browser/page/filechooser_test.go`：`620d5fa9955d4096f0ba93cd928bff4431f48c53c4eb8f8cbc33cc896f5d80eb`
+    - `internal/browser/m3_upload_e2e_windows_test.go`：`95a2345b1841a11c358208f80f5305bda27b12ca1bac1575fd032d4f1c4da905`
+    - `go.mod`：`78676b5726678ac184fe4116a354d2cb6bea4efe1a801d818f97f8c05ff17b07`
+- 已核对票据与覆盖映射：
+  - SPEC-043｜CI 影响：待评估｜结论：已覆盖｜映射：`.github/workflows/ci.yml#e2e-browser`｜命令：`go test ./internal/browser/... ./internal/tools -count=1 -timeout 20m -v -json -run 'TestCoreE2E|TestFailureArtifacts|TestRealChromium109Open|TestLaunch|TestFormatSnapshot|TestSnapshot|TestFixtures|TestBrowser|TestPerf|TestM2|TestM3E2EUpload'`｜paths：`internal/browser/**`、`internal/tools`、`testdata/browsersite/**`、`cmd/browsersite/**`（job 无 paths 过滤）；`$required` 已加入 `TestM3E2EUpload`，`$skipped` 门禁保留。
+- 阻断处理：无
+- 变更文件：`.github/workflows/ci.yml`、`docs/ci-reviews.md`、`docs/specs/SPEC-043-m3-file-upload.md`
+- 决策：调整（最小增量：在既有 `e2e-browser` 的 `-run` 正则追加 `|TestM3E2EUpload`，在 `$required` 追加 `'TestM3E2EUpload'`；未新增 job，未改 job 名称、并发、权限或触发器）
+- 验证：
+  - 修改后的 `e2e-browser` 本地复跑（设置 `WIN7H_CHROMIUM109_DIR` 与 `W7H_REQUIRE_BROWSER=1`）：`go test ./internal/browser/... ./internal/tools -count=1 -timeout 20m -v -json -run 'TestCoreE2E|TestFailureArtifacts|TestRealChromium109Open|TestLaunch|TestFormatSnapshot|TestSnapshot|TestFixtures|TestBrowser|TestPerf|TestM2|TestM3E2EUpload'`：退出码 0；测试 skip=0；`$required` 36 项全部出现 pass（`MISSING_COUNT=0`，`PASSED_COUNT=118`）；`TestM3E2EUpload` 及 12 个子场景全部 pass。
+  - YAML 解析：本机 Go 1.20.14 使用 `gopkg.in/yaml.v3` 解析 `.github/workflows/ci.yml` 通过（`YAML_OK jobs=6`），`permissions` 存在；既有 6 个 job 未被重命名。
+  - `git diff --check`：退出码 0。
+- 未验证：未在 GitHub Actions 实际运行（本地未安装 `actionlint`，使用 YAML 解析与结构/关键字断言替代）。
+- 待处理：提交/推送后由 GitHub 实际运行确认 `e2e (chromium109, windows)` 绿灯；默认分支已有 workflow 时生效，既有 required check 名称不变。
