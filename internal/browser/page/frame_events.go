@@ -241,6 +241,10 @@ func (p *Page) replayFrameEventsLocked() {
 }
 
 func (p *Page) handleFrameEvent(s *frameSession, method string, raw json.RawMessage) {
+	if method == "Page.fileChooserOpened" {
+		p.handleFileChooserOpened(s, raw)
+		return
+	}
 	switch method {
 	case "Target.attachedToTarget":
 		var ev struct {
@@ -280,6 +284,7 @@ func (p *Page) handleFrameEvent(s *frameSession, method string, raw json.RawMess
 			p.frames.forgetSessionContextsLocked(detachedSession)
 		}
 		p.frames.mu.Unlock()
+		p.cancelFileChooserWaitForDetachedSession(detachedSession)
 		p.invalidateHandles("target_detached", func(h *ElementHandle) bool {
 			return h.touchesAnyState(detachedStates) || h.touchesSessionInstance(detachedSession)
 		})
@@ -302,6 +307,12 @@ func (p *Page) handleFrameEvent(s *frameSession, method string, raw json.RawMess
 		}
 		if ev.Frame.ID == "" {
 			return
+		}
+		switch method {
+		case "Page.frameNavigated":
+			p.cancelFileChooserWaitForFrame(ev.Frame.ID, ev.Frame.ParentID == "" && (p.frames == nil || s == nil || s == p.frames.root), s)
+		case "Page.frameDetached":
+			p.cancelFileChooserWaitForFrame(ev.Frame.ID, ev.Frame.ID == p.ID(), s)
 		}
 		var (
 			oldState  *frameState
@@ -447,6 +458,7 @@ func (p *Page) startFrameSession(s *frameSession) {
 		p.replayFrameEventsLocked()
 	}
 	p.frames.mu.Unlock()
+	p.noteFrameSessionReady(s)
 	_ = s.conn.Call(ctx, "Page.setLifecycleEventsEnabled", map[string]bool{"enabled": true}, nil)
 	if err := enableChildAutoAttach(ctx, s); err != nil {
 		logf("browser: frame session %s auto-attach: %v", s.root, err)

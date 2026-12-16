@@ -12,7 +12,7 @@ func TestCoreEngineOptionsCapabilities(t *testing.T) {
 		engine string
 		want   pwcore.Capability
 	}{
-		{"chromium109", pwcore.CapabilitiesM2},
+		{"chromium109", pwcore.CapabilitiesM2 | pwcore.CapabilitiesM3},
 		{"webview2", 0},
 		{"auto", 0},
 		{"", 0},

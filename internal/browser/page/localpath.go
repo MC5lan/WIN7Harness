@@ -85,6 +85,9 @@ func (p *LocalPathPolicy) resolve(op, rawPath string) (string, error) {
 	}
 	candidate, err := p.canonicalize(rawPath)
 	if err != nil {
+		if errors.Is(err, errLocalPathOutside) {
+			return "", core.NewPathNotAllowed(op, "路径不在允许的本地白名单目录内")
+		}
 		return "", core.NewPathNotAllowed(op, "本地路径无法规范化或解析失败")
 	}
 	for _, root := range p.roots {
@@ -102,14 +105,7 @@ func (p *LocalPathPolicy) canonicalize(rawPath string) (string, error) {
 		return "", errors.New("没有主白名单目录")
 	}
 	if filepath.IsAbs(rawPath) {
-		// 根目录已被解析成长名/真实路径；输入可能仍是 8.3 短名（如 MC5L~1）
-		// 或含链接。先按同一规则规范化已存在前缀，再做前缀匹配，避免同一
-		// 目录因写法不同被误判为白名单外。
-		abs, err := resolveExistingPrefix(rawPath)
-		if err != nil {
-			return "", err
-		}
-		root, rest, ok := p.matchAbsoluteRoot(abs)
+		root, rest, ok := p.matchAbsoluteRoot(rawPath)
 		if !ok {
 			return "", errLocalPathOutside
 		}
@@ -144,21 +140,13 @@ func canonicalRoot(rawRoot string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return resolveExistingPrefix(abs)
-}
-
-// resolveExistingPrefix 把路径的已存在前缀解析为真实长路径，再拼回尚不存在的尾段。
-//
-// Windows 下同一目录可能有 8.3 短名、不同大小写与链接等多种写法；白名单比较
-// 必须在统一写法上进行，否则合法的本地文件会被误拒。
-func resolveExistingPrefix(path string) (string, error) {
-	cur := filepath.Clean(path)
-	// 正常环境优先由标准库完整解析祖先与路径自身的链接。
+	cur := filepath.Clean(abs)
+	// 正常环境优先由标准库完整解析祖先与根自身的链接。
 	if resolved, err := filepath.EvalSymlinks(cur); err == nil {
 		return filepath.Clean(resolved), nil
 	}
 	// 末级尚不存在时从完整路径向上找到最近存在的祖先，避免逐级打开受 ACL
-	// 限制的祖先目录；找到后对祖先解析链接，再把缺失尾段拼回规范路径。
+	// 限制的祖先目录；找到后对祖先解析链接，再把缺失尾段拼回规范根路径。
 	existing := cur
 	var missing []string
 	for {
@@ -188,9 +176,13 @@ func resolveExistingPrefix(path string) (string, error) {
 func resolveExistingRoot(cur string, info os.FileInfo) (string, error) {
 	for hops := 0; hops < 256; hops++ {
 		if info.Mode()&os.ModeSymlink == 0 {
-			// EvalSymlinks 能发现祖先链接；受限 ACL 下则使用直接 Lstat 得到的
-			// 规范词法路径，保持与 Windows 完整路径访问能力一致。
+			// EvalSymlinks 能发现祖先链接；受限 ACL 下再用逐段规范化兜底，
+			// 保证 Windows 8.3 短名与大小写仍归一为真实长路径。
 			if resolved, err := filepath.EvalSymlinks(cur); err == nil {
+				return filepath.Clean(resolved), nil
+			}
+			resolved := normalizeExistingPathTree(cur)
+			if resolved != "" {
 				return filepath.Clean(resolved), nil
 			}
 			return filepath.Clean(cur), nil
@@ -249,6 +241,10 @@ func samePathToken(a, b string) bool {
 	return a == b
 }
 
+// matchAbsoluteRoot 把绝对路径与已规范化的白名单根做组件级匹配。
+//
+// Windows 上候选前缀可能使用 8.3 短名（如 RUNNER~1）或不同大小写；仅当组件
+// 字面不相等时才查询该前缀的真实长名称，避免无谓访问白名单之外的祖先目录。
 func (p *LocalPathPolicy) matchAbsoluteRoot(abs string) (string, []string, bool) {
 	if p == nil || len(p.roots) == 0 {
 		return "", nil, false
@@ -275,7 +271,11 @@ func (p *LocalPathPolicy) matchAbsoluteRoot(abs string) (string, []string, bool)
 		}
 		matched := true
 		for j := range rootParts {
-			if !samePathToken(filtered[j], rootParts[j]) {
+			if samePathToken(filtered[j], rootParts[j]) {
+				continue
+			}
+			if runtime.GOOS != "windows" || invalidWindowsPathPart(filtered[j]) ||
+				!samePathToken(normalizedRawComponent(rawVol, filtered, j), rootParts[j]) {
 				matched = false
 				break
 			}
@@ -290,6 +290,19 @@ func (p *LocalPathPolicy) matchAbsoluteRoot(abs string) (string, []string, bool)
 		return "", nil, false
 	}
 	return p.roots[bestIndex], bestRest, true
+}
+
+// normalizedRawComponent 返回 rawVol + parts[:index+1] 对应已存在组件的真实长名称。
+func normalizedRawComponent(rawVol string, parts []string, index int) string {
+	prefix := rawVol + string(os.PathSeparator)
+	for i := 0; i <= index && i < len(parts); i++ {
+		if !strings.HasSuffix(prefix, string(os.PathSeparator)) {
+			prefix += string(os.PathSeparator)
+		}
+		prefix += parts[i]
+	}
+	resolved := normalizeExistingPath(prefix)
+	return filepath.Base(resolved)
 }
 
 func (p *LocalPathPolicy) insideAnyRoot(candidate string) bool {
@@ -350,7 +363,10 @@ func (p *LocalPathPolicy) walkCanonical(root string, parts []string) (string, er
 			if err != nil {
 				return "", err
 			}
-			rootRelative := runtime.GOOS == "windows" && target != "" && os.IsPathSeparator(target[0])
+			if target == "" {
+				return "", errors.New("符号链接目标无效")
+			}
+			rootRelative := runtime.GOOS == "windows" && os.IsPathSeparator(target[0])
 			if filepath.IsAbs(target) || rootRelative {
 				absTarget := target
 				if !filepath.IsAbs(absTarget) {
@@ -363,11 +379,17 @@ func (p *LocalPathPolicy) walkCanonical(root string, parts []string) (string, er
 				cur = matchedRoot
 				pending = append(rest, pending...)
 			} else {
+				if filepath.VolumeName(target) != "" {
+					return "", errors.New("不支持驱动器相对的符号链接目标")
+				}
 				pending = append(splitPathParts(target), pending...)
 			}
 			continue
 		}
-		cur = next
+		cur = normalizeExistingPath(next)
+		if !p.insideAnyRoot(cur) {
+			return "", errLocalPathOutside
+		}
 		if len(pending) > 0 && hasMeaningfulPart(pending) && !info.IsDir() {
 			return "", errors.New("路径中间组件不是目录")
 		}
@@ -617,19 +639,12 @@ func (p *Page) auditTarget(frameID string) (targetID, pageID, resolvedFrame stri
 	return targetID, pageID, resolvedFrame
 }
 
-// SnapshotUpload 校验上传来源路径并返回元数据快照。
-//
-// 默认不复制来源文件内容，只记录规范绝对路径、文件名、字节数和按扩展名推断的
-// 媒体类型；只读、越界或非普通文件均在读取内容前拒绝并写审计。
-func (p *Page) SnapshotUpload(rawPath, frameID string) (core.UploadSnapshot, error) {
-	start := time.Now()
-	targetID, pageID, resolvedFrame := p.auditTarget(frameID)
+// inspectUploadSource 复用 SPEC-042 的统一路径门禁，校验上传来源并生成元数据快照。
+// 它不写审计，由调用方在请求完成或拒绝后统一记录一次。
+func (p *Page) inspectUploadSource(rawPath string) (core.UploadSnapshot, os.FileInfo, string, error) {
 	canonical, err := p.localPathDecision(core.LocalFileUpload, core.LocalFileRead, rawPath)
 	if err != nil {
-		if p != nil && p.engine != nil {
-			p.engine.auditLocalFile(core.LocalFileUpload, start, core.AuditResultDenied, err, targetID, pageID, resolvedFrame)
-		}
-		return core.UploadSnapshot{}, err
+		return core.UploadSnapshot{}, nil, "", err
 	}
 	info, err := os.Stat(canonical)
 	if err == nil {
@@ -639,25 +654,14 @@ func (p *Page) SnapshotUpload(rawPath, frameID string) (core.UploadSnapshot, err
 			if recheckErr == nil {
 				recheckErr = core.NewPathNotAllowed(string(core.LocalFileUpload), "上传来源路径在读取前发生变化")
 			}
-			err = recheckErr
-			if p != nil && p.engine != nil {
-				p.engine.auditLocalFile(core.LocalFileUpload, start, core.AuditResultDenied, err, targetID, pageID, resolvedFrame)
-			}
-			return core.UploadSnapshot{}, err
+			return core.UploadSnapshot{}, nil, "", recheckErr
 		}
 	}
 	if err != nil {
-		if p != nil && p.engine != nil {
-			p.engine.auditLocalFile(core.LocalFileUpload, start, core.AuditResultFailed, err, targetID, pageID, resolvedFrame)
-		}
-		return core.UploadSnapshot{}, fmt.Errorf("读取上传来源元数据失败: %w", err)
+		return core.UploadSnapshot{}, nil, "", fmt.Errorf("读取上传来源元数据失败: %w", err)
 	}
 	if !info.Mode().IsRegular() {
-		err = core.NewPathNotAllowed(string(core.LocalFileUpload), "上传来源必须是普通文件")
-		if p != nil && p.engine != nil {
-			p.engine.auditLocalFile(core.LocalFileUpload, start, core.AuditResultDenied, err, targetID, pageID, resolvedFrame)
-		}
-		return core.UploadSnapshot{}, err
+		return core.UploadSnapshot{}, nil, "", core.NewPathNotAllowed(string(core.LocalFileUpload), "上传来源必须是普通文件")
 	}
 	fileName := filepath.Base(canonical)
 	snapshot := core.UploadSnapshot{
@@ -667,8 +671,43 @@ func (p *Page) SnapshotUpload(rawPath, frameID string) (core.UploadSnapshot, err
 		Type:       uploadMediaType(fileName),
 	}
 	if _, err := core.NewUploadArtifact(snapshot); err != nil {
+		return core.UploadSnapshot{}, nil, "", err
+	}
+	return snapshot, info, canonical, nil
+}
+
+func uploadAuditResult(err error) core.AuditResult {
+	if err == nil {
+		return core.AuditResultAllowed
+	}
+	for _, code := range []core.Code{
+		core.CodePathNotAllowed,
+		core.CodeReadOnly,
+		core.CodeUnsupported,
+		core.CodeInvalidUpload,
+		core.CodeUploadFileTooLarge,
+		core.CodeUploadTypeNotAllowed,
+		core.CodeUploadExtensionNotAllowed,
+		core.CodeUploadMultipleNotAllowed,
+	} {
+		if core.IsCode(err, code) {
+			return core.AuditResultDenied
+		}
+	}
+	return core.AuditResultFailed
+}
+
+// SnapshotUpload 校验上传来源路径并返回元数据快照。
+//
+// 默认不复制来源文件内容，只记录规范绝对路径、文件名、字节数和按扩展名推断的
+// 媒体类型；只读、越界或非普通文件均在读取内容前拒绝并写审计。
+func (p *Page) SnapshotUpload(rawPath, frameID string) (core.UploadSnapshot, error) {
+	start := time.Now()
+	targetID, pageID, resolvedFrame := p.auditTarget(frameID)
+	snapshot, _, _, err := p.inspectUploadSource(rawPath)
+	if err != nil {
 		if p != nil && p.engine != nil {
-			p.engine.auditLocalFile(core.LocalFileUpload, start, core.AuditResultFailed, err, targetID, pageID, resolvedFrame)
+			p.engine.auditLocalFile(core.LocalFileUpload, start, uploadAuditResult(err), err, targetID, pageID, resolvedFrame)
 		}
 		return core.UploadSnapshot{}, err
 	}

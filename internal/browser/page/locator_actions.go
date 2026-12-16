@@ -664,6 +664,9 @@ func (l *Locator) Click(ctx context.Context, opt core.ActionOptions) error {
 		if err != nil {
 			return staleIfDetached(err)
 		}
+		if err := l.page.prepareFileChooserClick(ctx, route); err != nil {
+			return err
+		}
 		if err := l.page.clickPoint(ctx, x, y, opt); err != nil {
 			return clickError(err, l.raw)
 		}
