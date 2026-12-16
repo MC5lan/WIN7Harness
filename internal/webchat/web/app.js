@@ -1613,7 +1613,7 @@ const SENSITIVE_CONFIRM={
   s_autoapprove:'自动放行低风险操作会减少确认步骤，确定继续？',
   s_sandbox:'Low IL 沙箱会限制写入与 Office/COM 能力，确定切换？'
 };
-const BROWSER_CFG_IDS=new Set(['b_enabled','b_shot','b_mode','b_engine','b_blockPost','b_ignoreCert','b_idle','b_exe','b_cdp','b_hosts']);
+const BROWSER_CFG_IDS=new Set(['b_enabled','b_shot','b_mode','b_engine','b_blockPost','b_ignoreCert','b_idle','b_exe','b_cdp','b_hosts','b_allowedLocalPaths']);
 const SENSITIVE_BROWSER_IDS=new Set(['b_enabled','b_ignoreCert','b_mode']);
 const SENSITIVE_BROWSER_CONFIRM={
   b_enabled:'启用浏览器自动化会给模型开放 browser_* 工具，确定继续？',
@@ -3544,6 +3544,7 @@ async function renderBrowser(){
     const b=await window.browserStatus()||{};
     browserBaseline={enabled:!!b.enabled,ignore_cert_errors:!!b.ignore_cert_errors,mode:b.mode||'readonly'};
     const hosts=(b.allowed_hosts||[]).join('\n');
+    const allowedLocalPaths=(b.allowed_local_paths||[]).join('\n');
     const stateText=b.login_open?'内网登录窗口已打开':(b.running?'后台浏览器运行中':'未启动（按需拉起）');
     const profText=b.profile_exists?'已保存本机登录态':'尚无保存的登录态';
     c.innerHTML=`
@@ -3619,6 +3620,10 @@ async function renderBrowser(){
               <input id="b_artifacts_days" type="number" value="${esc(String(b.artifacts_retention_days||3))}">
             </div>
           </div>
+          <div class="sfield mt12">
+            <label for="b_allowedLocalPaths">额外允许的本地文件目录（每行一个；默认始终允许浏览器下载目录）</label>
+            <textarea id="b_allowedLocalPaths" rows="3" placeholder="可填绝对路径或相对本地数据目录的路径；留空仅使用默认下载目录">${esc(allowedLocalPaths)}</textarea>
+          </div>
         </details>
         <div class="sfield mt12">
           <label for="b_hosts">内网域名 / 网段白名单（每行或逗号分隔；未配置时禁止访问任何网页）</label>
@@ -3662,7 +3667,8 @@ function browserCfgPayload(){
     cdp_url:(($('b_cdp')&&$('b_cdp').value)||'').trim(),
     artifacts_dir:(($('b_artifacts_dir')&&$('b_artifacts_dir').value)||'').trim(),
     artifacts_retention_days:parseInt(($('b_artifacts_days')&&$('b_artifacts_days').value)||'3',10)||3,
-    allowed_hosts_text:(($('b_hosts')&&$('b_hosts').value)||'')
+    allowed_hosts_text:(($('b_hosts')&&$('b_hosts').value)||''),
+    allowed_local_paths_text:(($('b_allowedLocalPaths')&&$('b_allowedLocalPaths').value)||'')
   };
 }
 function setBrowserAutoMsg(text,cls){const el=$('browserAutoMsg');if(!el)return;el.textContent=text||'';el.className='settings-foot'+(cls?' '+cls:'')}

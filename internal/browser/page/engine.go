@@ -48,6 +48,10 @@ type Engine struct {
 	tr   Transport
 	name string
 
+	// localPaths 由 opts.AllowedLocalPaths 惰性构建一次；白名单变化由装配层重建 Engine。
+	localPathOnce sync.Once
+	localPaths    *LocalPathPolicy
+
 	// policy 是动态守卫策略（只读/白名单）。每次请求都会调用，
 	// 避免把配置在引擎创建时快照下来导致"改设置必须重启浏览器"。
 	policyMu sync.RWMutex

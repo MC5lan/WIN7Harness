@@ -1,6 +1,6 @@
 # 浏览器核心 Spec 索引 / Browser Core Spec Index
 
-状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027/028 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）； M2 已拆票（SPEC-033…038 done，SPEC-039 blocked：downloads 数据源待 M3，SPEC-040 done（M2 回归套件与并行稳定性通过）、SPEC-041 done（AC-1–AC-8 已完成并验证；CI 阻断由 stage-ci CI-20261215-01 解除））；M3 已拆票（SPEC-042…048 为 draft，覆盖 FR-3.1…FR-3.3、M3-01..M3-13、NFR-4/5/7/8）；M4–M7 待拆解**
+状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027/028 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）； M2 已拆票（SPEC-033…038 done，SPEC-039 blocked：downloads 数据源待 M3，SPEC-040 done（M2 回归套件与并行稳定性通过）、SPEC-041 done（AC-1–AC-8 已完成并验证；CI 阻断由 stage-ci CI-20261215-01 解除））；M3 已拆票（SPEC-042 done；SPEC-043…048 为 draft，覆盖 FR-3.1…FR-3.3、M3-01..M3-13、NFR-4/5/7/8）；M4–M7 待拆解**
 需求来源：[../browser-core-requirements.md](../browser-core-requirements.md)
 实施路径：[../browser-core-implementation-path.md](../browser-core-implementation-path.md)
 决策记录：[../browser-core-decisions.md](../browser-core-decisions.md)
@@ -36,6 +36,7 @@
 | SPEC-039 | 将 tabs/close/export_table/downloads 迁移到 core 接口 | blocked | P1 | 035 | NFR-5 | [SPEC-039](SPEC-039-legacy-tools-migration.md) |
 | SPEC-040 | 交付 M2 回归套件与并行稳定性验证 | done | P1 | 037, 038, 039 | M2-15；NFR-9 | [SPEC-040](SPEC-040-m2-regression-suite.md) |
 | SPEC-041 | 完成 M2 收尾：能力声明、CI 与文档一致性 | done | P2 | 040 | NFR-4；NFR-8；C-01..C-07 | [SPEC-041](SPEC-041-m2-closeout.md) |
+| SPEC-042 | 建立统一产物记录、路径白名单与操作审计 | done | P1 | — | NFR-7/8；M3-12 | [SPEC-042](SPEC-042-m3-artifacts-path-audit.md) |
 
 ## 2. 需求覆盖表
 
@@ -87,7 +88,7 @@
 | NFR-4 amd64/386 构建 | SPEC-015/018/028、SPEC-041、SPEC-047/048 | 覆盖 |
 | NFR-5 旧工具不退化 | SPEC-026、SPEC-028、SPEC-033、SPEC-039、SPEC-047 | 覆盖 |
 | NFR-6 无明文密钥 | SPEC-027（DOM 摘要脱敏） | 部分覆盖；HAR 脱敏待 M4 |
-| NFR-7 上传下载白名单 | SPEC-042..046 | 覆盖（M3） |
+| NFR-7 上传下载白名单 | SPEC-042..046 | 覆盖（042 done；043..046 draft） |
 | NFR-8 结构化日志 | SPEC-020（Observer）、SPEC-027、SPEC-034、SPEC-036、SPEC-037、SPEC-042..048 | 覆盖（M2/M3） |
 | NFR-9 并行资源上限 | SPEC-035、SPEC-040 | 覆盖（M2） |
 | NFR-10 引擎可替换 | SPEC-020 | 覆盖 |
@@ -107,11 +108,11 @@
 
 | 需求 | 票据 | 状态 |
 | :--- | :--- | :--- |
-| FR-3.1 文件选择器拦截、多文件上传与路径白名单 | SPEC-043（共享策略 042） | 覆盖（draft） |
-| FR-3.2 下载行为、事件、等待完成与 SHA256 校验 | SPEC-044（共享策略 042） | 覆盖（draft） |
-| FR-3.3 `printToPDF`、全页/元素截图、格式/质量/DPR | SPEC-045、SPEC-046（共享产物 042） | 覆盖（draft） |
-| M3-12 上传/下载/PDF 的权限与审计日志 | SPEC-042、SPEC-043、SPEC-044、SPEC-045 | 覆盖（draft） |
-| M3-13 M3 端到端场景与双架构回归 | SPEC-047、SPEC-048 | 覆盖（draft） |
+| FR-3.1 文件选择器拦截、多文件上传与路径白名单 | SPEC-043（共享策略 042） | 覆盖（043 draft；共享 042 done） |
+| FR-3.2 下载行为、事件、等待完成与 SHA256 校验 | SPEC-044（共享策略 042） | 覆盖（044 draft；共享 042 done） |
+| FR-3.3 `printToPDF`、全页/元素截图、格式/质量/DPR | SPEC-045、SPEC-046（共享产物 042） | 覆盖（045/046 draft；共享 042 done） |
+| M3-12 上传/下载/PDF 的权限与审计日志 | SPEC-042、SPEC-043、SPEC-044、SPEC-045 | 覆盖（042 done；043..045 draft） |
+| M3-13 M3 端到端场景与双架构回归 | SPEC-047、SPEC-048 | 覆盖（047/048 draft） |
 
 ### 2.6 M4–M7（待拆解，暂不建票）
 
@@ -166,7 +167,7 @@ M3（共享契约先行，四条能力分支可并行）
 10. `SPEC-042` → `SPEC-043`、`SPEC-044`、`SPEC-045`、`SPEC-046`（四条能力分支可并行）
 11. `SPEC-047` → `SPEC-048`
 
-无循环依赖。`SPEC-019` 已完成（脚本入口交付，真机 release gate 由用户侧执行）；`SPEC-039` 仍为 blocked，待 `SPEC-044` 交付 core 下载记录数据源后由原票续做；M3 的 `SPEC-042..048` 当前均为 draft，待用户确认后按拓扑序激活。
+无循环依赖。`SPEC-019` 已完成（脚本入口交付，真机 release gate 由用户侧执行）；`SPEC-039` 仍为 blocked，待 `SPEC-044` 交付 core 下载记录数据源后由原票续做；M3 的 `SPEC-042` 已按用户明确指令完成并验证，其余 `SPEC-043..048` 仍为 draft。
 
 ## 4. 就绪条件检查
 
@@ -195,6 +196,7 @@ M3（共享契约先行，四条能力分支可并行）
 | 039 | 是 | 是 | 是 | downloads 读路径字段受 M3 限制，非阻断 | blocked |
 | 040 | 是 | 是 | 是 | CI 时长待观察，非阻断 | done |
 | 041 | 是 | 是 | 是 | selftest 版本文件待定，非阻断 | draft |
+| 042 | 是 | 是 | 是 | 否（用户明确重启实现；无阻断问题） | done |
 
 ## 5. 与需求文档的差异
 
@@ -211,6 +213,7 @@ M3（共享契约先行，四条能力分支可并行）
 | :--- | :--- |
 | 2026-12-15（SPEC-040） | M2 回归套件交付并完成代码审查修复：新增 `testdata/browsersite/context.html` 与 `internal/browser/m2_e2e_test.go`，覆盖 Context 四项隔离、跨域 iframe、open/closed shadow、句柄重试、能力缺失与 2 Context+4 Page 并行事件归属；`TestM2 -race -count=20` 通过，无 Chromium 整包 skip 已验，开发机峰值 WorkingSet 约 535.8 MiB（不声称 Win7 4GB 达标）；修复共享 session 判据、Context/非 Context 独立容量与并发二次复核，console 事件补 `frameId` 并按轮次精确断言，记入 SPEC-035/SPEC-024；CI 影响待评估（未改 workflow），SPEC-039 保持 blocked、SPEC-041 仍 draft |
 | 2026-12-15（SPEC-041） | M2 收尾除 CI workflow 外完成：core 能力位集声明仅 `chromium109` 支持 Context 隔离/OOPIF/closed shadow，WebView2 在三类调用前返回 `unsupported_capability`（真实宿主验证）；新增 ST78/ST79，`selftest_run` 总计 79 项且无 Chromium 时 skip；矩阵生成器文案更新并重生成两份矩阵 JSON/MD；implementation-path、ADR-004 补充证据、known-limitations、GUIDE、CHANGELOG 同步；AC-1/3/4/5/6/7/8 通过，AC-2 待 `stage-ci` 更新 `e2e-browser`，SPEC-028 保持 draft；CI 影响：阻断（待 stage-ci 处理） |
+| 2026-12-16（SPEC-042） | 建立统一产物记录、路径白名单与操作审计：core 新增 ArtifactRecord/UploadSnapshot/LocalFileAction、稳定错误码、固定字段 AuditEvent 与 Recorder.Audits；page 新增 LocalPathPolicy 与 AuthorizeLocalPath/SnapshotUpload/SaveUserArtifact，覆盖相对路径、..、相似前缀、绝对路径、Windows 大小写/尾随空格点、符号链接与目录联接逃逸、只读门禁、二次解析与 O_EXCL 防覆盖，并禁止用户产物进入失败产物保留目录；配置/装配/WebChat 透传 AllowedLocalPaths（默认 DownloadsDir()）。AC-1～AC-7 已实现并验证，go test core/page -race、失败产物回归、browser/webchat 相关单测、双架构 build、vet、gofmt 与 JS 语法检查通过；未修改 workflow，CI 影响待 stage-ci 评估；SPEC-043..048 仍 draft。 |
 | 2026-12-15（SPEC-041 完成） | SPEC-041 AC-2 由阶段 CI 专项修复解除（`docs/ci-reviews.md` 的 `CI-20261215-01`）：`.github/workflows/ci.yml` 的 `e2e-browser` `-run` 加入 `TestM2`，`$required` 加入 `TestM2RegressionSuite` 与 7 个完整子测试名，保留任意 skip 判红；本地复跑修改后的 e2e 命令退出码 0、required 34 项全通过、测试 skip=0（未在 GitHub 实跑）。AC-1–AC-8 全部完成并验证，SPEC-041 标记 done；SPEC-028 保持 draft，SPEC-039 保持 blocked。 |
 | 2026-12-15 | SPEC-028 完成（传输层定稿后重测）：新增 `TestPerf`（新传输层，click/fill 各 210 样本，丢弃前 5 次预热），实测 click P50/P95/P99=63.30/68.30/76.36ms、fill=62.27/73.73/75.28ms（P95 < 150ms）；`TestFixtures` 连续 20 轮 `-count=1` 全绿，flake 0%（600/600 场景）；新增 selftest ST78/ST79（有 Chromium 时 pass、无运行时 skip，总数 77→79）；`TestChromiumRequirementSkipDecision` 断言缺运行时 skip；amd64/386 构建通过；结果落盘 `docs/browser-core-perf.md`。未修改 workflow，CI 影响待 `stage-ci` 评估。 |
 | 2026-12-15 | SPEC-039 修复审查问题并调整为 blocked：`browser_tabs` 改用完整实时目标快照枚举并仅在切换/回落时附加 core Page，修复多标签漏页/驱逐与非白名单求值；切换/回落统一白名单校验与原子状态提交；`CoreClose` 通过真实 Context.Close + Engine.Close + 进程回收幂等关闭；`ObserveCore`/`InspectTarget`/`ActCore` 补实时 URL 白名单校验；`corePagesContext` 不再越权关闭引擎。`browser_downloads(list)` 仍为目录扫描兼容实现，core 数据源待 M3，本票不再标记 done。 |

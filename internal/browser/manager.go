@@ -44,6 +44,7 @@ type Status struct {
 	Mode                   string   `json:"mode"`
 	BlockPostInReadOnly    bool     `json:"block_post_in_readonly"`
 	AllowedHosts           []string `json:"allowed_hosts"`
+	AllowedLocalPaths      []string `json:"allowed_local_paths"`
 	IgnoreCertErrors       bool     `json:"ignore_cert_errors"`
 	ScreenshotDefault      bool     `json:"screenshot_default"`
 	IdleTimeoutSec         int      `json:"idle_timeout_sec"`
@@ -134,7 +135,7 @@ type Manager struct {
 	coreMu      sync.Mutex
 	coreEngine  *page.Engine
 	coreBaseURL string
-	// coreOpts 是创建 coreEngine 时的选项；产物目录/保留天数变化时必须重建。
+	// coreOpts 是创建 coreEngine 时的选项；产物目录/保留天数/本地路径白名单变化时必须重建。
 	coreOpts pwcore.EngineOptions
 
 	// guard* 是只读/白名单守卫的实时配置，独立锁保护。
@@ -294,6 +295,7 @@ func (m *Manager) Status(cfg core.BrowserConfig) Status {
 		Mode:                   cfg.Mode,
 		BlockPostInReadOnly:    cfg.BlockPostInReadOnly,
 		AllowedHosts:           append([]string(nil), cfg.AllowedHosts...),
+		AllowedLocalPaths:      append([]string(nil), cfg.AllowedLocalPaths...),
 		IgnoreCertErrors:       cfg.IgnoreCertErrors,
 		ScreenshotDefault:      cfg.ScreenshotDefault,
 		IdleTimeoutSec:         cfg.IdleTimeoutSec,

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -393,5 +394,26 @@ func (b *BrowserConfig) Normalize() {
 			out = append(out, h)
 		}
 		b.AllowedHosts = out
+	}
+	if len(b.AllowedLocalPaths) > 0 {
+		seen := make(map[string]bool, len(b.AllowedLocalPaths))
+		out := make([]string, 0, len(b.AllowedLocalPaths))
+		for _, p := range b.AllowedLocalPaths {
+			p = strings.TrimSpace(p)
+			if p == "" {
+				continue
+			}
+			p = filepath.Clean(p)
+			key := p
+			if runtime.GOOS == "windows" {
+				key = strings.ToLower(key)
+			}
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, p)
+		}
+		b.AllowedLocalPaths = out
 	}
 }

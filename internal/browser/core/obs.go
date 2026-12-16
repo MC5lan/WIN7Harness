@@ -11,6 +11,36 @@ const (
 	PhaseActionEnd   = "action.end"
 )
 
+// AuditResult 是审计事件的结果分类。
+type AuditResult string
+
+const (
+	AuditResultAllowed AuditResult = "allowed"
+	AuditResultDenied  AuditResult = "denied"
+	AuditResultSuccess AuditResult = "success"
+	AuditResultFailed  AuditResult = "failed"
+)
+
+// AuditEvent 是路径策略与本地文件操作的固定字段审计记录。
+//
+// 只包含固定字段，不承载路径、URL 或凭据等可变内容；所有 JSON 字段始终输出，
+// 包括允许事件中的空 ErrorCode。
+type AuditEvent struct {
+	Timestamp time.Time     `json:"timestamp"`
+	Action    string        `json:"action"`
+	Duration  time.Duration `json:"duration"`
+	Result    AuditResult   `json:"result"`
+	ErrorCode Code          `json:"error_code"`
+	TargetID  string        `json:"target"`
+	PageID    string        `json:"page"`
+	FrameID   string        `json:"frame"`
+}
+
+// AuditSink 接收结构化审计事件；实现必须并发安全。
+type AuditSink interface {
+	OnAudit(AuditEvent)
+}
+
 // ActionEvent 是一个动作的观测记录。
 //
 // 字段固定，供 NFR-8（结构化日志）与 M6 trace 直接复用：
@@ -46,6 +76,9 @@ type NopObserver struct{}
 // OnAction 实现 Observer。
 func (NopObserver) OnAction(ActionEvent) {}
 
+// OnAudit 实现 AuditSink。
+func (NopObserver) OnAudit(AuditEvent) {}
+
 // Recorder 是测试与调试用的内存 Observer。
 //
 // 与 Observer 的约定一致：并发安全，可被多个 page 同时调用
@@ -53,6 +86,7 @@ func (NopObserver) OnAction(ActionEvent) {}
 type Recorder struct {
 	mu     sync.Mutex
 	events []ActionEvent
+	audits []AuditEvent
 }
 
 // OnAction 记录事件。
@@ -71,9 +105,26 @@ func (r *Recorder) Events() []ActionEvent {
 	return out
 }
 
-// Reset 清空记录。
+// OnAudit 记录审计事件。
+func (r *Recorder) OnAudit(ev AuditEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.audits = append(r.audits, ev)
+}
+
+// Audits 返回已记录审计事件的副本。
+func (r *Recorder) Audits() []AuditEvent {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]AuditEvent, len(r.audits))
+	copy(out, r.audits)
+	return out
+}
+
+// Reset 清空动作与审计记录。
 func (r *Recorder) Reset() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.events = nil
+	r.audits = nil
 }

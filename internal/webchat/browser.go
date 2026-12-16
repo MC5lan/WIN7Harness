@@ -20,6 +20,7 @@ type browserForm struct {
 	Mode                   string `json:"mode"`
 	BlockPostInReadOnly    bool   `json:"block_post_in_readonly"`
 	AllowedHostsText       string `json:"allowed_hosts_text"`
+	AllowedLocalPathsText  string `json:"allowed_local_paths_text"`
 	IgnoreCertErrors       bool   `json:"ignore_cert_errors"`
 	ScreenshotDefault      bool   `json:"screenshot_default"`
 	IdleTimeoutSec         int    `json:"idle_timeout_sec"`
@@ -51,6 +52,7 @@ func (b *Backend) browserSave(f browserForm) (browser.Status, error) {
 		Mode:                   f.Mode,
 		BlockPostInReadOnly:    f.BlockPostInReadOnly,
 		AllowedHosts:           browser.ParseAllowedHosts(f.AllowedHostsText),
+		AllowedLocalPaths:      splitLines(f.AllowedLocalPathsText),
 		IgnoreCertErrors:       f.IgnoreCertErrors,
 		ScreenshotDefault:      f.ScreenshotDefault,
 		IdleTimeoutSec:         f.IdleTimeoutSec,

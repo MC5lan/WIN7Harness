@@ -395,16 +395,44 @@ func coreEngineOptions(cfg core.BrowserConfig) pwcore.EngineOptions {
 	if cfg.Engine == "chromium109" {
 		caps = pwcore.CapabilitiesM2
 	}
+	localPaths := make([]string, 0, 1+len(cfg.AllowedLocalPaths))
+	localPaths = append(localPaths, DownloadsDir())
+	dataDir := core.LocalDataDir()
+	for _, raw := range cfg.AllowedLocalPaths {
+		p := strings.TrimSpace(raw)
+		if p == "" {
+			continue
+		}
+		if filepath.IsAbs(p) {
+			p = filepath.Clean(p)
+		} else {
+			p = filepath.Join(dataDir, p)
+		}
+		localPaths = append(localPaths, p)
+	}
 	return pwcore.EngineOptions{
 		Name:                   cfg.Engine,
 		Capabilities:           caps,
 		Headless:               true,
 		AllowedHosts:           append([]string(nil), cfg.AllowedHosts...),
+		AllowedLocalPaths:      localPaths,
 		ReadOnly:               cfg.Mode != "interactive",
 		BlockPost:              cfg.BlockPostInReadOnly,
 		ArtifactsDir:           core.BrowserArtifactsDir(cfg.ArtifactsDir),
 		ArtifactsRetentionDays: cfg.ArtifactsRetentionDays,
 	}
+}
+
+func equalStringSlices(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // guardSnapshot 返回 GuardPolicy：读独立锁保护的实时配置，不获取 Manager 主锁。
@@ -446,7 +474,8 @@ func (m *Manager) CoreEngine(ctx context.Context, cfg core.BrowserConfig) (*page
 	if m.coreEngine != nil && m.coreBaseURL == baseURL &&
 		m.coreOpts.Name == opts.Name && m.coreOpts.Capabilities == opts.Capabilities &&
 		m.coreOpts.ArtifactsDir == opts.ArtifactsDir &&
-		m.coreOpts.ArtifactsRetentionDays == opts.ArtifactsRetentionDays {
+		m.coreOpts.ArtifactsRetentionDays == opts.ArtifactsRetentionDays &&
+		equalStringSlices(m.coreOpts.AllowedLocalPaths, opts.AllowedLocalPaths) {
 		// 复用引擎时刷新策略：切换只读/交互或改白名单不需要重启浏览器。
 		m.coreEngine.SetGuardPolicy(m.guardSnapshot())
 		return m.coreEngine, nil

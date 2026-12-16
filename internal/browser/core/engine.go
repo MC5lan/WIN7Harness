@@ -67,7 +67,10 @@ type EngineOptions struct {
 	ExecutablePath string
 	UserDataDir    string
 	AllowedHosts   []string
-	ReadOnly       bool
+	// AllowedLocalPaths 是装配层注入的本地白名单根绝对路径，第一项作为相对路径基准；
+	// 空表示 page 层全部拒绝。
+	AllowedLocalPaths []string
+	ReadOnly          bool
 	// BlockPost 在只读模式下额外拦截 POST（与 BrowserConfig.BlockPostInReadOnly 对齐）。
 	BlockPost bool
 	// ArtifactsDir 是失败产物根目录；空表示不启用落盘（独立 page 测试默认静默）。
