@@ -1794,6 +1794,7 @@
   .attachmenu-item {
     display: flex;
     align-items: flex-start;
+    justify-content: flex-start; /* button 的 UA 默认是 center：两项文字长度不同会错位 */
     gap: var(--sp-2);
     width: 100%;
     padding: 7px var(--sp-2);
