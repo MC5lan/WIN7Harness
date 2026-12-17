@@ -184,6 +184,55 @@ func TestUnreachableMatrixJSON(t *testing.T) {
 	}
 }
 
+func TestM3ProtocolEventsAndKeyCapabilities(t *testing.T) {
+	const fixture = `{
+	  "version": {"major": "1", "minor": "3"},
+	  "domains": [
+	    {"domain": "Page", "commands": [{"name": "captureScreenshot"}, {"name": "getLayoutMetrics"}, {"name": "setInterceptFileChooserDialog"}], "events": [{"name": "fileChooserOpened"}]},
+	    {"domain": "DOM", "commands": [{"name": "setFileInputFiles"}]},
+	    {"domain": "Browser", "commands": [{"name": "setDownloadBehavior"}], "events": [{"name": "downloadWillBegin"}, {"name": "downloadProgress"}]}
+	  ]
+	}`
+	m := newMatrix(engineChromium109, "http://127.0.0.1:9222", modeAll, "")
+	m.setDomains(buildDomains(parseProtocol(t, fixture)))
+
+	for _, event := range []string{"Page.fileChooserOpened", "Browser.downloadWillBegin", "Browser.downloadProgress"} {
+		st, evidence := m.methodStatus(event)
+		if st != statusDeclared || !strings.Contains(evidence, "事件") {
+			t.Fatalf("事件 %s 应保留协议声明证据（declared），实际 status=%q evidence=%q", event, st, evidence)
+		}
+	}
+	required := map[string]bool{
+		"Page.setInterceptFileChooserDialog": false,
+		"DOM.setFileInputFiles":              false,
+		"Page.fileChooserOpened":             false,
+		"Browser.setDownloadBehavior":        false,
+		"Page.setDownloadBehavior":           false,
+		"Browser.downloadWillBegin":          false,
+		"Browser.downloadProgress":           false,
+		"Page.printToPDF":                    false,
+		"Page.getLayoutMetrics":              false,
+		"Page.captureScreenshot":             false,
+	}
+	for _, kc := range keyCapabilities {
+		if _, ok := required[kc.Method]; ok {
+			required[kc.Method] = true
+		}
+	}
+	for method, found := range required {
+		if !found {
+			t.Fatalf("keyCapabilities 缺少 M3 关键方法/事件 %s", method)
+		}
+	}
+	m.Reachable = true
+	md := renderMarkdown(m)
+	for _, want := range []string{"Page.captureScreenshot", "Page.setInterceptFileChooserDialog", "Browser.downloadWillBegin(event)", "Page.fileChooserOpened(event)", "事件声明"} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("Markdown 缺少 M3 能力/事件说明 %q", want)
+		}
+	}
+}
+
 func newFixtureServer(t *testing.T, path, body string) string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

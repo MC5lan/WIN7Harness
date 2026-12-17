@@ -37,6 +37,7 @@ type Domain struct {
 	Status    string   `json:"status"`
 	Evidence  string   `json:"evidence"`
 	Methods   []Method `json:"methods"`
+	Events    []Method `json:"events,omitempty"`
 }
 
 // Method 是单个 CDP method 的结论。
@@ -116,6 +117,11 @@ func (m *Matrix) methodStatus(method string) (string, string) {
 		for _, mm := range d.Methods {
 			if mm.Name == method {
 				return mm.Supported, mm.Evidence
+			}
+		}
+		for _, ev := range d.Events {
+			if ev.Name == method {
+				return ev.Supported, ev.Evidence
 			}
 		}
 	}
@@ -247,7 +253,7 @@ func renderMarkdown(m *Matrix) string {
 		fmt.Fprintf(&b, "| `%s` | %d | %d | `%s` | %s |\n", d.Name, d.Total, d.Supported, d.Status, mdEscape(d.Evidence, 120))
 	}
 	b.WriteString("\n")
-	b.WriteString("AC-2 要求的域：`" + strings.Join(capabilityDomains, "`、`") + "`。\n\n")
+	b.WriteString("AC-2 要求的域：`" + strings.Join(capabilityDomains, "`、`") + "`。事件声明列于各域 JSON `events` 并以关键能力表中的 `declared` 状态展示，未触发不会标成实测支持。\n\n")
 
 	writeProbes(&b, m)
 

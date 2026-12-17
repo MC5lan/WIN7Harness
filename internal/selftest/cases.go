@@ -102,6 +102,8 @@ func allCases() []testCase {
 		{"ST77", "配置与清单损坏留证", "诊断", caseConfigQuarantine},
 		{"ST78", "浏览器核心启动（Chromium 109）", "平台", caseBrowserCoreLaunch},
 		{"ST79", "浏览器核心点击冒烟", "平台", caseBrowserCoreClick},
+		{"ST80", "浏览器核心 M3 截图与 PDF 冒烟", "平台", caseBrowserM3ScreenshotPDF},
+		{"ST81", "浏览器核心 M3 上传与下载冒烟", "平台", caseBrowserM3UploadDownload},
 	}
 }
 
