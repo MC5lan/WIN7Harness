@@ -14,7 +14,7 @@ go run ./cmd/browsersite -addr 127.0.0.1:18080 -alt 127.0.0.1:18081
 | `form.html` | 表单、点击、输入、选择器 | `#name` `#email` `#pwd` `#controlled` `#city` `#agree` `#color-*` `#notes` `#login-btn`(aria-label=登录, data-testid=login-btn) `#dblclick` `#rightclick` `#hover-target`/`#hover-menu` `#far-btn`（视口外）；`window.__events` `window.__lastEvent` `window.__moveXY` `window.__formState()` |
 | `multipart.html` | 上传 | `#one`（单）`#many`（multiple）`#hidden-file`（display:none）`#upload-result`；`window.__uploadResult` |
 | `download.html` | 下载 | `#dl-link`（20MB）`#dl-small`（1KB）`#dl-js`；`window.__triggerDownload(size,name)` |
-| `pdf.html` | printToPDF / 全页截图 | 12 个 300px 区块，`#pdf-block-1..12` |
+| `pdf.html` | printToPDF / 全页截图 | 12 个 300px 区块（`#pdf-block-1..12`，固定高度保证 A4/Letter 4 页）、红色打印背景标记 `#pdf-background-marker`（文本 `PDF-BACKGROUND-045`） |
 | `shadow.html` | Shadow DOM | `#open-widget`（open root，`#shadow-open-btn`，`data-testid=shadow-open-btn`）、`#closed-widget`（closed root，`#shadow-closed-btn`，页面侧保留 `window.__closedRootRef()`） |
 | `oopif.html` | 跨域 iframe / OOPIF | `#cross-frame` 指向 `{{ALT_ORIGIN}}/oopif-child.html`；默认主站为 `127.0.0.1`、子站为 `localhost`，确保跨站点而非仅跨端口，`#same-frame` 为同源对照 |
 | `oopif-child.html` | 子页面（子资源） | `#child-text` `#child-input` `#child-btn`；`window.__childSubmitted` |
