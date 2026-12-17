@@ -528,10 +528,17 @@ func (e *Engine) discoverOnce() {
 	// 目标消失：标记页面失效（后续操作返回 Detached，SPEC-024 AC-2）。
 	e.mu.Lock()
 	for id, p := range e.pages {
-		if !live[id] {
-			p.markClosed("目标已关闭")
-			delete(e.pages, id)
+		if live[id] {
+			continue
 		}
+		// /json/list 可能短暂漏掉刚创建的目标（HTTP 列表与 target 初始化有竞态），
+		// 此时把活着的页面判死会让紧接着的 Goto 报 detached。只要 WS 连接还活着
+		// 就先保留；真正关闭的 target 会先断开连接，下一轮再清。
+		if p.conn != nil && p.conn.Alive() {
+			continue
+		}
+		p.markClosed("目标已关闭")
+		delete(e.pages, id)
 	}
 	for id := range e.known {
 		if !live[id] {

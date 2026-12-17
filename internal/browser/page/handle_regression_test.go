@@ -305,7 +305,9 @@ func TestHandleInspectTimeoutReturnsTimeoutCode(t *testing.T) {
 	if !core.IsCode(err, core.CodeTimeout) {
 		t.Fatalf("inspect 超时应返回 timeout，实际 %T %v", err, err)
 	}
-	if elapsed := time.Since(start); elapsed > 400*time.Millisecond {
+	// 预算耗尽后最多再补一次只读归因（actionabilityGraceTimeout = 1s），
+	// 用于把裸 timeout 归因为 not_visible/blocked；1.5s 是含该归因的上界。
+	if elapsed := time.Since(start); elapsed > 1500*time.Millisecond {
 		t.Fatalf("inspect 超时返回过晚：%s", elapsed)
 	}
 }
