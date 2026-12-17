@@ -208,7 +208,9 @@ func (b *Backend) runWatch(ws *core.WatchStore, rule *core.WatchRule, diff core.
 		prompt += "\n\n" + extra
 	}
 	run := b.executeTask("watch", "目录守护 · "+rule.Path, prompt, rule.Path)
-	_ = ws.Save()
+	if err := ws.Save(); err != nil {
+		core.Logf("webchat: 保存目录守护状态失败：%v", err)
+	}
 	b.finishTaskRun(run)
 }
 
