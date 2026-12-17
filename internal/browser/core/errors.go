@@ -47,6 +47,20 @@ const (
 	CodePathNotAllowed Code = "path_not_allowed"
 	// CodeReadOnly：只读模式拒绝本地文件操作（SPEC-042）。
 	CodeReadOnly Code = "read_only"
+	// CodeInvalidUpload：上传参数、文件列表或触发定位器无效（SPEC-043）。
+	CodeInvalidUpload Code = "invalid_upload"
+	// CodeUploadFileTooLarge：上传文件超过配置的最大字节数（SPEC-043）。
+	CodeUploadFileTooLarge Code = "upload_file_too_large"
+	// CodeUploadTypeNotAllowed：上传文件媒体类型不在允许列表（SPEC-043）。
+	CodeUploadTypeNotAllowed Code = "upload_type_not_allowed"
+	// CodeUploadExtensionNotAllowed：上传文件扩展名不在允许列表（SPEC-043）。
+	CodeUploadExtensionNotAllowed Code = "upload_extension_not_allowed"
+	// CodeUploadMultipleNotAllowed：非 multiple 文件输入收到多个文件（SPEC-043）。
+	CodeUploadMultipleNotAllowed Code = "upload_multiple_not_allowed"
+	// CodeUploadNoFileChooser：触发动作后未收到文件选择器事件（SPEC-043）。
+	CodeUploadNoFileChooser Code = "upload_no_file_chooser"
+	// CodeUploadFailed：文件选择器拦截或设置文件输入失败（SPEC-043）。
+	CodeUploadFailed Code = "upload_failed"
 	// CodeDownloadFailed：下载被浏览器取消或下载流程失败（SPEC-044）。
 	CodeDownloadFailed Code = "download_failed"
 	// CodeValidationFailed：已完成下载的最终文件、字节数或稳定性校验失败（SPEC-044）。
@@ -266,6 +280,91 @@ func NewReadOnly(op, action string) *PwError {
 		Op:    op,
 		Cause: errors.New(cause),
 		Hint:  "改用 interactive 模式，或选择允许的动作",
+	}
+}
+
+// NewInvalidUpload 构造上传参数错误（SPEC-043）。
+func NewInvalidUpload(op, reason string) *PwError {
+	if reason == "" {
+		reason = "上传参数无效"
+	}
+	return &PwError{
+		Kind:  CodeInvalidUpload,
+		Op:    op,
+		Cause: errors.New(reason),
+		Hint:  "检查上传选项、文件列表与触发定位器",
+	}
+}
+
+// NewUploadFileTooLarge 构造单文件超限错误（SPEC-043）。
+func NewUploadFileTooLarge(op, fileName string, size, max int64) *PwError {
+	return &PwError{
+		Kind:  CodeUploadFileTooLarge,
+		Op:    op,
+		Cause: fmt.Errorf("文件 %q 大小为 %d 字节，超过上限 %d 字节", fileName, size, max),
+		Hint:  "缩小文件，或调整/关闭 MaxFileSize 限制（0 表示不限制）",
+	}
+}
+
+// NewUploadTypeNotAllowed 构造媒体类型被拒错误（SPEC-043）。
+func NewUploadTypeNotAllowed(op, mediaType string) *PwError {
+	return &PwError{
+		Kind:  CodeUploadTypeNotAllowed,
+		Op:    op,
+		Cause: fmt.Errorf("文件类型 %q 不在允许列表中", mediaType),
+		Hint:  "调整 AllowedTypes，或改用允许类型的文件",
+	}
+}
+
+// NewUploadExtensionNotAllowed 构造扩展名被拒错误（SPEC-043）。
+func NewUploadExtensionNotAllowed(op, ext string) *PwError {
+	if ext == "" {
+		ext = "(无扩展名)"
+	}
+	return &PwError{
+		Kind:  CodeUploadExtensionNotAllowed,
+		Op:    op,
+		Cause: fmt.Errorf("文件扩展名 %q 不在允许列表中", ext),
+		Hint:  "调整 AllowedExtensions，或改用允许扩展名的文件",
+	}
+}
+
+// NewUploadMultipleNotAllowed 构造单文件 input 收到多文件的错误（SPEC-043）。
+func NewUploadMultipleNotAllowed(op string, count int) *PwError {
+	return &PwError{
+		Kind:  CodeUploadMultipleNotAllowed,
+		Op:    op,
+		Cause: fmt.Errorf("目标文件输入不支持 multiple，收到 %d 个文件", count),
+		Hint:  "一次只上传一个文件，或改用带 multiple 属性的 input",
+	}
+}
+
+// NewUploadNoFileChooser 构造等待文件选择器事件失败的错误（SPEC-043）。
+func NewUploadNoFileChooser(op, selector string, elapsed, timeout time.Duration) *PwError {
+	return &PwError{
+		Kind:     CodeUploadNoFileChooser,
+		Op:       op,
+		Selector: selector,
+		Cause:    errors.New("触发操作未打开文件选择器"),
+		Hint:     "确认触发元素会打开文件选择器，且页面脚本没有阻止默认行为",
+		Elapsed:  elapsed,
+		Timeout:  timeout,
+	}
+}
+
+// NewUploadFailed 构造文件选择器拦截或设置文件输入失败的包装错误（SPEC-043）。
+func NewUploadFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "上传操作失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	}
+	return &PwError{
+		Kind:  CodeUploadFailed,
+		Op:    op,
+		Cause: fmt.Errorf("%s: %w", reason, cause),
+		Hint:  "确认引擎支持文件选择器上传，并检查浏览器的 CDP 错误信息",
 	}
 }
 

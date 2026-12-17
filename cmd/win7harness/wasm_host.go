@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -28,12 +29,25 @@ func runWasmHost(args []string) int {
 	maxHostCalls := fs.Uint64("max-host-calls", pluginwasm.DefaultMaxHostCalls, "能力宿主函数调用预算")
 	maxWriteMB := fs.Uint64("max-write-mb", pluginwasm.DefaultMaxWriteBytes>>20, "单次运行累计写入上限（MiB）")
 	backupRoot := fs.String("backup-dir", filepath.Join(core.LocalDataDir(), "wasm-write-backups"), "写前备份根目录；传空字符串禁用")
+	configPath := fs.String("config", "", "插件设置 JSON；只包含清单声明过的键")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "用法：--wasm-host [--timeout 10m] [--memory-pages 4096] [--max-host-calls 10000] [--max-write-mb 64] [--backup-dir <dir>] <module.wasm>")
+		fmt.Fprintln(os.Stderr, "用法：--wasm-host [--timeout 10m] [--memory-pages 4096] [--max-host-calls 10000] [--max-write-mb 64] [--backup-dir <dir>] [--config <json>] <module.wasm>")
 		return 2
+	}
+	settings := map[string]string{}
+	if p := strings.TrimSpace(*configPath); p != "" {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "读取插件设置失败：", err)
+			return 1
+		}
+		if err := json.Unmarshal(data, &settings); err != nil {
+			fmt.Fprintln(os.Stderr, "解析插件设置失败：", err)
+			return 1
+		}
 	}
 	backupDir := ""
 	if root := strings.TrimSpace(*backupRoot); root != "" {
@@ -56,6 +70,7 @@ func runWasmHost(args []string) int {
 		AllowWrite:       *allowWrite,
 		AllowHTTP:        *allowHTTP,
 		HTTPHosts:        splitComma(*httpHosts),
+		Settings:         settings,
 		MaxHostCalls:     *maxHostCalls,
 		MaxWriteBytes:    *maxWriteMB << 20,
 		BackupDir:        backupDir,

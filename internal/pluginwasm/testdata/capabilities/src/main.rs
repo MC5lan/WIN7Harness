@@ -6,6 +6,7 @@ extern "C" {
     fn read_file(path_ptr: i32, path_len: i32, out_ptr: i32, out_cap: i32) -> i32;
     fn write_file(path_ptr: i32, path_len: i32, data_ptr: i32, data_len: i32) -> i32;
     fn http_get(url_ptr: i32, url_len: i32, out_ptr: i32, out_cap: i32) -> i32;
+    fn config(key_ptr: i32, key_len: i32, out_ptr: i32, out_cap: i32) -> i32;
 }
 
 fn log_str(level: i32, s: &str) {
@@ -19,6 +20,32 @@ fn main() {
     let http_output = args.get(3).cloned().unwrap_or_else(|| "http.txt".to_string());
     let http_url = args.get(4).cloned().unwrap_or_default();
     log_str(1, "capability fixture");
+    let key = "test_key";
+    let mut cbuf = [0u8; 128];
+    let cn = unsafe {
+        config(
+            key.as_ptr() as i32,
+            key.len() as i32,
+            cbuf.as_mut_ptr() as i32,
+            cbuf.len() as i32,
+        )
+    };
+    let cfg = if cn > 0 {
+        std::str::from_utf8(&cbuf[..cn as usize]).unwrap_or("?")
+    } else {
+        ""
+    };
+    log_str(1, &format!("config={}:{}", cn, cfg));
+    let unknown = "not_declared";
+    let un = unsafe {
+        config(
+            unknown.as_ptr() as i32,
+            unknown.len() as i32,
+            cbuf.as_mut_ptr() as i32,
+            cbuf.len() as i32,
+        )
+    };
+    log_str(1, &format!("config_unknown={}", un));
     let mut buf = [0u8; 128];
     let n = unsafe {
         read_file(

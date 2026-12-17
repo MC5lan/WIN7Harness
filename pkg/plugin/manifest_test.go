@@ -118,6 +118,52 @@ func TestPermissionLabel(t *testing.T) {
 	}
 }
 
+func TestManifestAcceptsServiceAndSettings(t *testing.T) {
+	raw := strings.Replace(validManifestJSON(), `"tags": ["demo"]`, `"tags": ["demo"],
+  "provides": ["audio.transcribe"],
+  "settings": [
+    {"key": "base_url", "label": "服务地址", "type": "string", "default": "https://api.siliconflow.cn/v1"},
+    {"key": "api_key", "label": "API Key", "type": "secret", "required": true},
+    {"key": "model", "label": "模型", "type": "enum", "enum": ["FunAudioLLM/SenseVoiceSmall", "whisper-1"], "default": "FunAudioLLM/SenseVoiceSmall"}
+  ]`, 1)
+	m, err := ParseManifest([]byte(raw))
+	if err != nil {
+		t.Fatalf("带服务与设置的清单应通过：%v", err)
+	}
+	if len(m.Provides) != 1 || m.Provides[0] != "audio.transcribe" {
+		t.Fatalf("provides=%v", m.Provides)
+	}
+	if len(m.Settings) != 3 || m.Settings[1].Type != "secret" || !m.Settings[1].Required {
+		t.Fatalf("settings=%+v", m.Settings)
+	}
+}
+
+func TestManifestRejectsUnknownService(t *testing.T) {
+	bad := strings.Replace(validManifestJSON(), `"tags": ["demo"]`, `"tags": ["demo"], "provides": ["audio.nope"]`, 1)
+	if _, err := ParseManifest([]byte(bad)); err == nil {
+		t.Fatal("未知服务应被拒绝")
+	}
+}
+
+func TestManifestRejectsBadSettings(t *testing.T) {
+	cases := []struct{ name, settings string }{
+		{"secret default", `[{"key":"k","label":"K","type":"secret","default":"x"}]`},
+		{"unknown type", `[{"key":"k","label":"K","type":"file"}]`},
+		{"duplicate key", `[{"key":"k","label":"K","type":"string"},{"key":"k","label":"K2","type":"string"}]`},
+		{"enum default missing", `[{"key":"k","label":"K","type":"enum","enum":["a"],"default":"b"}]`},
+		{"enum no options", `[{"key":"k","label":"K","type":"enum"}]`},
+		{"enum on string", `[{"key":"k","label":"K","type":"string","enum":["a"]}]`},
+		{"missing label", `[{"key":"k","type":"string"}]`},
+		{"bad key", `[{"key":"K-1","label":"K","type":"string"}]`},
+	}
+	for _, tc := range cases {
+		raw := strings.Replace(validManifestJSON(), `"tags": ["demo"]`, `"tags": ["demo"], "settings": `+tc.settings, 1)
+		if _, err := ParseManifest([]byte(raw)); err == nil {
+			t.Errorf("%s：应被拒绝", tc.name)
+		}
+	}
+}
+
 func TestManifestAcceptsCurrentVersionMinimum(t *testing.T) {
 	// 防止 core.Version 升级后默认示例失效。
 	bad := strings.Replace(validManifestJSON(), `"min_app_version": "1.0.0"`,

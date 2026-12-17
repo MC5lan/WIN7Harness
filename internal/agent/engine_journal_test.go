@@ -28,7 +28,6 @@ func TestEngineLoopWritesTurnLog(t *testing.T) {
 	release := make(chan struct{})
 	var releaseOnce sync.Once
 	releaseNow := func() { releaseOnce.Do(func() { close(release) }) }
-	defer releaseNow()
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -47,7 +46,8 @@ func TestEngineLoopWritesTurnLog(t *testing.T) {
 		fmt.Fprint(w, `data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`+"\n\n")
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	}))
-	defer srv.Close()
+	// 先放行 handler 再 Close：断言失败时 Close 不会等一个永远不返回的连接。
+	defer func() { releaseNow(); srv.Close() }()
 
 	logDir := filepath.Join(dir, "sessions")
 	e := New(llm.New(srv.URL, "", "test-model", 5*time.Second), "test-model", dir)
@@ -68,8 +68,8 @@ func TestEngineLoopWritesTurnLog(t *testing.T) {
 	var kinds []string
 	var toolOut string
 	for _, ev := range data.Events {
-		// phase 是 P1 新增的状态机事件，不参与原来的消息顺序断言。
-		if ev.Kind == turnEventPhase {
+		// phase 是状态机事件，reasoning 是思考摘要，都不参与消息顺序断言。
+		if ev.Kind == turnEventPhase || ev.Kind == turnEventReasoning {
 			continue
 		}
 		kinds = append(kinds, ev.Kind)

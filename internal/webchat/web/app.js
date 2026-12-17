@@ -1364,6 +1364,8 @@ function applyUiPrefs(){
   const scale=Math.max(80,Math.min(200,Number(appSettings.font_scale||100)));
   document.documentElement.style.setProperty('--fs-scale',(scale/100).toFixed(3));
   document.body.classList.toggle('vm-mode',!!(appSettings&&appSettings.vm_mode));
+  // 「显示思考过程」：默认显示；关掉时用 CSS 统一隐藏实时与历史思考块。
+  document.body.classList.toggle('hide-thinking',!!(appSettings&&appSettings.show_thinking===false));
 }
 function previewTheme(v){applyTheme(v);if(appSettings)appSettings.theme=v}
 // 主题一键切换（命令面板 / 设置）：仅在主推主题 light ↔ dark 之间切换（当前为 hc 时回到 light）。
@@ -1502,7 +1504,7 @@ function syncThemeCards(){
 // 这里改成真正的 diff：100%→90%→100% 归零，并且明确列出改了哪些字段。
 const SETTING_CTRL={
   provider_id:'s_provider',base_url:'s_base',model:'s_model',work_dir:'s_workdir',api_key:'s_key',no_auth:'s_noauth',temperature:'s_temp',max_tokens:'s_maxtok',context_window:'s_ctx',tool_profile:'s_toolprofile',prompt_cache:'s_promptcache',reasoning_effort:'s_effort',system_prompt:'s_sysprompt',max_tool_rounds:'s_maxrounds',param_mode:'s_parammode',
-  theme:'s_theme',font_scale:'s_fontscale',send_on_enter:'s_sendenter',show_thinking:'s_think',show_inspector:'s_insp',cost_board:'s_costboard',low_memory:'s_lowmem',reasoning_on:'s_reasoning',no_fold_tools:'s_nofold',vm_mode:'s_vmmode',disable_gpu:'s_disablegpu',diff_preview:'s_diff',
+  theme:'s_theme',font_scale:'s_fontscale',send_on_enter:'s_sendenter',show_thinking:'s_think',show_inspector:'s_insp',cost_board:'s_costboard',low_memory:'s_lowmem',no_fold_tools:'s_nofold',vm_mode:'s_vmmode',disable_gpu:'s_disablegpu',diff_preview:'s_diff',
   perm_mode:'s_permmode',auto_approve:'s_autoapprove',sandbox_mode:'s_sandbox',perm_rules:'s_permrules',perm_dirs:'s_permdirs',trusted_unc:'s_trustedunc',
   proxy_mode:'s_proxymode',proxy_url:'s_proxyurl',tls_extra_ca:'s_tlsca',tls_insecure:'s_tlsinsecure',offline_mode:'s_offline',web_fetch_allow_intranet:'s_webfetch_intra',timeout_sec:'s_timeout',update_source:'s_updsource',update_repo:'s_updrepo',update_url:'s_updurl',check_update_on_start:'s_updcheck',auto_download_update:'s_updauto',remote_enabled:'s_remote',remote_port:'s_remoteport',remote_lan:'s_remotelan',remote_https:'s_remotehttps',remote_approval:'s_remoteapproval',
   max_cost:'s_maxcost',budget_tokens:'s_budget',budget_warn:'s_budgetwarn',price_in:'s_pricein',price_out:'s_priceout',subagent_timeout_sec:'s_subto',router_on:'s_router',fast_model:'s_fastmodel',
@@ -1510,7 +1512,7 @@ const SETTING_CTRL={
 };
 const SETTING_LABELS={
   provider_id:'提供方',base_url:'Base URL',model:'模型 ID',work_dir:'工作目录',api_key:'API Key',no_auth:'免鉴权',temperature:'温度',max_tokens:'最大输出',context_window:'上下文窗口',tool_profile:'工具档位',prompt_cache:'提示词缓存',reasoning_effort:'思考强度',system_prompt:'系统提示词',max_tool_rounds:'最大工具轮次',param_mode:'运行模式',
-  theme:'主题',font_scale:'字号',send_on_enter:'Enter 发送',show_thinking:'显示思考',show_inspector:'检查器',cost_board:'成本看板',low_memory:'低内存',reasoning_on:'推理内容',no_fold_tools:'工具折叠',vm_mode:'虚拟机模式',disable_gpu:'禁用 GPU',diff_preview:'差异预览',
+  theme:'主题',font_scale:'字号',send_on_enter:'Enter 发送',show_thinking:'显示思考',show_inspector:'检查器',cost_board:'成本看板',low_memory:'低内存',no_fold_tools:'工具折叠',vm_mode:'虚拟机模式',disable_gpu:'禁用 GPU',diff_preview:'差异预览',
   perm_mode:'审批模式',auto_approve:'低风险自动放行',sandbox_mode:'沙箱',perm_rules:'权限规则',perm_dirs:'可写目录',trusted_unc:'UNC 前缀',
   proxy_mode:'代理',proxy_url:'代理地址',tls_extra_ca:'根证书',tls_insecure:'跳过证书校验',offline_mode:'离线模式',web_fetch_allow_intranet:'内网抓取',timeout_sec:'超时',update_source:'更新源',update_repo:'GitHub 仓库',update_url:'清单地址',check_update_on_start:'启动检查更新',auto_download_update:'自动下载更新',remote_enabled:'远程指挥台',remote_port:'远程端口',remote_lan:'局域网监听',remote_https:'远程 HTTPS',remote_approval:'远程审批',
   max_cost:'花费上限',budget_tokens:'Token 上限',budget_warn:'预算提醒',price_in:'输入单价',price_out:'输出单价',subagent_timeout_sec:'子代理超时',router_on:'轻任务路由',fast_model:'快速模型',
@@ -1600,7 +1602,7 @@ function discardSettingsChanges(){
   setMsg('已丢弃未保存的修改','ok');
 }
 // ── 自动保存：防抖、串行化、敏感项确认 ──
-const ENGINE_SETTING_KEYS=new Set(['provider_id','base_url','model','api_key','no_auth','work_dir','tool_profile','prompt_cache','system_prompt','reasoning_effort','reasoning_on','low_memory','perm_mode','auto_approve','sandbox_mode','perm_rules','perm_dirs','trusted_unc','proxy_mode','proxy_url','tls_extra_ca','tls_insecure','timeout_sec','offline_mode','web_fetch_allow_intranet','verify_mode','router_on','fast_model','max_tokens','context_window','max_tool_rounds','subagent_timeout_sec','max_sub_tasks']);
+const ENGINE_SETTING_KEYS=new Set(['provider_id','base_url','model','api_key','no_auth','work_dir','tool_profile','prompt_cache','system_prompt','reasoning_effort','low_memory','perm_mode','auto_approve','sandbox_mode','perm_rules','perm_dirs','trusted_unc','proxy_mode','proxy_url','tls_extra_ca','tls_insecure','timeout_sec','offline_mode','web_fetch_allow_intranet','verify_mode','router_on','fast_model','max_tokens','context_window','max_tool_rounds','subagent_timeout_sec','max_sub_tasks']);
 const SENSITIVE_SETTING_IDS=new Set(['s_remote','s_remote_lan','s_remotehttps','s_offline','s_disablegpu','s_tlsinsecure','s_updauto','s_autoapprove','s_sandbox']);
 const SENSITIVE_CONFIRM={
   s_remote:'启用远程指挥台会开放本机监听端口，确定继续？',
@@ -2125,7 +2127,7 @@ function captureSettings(){
  switch(SETTINGS_ALIASES[settingsTab]||settingsTab){
   case 'model': appSettings.provider_id=gv('s_provider',appSettings.provider_id||'');appSettings.base_url=gv('s_base',appSettings.base_url||'');appSettings.model=gv('s_model',appSettings.model||'');appSettings.work_dir=gv('s_workdir',appSettings.work_dir||'');appSettings.api_key=gv('s_key','');appSettings.no_auth=gc('s_noauth');break;
   case 'prefs': appSettings.temperature=nm('s_temp',appSettings.temperature||0);appSettings.max_tokens=ni('s_maxtok',appSettings.max_tokens||0);appSettings.context_window=ni('s_ctx',appSettings.context_window||0);appSettings.tool_profile=gv('s_toolprofile',appSettings.tool_profile||'auto');appSettings.prompt_cache=gv('s_promptcache',appSettings.prompt_cache||'auto');appSettings.reasoning_effort=gv('s_effort',appSettings.reasoning_effort||'auto');appSettings.system_prompt=gv('s_sysprompt',appSettings.system_prompt||'');appSettings.max_tool_rounds=ni('s_maxrounds',appSettings.max_tool_rounds||0);appSettings.param_mode=gv('s_parammode',appSettings.param_mode||'');break;
-  case 'look': appSettings.theme=gv('s_theme',appSettings.theme||'light');appSettings.font_scale=ni('s_fontscale',appSettings.font_scale||100);appSettings.send_on_enter=gc('s_sendenter');appSettings.show_thinking=gc('s_think');appSettings.show_inspector=gc('s_insp',appSettings.show_inspector);appSettings.cost_board=gc('s_costboard');appSettings.low_memory=gc('s_lowmem');appSettings.reasoning_on=gc('s_reasoning');appSettings.no_fold_tools=gc('s_nofold',appSettings.no_fold_tools);appSettings.vm_mode=gc('s_vmmode');appSettings.disable_gpu=gc('s_disablegpu');appSettings.diff_preview=gv('s_diff',appSettings.diff_preview||'large');break;
+  case 'look': appSettings.theme=gv('s_theme',appSettings.theme||'light');appSettings.font_scale=ni('s_fontscale',appSettings.font_scale||100);appSettings.send_on_enter=gc('s_sendenter');appSettings.show_thinking=gc('s_think');appSettings.show_inspector=gc('s_insp',appSettings.show_inspector);appSettings.cost_board=gc('s_costboard');appSettings.low_memory=gc('s_lowmem');appSettings.no_fold_tools=gc('s_nofold',appSettings.no_fold_tools);appSettings.vm_mode=gc('s_vmmode');appSettings.disable_gpu=gc('s_disablegpu');appSettings.diff_preview=gv('s_diff',appSettings.diff_preview||'large');break;
   case 'perm': appSettings.perm_mode=gv('s_permmode',appSettings.perm_mode||'ask');appSettings.auto_approve=gc('s_autoapprove');appSettings.sandbox_mode=gv('s_sandbox',appSettings.sandbox_mode||'restricted');appSettings.perm_rules=gv('s_permrules',appSettings.perm_rules||'');appSettings.perm_dirs=gv('s_permdirs',appSettings.perm_dirs||'');appSettings.trusted_unc=gv('s_trustedunc',appSettings.trusted_unc||'');appSettings.verify_mode=gv('s_verify',appSettings.verify_mode||'auto');appSettings.max_sub_tasks=ni('s_maxtasks',appSettings.max_sub_tasks||3);break;
   case 'network': appSettings.proxy_mode=gv('s_proxymode',appSettings.proxy_mode||'system');appSettings.proxy_url=gv('s_proxyurl',appSettings.proxy_url||'');appSettings.tls_extra_ca=gv('s_tlsca',appSettings.tls_extra_ca||'');appSettings.tls_insecure=gc('s_tlsinsecure');appSettings.offline_mode=gc('s_offline');appSettings.web_fetch_allow_intranet=gc('s_webfetch_intra');appSettings.timeout_sec=ni('s_timeout',appSettings.timeout_sec||0);appSettings.remote_enabled=gc('s_remote');appSettings.remote_port=ni('s_remoteport',appSettings.remote_port||8765);appSettings.remote_lan=gv('s_remotelan','0')==='1';appSettings.remote_https=gc('s_remotehttps');appSettings.remote_approval=gc('s_remoteapproval');break;
   case 'diagnostics': appSettings.update_source=gv('s_updsource',appSettings.update_source||'github');appSettings.update_repo=gv('s_updrepo',appSettings.update_repo||'');appSettings.update_url=gv('s_updurl',appSettings.update_url||'');appSettings.check_update_on_start=gc('s_updcheck');appSettings.auto_download_update=gc('s_updauto');break;
@@ -2226,8 +2228,7 @@ function settingsLookHTML(){
     setRowHTML('差异预览',`<select id="s_diff">${selOpts([['off','关闭'],['large','大块变更'],['always','始终']],p.diff_preview)}</select>`),
     switchRowHTML('Enter 发送，Shift+Enter 换行','s_sendenter',p.send_on_enter),
     switchRowHTML('显示思考过程','s_think',p.show_thinking),
-    switchRowHTML('在状态栏显示成本','s_costboard',p.cost_board),
-    switchRowHTML('默认开启推理内容','s_reasoning',p.reasoning_on)
+    switchRowHTML('在状态栏显示成本','s_costboard',p.cost_board)
   ];
   const compat=[
     switchRowHTML('低内存模式','s_lowmem',p.low_memory,'压缩历史保留并降低缓存占用'),
@@ -3232,12 +3233,15 @@ function renderPluginSection(host,x){
   const err=p.error?'<div class="help txt-bad">'+esc(p.error)+'</div>':'';
   const lastErr=p.last_error?'<div class="help txt-bad">最近错误'+(p.last_error_stage?' ['+esc(p.last_error_stage)+']':'')+'：'+esc(p.last_error)+' · '+esc(p.last_error_at||'')+'</div>':'';
   const rollback=p.previous?`<button data-onclick="pluginRollbackForm('${esc(p.id)}')">回滚 v${esc(p.previous)}</button>`:'';
+  const settingsBtn=p.has_settings?`<button data-onclick="pluginSettingsForm('${esc(p.id)}')">配置</button>`:'';
+  const svc=(p.provides||[]).length?`<div class="help">服务：${p.provides.map(esc).join('、')}</div>`:'';
   const grants=(p.grants||[]).map(g=>`<div class="help">${esc(g.label)}：${g.granted?'已授予':'<span class="txt-bad">已撤销</span>'} <button data-onclick="pluginCapabilityForm('${esc(p.id)}','${esc(g.code)}',${g.granted?'false':'true'})">${g.granted?'撤销':'授予'}</button></div>`).join('');
-  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)} · ${esc(p.version)}</div></td><td>${verified}<div class="help">${esc(p.pubkey_fp||'')}${p.verified?' · 签名仅覆盖清单':''}</div></td><td>${esc(perms)}${grants}</td><td>${statePill}${err}${lastErr}</td><td><div class="settings-actions"><button data-onclick="pluginToggleForm('${esc(p.id)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>${rollback}<button data-onclick="pluginUninstallForm('${esc(p.id)}')">卸载</button></div></td></tr>`;
+  return `<tr><td>${esc(p.name||p.id)}<div class="help">${esc(p.id)} · ${esc(p.version)}</div>${svc}</td><td>${verified}<div class="help">${esc(p.pubkey_fp||'')}${p.verified?' · 签名仅覆盖清单':''}</div></td><td>${esc(perms)}${grants}</td><td>${statePill}${err}${lastErr}</td><td><div class="settings-actions"><button data-onclick="pluginToggleForm('${esc(p.id)}',${on?'false':'true'})">${on?'禁用':'启用'}</button>${settingsBtn}${rollback}<button data-onclick="pluginUninstallForm('${esc(p.id)}')">卸载</button></div></td></tr>`;
  }).join('')||'<tr><td colspan="5" class="txt-muted">还没有安装插件。</td></tr>';
  const installed=$('extInstalledPanel');
  if(installed){
-  installed.innerHTML=`<div class="table-wrap"><table class="usage-table"><thead><tr><th>插件</th><th>来源</th><th>权限</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  installed.innerHTML=`<div class="table-wrap"><table class="usage-table"><thead><tr><th>插件</th><th>来源</th><th>权限</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div><div id="pluginSettingsBox"></div><div class="settings-card"><h2>服务引擎 <small>插件提供的能力</small></h2><div id="extServicePanel"></div><span class="help" id="pluginServiceMsg"></span></div>`;
+  renderPluginServicePanel(x.plugin_services||[]);
  }
  const market=$('extMarketPanel');
  if(market){market.replaceChildren(pluginMarketCard(x.plugin_market||{}))}
@@ -3246,6 +3250,149 @@ function renderPluginSection(host,x){
    pluginMarketAutoChecked=true;
    try{Promise.resolve(window.pluginMarketRefresh()).catch(()=>{})}catch(_){}
  }
+}
+function renderPluginServicePanel(list){
+ const host=$('extServicePanel');if(!host)return;
+ const items=list||[];
+ if(!items.length){host.innerHTML='<p class="help">没有可用的服务契约。</p>';return}
+ host.innerHTML=items.map(s=>{
+  const cands=s.candidates||[];
+  const opts=cands.map(c=>`<option value="${esc(c.id)}" ${s.selected===c.id?'selected':''}>${esc(c.name)} v${esc(c.version)}${c.enabled?'':'（已禁用）'}</option>`).join('');
+  const sel=cands.length?`<select data-onchange="pluginServiceSelectChange('${esc(s.service)}',this.value)"><option value="">未选择</option>${opts}</select>`:'<p class="help">还没有插件提供该服务，去插件市场安装。</p>';
+  return `<div class="sfield"><label>${esc(s.service)} <small>${esc(s.summary||'')}</small></label>${sel}<div class="settings-actions mt10"><button data-onclick="pluginServiceRunTest('${esc(s.service)}')">测试引擎</button>${s.sensitive?'<span class="help">该服务会接触你的录音等敏感数据。</span>':''}</div></div>`;
+ }).join('');
+}
+async function pluginServiceSelectChange(service,id){
+ try{await window.pluginServiceSet(service,id);await renderExtensions();setMsgTo('pluginServiceMsg','已更新服务引擎','ok')}
+ catch(e){setMsgTo('pluginServiceMsg','切换失败：'+e,'bad')}
+}
+async function pluginServiceRunTest(service){
+ setMsgTo('pluginServiceMsg','正在调用插件…','');
+ try{const out=await window.pluginServiceTest(service);setMsgTo('pluginServiceMsg','插件返回：'+(out||'（空文本）'),'ok')}
+ catch(e){setMsgTo('pluginServiceMsg','调用失败：'+e,'bad')}
+}
+async function pluginSettingsForm(id){
+ const box=$('pluginSettingsBox');if(!box)return;
+ box.innerHTML='<div class="settings-card">正在读取插件设置…</div>';
+ try{
+  const d=await window.pluginSettingsGet(id);
+  const fields=(d.settings||[]).map(f=>{
+   let input='';
+   if(f.type==='enum'){input=`<select data-setting-key="${esc(f.key)}">${(f.enum||[]).map(o=>`<option ${o===(f.value||'')?'selected':''}>${esc(o)}</option>`).join('')}</select>`}
+   else if(f.type==='bool'){input=`<select data-setting-key="${esc(f.key)}"><option value="false">false</option><option value="true" ${f.value==='true'?'selected':''}>true</option></select>`}
+   else if(f.type==='secret'){input=`<input type="password" data-setting-key="${esc(f.key)}" placeholder="${f.has_value?'已设置；留空保持不变':'未设置'}" autocomplete="new-password">`}
+   else{input=`<input data-setting-key="${esc(f.key)}" value="${esc(f.value||'')}">`}
+   return `<div class="sfield"><label>${esc(f.label)}${f.required?' *':''}</label>${input}${f.help?`<div class="help">${esc(f.help)}</div>`:''}</div>`;
+  }).join('')||'<p class="help">该插件没有声明设置项。</p>';
+  box.innerHTML=`<div class="settings-card"><h2>配置 ${esc(d.name||d.id)} <small>${esc(d.id)}</small></h2>${(d.provides||[]).length?`<p class="help">提供：${d.provides.map(esc).join('、')}</p>`:''}<div class="sgrid">${fields}</div><div class="settings-actions mt10"><button class="primary" data-onclick="pluginSettingsSubmit('${esc(d.id)}')">保存设置</button><button data-onclick="pluginSettingsClose()">关闭</button><span class="help" id="pluginSettingsMsg"></span></div></div>`;
+ }catch(e){box.innerHTML='';setMsgTo('pluginMsg','读取设置失败：'+e,'bad')}
+}
+function pluginSettingsClose(){const box=$('pluginSettingsBox');if(box)box.innerHTML=''}
+async function pluginSettingsSubmit(id){
+ const values={};
+ document.querySelectorAll('#pluginSettingsBox [data-setting-key]').forEach(el=>{
+  if(el.type==='password'&&!el.value)return; // secret 留空表示保持不变
+  values[el.dataset.settingKey]=el.value;
+ });
+ try{await window.pluginSettingsSave(id,values);setMsgTo('pluginSettingsMsg','已保存，插件将重连','ok');await renderExtensions()}
+ catch(e){setMsgTo('pluginSettingsMsg','保存失败：'+e,'bad')}
+}
+// ── 语音输入：WebView2 采集 → 16 kHz 单声道 WAV → 服务插件转写 ──
+let voiceStream=null, voiceCtx=null, voiceNode=null, voiceChunks=[], voiceLimitTimer=null;
+function voiceSupported(){return !!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&(window.AudioContext||window.webkitAudioContext))}
+function voiceMsg(text,kind){
+ const el=$('voiceMsg');if(!el)return;
+ el.textContent=text||'';
+ el.classList.toggle('txt-bad',kind==='bad');
+}
+async function toggleVoiceInput(){
+ if(voiceStream){await stopVoiceInput(true);return}
+ if(!voiceSupported()){voiceMsg('当前环境不支持麦克风','bad');return}
+ let eng={};try{eng=await window.voiceEngine()||{}}catch(_){}
+ if(!eng.id){openToolSheet('extensions');setMsgTo('pluginServiceMsg','请先安装语音插件并设为引擎','bad');return}
+ try{
+  voiceStream=await navigator.mediaDevices.getUserMedia({audio:true});
+  const AC=window.AudioContext||window.webkitAudioContext;
+  voiceCtx=new AC();
+  const src=voiceCtx.createMediaStreamSource(voiceStream);
+  const node=voiceCtx.createScriptProcessor(4096,1,1);
+  voiceChunks=[];
+  node.onaudioprocess=e=>{voiceChunks.push(new Float32Array(e.inputBuffer.getChannelData(0)))};
+  src.connect(node);node.connect(voiceCtx.destination);
+  voiceNode=node;
+  $('micBtn').classList.add('recording');
+  $('micBtn').title='停止并转写';
+  voiceMsg('录音中，点击停止…最长 2 分钟');
+  voiceLimitTimer=setTimeout(()=>stopVoiceInput(true),120000);
+ }catch(e){releaseVoice();$('micBtn').classList.remove('recording');voiceMsg('麦克风不可用：'+e,'bad')}
+}
+function releaseVoice(){
+ if(voiceLimitTimer){clearTimeout(voiceLimitTimer);voiceLimitTimer=null}
+ if(voiceNode){try{voiceNode.disconnect()}catch(_){} voiceNode=null}
+ if(voiceCtx){try{voiceCtx.close()}catch(_){} voiceCtx=null}
+ if(voiceStream){voiceStream.getTracks().forEach(x=>x.stop());voiceStream=null}
+}
+async function stopVoiceInput(transcribe){
+ const chunks=voiceChunks, rate=voiceCtx?voiceCtx.sampleRate:44100;
+ releaseVoice();
+ const btn=$('micBtn');if(btn){btn.classList.remove('recording');btn.title='语音输入（点击开始/停止）'}
+ if(!transcribe||!chunks.length){voiceMsg('');return}
+ if(btn)btn.disabled=true;
+ voiceMsg('正在转写…');
+ try{
+  const pcm=mergeVoiceChunks(chunks);
+  const wav=encodeVoiceWAV(downsamplePCM(pcm,rate,16000),16000);
+  const text=await window.transcribeAudio(bytesToBase64(wav));
+  insertTranscription(text);
+  voiceMsg('');
+ }catch(e){voiceMsg('转写失败：'+e,'bad')}
+ finally{if(btn)btn.disabled=false}
+}
+function mergeVoiceChunks(chunks){
+ let n=0;for(const c of chunks)n+=c.length;
+ const out=new Float32Array(n);let o=0;
+ for(const c of chunks){out.set(c,o);o+=c.length}
+ return out;
+}
+function downsamplePCM(data,from,to){
+ if(from===to)return data;
+ const ratio=from/to, outLen=Math.floor(data.length/ratio), out=new Float32Array(outLen);
+ for(let i=0;i<outLen;i++){
+  const pos=i*ratio, idx=Math.floor(pos), frac=pos-idx;
+  const a=data[idx]||0, b=idx+1<data.length?data[idx+1]:a;
+  out[i]=a+(b-a)*frac;
+ }
+ return out;
+}
+function encodeVoiceWAV(samples,rate){
+ const buf=new ArrayBuffer(44+samples.length*2), v=new DataView(buf);
+ const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+ w(0,'RIFF');v.setUint32(4,36+samples.length*2,true);w(8,'WAVE');w(12,'fmt ');
+ v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+ v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+ w(36,'data');v.setUint32(40,samples.length*2,true);
+ for(let i=0,o=44;i<samples.length;i++,o+=2){
+  const s=Math.max(-1,Math.min(1,samples[i]));
+  v.setInt16(o,s<0?s*0x8000:s*0x7FFF,true);
+ }
+ return new Uint8Array(buf);
+}
+function bytesToBase64(bytes){
+ let bin='';const step=0x8000;
+ for(let i=0;i<bytes.length;i+=step)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+step));
+ return btoa(bin);
+}
+function insertTranscription(text){
+ const t=String(text||'').trim();if(!t)return;
+ const el=$('input');if(!el)return;
+ const start=el.selectionStart??el.value.length, end=el.selectionEnd??start;
+ const before=el.value.slice(0,start), after=el.value.slice(end);
+ const insert=(before&&!/\s$/.test(before)?' ':'')+t+(after&&!/^\s/.test(after)?' ':'');
+ el.value=before+insert+after;
+ const pos=start+insert.length;
+ try{el.setSelectionRange(pos,pos)}catch(_){}
+ el.dispatchEvent(new Event('input',{bubbles:true}));
+ el.focus();
 }
 async function pluginPreviewForm(){
  const el=$('pluginZipPath');const p=el?el.value.trim():'';

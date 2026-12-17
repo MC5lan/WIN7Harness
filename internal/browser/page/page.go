@@ -67,6 +67,10 @@ type Page struct {
 	handles  map[*ElementHandle]struct{}
 	loaderID string // 无 frameRegistry 的旧页级直连仍用 loader 判断导航失效
 
+	// uploadMu 串行化页面级文件选择器拦截；chooserWait 仅供一个进行中的上传使用。
+	uploadMu              sync.Mutex
+	chooserWaitMu         sync.Mutex
+	chooserWait           *fileChooserWait
 	downloadScope         *downloadScope
 	downloadMu            sync.Mutex
 	downloadStates        map[string]*downloadState
@@ -201,6 +205,7 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 			} `json:"frame"`
 		}
 		if json.Unmarshal(raw, &ev) == nil && ev.Frame.ParentID == "" {
+			p.cancelFileChooserWait()
 			p.mu.Lock()
 			oldLoader := p.loaderID
 			loaderChanged := ev.Frame.LoaderID != "" && oldLoader != "" && ev.Frame.LoaderID != oldLoader
@@ -230,6 +235,10 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 			p.mu.Lock()
 			p.url = ev.URL
 			p.mu.Unlock()
+		}
+	case "Page.fileChooserOpened":
+		if p.frames == nil {
+			p.handleFileChooserOpened(nil, raw)
 		}
 	case "Runtime.consoleAPICalled":
 		var ev struct {
@@ -497,6 +506,7 @@ func (p *Page) markClosed(reason string) {
 		p.reason = reason
 		onClose := p.onClose
 		p.mu.Unlock()
+		p.cancelFileChooserWait()
 		p.invalidateHandles(reason, nil)
 		close(p.done)
 		_ = p.conn.Close()
@@ -604,6 +614,7 @@ func (p *Page) Goto(ctx context.Context, url string, opt core.GotoOptions) (err 
 	if err := p.checkOpen("goto"); err != nil {
 		return err
 	}
+	p.cancelFileChooserWait()
 	if err := p.engine.checkURL(url); err != nil {
 		return core.NewNavigation("goto", url, err)
 	}
@@ -651,6 +662,7 @@ func (p *Page) Reload(ctx context.Context, opt core.GotoOptions) (err error) {
 	if err := p.checkOpen("reload"); err != nil {
 		return err
 	}
+	p.cancelFileChooserWait()
 	timeout := opt.Timeout
 	if timeout <= 0 {
 		timeout = p.engine.opts.Timeouts.Navigation
@@ -686,6 +698,7 @@ func (p *Page) history(ctx context.Context, delta int, op string, opt core.GotoO
 	if err := p.checkOpen(op); err != nil {
 		return err
 	}
+	p.cancelFileChooserWait()
 	var hist struct {
 		CurrentIndex int `json:"currentIndex"`
 		Entries      []struct {

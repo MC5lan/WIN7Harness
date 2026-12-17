@@ -362,6 +362,8 @@ func (b *Backend) pluginView() map[string]interface{} {
 				item["capabilities"] = caps
 				item["http_hosts"] = hosts
 				item["grants"] = plugin.CapabilityGrants(rec, m)
+				item["provides"] = pluginServiceView(m)
+				item["has_settings"] = len(m.Settings) > 0
 			}
 			if st, ok := status[plugin.MCPServerName(rec.ID)]; ok {
 				item["connected"] = st.Alive

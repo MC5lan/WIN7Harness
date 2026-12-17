@@ -38,7 +38,6 @@ func TestSaveSettingsAppliesCategories(t *testing.T) {
 		ShowInspector:      true,
 		CostBoard:          false,
 		LowMemory:          true,
-		ReasoningOn:        true,
 		NoFoldTools:        true,
 		DiffPreview:        "always",
 		PermMode:           "plan",

@@ -20,6 +20,7 @@ func TestCapabilityHostFunctions(t *testing.T) {
 	type runOpts struct {
 		read, write, http bool
 		hosts             []string
+		settings          map[string]string
 		input, output     string
 		httpOut, url      string
 	}
@@ -30,7 +31,7 @@ func TestCapabilityHostFunctions(t *testing.T) {
 			Stderr: &errOut, Timeout: 10 * time.Second,
 			Args:    []string{"plugin", o.input, o.output, o.httpOut, o.url},
 			WorkDir: work, AllowRead: o.read, AllowWrite: o.write,
-			AllowHTTP: o.http, HTTPHosts: o.hosts,
+			AllowHTTP: o.http, HTTPHosts: o.hosts, Settings: o.settings,
 		})
 		if err != nil {
 			t.Fatalf("Run: %v stderr=%s", err, errOut.String())
@@ -49,7 +50,8 @@ func TestCapabilityHostFunctions(t *testing.T) {
 	}
 	logText := run(work, runOpts{
 		read: true, write: true, http: true, hosts: []string{"127.0.0.1"},
-		input: "input.txt", output: "output.txt", httpOut: "http.txt", url: srv.URL,
+		settings: map[string]string{"test_key": "hello-config"},
+		input:    "input.txt", output: "output.txt", httpOut: "http.txt", url: srv.URL,
 	})
 	got, err := os.ReadFile(filepath.Join(work, "output.txt"))
 	if err != nil || string(got) != "hello capability" {
@@ -59,7 +61,7 @@ func TestCapabilityHostFunctions(t *testing.T) {
 	if err != nil || string(httpGot) != "from http" {
 		t.Fatalf("http=%q err=%v log=%s", httpGot, err, logText)
 	}
-	for _, want := range []string{"read=16", "write=0", "http=9", "write_http=0"} {
+	for _, want := range []string{"read=16", "write=0", "http=9", "write_http=0", "config=12:hello-config", "config_unknown=-1"} {
 		if !strings.Contains(logText, want) {
 			t.Fatalf("log missing %s: %s", want, logText)
 		}

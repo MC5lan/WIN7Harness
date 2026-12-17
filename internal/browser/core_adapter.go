@@ -393,7 +393,7 @@ func (t *managerTransport) CheckURL(rawURL string) error {
 func coreEngineOptions(cfg core.BrowserConfig) pwcore.EngineOptions {
 	caps := pwcore.Capability(0)
 	if cfg.Engine == "chromium109" {
-		caps = pwcore.CapabilitiesM2
+		caps = pwcore.CapabilitiesM2 | pwcore.CapabilitiesM3
 	}
 	localPaths := make([]string, 0, 1+len(cfg.AllowedLocalPaths))
 	localPaths = append(localPaths, DownloadsDir())

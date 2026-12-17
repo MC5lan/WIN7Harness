@@ -23,10 +23,10 @@ const (
 	localTestFrameNoOverwrite = "f0000003"
 )
 
-func localTestPage(opts core.EngineOptions, rec *core.Recorder) (*Page, *protoConn) {
+func localTestPage(opts core.EngineOptions, rec *core.Recorder, caps ...core.Capability) (*Page, *protoConn) {
 	opts.Observer = rec
 	opts.AllowedLocalPaths = append([]string(nil), opts.AllowedLocalPaths...)
-	eng := newProtoEngine(opts)
+	eng := newProtoEngine(opts, caps...)
 	conn := newProtoConn()
 	p := newPage(eng, Target{ID: localTestTargetID, Type: "page", URL: conn.url}, conn, "", false)
 	return p, conn
@@ -54,7 +54,23 @@ func canonicalLocalTestPath(t *testing.T, path string) string {
 	if err != nil {
 		t.Fatalf("Abs(%q): %v", path, err)
 	}
-	return filepath.Clean(abs)
+	clean := filepath.Clean(abs)
+	cur := clean
+	var missing []string
+	for {
+		if resolved, resolveErr := filepath.EvalSymlinks(cur); resolveErr == nil {
+			for i := len(missing) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, missing[i])
+			}
+			return filepath.Clean(resolved)
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return clean
+		}
+		missing = append(missing, filepath.Base(cur))
+		cur = parent
+	}
 }
 
 func sameLocalTestPath(a, b string) bool {

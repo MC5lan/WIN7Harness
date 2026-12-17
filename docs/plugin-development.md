@@ -80,6 +80,30 @@ Get-FileHash my-plugin-1.0.0.zip -Algorithm SHA256
 
 ZIP 根目录只能有一个 `harness-plugin.json`；不要放符号链接、`..` 路径或超大文件。
 
+## 6.1 声明式设置与服务（可选）
+
+插件需要用户填 API Key、服务地址等配置时，在清单里声明 `settings`，宿主会渲染表单并加密保存：
+
+```json
+"settings": [
+  {"key": "base_url", "label": "服务地址", "type": "string", "default": "https://api.example.com/v1"},
+  {"key": "api_key", "label": "API Key", "type": "secret", "required": true}
+]
+```
+
+读取方式：
+
+- 原生插件：启动时宿主注入 `WIN7H_PLUGIN_CONFIG`，指向只含声明键的 JSON 文件；
+- WASM 插件：通过宿主函数 `harness.config(key)` 读取。
+
+要在扩展页的「服务引擎」里出现，再声明 `provides`：
+
+```json
+"provides": ["audio.transcribe"]
+```
+
+服务名、所需工具名和字段规则见 [plugin-spec.md](plugin-spec.md) §3.4。不要把自己的私钥或用户数据写进 `mcp.env`。
+
 ## 7. 写索引条目
 
 ```json

@@ -30,19 +30,28 @@ const (
 	// MaxManifestBytes 防止解析超大清单。
 	MaxManifestBytes = 1 << 20
 
-	nameMax        = 64
-	authorMax      = 64
-	descMax        = 500
-	tagCountMax    = 8
-	tagLenMax      = 24
-	homepageMax    = 300
-	licenseMax     = 64
-	depsMax        = 32
-	runtimeMax     = 8
-	permissionsMax = 16
+	nameMax         = 64
+	authorMax       = 64
+	descMax         = 500
+	tagCountMax     = 8
+	tagLenMax       = 24
+	homepageMax     = 300
+	licenseMax      = 64
+	depsMax         = 32
+	runtimeMax      = 8
+	permissionsMax  = 16
+	providesMax     = 8
+	settingsMax     = 32
+	settingKeyMax   = 48
+	settingLabelMax = 64
+	settingHelpMax  = 200
+	settingEnumMax  = 16
+	settingValueMax = 1024
 )
 
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,47}$`)
+var servicePattern = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*){1,3}$`)
+var settingKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,47}$`)
 
 // Dependency 一个插件间依赖。
 type Dependency struct {
@@ -66,6 +75,20 @@ type MCPDef struct {
 	HTTPHosts []string `json:"http_hosts,omitempty"`
 }
 
+// SettingField 是插件声明式设置表单的一个字段。
+//
+// 宿主按清单渲染表单并加密保存 secret；插件只通过约定通道读取自己声明过的键，
+// 不能读取其他插件或应用的配置。
+type SettingField struct {
+	Key      string   `json:"key"`
+	Label    string   `json:"label"`
+	Type     string   `json:"type"` // string | secret | bool | enum | path
+	Default  string   `json:"default,omitempty"`
+	Required bool     `json:"required,omitempty"`
+	Enum     []string `json:"enum,omitempty"`
+	Help     string   `json:"help,omitempty"`
+}
+
 // Manifest 是 harness-plugin.json 的结构。
 type Manifest struct {
 	SchemaVersion int                  `json:"schema_version"`
@@ -83,6 +106,8 @@ type Manifest struct {
 	Runtime       []RuntimeRequirement `json:"runtime,omitempty"`
 	MCP           MCPDef               `json:"mcp"`
 	Tags          []string             `json:"tags,omitempty"`
+	Provides      []string             `json:"provides,omitempty"`
+	Settings      []SettingField       `json:"settings,omitempty"`
 }
 
 // permissions 是首版允许的权限白名单（docs/plugin-spec.md §4）。
@@ -252,6 +277,85 @@ func (m *Manifest) Validate(dir string) error {
 		}
 	}
 
+	if len(m.Provides) > providesMax {
+		return fmt.Errorf("服务声明超过 %d 项", providesMax)
+	}
+	seenSvc := map[string]bool{}
+	for _, s := range m.Provides {
+		s = strings.TrimSpace(s)
+		if !servicePattern.MatchString(s) {
+			return fmt.Errorf("服务名不合法：%q", s)
+		}
+		if _, ok := LookupService(s); !ok {
+			return fmt.Errorf("未知服务：%q", s)
+		}
+		if seenSvc[s] {
+			return fmt.Errorf("服务重复：%q", s)
+		}
+		seenSvc[s] = true
+	}
+
+	if len(m.Settings) > settingsMax {
+		return fmt.Errorf("设置字段超过 %d 项", settingsMax)
+	}
+	seenKey := map[string]bool{}
+	for _, s := range m.Settings {
+		key := strings.TrimSpace(s.Key)
+		if !settingKeyPattern.MatchString(key) {
+			return fmt.Errorf("设置键不合法：%q", key)
+		}
+		if seenKey[key] {
+			return fmt.Errorf("设置键重复：%q", key)
+		}
+		seenKey[key] = true
+		if err := checkText("settings.label", s.Label, settingLabelMax, true); err != nil {
+			return err
+		}
+		if s.Help != "" {
+			if err := checkText("settings.help", s.Help, settingHelpMax, false); err != nil {
+				return err
+			}
+		}
+		if len(s.Default) > settingValueMax {
+			return fmt.Errorf("设置 %s 的默认值超过 %d 字节", key, settingValueMax)
+		}
+		if strings.ContainsRune(s.Default, 0) {
+			return fmt.Errorf("设置 %s 的默认值含非法字符", key)
+		}
+		switch s.Type {
+		case "string", "secret", "bool", "path":
+			if len(s.Enum) > 0 {
+				return fmt.Errorf("设置 %s：只有 enum 类型可以声明选项", key)
+			}
+		case "enum":
+			if len(s.Enum) == 0 || len(s.Enum) > settingEnumMax {
+				return fmt.Errorf("设置 %s：enum 需要 1–%d 个选项", key, settingEnumMax)
+			}
+			seenOpt := map[string]bool{}
+			for _, o := range s.Enum {
+				o = strings.TrimSpace(o)
+				if o == "" {
+					return fmt.Errorf("设置 %s：选项不能为空", key)
+				}
+				if len(o) > settingValueMax {
+					return fmt.Errorf("设置 %s：选项超过 %d 字节", key, settingValueMax)
+				}
+				if seenOpt[o] {
+					return fmt.Errorf("设置 %s：选项重复 %q", key, o)
+				}
+				seenOpt[o] = true
+			}
+			if s.Default != "" && !seenOpt[s.Default] {
+				return fmt.Errorf("设置 %s：默认值 %q 不在选项中", key, s.Default)
+			}
+		default:
+			return fmt.Errorf("设置 %s：未知类型 %q", key, s.Type)
+		}
+		if s.Type == "secret" && s.Default != "" {
+			return fmt.Errorf("设置 %s：secret 不能有默认值", key)
+		}
+	}
+
 	return m.validateMCP(dir)
 }
 
@@ -378,7 +482,8 @@ func forbiddenEnv(key string) bool {
 	switch strings.ToUpper(strings.TrimSpace(key)) {
 	case "PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT",
 		"TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
-		"PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMDATA":
+		"PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMDATA",
+		PluginConfigEnv:
 		return true
 	}
 	return false

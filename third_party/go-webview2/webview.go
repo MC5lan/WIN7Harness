@@ -109,6 +109,8 @@ func NewWithOptions(options WebViewOptions) WebView {
 	chromium.DataPath = options.DataPath
 	chromium.BrowserExecutableFolder = options.BrowserExecutableFolder
 	chromium.SetPermission(edge.CoreWebView2PermissionKindClipboardRead, edge.CoreWebView2PermissionStateAllow)
+	// 语音输入需要麦克风：只在用户点击录音按钮后由页面开始采集。
+	chromium.SetPermission(edge.CoreWebView2PermissionKindMicrophone, edge.CoreWebView2PermissionStateAllow)
 
 	w.browser = chromium
 	w.mainthread, _, _ = w32.Kernel32GetCurrentThreadID.Call()

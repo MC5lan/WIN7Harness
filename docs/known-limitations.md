@@ -27,6 +27,7 @@
 | API Key 加密 ≠ 数据加密 | DPAPI/AES-GCM 只保护 Key；`sessions/`、journal、快照、日志是普通文件 | 共享机器/打包诊断前清理 `data/`；U 盘用 BitLocker/VeraCrypt |
 | 便携模式密码只保护 Key | 会话正文、路径、工具结果不加密 | 丢失 U 盘按数据泄露处理，轮换 Key |
 | journal 含完整工具参数/结果 | 可能包含源码、命令输出、路径，甚至用户误贴的凭据 | 不要把 `sessions/*.turn.jsonl` 当脱敏日志外发 |
+| 会话文件含思考过程 | `webui-sessions/*.json` 保留模型 reasoning 全文（重开会话与 `/export` 需要），可能包含模型复述的敏感上下文；journal 只记长度摘要，不记全文 | 共享机器/打包诊断前清理 `data/`；不要把会话文件当脱敏日志外发 |
 | 详细 journal 只覆盖主 Agent | `/goal` 的子代理循环不写 `turn.jsonl`；崩溃恢复只覆盖 `Send`/`Retry` | 长任务优先用普通对话；`/goal` 崩溃后按核心 journal 提示重查 |
 | 恢复不是硬保证 | 已完成工具结果会回放；中断的调用标“结果未知”，模型仍可能重试写操作 | 恢复后先看 diff；stale 守卫只能降低不能消除重复写风险 |
 | 崩溃遥测仍不完整 | 有本地 `data/crash/` 文本报告和 minidump（Windows），但没有自动上传 | minidump 可能含内存片段，默认只留本机；需要时手动导出诊断包，不要公开上传 |

@@ -6,6 +6,7 @@ It imports the explicit `harness` host module:
 - `log(level, ptr, len)`
 - `read_file(path_ptr, path_len, out_ptr, out_cap) -> i32`
 - `write_file(path_ptr, path_len, data_ptr, data_len) -> i32`
+- `config(key_ptr, key_len, out_ptr, out_cap) -> i32`
 
 Arguments: `<input relative path> <output relative path>`.
 The module logs both return codes to stderr.

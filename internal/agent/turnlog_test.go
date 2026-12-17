@@ -56,6 +56,39 @@ func TestTurnLogAppendLoadFinish(t *testing.T) {
 	}
 }
 
+func TestTurnLogReasoningSummary(t *testing.T) {
+	dir := t.TempDir()
+	l := NewTurnLog(dir, "conv-reasoning")
+	if err := l.Start(llm.Message{Role: "user", Content: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Assistant(llm.Message{Role: "assistant", Content: "答", Reasoning: "秘密思考全文"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Reasoning(42, 2, "stop"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := LoadTurnLog(dir, "conv-reasoning")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data.Events) != 3 {
+		t.Fatalf("事件数 = %d，期望 3", len(data.Events))
+	}
+	ev := data.Events[2]
+	if ev.Kind != turnEventReasoning || ev.ReasoningLen != 42 || ev.ReasoningBlocks != 2 || ev.FinishReason != "stop" {
+		t.Fatalf("reasoning 摘要 = %+v", ev)
+	}
+	raw, err := os.ReadFile(l.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 只记摘要，不落全文：journal 可能被外发做诊断，思考里常有敏感上下文。
+	if strings.Contains(string(raw), "秘密思考全文") {
+		t.Fatalf("journal 不应保存思考全文：%s", raw)
+	}
+}
+
 func TestTurnLogIgnoresPartialTail(t *testing.T) {
 	dir := t.TempDir()
 	l := NewTurnLog(dir, "conv-2")

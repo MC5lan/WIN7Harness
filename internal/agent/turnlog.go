@@ -22,6 +22,7 @@ const (
 	turnEventToolCall   = "tool_call"
 	turnEventToolResult = "tool_result"
 	turnEventPhase      = "phase"
+	turnEventReasoning  = "reasoning"
 	turnEventEnd        = "turn_end"
 )
 
@@ -39,6 +40,11 @@ type TurnEvent struct {
 	// Phase/Round 只用于 phase 事件：记录显式状态机的迁移点。
 	Phase string `json:"phase,omitempty"`
 	Round int    `json:"round,omitempty"`
+	// 只用于 reasoning 事件：记录本轮思考的长度/段数与结束原因，不保存全文。
+	// 目的是事后能区分“模型没吐思考”和“harness 丢了思考”。
+	ReasoningLen    int    `json:"reasoning_len,omitempty"`
+	ReasoningBlocks int    `json:"reasoning_blocks,omitempty"`
+	FinishReason    string `json:"finish_reason,omitempty"`
 }
 
 // TurnLog 是单个会话、单轮的日志文件句柄。
@@ -84,9 +90,11 @@ func turnLogName(id string) string {
 	return "hex-" + hex.EncodeToString([]byte(id))
 }
 
-// journalMessage 去掉图片 data URL：恢复时文本还在，图片不重复塞进上下文。
+// journalMessage 去掉图片 data URL 与思考全文：恢复时正文/工具调用还在，
+// 图片和思考不重复塞进上下文。思考的摘要单独写成 reasoning 事件。
 func journalMessage(m llm.Message) llm.Message {
 	m.Parts = nil
+	m.Reasoning = ""
 	return m
 }
 
@@ -172,6 +180,14 @@ func (l *TurnLog) ToolResult(id, name, out string, isErr bool) error {
 // Phase 记录一次状态机迁移。phase 事件不进入模型历史，只用于恢复展示。
 func (l *TurnLog) Phase(phase loopPhase, round int) error {
 	return l.appendEvent(TurnEvent{Kind: turnEventPhase, Phase: phase.String(), Round: round})
+}
+
+// Reasoning 记录一次模型调用的思考摘要（长度/段数/结束原因），不含全文。
+func (l *TurnLog) Reasoning(length, blocks int, finish string) error {
+	return l.appendEvent(TurnEvent{
+		Kind: turnEventReasoning, ReasoningLen: length,
+		ReasoningBlocks: blocks, FinishReason: finish,
+	})
 }
 
 // Finish 先写 turn_end 再删文件。即使删除失败，LoadTurnLog 也会把
@@ -442,6 +458,12 @@ func (e *Engine) logToolResult(id, name, out string, isErr bool) {
 func (e *Engine) logPhase(phase loopPhase, round int) {
 	if l := e.turnLogger(); l != nil {
 		_ = l.Phase(phase, round)
+	}
+}
+
+func (e *Engine) logReasoning(length, blocks int, finish string) {
+	if l := e.turnLogger(); l != nil {
+		_ = l.Reasoning(length, blocks, finish)
 	}
 }
 

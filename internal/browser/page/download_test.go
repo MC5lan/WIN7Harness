@@ -201,7 +201,7 @@ type downloadHarness struct {
 
 func newDownloadHarness(t *testing.T, mutate func(*core.EngineOptions)) *downloadHarness {
 	t.Helper()
-	root := t.TempDir()
+	root := normalizeExistingPathTree(t.TempDir())
 	rec := &core.Recorder{}
 	opts := core.EngineOptions{
 		Name:              "download-fake",
