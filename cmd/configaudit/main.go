@@ -50,6 +50,7 @@ var excludedGoFiles = map[string]bool{
 // 非“用户开关”的字段：版本标记等，由配置迁移逻辑消费，不参与死开关判定。
 var skipFields = map[string]string{
 	"PresetVersion": "配置预置版本标记，由 config_load 迁移逻辑消费",
+	"KeyBindings":   "键位子系统（core.MatchBinding）的配置入口；WebView2 前端当前用固定快捷键，暂无调用方",
 }
 
 func main() {

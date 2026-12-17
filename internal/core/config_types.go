@@ -161,10 +161,6 @@ type Config struct {
 
 	Theme     string `json:"theme"`      // dark | light | hc（高对比）
 	FontScale int    `json:"font_scale"` // 内容文字缩放百分比 80~200
-	// 面板宽度（逻辑像素，96dpi）：由分隔条拖拽决定并记忆。
-	// 0 表示用内置默认值（侧栏 232 / 检查器 272）。
-	SideW int `json:"side_w,omitempty"`
-	InspW int `json:"insp_w,omitempty"`
 	// 窗口位置与尺寸记忆（非全屏普通窗口）
 	WinX   int  `json:"win_x,omitempty"`
 	WinY   int  `json:"win_y,omitempty"`
@@ -184,10 +180,6 @@ type Config struct {
 	AutoApprove bool     `json:"auto_approve"`  // 自动执行低危命令（写文件/读文件）
 	SendOnEnter bool     `json:"send_on_enter"` // Enter 发送，Shift+Enter 换行
 	DiffPreview string   `json:"diff_preview"`  // 写盘前差异预览：off | large | always
-	// RenderMode 渲染后端：空/canvas = 矢量抗锯齿（默认）；gdi = 兼容渲染。
-	// Win7 老显卡、16bpp、远程桌面下矢量光栅可能偏慢，GDI 更稳更快。
-	// 改动需要重启生效（Canvas 在窗口创建时选择后端）。
-	RenderMode string `json:"render_mode,omitempty"`
 	// KeyBindings 是"动作 -> 组合键"的可覆盖映射，如 {"historySearch":"ctrl+r"}。
 	// 缺失项由 DefaultConfig 兜底，旧配置文件无需修改即可用。
 	KeyBindings  map[string]string `json:"keybindings,omitempty"`
