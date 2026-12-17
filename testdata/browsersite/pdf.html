@@ -4,14 +4,22 @@
 <meta charset="utf-8">
 <title>fixture: pdf</title>
 <style>
-  body { font-family: serif; margin: 24px; }
+  * { box-sizing: border-box; }
+  body { font-family: serif; margin: 0; padding: 24px; }
+  #pdf-title { height: 48px; margin: 0; font-size: 28px; line-height: 48px; }
+  #pdf-hint { height: 24px; margin: 0; font-size: 14px; line-height: 24px; }
+  #pdf-background-marker {
+    height: 60px; margin: 0; padding: 0 12px; line-height: 60px;
+    background-color: rgb(255, 0, 0); color: #ffffff;
+  }
   .page-break { page-break-after: always; }
-  .block { height: 300px; border-bottom: 1px dashed #ccc; }
+  .block { height: 300px; margin: 0; border-bottom: 1px dashed #ccc; font-size: 16px; }
 </style>
 </head>
 <body>
 <h1 id="pdf-title">fixture 打印</h1>
 <p id="pdf-hint">本页加载后会追加 12 个 300px 区块，保证打印为多页。</p>
+<div id="pdf-background-marker">PDF-BACKGROUND-045</div>
 <div id="pdf-body"></div>
 <script>
 (function () {

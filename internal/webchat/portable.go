@@ -73,7 +73,9 @@ func (b *Backend) clearPortableSecrets() (map[string]interface{}, error) {
 		b.cfg = snap.Clone()
 	}
 	if b.cfg != nil {
-		_ = b.cfg.Save()
+		if err := b.cfg.Save(); err != nil {
+			core.Logf("webchat: 保存便携模式配置失败：%v", err)
+		}
 	}
 	if b.eng != nil && !b.eng.Running() {
 		_ = b.startEngine(b.activeSession())

@@ -46,6 +46,18 @@ const (
 // 用户可显式配置私有源地址；空值不会触发联网。
 var DefaultIndexURL = "https://raw.githubusercontent.com/MC5lan/WIN7Harness/main/registry/index.json"
 
+// MirrorDownloadURL 把官方 GitHub raw 下载地址换成 Gitee 镜像地址。
+// 非官方地址返回空：调用方只对可映射的地址做回退，不会把私有源发到镜像。
+func MirrorDownloadURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	const gh = "https://raw.githubusercontent.com/MC5lan/WIN7Harness/"
+	const gitee = "https://raw.giteeusercontent.com/mc5lan/WIN7Harness/raw/"
+	if len(raw) > len(gh) && strings.EqualFold(raw[:len(gh)], gh) {
+		return gitee + raw[len(gh):]
+	}
+	return ""
+}
+
 // DefaultIndexMirrorURL 是官方索引的国内镜像；只在默认源网络失败时尝试。
 // 内容仍必须通过同一把官方 Ed25519 公钥验签。
 var DefaultIndexMirrorURL = "https://raw.giteeusercontent.com/mc5lan/WIN7Harness/raw/main/registry/index.json"

@@ -80,3 +80,7 @@ plugins/*/plugin.sig.json
 
 # submissioncheck 本地/CI 报告
 /submission-report.json
+
+# asr-vosk 第三方运行时与模型（由 fetch.ps1 下载，不进仓库）
+/plugins/asr-vosk/vendor/
+/plugins/asr-vosk/out/

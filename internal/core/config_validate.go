@@ -219,13 +219,6 @@ func (c *Config) Normalize() {
 	if c.FontScale < 80 || c.FontScale > 200 {
 		c.FontScale = 100
 	}
-	// 面板宽度超范围时退回默认：配置被手改坏也不会让界面塌成一条缝。
-	if c.SideW < 160 || c.SideW > 720 {
-		c.SideW = 0
-	}
-	if c.InspW < 180 || c.InspW > 900 {
-		c.InspW = 0
-	}
 	switch strings.ToLower(strings.TrimSpace(c.Theme)) {
 	case "light":
 		c.Theme = "light"

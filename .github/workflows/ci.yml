@@ -91,6 +91,9 @@ jobs:
         env:
           GOOS: windows
         run: go vet -unsafeptr=false ./...
+      - name: 配置字段消费审计（报告，不阻断）
+        # 找出“有写无读”的死开关；DEAD 列表需要人工复核后再决定接线或删除。
+        run: go run ./cmd/configaudit
       - name: 浏览器核心依赖方向（ADR-003）
         # core 包必须只依赖标准库，否则 fake 驱动单测与 Sidecar 替换都会失效。
         # AC-2 原本只有手工命令，这里变成门禁。
@@ -243,7 +246,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/e2e | Out-Null
           $log = "dist/e2e/e2e.jsonl"
           go test ./internal/browser/... ./internal/tools -count=1 -timeout 20m -v -json `
-            -run 'TestCoreE2E|TestFailureArtifacts|TestRealChromium109Open|TestLaunch|TestFormatSnapshot|TestSnapshot|TestFixtures|TestBrowser|TestPerf|TestM2|TestM3E2EUpload|TestM3E2EDownload' |
+            -run 'TestCoreE2E|TestFailureArtifacts|TestRealChromium109Open|TestLaunch|TestFormatSnapshot|TestSnapshot|TestFixtures|TestBrowser|TestPerf|TestM2|TestM3E2EUpload|TestM3E2EDownload|TestM3E2EPDF' |
             Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -280,7 +283,8 @@ jobs:
             'TestM2RegressionSuite/HandleRetry',
             'TestM2RegressionSuite/AutoAttachDisabled',
             'TestM2RegressionSuite/Parallel',
-            'TestM3E2EUpload'
+            'TestM3E2EUpload',
+            'TestM3E2EPDF'
           )
           $passed = @($events | Where-Object { $_.Action -eq 'pass' -and $_.Test } | ForEach-Object { $_.Test })
           $missing = @($required | Where-Object { $passed -notcontains $_ })

@@ -34,11 +34,9 @@ type settingsForm struct {
 	FontScale       int    `json:"font_scale"`
 	SendOnEnter     bool   `json:"send_on_enter"`
 	ShowThinking    bool   `json:"show_thinking"`
-	ShowInspector   bool   `json:"show_inspector"`
 	CostBoard       bool   `json:"cost_board"`
 	LowMemory       bool   `json:"low_memory"`
 	ReasoningEffort string `json:"reasoning_effort"`
-	NoFoldTools     bool   `json:"no_fold_tools"`
 	DiffPreview     string `json:"diff_preview"`
 	DisableGPU      bool   `json:"disable_gpu"`
 	VMMode          bool   `json:"vm_mode"`
@@ -210,11 +208,9 @@ func (b *Backend) applySettingsNow(f settingsForm) (map[string]interface{}, erro
 	cfg.FontScale = intClamp(f.FontScale, 80, 200, 100)
 	cfg.SendOnEnter = f.SendOnEnter
 	cfg.ShowThinking = f.ShowThinking
-	cfg.ShowInsp = f.ShowInspector
 	cfg.CostBoard = f.CostBoard
 	cfg.LowMemory = f.LowMemory
 	cfg.ReasoningEffort = choose(f.ReasoningEffort, []string{"auto", "low", "medium", "high"}, "auto")
-	cfg.NoFoldTools = f.NoFoldTools
 	cfg.DiffPreview = choose(f.DiffPreview, []string{"off", "large", "always"}, "large")
 	cfg.DisableGPU = f.DisableGPU
 	cfg.VMMode = f.VMMode
@@ -385,11 +381,9 @@ func (b *Backend) settingsView() map[string]interface{} {
 		"font_scale":       cfg.FontScale,
 		"send_on_enter":    cfg.SendOnEnter,
 		"show_thinking":    cfg.ShowThinking,
-		"show_inspector":   cfg.ShowInsp,
 		"cost_board":       cfg.CostBoard,
 		"low_memory":       cfg.LowMemory,
 		"reasoning_effort": cfg.ReasoningEffort,
-		"no_fold_tools":    cfg.NoFoldTools,
 		"diff_preview":     cfg.DiffPreview,
 		"disable_gpu":      cfg.DisableGPU,
 		"vm_mode":          cfg.VMMode,

@@ -1,6 +1,6 @@
 # 浏览器核心 Spec 索引 / Browser Core Spec Index
 
-状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027/028 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）； M2 已拆票（SPEC-033…038 done；SPEC-039 blocked：上游 SPEC-044 已交付 core 下载记录，待原票恢复迁移；SPEC-040 done、SPEC-041 done（AC-1–AC-8 已完成并验证；CI 阻断由 stage-ci CI-20261215-01 解除））；M3 已拆票（SPEC-042、SPEC-043、SPEC-044 done；SPEC-045…048 为 draft，覆盖 FR-3.1…FR-3.3、M3-01..M3-13、NFR-4/5/7/8）；M4–M7 待拆解**
+状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027/028 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）； M2 已拆票（SPEC-033…038 done；SPEC-039 blocked：上游 SPEC-044 已交付 core 下载记录，待原票恢复迁移；SPEC-040 done、SPEC-041 done（AC-1–AC-8 已完成并验证；CI 阻断由 stage-ci CI-20261215-01 解除））；M3 已拆票（SPEC-042、SPEC-043、SPEC-044、SPEC-045 done；SPEC-046…048 为 draft，覆盖 FR-3.1…FR-3.3、M3-01..M3-13、NFR-4/5/7/8）；M4–M7 待拆解**
 需求来源：[../browser-core-requirements.md](../browser-core-requirements.md)
 实施路径：[../browser-core-implementation-path.md](../browser-core-implementation-path.md)
 决策记录：[../browser-core-decisions.md](../browser-core-decisions.md)
@@ -39,6 +39,7 @@
 | SPEC-042 | 建立统一产物记录、路径白名单与操作审计 | done | P1 | — | NFR-7/8；M3-12 | [SPEC-042](SPEC-042-m3-artifacts-path-audit.md) |
 | SPEC-043 | 支持文件选择器拦截与多文件上传 | done | P1 | 042 | FR-3.1；NFR-7/8；M3-01..04/12/13 | [SPEC-043](SPEC-043-m3-file-upload.md) |
 | SPEC-044 | 实现受控下载、完成等待与文件校验 | done | P1 | 042 | FR-3.2；NFR-7/8；M3-05..08/12 | [SPEC-044](SPEC-044-m3-controlled-download.md) |
+| SPEC-045 | 支持按参数打印 PDF 并落盘 | done | P1 | 042 | FR-3.3；NFR-7/8；M3-09/12 | [SPEC-045](SPEC-045-m3-pdf.md) |
 
 ## 2. 需求覆盖表
 
@@ -112,8 +113,8 @@
 | :--- | :--- | :--- |
 | FR-3.1 文件选择器拦截、多文件上传与路径白名单 | SPEC-043（共享策略 042） | 覆盖（043 done；共享 042 done） |
 | FR-3.2 下载行为、事件、等待完成与 SHA256 校验 | SPEC-044（共享策略 042） | 覆盖（044 done；共享 042 done） |
-| FR-3.3 `printToPDF`、全页/元素截图、格式/质量/DPR | SPEC-045、SPEC-046（共享产物 042） | 覆盖（045/046 draft；共享 042 done） |
-| M3-12 上传/下载/PDF 的权限与审计日志 | SPEC-042、SPEC-043、SPEC-044、SPEC-045 | 覆盖（042、043、044 done；045 draft） |
+| FR-3.3 `printToPDF`、全页/元素截图、格式/质量/DPR | SPEC-045、SPEC-046（共享产物 042） | 覆盖（045 done；046 draft；共享 042 done） |
+| M3-12 上传/下载/PDF 的权限与审计日志 | SPEC-042、SPEC-043、SPEC-044、SPEC-045 | 覆盖（042、043、044、045 done） |
 | M3-13 M3 端到端场景与双架构回归 | SPEC-047、SPEC-048 | 覆盖（047/048 draft） |
 
 ### 2.6 M4–M7（待拆解，暂不建票）
@@ -169,7 +170,7 @@ M3（共享契约先行，四条能力分支可并行）
 10. `SPEC-042` → `SPEC-043`、`SPEC-044`、`SPEC-045`、`SPEC-046`（四条能力分支可并行）
 11. `SPEC-047` → `SPEC-048`
 
-无循环依赖。`SPEC-019` 已完成（脚本入口交付，真机 release gate 由用户侧执行）；`SPEC-039` 仍为 blocked，上游 `SPEC-044` 已交付 core 下载记录数据源，待原票恢复迁移；M3 的 `SPEC-042`、`SPEC-043`、`SPEC-044` 已按用户明确指令完成并验证，其余 `SPEC-045..048` 仍为 draft。
+无循环依赖。`SPEC-019` 已完成（脚本入口交付，真机 release gate 由用户侧执行）；`SPEC-039` 仍为 blocked，上游 `SPEC-044` 已交付 core 下载记录数据源，待原票恢复迁移；M3 的 `SPEC-042`、`SPEC-043`、`SPEC-044`、`SPEC-045` 已按用户明确指令完成并验证，其余 `SPEC-046..048` 仍为 draft。
 
 ## 4. 就绪条件检查
 
@@ -213,6 +214,7 @@ M3（共享契约先行，四条能力分支可并行）
 
 | 日期 | 变更 |
 | :--- | :--- |
+| 2026-12-17（SPEC-045） | 实现按参数打印 PDF 并落盘：core 新增 `PDFOptions`/`PDFResult`/`PDFPrinter` 与 `CapabilityPDF`，page 新增 `pdf.go`，支持纸张/边距/背景/页眉页脚模板/页码范围透传，`transferMode=ReturnAsStream` 64KiB 分块读取与 `IO.close`，同目录临时文件校验 `%PDF-`/大小/SHA256 后无覆盖原子发布，失败清理且保留同目录用户文件；复用只读/白名单/链接逃逸门禁与固定字段审计。真实 Chromium 109 `TestM3E2EPDF`（4 页总页数、2-3 页码 2 页、纸张盒、模板文本、背景开关、越界/目录联接、只读）通过；core/page 全量 `-race`、M3 E2E 全套、tools TestBrowser、amd64/386 build 通过；符号链接子用例因本机权限 skip。CI 影响待评估（`e2e-browser` 尚未包含 `TestM3E2EPDF`，未改 workflow）。 |
 | 2026-12-15（SPEC-040） | M2 回归套件交付并完成代码审查修复：新增 `testdata/browsersite/context.html` 与 `internal/browser/m2_e2e_test.go`，覆盖 Context 四项隔离、跨域 iframe、open/closed shadow、句柄重试、能力缺失与 2 Context+4 Page 并行事件归属；`TestM2 -race -count=20` 通过，无 Chromium 整包 skip 已验，开发机峰值 WorkingSet 约 535.8 MiB（不声称 Win7 4GB 达标）；修复共享 session 判据、Context/非 Context 独立容量与并发二次复核，console 事件补 `frameId` 并按轮次精确断言，记入 SPEC-035/SPEC-024；CI 影响待评估（未改 workflow），SPEC-039 保持 blocked、SPEC-041 仍 draft |
 | 2026-12-15（SPEC-041） | M2 收尾除 CI workflow 外完成：core 能力位集声明仅 `chromium109` 支持 Context 隔离/OOPIF/closed shadow，WebView2 在三类调用前返回 `unsupported_capability`（真实宿主验证）；新增 ST78/ST79，`selftest_run` 总计 79 项且无 Chromium 时 skip；矩阵生成器文案更新并重生成两份矩阵 JSON/MD；implementation-path、ADR-004 补充证据、known-limitations、GUIDE、CHANGELOG 同步；AC-1/3/4/5/6/7/8 通过，AC-2 待 `stage-ci` 更新 `e2e-browser`，SPEC-028 保持 draft；CI 影响：阻断（待 stage-ci 处理） |
 | 2026-12-16（SPEC-044） | 实现受控下载、完成等待与文件校验：core 新增 DownloadPhase/DownloadEvent/DownloadOptions/DownloadWaitOptions/DownloadRecord 与可选 DownloadPage，新增 download_failed/validation_failed 稳定错误码；page 新增 download.go，支持 Browser.setDownloadBehavior（allowAndName+eventsEnabled）优先与 Page.setDownloadBehavior 回退、双失败结构化能力错误且能力确认前不建目录、Context 作用域目录（Isolated 独立、默认 profile 多包装共享真实作用域）、Page 回退唯一空子目录轮换防覆盖、Browser/Page 双域事件去重与单调阶段、慢消费者隔离、按名/大小/超时等待、两次 stat+哈希后稳定性校验、临时文件与冲突后缀拦截、统一产物与 Downloads 查询、URL 脱敏及 SPEC-042 审计；只读启动/动态策略下发 deny 并取消实际下载；fixture 下载增加分块 Flush。独立审查指出的默认 Context、只读未配置下载、等待取消/大小不符占用、预置同名文件与回退取消错误均已修复并补测。core/page TestDownload -race、全量 core/page -race、browser 全量测试、真实 Chromium 109 的 TestM3E2EDownload/TestM3E2EDownloadReadOnly、tools TestBrowser、双架构 build、vet/gofmt 均通过；依赖审查 depguard 因 proxy.golang.org TLS 超时未能完成，go.mod/go.sum 未改。已将 TestM3E2EDownload/TestM3E2EDownloadReadOnly 接入 e2e-browser 的 `-run` 与 required 门禁；第二轮复核修复策略双向恢复、配置串行化、作用域发布竞态、等待失败消费/认领唤醒/软超时重试、allowAndName 同名旧文件误认与回退目录重校验，并补回归测试。定向下载 -race、page 其余单测、core/browsersite、amd64/386 构建、vet/diff 检查通过；非沙箱宿主环境中真实 Chromium 109 的 TestM3E2EDownload/TestM3E2EDownloadReadOnly 及完整 e2e-browser 筛选集合通过（GitHub Actions 尚未实跑）。SPEC-039 保持 blocked，未迁移 browser_downloads。 |

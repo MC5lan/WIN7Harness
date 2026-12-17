@@ -118,6 +118,12 @@ func (s *sessionStore) list() []sessionRecord {
 			core.Logf("webchat: 会话 %s 解析失败，已跳过：%v", e.Name(), err)
 			continue
 		}
+		if rec.Version > sessionFileVersion {
+			// 不能把未来版本的记录交给旧代码：批量操作会按旧结构回写，
+			// 把新字段（甚至消息本身）静默覆盖掉。
+			core.Logf("webchat: 会话 %s 版本 %d 高于当前支持的 %d，已跳过", e.Name(), rec.Version, sessionFileVersion)
+			continue
+		}
 		if strings.TrimSpace(rec.ID) == "" {
 			continue
 		}
@@ -152,6 +158,9 @@ func (s *sessionStore) load(id string) (*sessionRecord, error) {
 	var rec sessionRecord
 	if err := json.Unmarshal(data, &rec); err != nil {
 		return nil, err
+	}
+	if rec.Version > sessionFileVersion {
+		return nil, fmt.Errorf("会话文件版本 %d 高于当前程序支持的 %d，请升级 WIN7 Harness 后再打开", rec.Version, sessionFileVersion)
 	}
 	rec.ID = id
 	if rec.Version == 0 {
@@ -194,6 +203,9 @@ func (s *sessionStore) saveKeepUpdated(rec *sessionRecord) error {
 }
 
 func (s *sessionStore) saveWithUpdated(rec *sessionRecord, updated time.Time) error {
+	if rec.Version > sessionFileVersion {
+		return fmt.Errorf("拒绝保存版本 %d 的会话（当前支持 %d），避免降级覆盖", rec.Version, sessionFileVersion)
+	}
 	rec.Version = sessionFileVersion
 	now := time.Now()
 	if rec.Created.IsZero() {
