@@ -161,10 +161,6 @@ type Config struct {
 
 	Theme     string `json:"theme"`      // dark | light | hc（高对比）
 	FontScale int    `json:"font_scale"` // 内容文字缩放百分比 80~200
-	// 面板宽度（逻辑像素，96dpi）：由分隔条拖拽决定并记忆。
-	// 0 表示用内置默认值（侧栏 232 / 检查器 272）。
-	SideW int `json:"side_w,omitempty"`
-	InspW int `json:"insp_w,omitempty"`
 	// 窗口位置与尺寸记忆（非全屏普通窗口）
 	WinX   int  `json:"win_x,omitempty"`
 	WinY   int  `json:"win_y,omitempty"`
@@ -180,17 +176,10 @@ type Config struct {
 	// WebFetchAllowIntranet 允许 web_fetch 访问浏览器白名单内的内网域名。
 	WebFetchAllowIntranet bool `json:"web_fetch_allow_intranet,omitempty"`
 	// TrustedUNC 受信任的 UNC 共享目录前缀（如 \\vmware-host\Shared Folders），免重复弹窗确认。
-	TrustedUNC []string `json:"trusted_unc,omitempty"`
-	// ShowInsp 记忆检查器是否展开：关掉的人重启后不该又冒出来，
-	// 开着的人也不该每次都要重新点一遍。
-	ShowInsp    bool   `json:"show_insp,omitempty"`
-	AutoApprove bool   `json:"auto_approve"`  // 自动执行低危命令（写文件/读文件）
-	SendOnEnter bool   `json:"send_on_enter"` // Enter 发送，Shift+Enter 换行
-	DiffPreview string `json:"diff_preview"`  // 写盘前差异预览：off | large | always
-	// RenderMode 渲染后端：空/canvas = 矢量抗锯齿（默认）；gdi = 兼容渲染。
-	// Win7 老显卡、16bpp、远程桌面下矢量光栅可能偏慢，GDI 更稳更快。
-	// 改动需要重启生效（Canvas 在窗口创建时选择后端）。
-	RenderMode string `json:"render_mode,omitempty"`
+	TrustedUNC  []string `json:"trusted_unc,omitempty"`
+	AutoApprove bool     `json:"auto_approve"`  // 自动执行低危命令（写文件/读文件）
+	SendOnEnter bool     `json:"send_on_enter"` // Enter 发送，Shift+Enter 换行
+	DiffPreview string   `json:"diff_preview"`  // 写盘前差异预览：off | large | always
 	// KeyBindings 是"动作 -> 组合键"的可覆盖映射，如 {"historySearch":"ctrl+r"}。
 	// 缺失项由 DefaultConfig 兜底，旧配置文件无需修改即可用。
 	KeyBindings  map[string]string `json:"keybindings,omitempty"`
@@ -244,11 +233,6 @@ type Config struct {
 	// AutoDownloadUpdate 在发现新版本时后台下载并校验，暂存到 updates 目录；
 	// 不自动替换正在运行的 exe，重启后由用户确认安装。
 	AutoDownloadUpdate bool `json:"auto_download_update,omitempty"`
-
-	// NoFoldTools 关闭"工具卡按组合并"。默认零值即开启，故用反向字段存盘：
-	// 老配置里没有这个键，反序列化后仍是 false，正好保持默认开启，
-	// 不会像正向 bool 那样把"默认 true"读成"用户关掉了"。
-	NoFoldTools bool `json:"no_fold_tools,omitempty"`
 
 	// SubTaskMaxChars 单个子任务回灌给主对话的字数上限，0 表示默认 6000。
 	// 子代理能读一万行日志，主对话只需要它的判断，不设上限等于让一次派发吃掉半屏上下文。

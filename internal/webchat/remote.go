@@ -78,7 +78,9 @@ func (b *Backend) startRemote() (map[string]interface{}, error) {
 	devices := core.LoadDevices(core.DevicesPath())
 	srv.SetDeviceRegistry(func(name, tok string) {
 		if _, err := devices.Add(name, tok, 7*24*time.Hour); err == nil {
-			_ = devices.Save()
+			if err := devices.Save(); err != nil {
+				core.Logf("webchat: 保存设备注册表失败：%v", err)
+			}
 		}
 	}, func(tok string) bool {
 		_, ok := devices.Verify(tok, time.Now())
@@ -102,7 +104,9 @@ func (b *Backend) startRemote() (map[string]interface{}, error) {
 		return out
 	}, func(key string) (string, bool) {
 		if d, ok := devices.Revoke(key); ok {
-			_ = devices.Save()
+			if err := devices.Save(); err != nil {
+				core.Logf("webchat: 保存设备注册表失败：%v", err)
+			}
 			return d.Name, true
 		}
 		return "", false

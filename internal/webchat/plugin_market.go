@@ -567,6 +567,81 @@ func dependencySummary(deps []plugin.Dependency) string {
 	return strings.Join(parts, "、")
 }
 
+// pluginMarketFirstAttemptTimeout 是首选下载源（GitHub）的等待上限：
+// 它卡住时尽快回退到 Gitee，而不是让用户等满整个下载超时。
+const pluginMarketFirstAttemptTimeout = 3 * time.Minute
+
+// fetchMarketPackage 依次尝试原始地址与可映射的 Gitee 镜像，
+// 返回写入的字节数与整包 SHA256。
+func (b *Backend) fetchMarketPackage(tmp *os.File, p plugin.IndexPlugin, v plugin.IndexVersion) (int64, string, error) {
+	urls := []string{v.Download}
+	if mirror := plugin.MirrorDownloadURL(v.Download); mirror != "" {
+		urls = append(urls, mirror)
+	}
+	var lastErr error
+	for i, u := range urls {
+		timeout := pluginMarketDownloadTimeout
+		if i < len(urls)-1 {
+			timeout = pluginMarketFirstAttemptTimeout
+		}
+		n, got, err := b.downloadMarketPackage(tmp, u, p, v, timeout)
+		if err == nil {
+			return n, got, nil
+		}
+		lastErr = err
+		core.Logf("webchat: 下载插件 %s %s 失败（%s）：%v", p.ID, v.Version, u, err)
+	}
+	return 0, "", lastErr
+}
+
+// downloadMarketPackage 从一个地址下载插件包到 tmp，并计算整包哈希。
+func (b *Backend) downloadMarketPackage(tmp *os.File, u string, p plugin.IndexPlugin, v plugin.IndexVersion, timeout time.Duration) (int64, string, error) {
+	// 上一次尝试可能写了半包，先清空再重下。
+	if err := tmp.Truncate(0); err != nil {
+		return 0, "", err
+	}
+	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+		return 0, "", err
+	}
+	client := core.NetworkHTTPClient(timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return 0, "", err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, "", fmt.Errorf("下载失败：%w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 0, "", fmt.Errorf("下载失败：HTTP %d", resp.StatusCode)
+	}
+	total := resp.ContentLength
+	if total > pluginMarketDownloadMax {
+		return 0, "", fmt.Errorf("插件包超过 %d MB 上限", pluginMarketDownloadMax>>20)
+	}
+	h := sha256.New()
+	pw := &marketProgressWriter{
+		w: io.MultiWriter(tmp, h), total: total,
+		cb: func(sent, total int64) {
+			b.dispatch("pluginInstallProgress", map[string]interface{}{
+				"phase": "download", "id": p.ID, "version": v.Version,
+				"received": sent, "total": total,
+			})
+		},
+	}
+	n, err := io.Copy(pw, io.LimitReader(resp.Body, pluginMarketDownloadMax+1))
+	if err != nil {
+		return n, "", fmt.Errorf("下载失败：%w", err)
+	}
+	if n > pluginMarketDownloadMax {
+		return n, "", fmt.Errorf("插件包超过 %d MB 上限", pluginMarketDownloadMax>>20)
+	}
+	return n, hex.EncodeToString(h.Sum(nil)), nil
+}
+
 func findInstalledPlugin(list []core.PluginConfig, id string) (core.PluginConfig, bool) {
 	id = strings.TrimSpace(id)
 	for _, p := range list {
@@ -591,45 +666,10 @@ func (b *Backend) installMarketPackage(cfg *core.Config, p plugin.IndexPlugin, v
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
 
-	client := core.NetworkHTTPClient(pluginMarketDownloadTimeout)
-	ctx, cancel := context.WithTimeout(context.Background(), pluginMarketDownloadTimeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.Download, nil)
-	if err != nil {
-		tmp.Close()
-		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download", err)
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		tmp.Close()
-		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download", fmt.Errorf("下载失败：%w", err))
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		tmp.Close()
-		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download",
-			fmt.Errorf("下载失败：HTTP %d", resp.StatusCode))
-	}
-	total := resp.ContentLength
-	if total > pluginMarketDownloadMax {
-		tmp.Close()
-		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download",
-			fmt.Errorf("插件包超过 %d MB 上限", pluginMarketDownloadMax>>20))
-	}
-	h := sha256.New()
-	pw := &marketProgressWriter{
-		w: io.MultiWriter(tmp, h), total: total,
-		cb: func(sent, total int64) {
-			b.dispatch("pluginInstallProgress", map[string]interface{}{
-				"phase": "download", "id": p.ID, "version": v.Version,
-				"received": sent, "total": total,
-			})
-		},
-	}
-	n, err := io.Copy(pw, io.LimitReader(resp.Body, pluginMarketDownloadMax+1))
+	n, got, dlErr := b.fetchMarketPackage(tmp, p, v)
 	closeErr := tmp.Close()
-	if err != nil {
-		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download", fmt.Errorf("下载失败：%w", err))
+	if dlErr != nil {
+		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download", dlErr)
 	}
 	if closeErr != nil {
 		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download", closeErr)
@@ -638,7 +678,6 @@ func (b *Backend) installMarketPackage(cfg *core.Config, p plugin.IndexPlugin, v
 		return nil, plugin.NewError(plugin.StageDownload, p.ID, v.Version, "download",
 			fmt.Errorf("插件包超过 %d MB 上限", pluginMarketDownloadMax>>20))
 	}
-	got := hex.EncodeToString(h.Sum(nil))
 	if !strings.EqualFold(got, v.SHA256) {
 		return nil, plugin.NewError(plugin.StageVerify, p.ID, v.Version, "package-hash",
 			fmt.Errorf("整包哈希不匹配：期望 %s，实际 %s", v.SHA256, got))

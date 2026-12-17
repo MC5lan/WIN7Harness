@@ -3,9 +3,13 @@
 package webchat
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"win7harness/internal/agent"
 	"win7harness/internal/core"
 	"win7harness/internal/llm"
 )
@@ -93,6 +97,77 @@ func TestSessionStoreReasoningRoundTrip(t *testing.T) {
 	}
 	if md := sessionMarkdown(got); !strings.Contains(md, "先分析，再回答") {
 		t.Fatalf("磁盘导出丢了思考过程：%s", md)
+	}
+}
+
+// 旧程序遇到新版本会话文件必须拒绝，而不是按旧结构解析后再回写覆盖。
+func TestSessionStoreRejectsFutureVersion(t *testing.T) {
+	dir := t.TempDir()
+	store := &sessionStore{dir: dir}
+	future := `{"version":999,"id":"future","title":"未来","messages":[{"role":"user","content":"hi"}]}`
+	if err := os.WriteFile(filepath.Join(dir, "future.json"), []byte(future), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if list := store.list(); len(list) != 0 {
+		t.Fatalf("未来版本会话不应出现在列表：%+v", list)
+	}
+	if _, err := store.load("future"); err == nil || !strings.Contains(err.Error(), "版本") {
+		t.Fatalf("load 应拒绝未来版本，err=%v", err)
+	}
+	if err := store.save(&sessionRecord{ID: "future", Version: 999}); err == nil {
+		t.Fatal("save 应拒绝未来版本，避免降级覆盖")
+	}
+}
+
+// 截断历史必须“先落盘、后生效”：保存失败要回滚内存，否则重启后消息复活。
+func TestTruncateSessionMessagesRollsBackOnSaveError(t *testing.T) {
+	b := &Backend{store: &sessionStore{dir: filepath.Join(t.TempDir(), "missing")}}
+	rec := &sessionRecord{ID: "s", Messages: []llm.Message{
+		{Role: "user", Content: "a"},
+		{Role: "assistant", Content: "b"},
+	}}
+	if err := b.truncateSessionMessages(rec, 1, "重新生成"); err == nil {
+		t.Fatal("保存失败应返回错误")
+	}
+	if len(rec.Messages) != 2 || rec.Messages[1].Content != "b" {
+		t.Fatalf("保存失败后未回滚：%+v", rec.Messages)
+	}
+}
+
+func TestRegenerateAbortsWhenSessionSaveFails(t *testing.T) {
+	dir := t.TempDir()
+	rec := &sessionRecord{ID: "regen", Messages: []llm.Message{{Role: "user", Content: "hi"}}}
+	eng := agent.New(nil, "m", dir)
+	eng.LoadHistory(rec.Messages)
+	b := &Backend{
+		store: &sessionStore{dir: filepath.Join(dir, "missing")},
+		eng:   eng,
+		model: "m",
+	}
+	b.sessionMu.Lock()
+	b.session = rec
+	b.sessionMu.Unlock()
+
+	if _, err := b.regenerate(); err == nil {
+		t.Fatal("保存失败时 regenerate 应返回错误")
+	}
+	if len(rec.Messages) != 1 {
+		t.Fatalf("失败后不应截断历史：%+v", rec.Messages)
+	}
+}
+
+// 持久化失败的提示要节流：磁盘满时每个保存点都弹 toast 会淹没界面。
+func TestReportPersistErrorNotifiesOnce(t *testing.T) {
+	var got []map[string]interface{}
+	b := &Backend{dispatchFn: func(fn string, v interface{}) {
+		if fn == "agentEvent" {
+			got = append(got, v.(map[string]interface{}))
+		}
+	}}
+	b.reportPersistError("会话", errors.New("disk full"))
+	b.reportPersistError("会话", errors.New("disk full"))
+	if len(got) != 1 || got[0]["kind"] != "notice" {
+		t.Fatalf("应只提示一次，实际 %+v", got)
 	}
 }
 
