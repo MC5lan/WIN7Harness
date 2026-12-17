@@ -51,6 +51,10 @@ const (
 	CodeDownloadFailed Code = "download_failed"
 	// CodeValidationFailed：已完成下载的最终文件、字节数或稳定性校验失败（SPEC-044）。
 	CodeValidationFailed Code = "validation_failed"
+	// CodePathNotAllowed：本地文件路径不在允许的目录范围内（SPEC-042）。
+	CodePathNotAllowed Code = "path_not_allowed"
+	// CodeReadOnly：只读模式拒绝本地文件操作（SPEC-042）。
+	CodeReadOnly Code = "read_only"
 )
 
 // PwError 是浏览器内核的统一错误载体。
