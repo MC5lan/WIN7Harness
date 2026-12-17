@@ -4328,3 +4328,8 @@
 .voicebtn.recording .ico{animation:voicePulse 1.2s ease-in-out infinite}
 @keyframes voicePulse{0%,100%{opacity:1}50%{opacity:.45}}
 
+
+/* 插件市场/安装错误：长错误在自身区域内换行，不能撑破整个页面 */
+.help.txt-bad, #pluginMarketMsg { overflow-wrap: anywhere; word-break: break-word; }
+.usage-table td .help.txt-bad { max-height: 7.5em; overflow-y: auto; max-width: 420px; }
+

@@ -438,3 +438,16 @@ func TestFetchIndexSignatureRules(t *testing.T) {
 	}
 	_ = keys
 }
+
+func TestMirrorDownloadURL(t *testing.T) {
+	in := "https://raw.githubusercontent.com/MC5lan/WIN7Harness/main/registry/plugins/pdf-tools-0.2.0.zip"
+	want := "https://raw.giteeusercontent.com/mc5lan/WIN7Harness/raw/main/registry/plugins/pdf-tools-0.2.0.zip"
+	if got := MirrorDownloadURL(in); got != want {
+		t.Fatalf("got=%q want %q", got, want)
+	}
+	for _, other := range []string{"", "https://example.com/x.zip", "https://raw.githubusercontent.com/other/repo/main/x.zip"} {
+		if got := MirrorDownloadURL(other); got != "" {
+			t.Errorf("MirrorDownloadURL(%q)=%q，应返回空", other, got)
+		}
+	}
+}
