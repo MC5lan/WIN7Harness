@@ -355,6 +355,10 @@ type Backend struct {
 	streamTimer   *time.Timer
 	streamStopped bool
 	dispatchFn    func(fn string, v interface{})
+
+	// 持久化失败提示的节流：磁盘满/权限错误时每个保存点都弹 toast 会淹没界面。
+	persistMu   sync.Mutex
+	persistWarn time.Time
 }
 
 func (b *Backend) bind() {
@@ -655,7 +659,9 @@ func (b *Backend) loadInitialSession() {
 	}
 	if rec == nil {
 		rec = &sessionRecord{ID: newSessionID(), Title: "新会话"}
-		_ = b.store.save(rec)
+		if err := b.store.save(rec); err != nil {
+			b.reportPersistError("新会话", err)
+		}
 	}
 	b.sessionMu.Lock()
 	b.session = rec
@@ -730,6 +736,41 @@ func (b *Backend) attachSession(e *agent.Engine, rec *sessionRecord) {
 	}
 }
 
+// reportPersistError 统一处理持久化失败：写日志，并节流后给前端一条 notice。
+// 会话/配置保存失败是数据丢失风险，不能像以前那样用 `_ =` 静默丢掉。
+func (b *Backend) reportPersistError(what string, err error) {
+	if err == nil {
+		return
+	}
+	core.Logf("webchat: %s保存失败：%v", what, err)
+	b.persistMu.Lock()
+	recent := !b.persistWarn.IsZero() && time.Since(b.persistWarn) < 15*time.Second
+	if !recent {
+		b.persistWarn = time.Now()
+	}
+	b.persistMu.Unlock()
+	if recent {
+		return
+	}
+	b.dispatch("agentEvent", map[string]interface{}{
+		"kind": "notice",
+		"text": fmt.Sprintf("%s保存失败：%v（本次修改可能未落盘，请检查磁盘空间或权限）", what, err),
+	})
+}
+
+// truncateSessionMessages 把 rec.Messages 截断到 keep 条并落盘。
+// 保存失败必须回滚内存：否则内存已截断、磁盘还是旧内容，用户以为重新生成了，
+// 重启后却回到旧历史。调用方必须持有 b.sessionMu。
+func (b *Backend) truncateSessionMessages(rec *sessionRecord, keep int, action string) error {
+	original := rec.Messages
+	rec.Messages = append([]llm.Message(nil), rec.Messages[:keep]...)
+	if err := b.store.save(rec); err != nil {
+		rec.Messages = original
+		return fmt.Errorf("保存会话失败，已取消%s：%w", action, err)
+	}
+	return nil
+}
+
 func (b *Backend) saveCurrent() error {
 	return b.saveCurrentWithUpdated(true)
 }
@@ -758,6 +799,7 @@ func (b *Backend) saveCurrentWithUpdated(touchUpdated bool) error {
 		err = b.store.saveKeepUpdated(rec)
 	}
 	b.sessionMu.Unlock()
+	b.reportPersistError("会话", err)
 	return err
 }
 
@@ -772,12 +814,14 @@ func (b *Backend) saveSessionByID(id string) error {
 		return nil
 	}
 	b.sessionMu.Lock()
-	defer b.sessionMu.Unlock()
 	if rt.eng != nil {
 		rt.rec.Messages = rt.eng.History()
 		rt.rec.Stats = snapshotSessionStats(rt.eng, rt.rec.Stats, time.Now())
 	}
-	return b.store.save(rt.rec)
+	err := b.store.save(rt.rec)
+	b.sessionMu.Unlock()
+	b.reportPersistError("会话", err)
+	return err
 }
 
 func (b *Backend) newSession() (map[string]interface{}, error) {
@@ -985,7 +1029,9 @@ func (b *Backend) regenerate() (map[string]interface{}, error) {
 	if b.eng.Running() {
 		return nil, errors.New("正在生成，请先停止当前任务")
 	}
-	_ = b.saveCurrent()
+	if err := b.saveCurrent(); err != nil {
+		return nil, fmt.Errorf("保存当前会话失败，已取消重新生成：%w", err)
+	}
 	b.sessionMu.Lock()
 	rec := b.session
 	if rec == nil {
@@ -1005,8 +1051,11 @@ func (b *Backend) regenerate() (map[string]interface{}, error) {
 		b.sessionMu.Unlock()
 		return nil, errors.New("当前会话没有可重新生成的提问")
 	}
-	rec.Messages = append([]llm.Message(nil), rec.Messages[:lastIdx]...)
-	_ = b.store.save(rec)
+	if err := b.truncateSessionMessages(rec, lastIdx, "重新生成"); err != nil {
+		b.sessionMu.Unlock()
+		b.reportPersistError("会话", err)
+		return nil, err
+	}
 	b.sessionMu.Unlock()
 	b.attachSession(b.eng, rec)
 	b.runtimeFor(rec.ID).resetLive(true)
@@ -1028,7 +1077,9 @@ func (b *Backend) editResend(userIdx int, newText string) (map[string]interface{
 	if b.eng.Running() {
 		return nil, errors.New("正在生成，请先停止当前任务")
 	}
-	_ = b.saveCurrent()
+	if err := b.saveCurrent(); err != nil {
+		return nil, fmt.Errorf("保存当前会话失败，已取消编辑重发：%w", err)
+	}
 	b.sessionMu.Lock()
 	rec := b.session
 	if rec == nil {
@@ -1050,8 +1101,11 @@ func (b *Backend) editResend(userIdx int, newText string) (map[string]interface{
 		b.sessionMu.Unlock()
 		return nil, errors.New("未找到对应的用户消息")
 	}
-	rec.Messages = append([]llm.Message(nil), rec.Messages[:targetMsgIdx]...)
-	_ = b.store.save(rec)
+	if err := b.truncateSessionMessages(rec, targetMsgIdx, "编辑重发"); err != nil {
+		b.sessionMu.Unlock()
+		b.reportPersistError("会话", err)
+		return nil, err
+	}
 	b.sessionMu.Unlock()
 	b.attachSession(b.eng, rec)
 	b.runtimeFor(rec.ID).resetLive(true)
@@ -1154,7 +1208,9 @@ func saveWindowGeometry(h win32.HWND, cfg *core.Config) {
 			cfg.WinH = int(r.Height())
 		}
 	}
-	_ = cfg.Save()
+	if err := cfg.Save(); err != nil {
+		core.Logf("webchat: 保存窗口状态失败：%v", err)
+	}
 }
 
 func (b *Backend) confirmResult(ok bool) error {
@@ -1505,7 +1561,9 @@ func (b *Backend) emitFor(sid string, ev agent.Event) {
 			strings.TrimSpace(b.cfg.ReasoningEffort) != "auto" &&
 			strings.TrimSpace(rt.eng.Client.ReasoningEffort) == "" {
 			b.cfg.ReasoningEffort = "auto"
-			_ = b.cfg.Save()
+			if err := b.cfg.Save(); err != nil {
+				b.reportPersistError("配置", err)
+			}
 			core.PublishConfig(b.cfg)
 			msg["effort_fallback"] = true
 			core.Logf("webchat: reasoning effort downgraded to auto after fallback")
