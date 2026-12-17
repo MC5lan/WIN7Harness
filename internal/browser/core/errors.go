@@ -65,6 +65,10 @@ const (
 	CodeDownloadFailed Code = "download_failed"
 	// CodeValidationFailed：已完成下载的最终文件、字节数或稳定性校验失败（SPEC-044）。
 	CodeValidationFailed Code = "validation_failed"
+	// CodeInvalidPDF：PDF 打印选项、路径或结果契约无效（SPEC-045）。
+	CodeInvalidPDF Code = "invalid_pdf"
+	// CodePDFFailed：PDF 打印、数据流读取/关闭或发布失败（SPEC-045）。
+	CodePDFFailed Code = "pdf_failed"
 )
 
 // PwError 是浏览器内核的统一错误载体。
@@ -389,6 +393,37 @@ func NewValidationFailed(op, target, reason string) *PwError {
 		Selector: target,
 		Cause:    errors.New(reason),
 		Hint:     "确认下载事件状态、最终文件已落稳且实际字节数符合预期",
+	}
+}
+
+// NewInvalidPDF 构造 PDF 打印参数错误（SPEC-045）。
+func NewInvalidPDF(op, reason string) *PwError {
+	if reason == "" {
+		reason = "PDF 打印参数无效"
+	}
+	return &PwError{
+		Kind:  CodeInvalidPDF,
+		Op:    op,
+		Cause: errors.New(reason),
+		Hint:  "检查 PDF 输出路径、纸张尺寸（英寸）、边距、页码范围与模板输入",
+	}
+}
+
+// NewPDFFailed 构造 PDF 打印或数据流处理失败错误（SPEC-045）。
+func NewPDFFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "PDF 打印失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodePDFFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查页面状态、CDP 流读取与白名单输出目录后重试",
 	}
 }
 

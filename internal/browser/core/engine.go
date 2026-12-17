@@ -48,10 +48,12 @@ const (
 	CapabilityClosedShadow
 	// CapabilityFileUpload：文件选择器拦截与本地文件上传（M3）。
 	CapabilityFileUpload
+	// CapabilityPDF：按参数打印 PDF 并通过 CDP 流落盘（M3）。
+	CapabilityPDF
 	// CapabilitiesM2 是 M2 可选能力对应的引擎能力集。
 	CapabilitiesM2 = CapabilityContextIsolation | CapabilityOOPIF | CapabilityClosedShadow
 	// CapabilitiesM3 是 M3 已声明可选能力集。
-	CapabilitiesM3 = CapabilityFileUpload
+	CapabilitiesM3 = CapabilityFileUpload | CapabilityPDF
 )
 
 // Has 报告当前位集是否包含 want 中的全部能力。
