@@ -1,6 +1,6 @@
 # 浏览器核心 Spec 索引 / Browser Core Spec Index
 
-状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027/028 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）； M2 已拆票（SPEC-033…038 done；SPEC-039 blocked：M3 下载记录数据源依赖已解除（见原票说明），待原票负责迁移与复验；SPEC-040 done、SPEC-041 done（AC-1–AC-8 已完成并验证；CI 阻断由 stage-ci CI-20261215-01 解除））；M3 已完成（SPEC-042…048 done；SPEC-047 CI 阻断由 CI-20261217-01 解除；覆盖 FR-3.1…FR-3.3、M3-01..M3-13、NFR-4/5/7/8；M3 收尾实现证据见各票实现记录与 `docs/browser-core-decisions.md` M3 实测补充证据）；M4 已拆票（2026-12-18：SPEC-049 done——12 方法+3 事件 Chromium 109 实测全 supported、只读决策表与错误码已定稿；SPEC-050..057 依赖就绪待开工，口径见 `docs/browser-core-m4-plan.md` §0 与 ADR-009）；M5–M7 待拆解**
+状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027/028 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）； M2 已拆票（SPEC-033…038 done；SPEC-039 blocked：M3 下载记录数据源依赖已解除（见原票说明），待原票负责迁移与复验；SPEC-040 done、SPEC-041 done（AC-1–AC-8 已完成并验证；CI 阻断由 stage-ci CI-20261215-01 解除））；M3 已完成（SPEC-042…048 done；SPEC-047 CI 阻断由 CI-20261217-01 解除；覆盖 FR-3.1…FR-3.3、M3-01..M3-13、NFR-4/5/7/8；M3 收尾实现证据见各票实现记录与 `docs/browser-core-decisions.md` M3 实测补充证据）；M4 已拆票（2026-12-18：SPEC-049 done——12 方法+3 事件 Chromium 109 实测全 supported、只读决策表与错误码已定稿；SPEC-050 done——网络脱敏引擎共享包 `internal/browser/redact` 落地，SPEC-027 行为原样迁移不退化，`go list -deps` 无违禁包，NFR-6 样例扫描零命中；SPEC-051..057 依赖就绪待开工，口径见 `docs/browser-core-m4-plan.md` §0 与 ADR-009）；M5–M7 待拆解**
 需求来源：[../browser-core-requirements.md](../browser-core-requirements.md)
 实施路径：[../browser-core-implementation-path.md](../browser-core-implementation-path.md)
 决策记录：[../browser-core-decisions.md](../browser-core-decisions.md)
@@ -44,7 +44,7 @@
 | SPEC-047 | 交付 M3 端到端场景与双架构回归验证 | done | P1 | 043, 044, 045, 046 | NFR-4/5/7/8；M3-13 | [SPEC-047](SPEC-047-m3-e2e-regression.md) |
 | SPEC-048 | 完成 M3 收尾：能力矩阵、selftest 与文档一致性 | done | P2 | 047 | NFR-4/8；M3-13 | [SPEC-048](SPEC-048-m3-closeout.md) |
 | SPEC-049 | 实测 M4 CDP 能力矩阵并定稿只读决策表与错误码 | done | P1 | — | 前置（解除 §2.6 挂起条件）；M4-05/09/10/11 证据；决策表/错误码定稿 | [SPEC-049](SPEC-049-m4-capability-matrix-readonly-policy.md) |
-| SPEC-050 | 建立网络脱敏引擎（共享契约） | draft | P1 | 049 | M4-05；NFR-6 | [SPEC-050](SPEC-050-network-redaction-engine.md) |
+| SPEC-050 | 建立网络脱敏引擎（共享契约） | done | P1 | 049 | M4-05；NFR-6 | [SPEC-050](SPEC-050-network-redaction-engine.md) |
 | SPEC-051 | 支持网络采集与 HAR 1.2 生成导出 | draft | P1 | 049, 050 | FR-4.1（M4-01..04）；M4-12 数据源 | [SPEC-051](SPEC-051-network-har.md) |
 | SPEC-052 | 支持 Fetch 路由、Mock 与请求改写并集成只读守卫 | draft | P1 | 049, 050 | FR-4.2（M4-06..08）；需求 §6.2 | [SPEC-052](SPEC-052-fetch-route-mock.md) |
 | SPEC-053 | 支持 HTTP Auth 自动应答 | draft | P1 | 049, 052 | FR-4.3（M4-09） | [SPEC-053](SPEC-053-http-auth.md) |
@@ -133,14 +133,14 @@
 
 | 需求 | 票据 | 状态 |
 | :--- | :--- | :--- |
-| FR-4.1 采集 / HAR 1.2 / 生成时脱敏 | SPEC-050（脱敏）、SPEC-051（采集与 HAR） | 覆盖（049 ready；050/051 draft） |
+| FR-4.1 采集 / HAR 1.2 / 生成时脱敏 | SPEC-050（脱敏）、SPEC-051（采集与 HAR） | 覆盖（050 done；051 draft） |
 | FR-4.2 路由 / Mock / 改写 + 只读共存（需求 §6.2） | SPEC-049（决策表）、SPEC-052 | 覆盖 |
 | FR-4.3 HTTP Auth / Service Worker / 离线限速 | SPEC-053、SPEC-054 | 覆盖 |
 | M4-12 请求日志与 HAR 导出工具 | SPEC-055 | 覆盖 |
 | M4-13 测试（HAR 校验器 / Mock / 401 / SW / 离线） | SPEC-056 | 覆盖 |
 | NFR-4 双架构构建 | SPEC-051..055、SPEC-057 | 覆盖 |
 | NFR-5 旧工具不退化 | SPEC-055、SPEC-056 | 覆盖 |
-| NFR-6 无明文密钥 | SPEC-050、SPEC-056 | 覆盖（M4 部分；原"部分覆盖"结论由 SPEC-057 收口更新） |
+| NFR-6 无明文密钥 | SPEC-050、SPEC-056 | 覆盖（050 done：单测级样例扫描零命中；E2E `/secure` 场景归 SPEC-056；原"部分覆盖"结论由 SPEC-057 收口更新） |
 | NFR-8 结构化日志 | SPEC-049..056 | 覆盖 |
 
 ### 2.7 M5–M7（待拆解，暂不建票）
