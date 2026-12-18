@@ -472,6 +472,26 @@ rounds: 8
 - 同一页显示连接状态和工具数；已连接可直接“使用”，失败/停用可重连或安装。
 - MCP 以当前用户运行，属于任意代码执行；只连可信服务，不要把 MCP 当沙箱。
 
+### 9.5 语言服务器（`lsp` 工具）
+
+模型可调用 `lsp` 工具做 IDE 级诊断、定义跳转、引用查找与悬停提示；需要本机已安装对应语言服务器，并在 `PATH` 中可找到：
+
+| 语言 | 服务器命令 | 说明 |
+| :--- | :--- | :--- |
+| Go | `gopls` | Win7 上须使用 ≤ 0.15.3（Go 1.20 构建）；更高版本无法在 Win7 启动 |
+| Python | `pylsp`（或 `python -m pylsp`） | 需自备 Python 与 python-lsp-server |
+| TypeScript/JavaScript | `typescript-language-server --stdio` | 需自备 Node.js |
+| Rust | `rust-analyzer` | — |
+
+- 动作：`diagnostics`、`definition`、`references`、`hover`（后三者需提供 `line`，`column` 可选，1-based）。
+- 语言服务器以当前用户凭据运行，受会话沙箱（`restricted`/`low`）与进程限额约束；没装对应服务器时返回安装提示，可先用 `diagnostics` 工具（Go 走 `go vet`、Rust 走 `cargo check`）做编译诊断。
+
+### 9.6 读图与 OCR（`read_image`）
+
+- 模型用 `read_image` 读取工作区内图片（png/jpg/jpeg/gif/bmp/webp），默认压缩到长边 1568 像素后以多模态图片交给模型；`detail` 可选 `low`/`high`，`max_side` 可调压缩边长，`save_compressed` 可另存压缩结果。
+- 可选 OCR：传 `ocr: true` 调用本机 tesseract 识别文字（`ocr_lang` 默认 `chi_sim+eng`，可写如 `chi_sim+eng` 的组合）。tesseract 不随程序分发，需自行安装（`PATH` 或 `C:\Program Files\Tesseract-OCR` 等常见目录）；未安装时返回安装提示，图片仍可直接交给视觉模型阅读。
+- 「设置 → 诊断与关于 → 运行自检」的结果下方会显示本机 OCR 引擎是否可用。
+
 ---
 
 ## 10. 资料库
@@ -481,10 +501,10 @@ rounds: 8
 ### 10.1 导入
 
 - 点“导入文档”，选择多个文件；或把文件拖到输入框（不会自动进资料库，需在资料库页导入）。
-- 支持 UTF-8 / GBK 纯文本、Markdown、代码文件，以及 `.xlsx`（最多前 5 个工作表）、`.xls`（BIFF8，旧版 Excel）、`.docx`（Word 正文与表格）、`.pptx`（幻灯片文本）、`.vsdx`（Visio 页面节点与连接关系）与 `.pdf`（文本层；扫描件需 OCR）；旧版 `.doc`/`.vsd` 仍需本机 Word/Visio 工具处理。
+- 支持 UTF-8 / GBK 纯文本、Markdown、代码文件，以及 `.xlsx`（最多前 5 个工作表）、`.xls`（BIFF8，旧版 Excel）、`.docx`（Word 正文与表格）、`.doc`（Word 97-2003 正文纯文本）、`.pptx`（幻灯片文本）、`.vsdx`（Visio 页面节点与连接关系）与 `.pdf`（文本层；支持空口令加密 PDF 的 RC4/AES 解密；扫描件与需打开密码的 PDF 需先处理）；旧版 `.vsd`、Word 6.0/95 与加密 `.doc` 仍需本机 Word/Visio 工具处理。
 - 统计工具 `datatable` 支持 CSV / TSV / JSON / JSONL / `.xlsx` / `.xls`（自动识别 GBK 编码 CSV 与多工作表 `sheet` 参数）。
 - 四件套高标准办公工具（纯 Go 零依赖主写 + 本机 MS Office / WPS 轻量后处理联动，配套 `word-authoring` / `excel-authoring` / `ppt-authoring` / `visio-diagramming` 内置技能）：
-  - `word_doc`：支持 4 套主题（含 GB/T 9704 公文红头）、独立封面、自动目录、页眉页脚页码、行内富文本/Callout、横竖页混排与合并表格、本地插图、纯 Go XML Run 归并模板填充；装有 Word/WPS 时可刷新目录域、读写旧版 `.doc` 与导出 PDF。
+  - `word_doc`：支持 4 套主题（含 GB/T 9704 公文红头）、独立封面、自动目录、页眉页脚页码、行内富文本/Callout、横竖页混排与合并表格、本地插图、纯 Go XML Run 归并模板填充；纯 Go 可读取旧版 `.doc` 正文文本；装有 Word/WPS 时可刷新目录域、读写旧版 `.doc` 与导出 PDF。
   - `excel_sheet`：支持多工作表、动态公式与强类型数字、3 套商务配色、CJK 自适应列宽、冻结筛选、条件格式、原生图表、模板填充，以及 >5,000 行低内存流式写入（32 位 Win7 安全）；装有 Excel/WPS 时可重算公式缓存并导出 PDF。
   - `ppt_deck`：支持 16:9 5 套主题与 11 种专业版式（封面/章节/要点/双栏/KPI 卡片/原生表格/原生图表/时间轴/矩阵/图文/致谢）、演讲者备注、CJK 密度溢出质检与模板填充；装有 PowerPoint/WPS 时可导出 PDF 与逐页 PNG 供 `read_image` 视觉复核。
   - `visio_draw`：支持 10 类标准矢量图元、1D 正交曼哈顿连接线、跨部门泳道与分层架构布局、多页图纸，并同步生成纯 Go `.svg` 预览；装有 Visio 时可导出高清 PNG/PDF 与读写旧版 `.vsd`。
@@ -572,7 +592,7 @@ rounds: 8
 
 ### 13.4 自检
 
-设置 → 诊断与关于 → 运行自检：跑 79 项离线检查（沙箱、工具、权限、索引、后台任务、远程台、更新校验、浏览器核心），不调用模型；无 Chromium 109 时浏览器核心用例自动跳过。
+设置 → 诊断与关于 → 运行自检：跑 81 项离线检查（沙箱、工具、权限、索引、后台任务、远程台、更新校验、浏览器核心），不调用模型；无 Chromium 109 时浏览器核心用例自动跳过。
 
 命令行自检见[第 18 节](#18-命令行模式)。
 
@@ -871,7 +891,7 @@ pluginctl rollback my-plugin
 | 工具总被拒绝 | 检查权限模式是否“只读计划”、规则是否 deny、路径是否越界、沙箱是否 `low` |
 | 定时任务不跑 | 程序需保持运行；模型已配置；任务未停用；看“最近运行”原因 |
 | 深度研究失败 | 模型可用、网络可访问搜索/抓取；先跑快速档；看报告错误 |
-| 资料库导入失败 | 支持 UTF-8/GBK 纯文本及 `.xlsx`/`.xls`/`.docx`/`.pptx`/`.vsdx`/`.pdf` 文本提取；检查 4 MB/200 个限制，加密文件、扫描件与旧版 `.doc`/`.vsd` 需先转换或 OCR |
+| 资料库导入失败 | 支持 UTF-8/GBK 纯文本及 `.xlsx`/`.xls`/`.docx`/`.doc`/`.pptx`/`.vsdx`/`.pdf` 文本提取（空口令加密 PDF 与 `.doc` 可直接读正文）；检查 4 MB/200 个限制，需打开密码的加密文件、扫描件与旧版 `.vsd` 需先转换或 OCR |
 | 更新失败 | 程序目录是否可写；改用新版安装包；看通知页错误 |
 | 点 X 没退出 | 已收进托盘；托盘菜单退出，或 `WIN7H_CLOSE_TO_TRAY=0` |
 | 启动异常/崩溃 | 设置 → 通知 → 异常报告；导出诊断包；输入 `/crash` |
@@ -886,7 +906,7 @@ pluginctl rollback my-plugin
 - M2 的隔离 Context、跨域 OOPIF 与 closed shadow 仅在 Chromium 109 x64 上承诺；WebView2 上调用 Context/OOPIF 或显式 `closed=` 选择器会返回 `unsupported_capability`。M2 尚未在 Win7 真机复验，发布前以 `scripts\win7_validation.ps1` 归档为准。
 - 沙箱不是 OS 级隔离；`auto` 不是安全模式；高危操作逐条确认。
 - 后台任务/定时任务需要程序运行；无人值守时写操作默认被拒绝。
-- 资料库支持纯文本、Markdown、代码，以及 `.xlsx`/`.xls`/`.docx`/`.pptx`/`.vsdx`/`.pdf` 文本提取；图片和扫描件 PDF 不解析（需要 OCR）。
+- 资料库支持纯文本、Markdown、代码，以及 `.xlsx`/`.xls`/`.docx`/`.doc`/`.pptx`/`.vsdx`/`.pdf` 文本提取；空口令加密的 PDF（RC4/AES-128/AES-256）与 `.doc`（Word 97-2003）可直接读取正文文本；图片、扫描件 PDF、需打开密码的 PDF 与 Word 6.0/95/加密 `.doc` 不解析（扫描件需要 OCR）。
 - 深度研究依赖外部搜索/抓取，不能保证事实正确；重要结论按引用复核。
 - 任务看板只反映主引擎；后台任务在各自页面看结果。
 - 全屏只覆盖窗口所在显示器；托盘气泡受系统通知策略影响。

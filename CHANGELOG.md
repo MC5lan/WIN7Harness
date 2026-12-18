@@ -4,6 +4,17 @@
 
 从 1.0.0 起版本线重新起算：此前 3.x 及更早的发布记录已随 1.0.0 发布删除。
 
+## [Unreleased]
+
+### 办公文档
+
+- **旧版 Word `.doc` 纯 Go 文本提取**：`read_file`、`word_doc read`、资料库与附件导入支持 Word 97-2003（`.doc`）正文纯文本提取（解析 WordDocument 流与分片表，复用已有 `mscfb` 依赖，零新增依赖）；加密 `.doc` 与 Word 6.0/95 给出明确错误，`.vsd` 仍走本机 Visio COM。
+- **空口令加密 PDF 文本提取**：`read_file`、资料库与附件支持无打开密码的加密 PDF（Standard 安全处理器，RC4 / AES-128 / AES-256，含对象流与 ToUnicode）；需要打开密码的 PDF 给出明确提示。
+
+### 诊断与文档
+
+- 诊断页自检结果下方显示本机 OCR 引擎（tesseract）是否可用；`read_image` 的 `ocr` 用法与 `lsp` 语言服务器用法补入 GUIDE。
+
 ## [1.0.0] - 2026-12-16
 
 > 全新起点：包含插件系统、Registry 服务、WASM 沙箱、办公文档与浏览器核心的当前实现。

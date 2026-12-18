@@ -157,6 +157,12 @@ go run ./cmd/registryserve `
   go run ./cmd/registryserve -restore D:\backup\registry-20261211.zip
   ```
 
+- 病毒/内容扫描钩子：`-scanner-exe` 指定外部扫描程序、`-scanner-args` 传参（`%FILE%` 替换为待检 ZIP 的绝对路径；未写 `%FILE%` 时自动把路径追加到参数末尾）。扫描程序非零退出码即拒绝上传，单次超时 2 分钟；不配置则不做内容扫描。例如接入 ClamAV：
+
+  ```powershell
+  go run ./cmd/registryserve -scanner-exe "C:\Program Files\ClamAV\clamscan.exe" -scanner-args "--no-summary --stdout %FILE%"
+  ```
+
 - 多审核者用 `-required-approvals N` 配置（默认 1）；GitHub OAuth 已于 2026-12-12 用真实账号联调成功。
 - 显式替换同样要过多审核者；审核通过时旧包归档到 `replaced/`，`pending.json` 会记录旧/新 SHA256 和原因。
 
