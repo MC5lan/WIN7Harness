@@ -1,9 +1,10 @@
 package coreutil
 
-// PDF 文本层提取：零第三方依赖，只读文本，不渲染、不执行、不解密。
+// PDF 文本层提取：零第三方依赖，只读文本，不渲染。
 // 支持：间接对象扫描、对象流 (/ObjStm)、FlateDecode / ASCIIHexDecode、
-// 页面树与继承资源、简单字体的 WinAnsi 文本、ToUnicode CMap（含中文）。
-// 不支持：加密 PDF、扫描件 OCR、Type3/复杂字形、注释与表单值。
+// 页面树与继承资源、简单字体的 WinAnsi 文本、ToUnicode CMap（含中文）、
+// 空口令加密 PDF 的流解密（Standard，RC4 / AES-128 / AES-256）。
+// 不支持：需要打开密码的加密 PDF、扫描件 OCR、Type3/复杂字形、注释与表单值。
 
 import (
 	"bytes"
@@ -29,15 +30,17 @@ const (
 
 type pdfName string
 type pdfNum float64
-type pdfRef struct{ Num int }
+type pdfRef struct{ Num, Gen int }
 type pdfString []byte
 type pdfArray []pdfValue
 type pdfDict map[string]pdfValue
 type pdfOp string
 
 type pdfStream struct {
-	Dict pdfDict
-	Data []byte
+	Dict   pdfDict
+	Data   []byte
+	ObjNum int
+	ObjGen int
 }
 
 type pdfValue interface{}
@@ -323,10 +326,11 @@ func (p *pdfParser) parseNumberOrRef() (pdfValue, error) {
 		p.pos++
 	}
 	if p.pos > genStart {
+		gen, _ := strconv.Atoi(string(p.data[genStart:p.pos]))
 		p.skipSpace()
 		if !p.eof() && p.data[p.pos] == 'R' && (p.pos+1 >= len(p.data) || pdfSpace(p.data[p.pos+1]) || pdfDelim(p.data[p.pos+1])) {
 			p.pos++
-			return pdfRef{Num: int(f)}, nil
+			return pdfRef{Num: int(f), Gen: gen}, nil
 		}
 	}
 	p.pos = save
@@ -363,6 +367,7 @@ func (p *pdfParser) parseToken() (pdfValue, error) {
 
 type pdfDoc struct {
 	objects map[int]pdfValue
+	enc     *pdfEncryption
 }
 
 func (d *pdfDoc) resolve(v pdfValue) pdfValue {
@@ -413,14 +418,14 @@ func ExtractPDFText(data []byte) (string, error) {
 	if !bytes.Contains(data[:minInt(len(data), 1024)], []byte("%PDF")) {
 		return "", fmt.Errorf("不是有效的 PDF（缺少 %%PDF 头）")
 	}
-	if bytes.Contains(data, []byte("/Encrypt")) {
-		return "", fmt.Errorf("该 PDF 已加密，请先用查看器解密或另存后再读取")
-	}
 	objects := parsePDFObjects(data)
 	if len(objects) == 0 {
 		return "", fmt.Errorf("PDF 中没有可解析的对象")
 	}
 	doc := &pdfDoc{objects: objects}
+	if err := doc.initEncryption(data); err != nil {
+		return "", err
+	}
 	expandObjectStreams(doc)
 
 	var out strings.Builder
@@ -452,7 +457,7 @@ func parsePDFObjects(data []byte) map[int]pdfValue {
 	objs := map[int]pdfValue{}
 	from := 0
 	for from < len(data) && len(objs) < maxPDFObjects {
-		num, body, ok := findObjectHeader(data, from)
+		num, gen, body, ok := findObjectHeader(data, from)
 		if !ok {
 			break
 		}
@@ -474,7 +479,7 @@ func parsePDFObjects(data []byte) map[int]pdfValue {
 				}
 				raw, next := readStreamBody(data, p.pos, d)
 				p.pos = next
-				val = pdfStream{Dict: d, Data: raw}
+				val = pdfStream{Dict: d, Data: raw, ObjNum: num, ObjGen: gen}
 			}
 		}
 		objs[num] = val
@@ -511,11 +516,11 @@ func readStreamBody(data []byte, start int, d pdfDict) ([]byte, int) {
 	return raw, start + idx + len("endstream")
 }
 
-func findObjectHeader(data []byte, from int) (int, int, bool) {
+func findObjectHeader(data []byte, from int) (int, int, int, bool) {
 	for from < len(data) {
 		i := bytes.Index(data[from:], []byte("obj"))
 		if i < 0 {
-			return 0, 0, false
+			return 0, 0, 0, false
 		}
 		i += from
 		if i+3 < len(data) && !pdfSpace(data[i+3]) && !pdfDelim(data[i+3]) {
@@ -531,6 +536,11 @@ func findObjectHeader(data []byte, from int) (int, int, bool) {
 			j--
 		}
 		if j == genEnd {
+			from = i + 3
+			continue
+		}
+		gen, gerr := strconv.Atoi(string(data[j+1 : genEnd+1]))
+		if gerr != nil {
 			from = i + 3
 			continue
 		}
@@ -550,9 +560,9 @@ func findObjectHeader(data []byte, from int) (int, int, bool) {
 			from = i + 3
 			continue
 		}
-		return num, i + 3, true
+		return num, gen, i + 3, true
 	}
-	return 0, 0, false
+	return 0, 0, 0, false
 }
 
 func expandObjectStreams(doc *pdfDoc) {
@@ -566,7 +576,7 @@ func expandObjectStreams(doc *pdfDoc) {
 		if !ok || pdfNameOf(s.Dict["Type"]) != "ObjStm" {
 			continue
 		}
-		data := decodePDFStream(s)
+		data := doc.decodeStream(s)
 		if len(data) == 0 {
 			continue
 		}
@@ -841,7 +851,7 @@ func (d *pdfDoc) loadFont(v pdfValue) *pdfFont {
 	}
 	f := &pdfFont{subtype: pdfNameOf(fd["Subtype"])}
 	if tu, ok := d.resolve(fd["ToUnicode"]).(pdfStream); ok {
-		f.toUnicode, f.codeLen = parseCMap(decodePDFStream(tu))
+		f.toUnicode, f.codeLen = parseCMap(d.decodeStream(tu))
 	}
 	if f.codeLen <= 0 {
 		if f.subtype == "Type0" {
@@ -869,7 +879,7 @@ func (d *pdfDoc) pageText(pg pdfPage) string {
 	appendContent = func(v pdfValue) {
 		switch c := d.resolve(v).(type) {
 		case pdfStream:
-			data := decodePDFStream(c)
+			data := d.decodeStream(c)
 			if len(data) > 0 {
 				if content.Len() > 0 {
 					content.WriteByte('\n')
