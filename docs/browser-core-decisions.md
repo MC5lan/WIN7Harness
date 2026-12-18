@@ -15,6 +15,7 @@
 | ADR-006 | 无 Win7 环境下采用 dev gate / release gate 双门槛 | Accepted |
 | ADR-007 | Trace/录屏产物默认存帧序列，WebM 编码作为可选增强 | Proposed |
 | ADR-008 | 32 位 Win7 不提供独立 Chromium，改由 WebView2 x86 承担 | Accepted（官方源实测） |
+| ADR-009 | M4 网络能力口径：仅 Chromium 109、只读被动、显式 HAR 与两个新工具 | Proposed（2026-12-18 需求访谈定稿；矩阵实测归 SPEC-049 回填） |
 
 ---
 
@@ -262,3 +263,42 @@ M6 实测帧率与磁盘占用（1080p、60s）。
 - M2 的 Context/OOPIF 能力在 32 位上不承诺；验收矩阵只在 x64 上跑 Chromium 用例。
 - 如果将来确实需要 32 位 OOPIF，必须先解决"32 位 Chromium 109 的合法来源"，
   那是新 ADR，不在本计划内。
+
+---
+
+## ADR-009 M4 网络能力口径：仅 Chromium 109、只读被动、显式 HAR 与两个新工具
+
+### 背景
+
+`docs/specs/browser-core-index.md` §2.6 将 M4 拆票挂起，等待两件事：`Fetch`/`Network` 能力矩阵确认、只读 guard 与 `Fetch.fulfill` 的共存方案定稿。2026-12-18 的 M4 需求访谈（记录于 `docs/browser-core-m4-plan.md` §0）对九个主题逐一定稿，本 ADR 固化其中跨里程碑有效的口径；实现细节与工期见 m4-plan。
+
+### 决策
+
+| 议题 | 决策 |
+| --- | --- |
+| 只读共存 | `Mode=readonly` 下仅允许被动采集（Network 事件、HAR 导出）与 allow/block 被动拦截；fulfill/Mock、请求改写、Auth 自动应答、SW unregister 一律 deny，返回 `read_only` 并写审计（沿用 SPEC-044 下载 deny 先例）；SW bypass 与离线/限速按保守 deny 设计，待 SPEC-049 决策表复核 |
+| 引擎范围 | M4 仅在 Chromium 109 实现；WebView2 全部 M4 能力返回 `unsupported_capability`（SPEC-041 能力位模式），不做 WebView2 矩阵实测 |
+| HAR 策略 | 显式开启，作用域单 page，停止/关闭时导出；响应体默认采集、单条 1 MiB 上限，超限截断并记 truncation 元数据 |
+| 路由/Mock | glob 匹配为主（可选 method/resourceType 过滤）；规则挂 context 级、自动覆盖其下全部 page 与 OOPIF；会话内临时，持久化留给 M7 |
+| HTTP Auth | 凭据由调用参数传入、仅内存使用，不落盘不进配置；HAR/日志/审计强制脱敏；context 绑定自动应答，重复挑战 3 次上限后放行 401 |
+| 工具面 | 新增 `browser_har` 与 `browser_network` 两个工具（总数 7→9，记入 M7 工具冻结预算） |
+| SW/限速 | SW 默认启用，bypass/unregister 为显式 action；限速预设档位 + 自定义 latency/download/upload 数值 |
+
+### 理由
+
+1. 只读被动口径与安全/合规场景"只读=零写入零注入"的期望一致，且复用 `CodeReadOnly` 与既有 guard 装配点，不建第二套判定。
+2. WebView2 的 `Fetch`/`Network` 行为不受我们控制且 Fixed 109 无法升级，纳入范围只会扩大测试面而不增加可用能力（同 ADR-001 的 WebView2 降级逻辑）。
+3. HAR 显式开启 + 有界采集避免长会话内存压力（Win7 4GB 约束，NFR-9 同源风险）。
+4. 凭据不落盘与"脱敏在生成时执行"（需求 §6.3）共同保证 NFR-6 无须依赖导出端自律。
+
+### 后果
+
+- M4 拆票为前置（矩阵实测 + 只读决策表）→ 并行能力票 → 回归/收口，编号自 SPEC-049 起，见 m4-plan §3。
+- 旧 7 个 `browser_*` 工具不动（NFR-5）；M7 的 11 个 Agent 工具预算占用记 9。
+- 需求 §6.2 的"只读模式扩展为对 `Fetch.fulfill` 的同步约束"按本 ADR 的 deny 口径落地。
+
+### 待验证
+
+- 12 个 M4 关键 CDP 方法在 Chromium 109 的实测结论（SPEC-049 回填后本 ADR 转 Accepted 并追加证据）。
+- 只读下离线/限速与 SW bypass 的归属按保守 deny 设计，SPEC-049 定稿（m4-plan §10-1）。
+
