@@ -25,6 +25,8 @@ func main() {
 	httpHosts := flag.String("http-hosts", "", "comma-separated HTTP host allowlist")
 	timeout := flag.Duration("timeout", 30*time.Second, "run timeout")
 	memPages := flag.Uint("memory-pages", 4096, "memory limit pages")
+	maxHostCalls := flag.Uint64("max-host-calls", pluginwasm.DefaultMaxHostCalls, "host capability call budget")
+	maxWasmCalls := flag.Uint64("max-wasm-calls", pluginwasm.DefaultMaxFunctionCalls, "WASM function call budget (0 disables listener)")
 	flag.Parse()
 	if *wasmPath == "" {
 		fmt.Fprintln(os.Stderr, "missing -wasm")
@@ -51,6 +53,7 @@ func main() {
 		AllowRead: *allowRead, AllowWrite: *allowWrite,
 		AllowHTTP: *allowHTTP, HTTPHosts: splitList(*httpHosts),
 		Timeout: *timeout, MemoryLimitPages: uint32(*memPages),
+		MaxHostCalls: *maxHostCalls, MaxFunctionCalls: *maxWasmCalls,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "WASM 运行失败：", err)

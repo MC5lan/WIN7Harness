@@ -18,10 +18,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
+	"github.com/tetratelabs/wazero/experimental"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 	"github.com/tetratelabs/wazero/sys"
 
@@ -61,12 +64,20 @@ type Options struct {
 	BackupDir string
 	// MaxBackupBytes 是单次运行备份总量上限；0 使用 DefaultMaxBackupBytes。
 	MaxBackupBytes uint64
+	// MaxFunctionCalls 限制模块内定义函数的调用次数；0 表示不启用（不安装监听器）。
+	// 这是函数级预算而非指令级燃料：单函数内的紧循环只触发一次进入事件，
+	// 仍由 Timeout / ctx 取消兜底。启用时会给每次 guest 函数调用增加监听开销。
+	MaxFunctionCalls uint64
 }
 
 // DefaultMaxHostCalls 是能力宿主函数的默认调用预算。
-// 它只限制宿主能力调用，不限制模块自身指令数；纯计算死循环仍由 Timeout 终止
-// （wazero v1.6 没有指令级 fuel API）。
+// 它只限制宿主能力调用，不限制模块自身指令数；纯计算死循环仍由 Timeout 终止。
 const DefaultMaxHostCalls uint64 = 10000
+
+// DefaultMaxFunctionCalls 是插件宿主（--wasm-host）默认的 WASM 函数调用预算。
+// 沙箱库层 Options.MaxFunctionCalls=0 保持关闭；宿主显式给一个较高的默认上限，
+// 传 --max-wasm-calls=0 可关闭监听器（关闭后零监听开销）。
+const DefaultMaxFunctionCalls uint64 = 2000000
 
 // DefaultMaxWriteBytes 是单次运行累计写入上限（64 MiB），
 // 防止插件用很多次小写入把工作区塞满。
@@ -83,6 +94,7 @@ type hostBudget struct {
 	written     uint64
 	backupLimit uint64
 	backedUp    uint64
+	backupSeq   uint64
 }
 
 // take 在预算内返回 true；超出后所有能力调用统一返回 -6。
@@ -121,6 +133,43 @@ func (h *hostBudget) takeBackup(n int64) bool {
 	return true
 }
 
+// functionBudget 是 WASM 函数调用次数预算（wazero v1.7.3 函数监听）。
+// 超过上限时取消本次运行 context，由 WithCloseOnContextDone 终止模块。
+type functionBudget struct {
+	limit     uint64
+	calls     uint64
+	cancel    context.CancelFunc
+	closeOnce sync.Once
+}
+
+func (b *functionBudget) tick(ctx context.Context, mod api.Module) {
+	if b == nil || b.cancel == nil {
+		return
+	}
+	if atomic.AddUint64(&b.calls, 1) > b.limit {
+		b.cancel()
+		// 取消 context 依赖 wazero 的周期检查（直线连续调用不一定立刻命中）；
+		// 同时显式关闭模块，让超限在当前调用边界就被终止。
+		b.closeOnce.Do(func() {
+			if mod != nil {
+				_ = mod.CloseWithExitCode(ctx, 1)
+			}
+		})
+	}
+}
+
+func (b *functionBudget) exceeded() bool {
+	return b != nil && atomic.LoadUint64(&b.calls) > b.limit
+}
+
+type functionBudgetFactory struct{ fb *functionBudget }
+
+func (f functionBudgetFactory) NewFunctionListener(api.FunctionDefinition) experimental.FunctionListener {
+	return experimental.FunctionListenerFunc(func(ctx context.Context, mod api.Module, _ api.FunctionDefinition, _ []uint64, _ experimental.StackIterator) {
+		f.fb.tick(ctx, mod)
+	})
+}
+
 // Result 是一次沙箱执行的退出结果。
 type Result struct {
 	ExitCode uint32
@@ -144,6 +193,14 @@ func Run(ctx context.Context, wasm []byte, opts Options) (*Result, error) {
 	rc := wazero.NewRuntimeConfig().WithCloseOnContextDone(true)
 	if opts.MemoryLimitPages > 0 {
 		rc = rc.WithMemoryLimitPages(opts.MemoryLimitPages)
+	}
+	var fbudget *functionBudget
+	instantiateCtx := ctx
+	if opts.MaxFunctionCalls > 0 {
+		runCtx, cancelRun := context.WithCancel(ctx)
+		defer cancelRun()
+		fbudget = &functionBudget{limit: opts.MaxFunctionCalls, cancel: cancelRun}
+		instantiateCtx = experimental.WithFunctionListenerFactory(runCtx, functionBudgetFactory{fb: fbudget})
 	}
 	r := wazero.NewRuntimeWithConfig(ctx, rc)
 	defer r.Close(context.Background())
@@ -226,8 +283,11 @@ func Run(ctx context.Context, wasm []byte, opts Options) (*Result, error) {
 		}
 	}
 
-	_, err := r.InstantiateWithConfig(ctx, wasm, mc)
+	_, err := r.InstantiateWithConfig(instantiateCtx, wasm, mc)
 	if err != nil {
+		if fbudget.exceeded() {
+			return nil, fmt.Errorf("WASM 函数调用预算超限（上限 %d 次）", fbudget.limit)
+		}
 		if cerr := ctx.Err(); cerr != nil {
 			return nil, cerr
 		}
@@ -238,6 +298,9 @@ func Run(ctx context.Context, wasm []byte, opts Options) (*Result, error) {
 		return nil, err
 	}
 	// WithCloseOnContextDone 关闭模块时可能返回 nil；显式把取消/超时暴露给调用方。
+	if fbudget.exceeded() {
+		return nil, fmt.Errorf("WASM 函数调用预算超限（上限 %d 次）", fbudget.limit)
+	}
 	if cerr := ctx.Err(); cerr != nil {
 		return nil, cerr
 	}
@@ -330,24 +393,23 @@ func writeFileCapability(m api.Module, opts Options, budget *hostBudget, pathPtr
 	return 0
 }
 
-// backupBeforeWrite 在覆盖已有文件前把原内容复制到 dir，并追加 manifest.txt。
-// 同一文件在一次运行中多次写入时只保留最早的原始版本。
+// backupBeforeWrite 在写入前记录前态：覆盖已有文件时把原内容复制到 dir，
+// 新建文件时也记一条 manifest（供 /undo 删除新建文件）。
+// manifest 每行 5 列：time、kind(overwrite|new)、path、size、name；
+// 同一次运行内同一文件多次写入各留一份唯一命名备份（父进程按调用边界取首条作为前态）。
 func backupBeforeWrite(dir, path string, budget *hostBudget) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
 	st, err := os.Stat(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil // 新文件没有可备份的旧内容
+			return appendBackupManifest(dir, "new", path, 0, "-")
 		}
 		return err
 	}
 	if st.IsDir() {
 		return fmt.Errorf("目标是目录：%s", path)
-	}
-	sum := sha256.Sum256([]byte(strings.ToLower(filepath.Clean(path))))
-	name := hex.EncodeToString(sum[:4]) + "-" + filepath.Base(path)
-	dst := filepath.Join(dir, name)
-	if _, err := os.Stat(dst); err == nil {
-		return nil
 	}
 	if !budget.takeBackup(st.Size()) {
 		return fmt.Errorf("备份总量超过上限（%s）", core.HumanSize(int64(budget.backupLimit)))
@@ -356,18 +418,30 @@ func backupBeforeWrite(dir, path string, budget *hostBudget) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
+	seq := uint64(1)
+	if budget != nil {
+		seq = atomic.AddUint64(&budget.backupSeq, 1)
 	}
+	sum := sha256.Sum256([]byte(strings.ToLower(filepath.Clean(path))))
+	name := fmt.Sprintf("%s-%d-%s", hex.EncodeToString(sum[:4]), seq, filepath.Base(path))
+	dst := filepath.Join(dir, name)
 	if err := os.WriteFile(dst, data, 0o600); err != nil {
 		return err
 	}
+	if err := appendBackupManifest(dir, "overwrite", path, int64(len(data)), name); err != nil {
+		_ = os.Remove(dst)
+		return err
+	}
+	return nil
+}
+
+func appendBackupManifest(dir, kind, path string, size int64, name string) error {
 	f, err := os.OpenFile(filepath.Join(dir, "manifest.txt"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	_, err = fmt.Fprintf(f, "%s\t%s\t%d\t%s\n", time.Now().Format(time.RFC3339), path, len(data), name)
+	_, err = fmt.Fprintf(f, "%s\t%s\t%s\t%d\t%s\n", time.Now().Format(time.RFC3339), kind, path, size, name)
 	return err
 }
 

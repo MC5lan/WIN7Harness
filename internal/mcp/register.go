@@ -113,6 +113,7 @@ func startOne(spec core.MCPServer, budget *mcpBudget) (int, error) {
 	mu.Unlock()
 
 	count := 0
+	undoDir := wasmUndoDirFromArgs(spec.Args)
 	for _, info := range list {
 		if count >= 32 {
 			core.Logf("mcp: 服务 %q 工具超过 32 个，后续工具未注册（避免工具 schema 挤占上下文）", spec.Name)
@@ -161,7 +162,7 @@ func startOne(spec core.MCPServer, budget *mcpBudget) (int, error) {
 				if ctx != nil && ctx.Ctx != nil {
 					tctx = ctx.Ctx
 				}
-				out, err := cli.CallToolContext(tctx, mcpName, args)
+				out, err := callMCPToolWithWasmUndo(cli, server, mcpName, undoDir, ctx, tctx, args)
 				if err != nil {
 					return tools.Result{}, err
 				}

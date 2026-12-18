@@ -211,7 +211,8 @@ func TestMCPSpecWasmUsesStdioHost(t *testing.T) {
 	}
 	exe, _ := os.Executable()
 	wantModule := filepath.Join(dir, "plugin.wasm")
-	wantArgs := []string{"--wasm-host", wantModule, "--workdir", workspace, "--allow-read", "--allow-write", "--allow-http", "--http-hosts", "127.0.0.1,*.example.com"}
+	// module 路径必须在各 flag 之后（flag 包遇到首个非 flag 参数即停止解析）。
+	wantArgs := []string{"--wasm-host", "--undo-dir=" + wasmUndoDirForPlugin("wasm-plugin"), "--workdir", workspace, "--allow-read", "--allow-write", "--allow-http", "--http-hosts", "127.0.0.1,*.example.com", wantModule}
 	if spec.Command != exe || strings.Join(spec.Args, "\x00") != strings.Join(wantArgs, "\x00") {
 		t.Fatalf("spec=%+v exe=%q module=%q", spec, exe, wantModule)
 	}
@@ -224,12 +225,32 @@ func TestMCPSpecWasmUsesStdioHost(t *testing.T) {
 		t.Fatalf("missing http_hosts error=%v", err)
 	}
 
-	// WASM 插件不暴露 mcp.args / mcp.env。
-	manifest["mcp"].(map[string]interface{})["args"] = []string{"x"}
+	// WASM 插件支持 mcp.args / mcp.env：参数按 --guest-arg 透传，env 键按 --guest-env 透传，
+	// 值只进入宿主进程环境（spec.Env），不出现在命令行参数里。
+	manifest["mcp"].(map[string]interface{})["http_hosts"] = []string{"127.0.0.1"}
+	manifest["mcp"].(map[string]interface{})["args"] = []string{"x", "a=b"}
+	manifest["mcp"].(map[string]interface{})["env"] = []string{"FOO=bar", "BAZ=qux=1"}
 	raw, _ = json.Marshal(manifest)
 	_ = os.WriteFile(filepath.Join(dir, ManifestFile), raw, 0o644)
-	if _, err := MCPSpec(core.PluginConfig{ID: "wasm-plugin", Version: "1.0.0"}); err == nil || !strings.Contains(err.Error(), "mcp.args") {
-		t.Fatalf("args error=%v", err)
+	spec, err = MCPSpecWithWorkspace(core.PluginConfig{ID: "wasm-plugin", Version: "1.0.0"}, workspace)
+	if err != nil {
+		t.Fatalf("WASM args/env MCPSpec: %v", err)
+	}
+	joined := strings.Join(spec.Args, "\x00")
+	for _, want := range []string{"--guest-arg=x", "--guest-arg=a=b", "--guest-env=FOO", "--guest-env=BAZ"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("args missing %q: %v", want, spec.Args)
+		}
+	}
+	if spec.Args[len(spec.Args)-1] != wantModule {
+		t.Fatalf("module path must be last arg: %v", spec.Args)
+	}
+	if joined := strings.Join(spec.Args, " "); strings.Contains(joined, "bar") || strings.Contains(joined, "qux") {
+		t.Fatalf("env values leaked into command line: %v", spec.Args)
+	}
+	envJoined := strings.Join(spec.Env, "\x00")
+	if !strings.Contains(envJoined, "FOO=bar") || !strings.Contains(envJoined, "BAZ=qux=1") {
+		t.Fatalf("spec.Env missing guest env: %v", spec.Env)
 	}
 }
 
