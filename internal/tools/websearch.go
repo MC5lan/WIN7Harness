@@ -5,6 +5,7 @@ package tools
 //
 // 设计取舍：
 //   - 不依赖任何 API Key。Win7 用户多半没条件申请搜索 API，开箱即用才是硬指标；
+//   - 可选：环境变量配置 Serper / SearXNG API 后优先走 API（见 websearch_api.go），失败回退 HTML；
 //   - 三家引擎按顺序回退，任意一家改版或被限流都不至于整体不可用；
 //   - 只抓结果列表，不自动抓正文，避免一次调用把上下文塞满、也把选择权留给模型；
 //   - 解析函数与网络分离，可脱网用固定 HTML 断言，自检不依赖外网。
@@ -83,18 +84,33 @@ func runWebSearch(ctx *Context, args map[string]interface{}) (Result, error) {
 	var lastErr error
 	var hits []searchHit
 	var engine string
-	for _, e := range searchEngines {
-		h, err := e.search(baseContext(ctx), query, webSearchTimeout)
+	for _, a := range configuredSearchAPIs() {
+		h, err := a.search(baseContext(ctx), query, webSearchTimeout, n)
 		if err != nil {
 			lastErr = err
 			continue
 		}
 		if len(h) == 0 {
-			lastErr = fmt.Errorf("%s 返回空结果", e.name)
+			lastErr = fmt.Errorf("%s 返回空结果", a.name)
 			continue
 		}
-		hits, engine = h, e.name
+		hits, engine = h, a.name
 		break
+	}
+	if len(hits) == 0 {
+		for _, e := range searchEngines {
+			h, err := e.search(baseContext(ctx), query, webSearchTimeout)
+			if err != nil {
+				lastErr = err
+				continue
+			}
+			if len(h) == 0 {
+				lastErr = fmt.Errorf("%s 返回空结果", e.name)
+				continue
+			}
+			hits, engine = h, e.name
+			break
+		}
 	}
 	if len(hits) == 0 {
 		msg := "搜索失败："
