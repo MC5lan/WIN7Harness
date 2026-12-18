@@ -15,6 +15,7 @@ go run ./cmd/browsersite -addr 127.0.0.1:18080 -alt 127.0.0.1:18081
 | `multipart.html` | 上传 | `#one`（单）`#many`（multiple）`#hidden-file`（display:none）`#upload-result`；`window.__uploadResult` |
 | `download.html` | 下载 | `#dl-link`（20MB）`#dl-small`（1KB）`#dl-js`；`window.__triggerDownload(size,name)` |
 | `pdf.html` | printToPDF / 全页截图 | 12 个 300px 区块（`#pdf-block-1..12`，固定高度保证 A4/Letter 4 页）、红色打印背景标记 `#pdf-background-marker`（文本 `PDF-BACKGROUND-045`） |
+| `screenshot.html` | 全页 / 元素 / DPR 截图 | 1600px 高页面（视口 400×300 时高于视口）、固定元素 `#shot-target`（left:40px/top:120px/200×100）、底部标记 `#shot-marker`（top:1500px） |
 | `shadow.html` | Shadow DOM | `#open-widget`（open root，`#shadow-open-btn`，`data-testid=shadow-open-btn`）、`#closed-widget`（closed root，`#shadow-closed-btn`，页面侧保留 `window.__closedRootRef()`） |
 | `oopif.html` | 跨域 iframe / OOPIF | `#cross-frame` 指向 `{{ALT_ORIGIN}}/oopif-child.html`；默认主站为 `127.0.0.1`、子站为 `localhost`，确保跨站点而非仅跨端口，`#same-frame` 为同源对照 |
 | `oopif-child.html` | 子页面（子资源） | `#child-text` `#child-input` `#child-btn`；`window.__childSubmitted` |
@@ -22,6 +23,7 @@ go run ./cmd/browsersite -addr 127.0.0.1:18080 -alt 127.0.0.1:18081
 | `animated.html` | 动画稳定性 | `#mover` 800ms 位移；`#static-btn`；`window.__animationDone` |
 | `blocked.html` | 遮挡 | `#overlay` 覆盖 `#target`；`window.__removeOverlay()` |
 | `auth.html` | Basic Auth | `/auth/basic`、`/auth/check`；`#auth-check` `#auth-check-creds` |
+| `api.html` | M4 网络事件最小桩（SPEC-049 探测；`/api/*` 端点由 SPEC-056 扩展） | 加载时 fetch `/auth/check`（omit credentials）、`/sw.js`、`/download/big.bin?size=4096` 并读完响应体；`#cross-frame` 指向 `{{ALT_ORIGIN}}/oopif-child.html`（OOPIF 载体）；`#api-refresh`；`window.__apiState` `window.__apiStatus` `window.__callApi()` |
 | `sw.html` | Service Worker | `#sw-register` `#sw-unregister`；`window.__swState` |
 | `canvas.html` | 画布像素 | `#board`；`window.__canvasPixel(x,y)` |
 | `popup.html` | 新标签 | `#open-popup` → `window.open('/form.html?from=popup')` |
@@ -29,6 +31,7 @@ go run ./cmd/browsersite -addr 127.0.0.1:18080 -alt 127.0.0.1:18081
 | `longpoll.html` | networkidle 反例（SPEC-025 AC-2） | 每 300ms XHR，500ms 静默窗口永不满足；`window.__longpollTicks` |
 | `table.html` | 表格导出回归 | `#bugs`（4 列 5 行）+ `#pagination`（含"下一页"） |
 | `context.html` | Context 隔离（Cookie / localStorage / cache / 权限） | `#ctx-value` `#ctx-write-cookie` `#ctx-write-local` `#ctx-write-both` `#ctx-refresh` `#ctx-cookie` `#ctx-local` `#ctx-permission`；`window.__contextProbe`（`writeCookie`/`writeLocal`/`writeBoth`/`refresh`/`snapshot`） |
+| `sensitive.html` | 敏感日志与失败产物脱敏（SPEC-047） | password/input/textarea 固定秘密值、`console.log('Authorization: Bearer …')`；`window.__sensitiveReady` |
 
 ## 服务端端点
 

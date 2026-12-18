@@ -83,6 +83,9 @@
 | 浏览器自动化受白名单与登录态限制 | 依赖手工配置内网域名白名单与独立 `browser-profile` 登录态；支持同源 `iframe`、分体表格、受控下载（`browser_downloads`）与白名单自签 HTTPS 证书（可选开启），但跨域 `iframe` 与无 DOM 文字的纯图片/Canvas 图表仍受限 | 在“设置 → 浏览器自动化”配置白名单（支持拦截域名一键加白）、先手动登录一次并用“试抓页面结构”验证；登录态失效时重新登录即可 |
 | WebView2 的 M2 能力缺口 | WebView2 对隔离 Context、跨域 OOPIF、closed shadow 不提供 M2 能力；调用隔离 Context、跨域 OOPIF 或显式 `closed=` 选择器返回 `unsupported_capability`，不会静默降级；普通选择器零命中仍按正常无匹配处理；仅 Chromium 109 主引擎提供完整 M2 能力 | 需要 M2 能力时显式使用 `browser.engine=chromium109`（x64）；不要在 Win7 x86 或 WebView2 上依赖这些能力 |
 | M2 的 Win7 真机结论未验证 | M2 回归在 Windows 11 开发机 + Chromium 109 上通过（含 `-race -count=20`，峰值约 535.8 MiB 观察值）；尚未在 Win7 SP1 真机复验，不能据此宣称 Win7 4GB 达标或 NFR-9 达标 | 发布前在 Win7 SP1 x64 运行 `scripts\win7_validation.ps1` 并归档；x86 按 ADR-008 仅用于 WebView2 轻量场景 |
+| M3 能力仅在 Chromium 109 声明 | M3 上传/下载/PDF 与全页/clip/缩放截图在 `chromium109` 声明能力位；WebView2/未声明引擎调用增强接口返回 `unsupported_capability`（fail closed），不会静默降级；默认当前视口失败截图保持兼容。M3 不提供 M5 设备仿真 API、M6 视觉回归/录屏或 M7 模型工具 | 需要 M3 能力时使用 x64 的 `browser.engine=chromium109` 与 `browser.mode=interactive`；本地文件仅操作 `DownloadsDir()` 或 `browser.allowed_local_paths` 内路径，用户下载/PDF/截图不会自动清理 |
+| M3 的 Win7 真机结论未验证 | M3 真实 Chromium 109 E2E、cdp_probe 与 ST80/ST81 在 Windows 开发机通过（DPR=1/2、上传/下载/PDF/截图与敏感日志脱敏），但尚未在 Win7 SP1 真机复验；不能据此宣称 Win7 达标或 4GB 内存目标达标 | 发布前在 Win7 SP1 x64 运行 `scripts\win7_validation.ps1` 并归档（由 SPEC-019 release gate 负责）；x86 按 ADR-008 仍仅 WebView2 轻量场景 |
+| M3 截图与 PDF 的环境边界 | 小数 DPR/元素小数坐标会按 CDP 像素取整，页面滚动条/固定定位元素可能造成 1px 或内容差异；PDF 字体与打印版式受本机环境与页面 CSS 影响；截图不做 baseline/视觉差异（M6），不录屏/不截取操作系统窗口 | 用固定整数尺寸 fixture、禁用动画并检查文件头/尺寸/关键区域颜色；需要视觉回归/录屏时等待 M6；关键版式在本机目标环境人工复核 |
 | 主界面外链导航未做硬拦截 | Markdown 渲染的 `http(s)` 链接已改为交给系统浏览器，并全局捕获 http(s) 点击与新窗口；但主 WebView 仍没有 `NavigationStarting` / `NewWindowRequested` 的 COM 级硬拦截 | 只点可信链接；后续应补硬拦截 |
 | 深度研究依赖外部搜索/抓取 | 结果受网络、搜索质量和页面可访问性影响；不能保证事实正确，报告只存本机 | 重要结论按引用人工复核；不要把研究输出直接当决策依据 |
 | 任务看板只反映主引擎 | 后台定时任务/深度研究使用独立引擎，不进入当前会话的 todo 看板 | 后台任务结果看“最近运行/研究报告”页，不要等主看板 |

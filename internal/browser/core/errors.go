@@ -69,6 +69,10 @@ const (
 	CodeInvalidPDF Code = "invalid_pdf"
 	// CodePDFFailed：PDF 打印、数据流读取/关闭或发布失败（SPEC-045）。
 	CodePDFFailed Code = "pdf_failed"
+	// CodeInvalidScreenshot：截图格式、质量、clip 或 scale 参数无效（SPEC-046）。
+	CodeInvalidScreenshot Code = "invalid_screenshot"
+	// CodeScreenshotFailed：截图协议调用、结果解码或布局指标读取失败（SPEC-046）。
+	CodeScreenshotFailed Code = "screenshot_failed"
 )
 
 // PwError 是浏览器内核的统一错误载体。
@@ -424,6 +428,37 @@ func NewPDFFailed(op, reason string, cause error) *PwError {
 		Op:    op,
 		Cause: cause,
 		Hint:  "检查页面状态、CDP 流读取与白名单输出目录后重试",
+	}
+}
+
+// NewInvalidScreenshot 构造截图参数错误（SPEC-046）。
+func NewInvalidScreenshot(op, reason string) *PwError {
+	if reason == "" {
+		reason = "截图参数无效"
+	}
+	return &PwError{
+		Kind:  CodeInvalidScreenshot,
+		Op:    op,
+		Cause: errors.New(reason),
+		Hint:  "检查截图格式、JPEG 质量、clip 区域与 scale（必须为正的有限数值）",
+	}
+}
+
+// NewScreenshotFailed 构造截图调用或结果处理失败错误（SPEC-046）。
+func NewScreenshotFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "截图失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeScreenshotFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查页面状态、布局指标与 CDP 截图返回数据后重试",
 	}
 }
 

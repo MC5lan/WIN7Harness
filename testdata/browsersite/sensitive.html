@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: sensitive logs</title>
+</head>
+<body>
+<h1>fixture 敏感日志与失败产物脱敏</h1>
+<input id="pw" type="password" value="DOM-PASSWORD-SECRET-047">
+<input id="q" name="q" value="DOM-INPUT-SECRET-047">
+<textarea id="ta">DOM-TEXTAREA-SECRET-047</textarea>
+<div id="marker" style="height:120px;line-height:120px;background:#c8e6c9">SENSITIVE-FIXTURE-047</div>
+<script>
+console.log('Authorization: Bearer CONSOLE-SECRET-047');
+window.__sensitiveReady = true;
+</script>
+</body>
+</html>

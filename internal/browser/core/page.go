@@ -46,15 +46,25 @@ const (
 	StateDetached WaitState = "detached"
 )
 
-// ScreenshotOptions 是截图参数（M3 完整实现，本票据只固定签名）。
+// ScreenshotOptions 是截图参数。
+//
+// Format 为空时沿用 PNG；FullPage、Clip 与非 1 的缩放属于 M3 增强能力。
+// Scale 仅用于全页截图（0 或 1 表示默认 1）；非全页且未设置 Clip 时传入其他
+// Scale 值会返回 invalid_screenshot。Clip 非空时由 Clip.Scale 控制裁剪缩放
+// （0 默认 1），此时忽略顶层 Scale。
 type ScreenshotOptions struct {
 	FullPage bool
-	Format   string // "png" | "jpeg"
-	Quality  int
+	Format   string // "png" | "jpeg"；空值等价 "png"
+	Quality  int    // JPEG 质量 0..100；0 表示使用浏览器默认质量
 	Clip     *Clip
+	Scale    float64 // 全页缩放，0 或 1 等价默认 1
 }
 
 // Clip 是截图裁剪区域。
+//
+// X/Y/Width/Height 是页面文档坐标下的 CSS 像素（与 CDP clip 一致）；若从
+// getBoundingClientRect() 等视口坐标构造，需要加上 window.scrollX/window.scrollY。
+// Scale 是裁剪区域缩放，0 默认 1。
 type Clip struct {
 	X      float64
 	Y      float64

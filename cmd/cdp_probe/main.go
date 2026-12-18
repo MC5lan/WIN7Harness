@@ -27,6 +27,7 @@ const (
 	modeVersion = "version"
 	modeContext = "context"
 	modeFrames  = "frames"
+	modeM4      = "m4"
 	modeAll     = "all"
 )
 
@@ -43,8 +44,8 @@ func main() {
 	fs := flag.NewFlagSet("cdp_probe", flag.ExitOnError)
 	base := fs.String("base", "http://127.0.0.1:9222", "CDP 调试地址（仅本机回环）")
 	out := fs.String("out", "docs", "矩阵输出目录")
-	probe := fs.String("probe", modeVersion, "探测模式：version|context|frames|all")
-	target := fs.String("url", "", "frames 探测的跨域 iframe 页面地址")
+	probe := fs.String("probe", modeVersion, "探测模式：version|context|frames|m4|all")
+	target := fs.String("url", "", "frames/m4 探测的页面地址（fixture 站，如 http://127.0.0.1:18080/api.html）")
 	engine := fs.String("engine", engineChromium109, "引擎标识：chromium109|webview2")
 	timeout := fs.Duration("timeout", 90*time.Second, "整体超时")
 	if err := fs.Parse(os.Args[1:]); err != nil {
@@ -61,17 +62,17 @@ func main() {
 
 func run(opt options) (int, error) {
 	switch opt.probe {
-	case modeVersion, modeContext, modeFrames, modeAll:
+	case modeVersion, modeContext, modeFrames, modeM4, modeAll:
 	default:
-		return 2, fmt.Errorf("-probe 只能是 version|context|frames|all，收到 %q", opt.probe)
+		return 2, fmt.Errorf("-probe 只能是 version|context|frames|m4|all，收到 %q", opt.probe)
 	}
 	switch opt.engine {
 	case engineChromium109, engineWebView2:
 	default:
 		return 2, fmt.Errorf("-engine 只能是 chromium109|webview2，收到 %q", opt.engine)
 	}
-	if opt.probe == modeFrames && strings.TrimSpace(opt.url) == "" {
-		return 2, fmt.Errorf("-probe=frames 需要 -url <跨域 iframe 页>")
+	if (opt.probe == modeFrames || opt.probe == modeM4) && strings.TrimSpace(opt.url) == "" {
+		return 2, fmt.Errorf("-probe=%s 需要 -url <fixture 页面>", opt.probe)
 	}
 	if strings.TrimSpace(opt.out) == "" {
 		return 2, fmt.Errorf("-out 不能为空")
@@ -81,6 +82,7 @@ func run(opt options) (int, error) {
 	defer cancel()
 
 	m := newMatrix(opt.engine, opt.base, opt.probe, opt.url)
+	m.ProbeCommand = probeCommand(opt)
 	code := runProbes(ctx, opt, m)
 	jsonPath, mdPath, err := writeMatrix(opt.out, opt.engine, m)
 	if err != nil {
@@ -89,4 +91,17 @@ func run(opt options) (int, error) {
 	fmt.Printf("engine=%s version=%s reachable=%t probes=%d/%d\n", m.Engine, m.Version, m.Reachable, m.Summary.ProbesOK, m.Summary.ProbesOK+m.Summary.ProbesFailed)
 	fmt.Printf("已写入 %s\n已写入 %s\n", jsonPath, mdPath)
 	return code, nil
+}
+
+// probeCommand 还原生成本次矩阵的完整命令，写入矩阵头部（SPEC-049 AC-1）。
+func probeCommand(opt options) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "go run ./cmd/cdp_probe -base=%s -out=%s -probe=%s", opt.base, opt.out, opt.probe)
+	if opt.engine == engineWebView2 {
+		b.WriteString(" -engine=webview2")
+	}
+	if strings.TrimSpace(opt.url) != "" {
+		b.WriteString(" -url=" + opt.url)
+	}
+	return b.String()
 }

@@ -619,6 +619,56 @@ rounds: 8
 6. **定时周报**：在对话测试通过后，到左侧 **自动化** 使用「填入 OA 周报模板」或新建定时任务（如 `weekly fri 17:30` / `每周五 17:30`），即可后台定时抓取并汇总生成本地周报。
 7. **M2 浏览器核心能力（仅 Chromium 109）**：支持隔离 BrowserContext（Cookie/cache/localStorage/默认权限互不影响）、跨域 iframe/OOPIF、元素句柄失效重试和 closed shadow root 定位。需要这些能力时使用 `browser.engine=chromium109`；显式定位 closed shadow 使用 `closed=` 前缀（如 `closed=#submit`），WebView2 调用 Context/OOPIF 或 `closed=` 会返回 `unsupported_capability`，不会静默降级；普通选择器零命中仍按正常无匹配/等待语义处理。`browser_observe` 对 iframe 的自动穿透仍以同源为主，跨域场景需使用 M2 的 frame/OOPIF 能力。Win7 真机结果待发布门禁复验。
 
+8. **M3 上传、下载、PDF 与截图（Go core API，仅 Chromium 109）**：M3 不新增面向模型的 `browser_*` 工具，新增能力通过 `internal/browser/core` 的可选 Page 扩展与 `internal/browser/page` 实现（`FileUploader`、`DownloadPage`、`PDFPrinter`；截图直接扩展现有 `Page.Screenshot`）。需要这些能力时使用 `browser.engine=chromium109`（x64），并把 `browser.mode` 切到 `interactive`；`readonly`（默认）会拒绝上传读取、下载/PDF/截图落盘。未声明 M3 能力的引擎（如 WebView2）调用增强接口返回 `unsupported_capability`，不会静默降级；但默认当前视口失败截图（`Screenshot(ctx, {Format:"png"})`）仍按 `SPEC-027` 可用。
+
+   **配置与产物边界**：
+   - 本地路径默认白名单根为 `DownloadsDir()`：`<LocalDataDir>\\browser-downloads`；`browser.allowed_local_paths` 只追加额外根目录（相对路径相对 `LocalDataDir()`，也可填绝对路径）。相对输出路径以第一项（默认 `DownloadsDir()`）为基准。所有读写路径都会规范化并拒绝 `..`、相似前缀、符号链接/目录联接逃逸；已有目标文件不会被覆盖。
+   - `browser.artifacts_dir` 是**失败产物**目录（空值默认 `<LocalDataDir>\\browser-artifacts`）；`browser.artifacts_retention_days` 默认 3 天（0 等价 3，负数表示不自动清理）。用户请求的下载/PDF/截图是显式产物，必须位于白名单目录且不能落入失败产物目录，不参与失败产物自动清理；上传只记录来源快照（路径/文件名/大小/类型），不复制文件内容。
+   - 上传选项 `core.UploadOptions.MaxFileSize` 为 `0` 时不限制单文件大小；`AllowedTypes`、`AllowedExtensions` 为空时不启用对应限制。超限、类型/扩展名不允许、非 `multiple` 多文件或白名单外路径都在设置 input 前拒绝，不产生部分上传。
+
+   **可用示例（`p` 为真实 `*page.Page`，`ctx` 带超时；错误应逐个处理）**：
+   ```go
+   // 1) 上传：trigger 为目标 frame 中正常打开文件选择器的元素（支持隐藏 input 的触发按钮、open/closed shadow 与 OOPIF）。
+   up := p // 实现 core.FileUploader
+   res, err := up.Upload(ctx, p.Locator("#upload"), []string{"report.csv"},
+       core.UploadOptions{Timeout: 8 * time.Second, MaxFileSize: 0})
+   _ = res.Snapshots // 来源快照；res.Artifacts 为统一产物记录
+
+   // 2) 下载：先配置行为并订阅事件，再触发页面下载；等待完成会校验最终大小、落稳与 SHA256。
+   dl := p // 实现 core.DownloadPage
+   if err := dl.ConfigureDownload(ctx, core.DownloadOptions{}); err != nil { /* 处理 */ }
+   unsub := dl.OnDownload(func(ev core.DownloadEvent) { /* willBegin/progress/completed；URL 已脱敏 */ })
+   defer unsub()
+   // 触发页面下载后：
+   rec, err := dl.WaitForDownload(ctx, core.DownloadWaitOptions{
+       FileName: "report.bin", Size: 0, Timeout: 60 * time.Second,
+   })
+   // rec.Path / rec.Size / rec.SHA256 / rec.Artifact；dl.Downloads() 返回已完成记录副本。
+   // Size=0 表示不限制大小；部分文件/临时后缀/超时/校验失败不会登记为完成。
+
+   // 3) PDF：纸张与边距单位为英寸；纸张为 0 时默认 Letter 8.5×11，边距 0 表示无边距。
+   pdf := p // 实现 core.PDFPrinter
+   out, err := pdf.PrintToPDF(ctx, core.PDFOptions{
+       Path: "reports/report.pdf", PaperWidth: 8.27, PaperHeight: 11.69,
+       MarginTop: 0.4, MarginBottom: 0.4, MarginLeft: 0.4, MarginRight: 0.4,
+       PageRanges: "1-2", PrintBackground: true,
+   })
+   _ = out.Path // 绝对路径；out.Size / out.SHA256 / out.Artifact，数据流先写同目录临时文件，校验 %PDF- 后无覆盖发布。
+
+   // 4) 截图与显式落盘：PNG/JPEG、JPEG Quality 0..100、FullPage/Clip/Scale。
+   //    顶层 Scale 仅用于全页缩放；Clip.X/Y/Width/Height 是页面文档坐标（CSS 像素），
+   //    从 getBoundingClientRect() 得到视口坐标时需加上 window.scrollX/window.scrollY。
+   png, err := p.Screenshot(ctx, core.ScreenshotOptions{FullPage: true, Format: "png", Scale: 1})
+   shot, err := p.SaveUserArtifact(core.ArtifactScreenshot, "shots/page.png", "", png)
+   // shot.Path（绝对路径）/ shot.Bytes / shot.SHA256；SaveUserArtifact 复用白名单、只读与审计。
+   clipped, err := p.Screenshot(ctx, core.ScreenshotOptions{
+       Format: "jpeg", Quality: 80,
+       Clip: &core.Clip{X: 40, Y: 120, Width: 200, Height: 100, Scale: 1.5},
+   })
+   ```
+   **截图语义与限制**：`FullPage=true` 先读 `Page.getLayoutMetrics`（优先 `cssContentSize`，回退 `contentSize`，向上取整），以 `captureBeyondViewport=true` 覆盖完整滚动内容；元素区域通过 `Clip` 传入页面文档坐标（CSS 像素；`getBoundingClientRect()` 等视口坐标需加 `window.scrollX/window.scrollY`），`Clip.Scale` 默认 1（0 也按 1），顶层 `Scale` 仅用于全页缩放（0/1 默认 1；非全页且未设置 `Clip` 时传入其他值返回 `invalid_screenshot`）。输出像素尺寸按 `CSS 尺寸 × DPR × scale` 计（`Scale=1` 时全页高度等于 `scrollHeight × DPR`）。全页/clip/非 1 scale 需要引擎声明 `CapabilityScreenshot`；格式非法、Quality 越界、clip 负坐标/非正宽高或非有限/负 scale 会在调用 CDP 前返回 `invalid_screenshot`。DPR 校验测试使用 CDP 临时设置，不把设备仿真当成 M5 产品能力；图像差异/视觉回归属于 M6，录屏属于 M6，系统窗口截图/跨窗口拼接及 M7 工具不在 M3 范围。Win7 SP1 真机结论仍由 `SPEC-019` 发布门禁负责，当前仅在 Windows 开发机 + Chromium 109 上验证。
+
+
 ### 14.6 工具插件（当前 main 已包含，尚未发版）
 
 图标轨 → 扩展与插件 → 工具插件：
