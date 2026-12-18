@@ -7,16 +7,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
-	"golang.org/x/net/html"
-	"golang.org/x/net/html/atom"
-
 	"win7harness/internal/browser/core"
+	"win7harness/internal/browser/redact"
 )
 
 const (
@@ -159,7 +156,7 @@ func (p *Page) CaptureFailureArtifacts(selector string) (out *Artifacts) {
 		return nil
 	}
 	arts := &Artifacts{
-		URL:        redactSensitiveText(p.URL()),
+		URL:        redact.Text(p.URL()),
 		CapturedAt: now,
 		Dir:        dir,
 	}
@@ -174,26 +171,26 @@ func (p *Page) CaptureFailureArtifacts(selector string) (out *Artifacts) {
 	var dom artifactDOM
 	if err := p.conn.Eval(ctx, buildArtifactJS(selector), &dom); err == nil {
 		if strings.TrimSpace(dom.URL) != "" {
-			arts.URL = redactSensitiveText(dom.URL)
+			arts.URL = redact.Text(dom.URL)
 		}
 		if strings.TrimSpace(dom.Title) != "" {
-			arts.Title = redactSensitiveText(dom.Title)
+			arts.Title = redact.Text(dom.Title)
 		}
-		arts.DOMExcerpt = truncateUTF8(redactDOMExcerpt(dom.HTML, false), domExcerptMax)
-		arts.TargetHTML = truncateUTF8(redactDOMExcerpt(dom.Target, true), targetHTMLMax)
+		arts.DOMExcerpt = truncateUTF8(redact.DOMExcerpt(dom.HTML, false), domExcerptMax)
+		arts.TargetHTML = truncateUTF8(redact.DOMExcerpt(dom.Target, true), targetHTMLMax)
 	} else {
-		logf("browser: 读取失败 DOM 摘要失败：%s", redactSensitiveText(err.Error()))
+		logf("browser: 读取失败 DOM 摘要失败：%s", redact.Text(err.Error()))
 	}
 
 	for _, line := range p.consoleSnapshot() {
-		arts.ConsoleTail = append(arts.ConsoleTail, truncateUTF8(redactSensitiveText(line), 1000))
+		arts.ConsoleTail = append(arts.ConsoleTail, truncateUTF8(redact.Text(line), 1000))
 	}
 
 	shot, shotErr := p.Screenshot(ctx, core.ScreenshotOptions{Format: "png"})
 	if shotErr != nil || len(shot) == 0 {
 		arts.ScreenshotPath = "error"
 		if shotErr != nil {
-			arts.ScreenshotError = redactSensitiveText(shotErr.Error())
+			arts.ScreenshotError = redact.Text(shotErr.Error())
 		} else {
 			arts.ScreenshotError = "截图返回空数据"
 		}
@@ -201,7 +198,7 @@ func (p *Page) CaptureFailureArtifacts(selector string) (out *Artifacts) {
 		shotPath := filepath.Join(dir, "screenshot.png")
 		if werr := os.WriteFile(shotPath, shot, 0o600); werr != nil {
 			arts.ScreenshotPath = "error"
-			arts.ScreenshotError = redactSensitiveText(werr.Error())
+			arts.ScreenshotError = redact.Text(werr.Error())
 		} else {
 			arts.ScreenshotPath = shotPath
 		}
@@ -337,121 +334,8 @@ func buildArtifactJS(selector string) string {
 	return strings.Replace(artifactJSTemplate, "__SELECTOR__", lit, 1)
 }
 
-var (
-	reSensitiveHead = regexp.MustCompile(`(?i)\b(authorization|set-cookie|cookie|x-auth-token)\b\s*[:=]\s*[^\r\n<]+`)
-	reBearer        = regexp.MustCompile(`(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+`)
-	reSensitiveKV   = regexp.MustCompile(`(?i)("?(?:token|secret|password|api[_-]?key)"?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;}<&#]+)`)
-	reURLToken      = regexp.MustCompile(`(?i)([?&#](?:token|sign|key|secret|password|api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token)=)[^&#\s"']+`)
-	// userinfo 限定在 authority 段内，避免把 query 里的 email=user@host 当成账号。
-	reURLUserinfo = regexp.MustCompile(`(?i)\b(https?:)?//([^/@?#\s"'<>]+@)`)
-)
-
-// redactDOMExcerpt 在 Go 侧兜底脱敏，确保 JS 克隆失败或未来 inject 脚本变化时
-// 也不会把 input value / password 属性写进磁盘（SPEC-027 AC-3）。
-//
-// 这里用 HTML 解析而不是正则：属性值里可能含 `>`（例如密码 a>b），
-// 正则的 [^>]* 会截断标签并把剩余密码值漏进摘要。fragment=true 时按元素片段
-// 解析，避免给 target_html 额外包 html/head/body。
-func redactDOMExcerpt(raw string, fragment bool) string {
-	if strings.TrimSpace(raw) == "" {
-		return ""
-	}
-	var nodes []*html.Node
-	if fragment {
-		ctx := &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div}
-		ns, err := html.ParseFragment(strings.NewReader(raw), ctx)
-		if err != nil {
-			logf("browser: 解析失败产物 DOM 片段失败：%s", redactSensitiveText(err.Error()))
-			return ""
-		}
-		nodes = ns
-	} else {
-		doc, err := html.Parse(strings.NewReader(raw))
-		if err != nil {
-			logf("browser: 解析失败产物 DOM 失败：%s", redactSensitiveText(err.Error()))
-			return ""
-		}
-		nodes = []*html.Node{doc}
-	}
-	for _, n := range nodes {
-		redactDOMNode(n)
-	}
-	var b strings.Builder
-	for _, n := range nodes {
-		if err := html.Render(&b, n); err != nil {
-			logf("browser: 序列化失败产物 DOM 失败：%s", redactSensitiveText(err.Error()))
-			return ""
-		}
-	}
-	return b.String()
-}
-
-func redactDOMNode(n *html.Node) {
-	if n == nil {
-		return
-	}
-	switch n.Type {
-	case html.ElementNode:
-		switch strings.ToLower(n.Data) {
-		case "input":
-			if strings.EqualFold(htmlAttr(n.Attr, "type"), "password") {
-				// password 元素只留脱敏占位，属性值（name/id/value 等）全部移除。
-				n.Attr = []html.Attribute{{Key: "data-redacted", Val: "password"}}
-			} else {
-				n.Attr = removeHTMLAttr(n.Attr, "value")
-			}
-		case "textarea":
-			n.Attr = []html.Attribute{{Key: "data-redacted", Val: "textarea"}}
-			for c := n.FirstChild; c != nil; {
-				next := c.NextSibling
-				n.RemoveChild(c)
-				c = next
-			}
-		}
-		// 只改属性值，不碰引号/标签边界，避免生成非法 HTML。
-		for i := range n.Attr {
-			n.Attr[i].Val = redactSensitiveText(n.Attr[i].Val)
-		}
-	case html.TextNode, html.CommentNode:
-		n.Data = redactSensitiveText(n.Data)
-	}
-	for c := n.FirstChild; c != nil; {
-		next := c.NextSibling
-		redactDOMNode(c)
-		c = next
-	}
-}
-
-func htmlAttr(attrs []html.Attribute, key string) string {
-	for _, a := range attrs {
-		if strings.EqualFold(a.Key, key) {
-			return a.Val
-		}
-	}
-	return ""
-}
-
-func removeHTMLAttr(attrs []html.Attribute, key string) []html.Attribute {
-	out := attrs[:0]
-	for _, a := range attrs {
-		if !strings.EqualFold(a.Key, key) {
-			out = append(out, a)
-		}
-	}
-	return out
-}
-
-func redactSensitiveText(s string) string {
-	if s == "" {
-		return ""
-	}
-	s = reURLUserinfo.ReplaceAllString(s, "$1//[REDACTED]@")
-	s = reBearer.ReplaceAllString(s, "Bearer [REDACTED]")
-	s = reSensitiveHead.ReplaceAllString(s, "$1: [REDACTED]")
-	s = reSensitiveKV.ReplaceAllString(s, "$1[REDACTED]")
-	s = reURLToken.ReplaceAllString(s, "$1[REDACTED]")
-	return s
-}
+// 脱敏实现已提炼至共享包 internal/browser/redact（SPEC-050）；
+// 本文件只保留调用接线，SPEC-027 行为不变。
 
 // truncateUTF8 按字节上限截断，但不会切出半个 UTF-8 字符。
 func truncateUTF8(s string, max int) string {

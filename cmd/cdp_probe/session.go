@@ -248,11 +248,23 @@ type pageSession struct {
 	nextID  int64
 	mu      sync.Mutex
 	pending map[int64]chan innerMessage
-	closed  atomic.Bool
+	// eventHandler 观察子会话事件（无 id 的通知消息）；SPEC-049 的
+	// Fetch/Network/ServiceWorker 事件可达性探测依赖它。
+	eventHandler func(method string, params json.RawMessage)
+	closed       atomic.Bool
+}
+
+// setEventHandler 注册子会话事件观察者；传 nil 清除。
+func (ps *pageSession) setEventHandler(fn func(method string, params json.RawMessage)) {
+	ps.mu.Lock()
+	ps.eventHandler = fn
+	ps.mu.Unlock()
 }
 
 type innerMessage struct {
 	ID     int64           `json:"id"`
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
 	Result json.RawMessage `json:"result"`
 	Error  *innerError     `json:"error"`
 }
@@ -338,17 +350,29 @@ func (ps *pageSession) remove(id int64) {
 
 func (ps *pageSession) deliver(raw []byte) {
 	var im innerMessage
-	if err := json.Unmarshal(raw, &im); err != nil || im.ID == 0 {
+	if err := json.Unmarshal(raw, &im); err != nil {
 		return
 	}
-	ps.mu.Lock()
-	ch := ps.pending[im.ID]
-	if ch != nil {
-		delete(ps.pending, im.ID)
+	if im.ID != 0 {
+		ps.mu.Lock()
+		ch := ps.pending[im.ID]
+		if ch != nil {
+			delete(ps.pending, im.ID)
+		}
+		ps.mu.Unlock()
+		if ch != nil {
+			ch <- im
+		}
+		return
 	}
-	ps.mu.Unlock()
-	if ch != nil {
-		ch <- im
+	// 无 id 的是子会话事件；转给观察者（如 SPEC-049 的 requestPaused/authRequired）。
+	if im.Method != "" {
+		ps.mu.Lock()
+		handler := ps.eventHandler
+		ps.mu.Unlock()
+		if handler != nil {
+			handler(im.Method, im.Params)
+		}
 	}
 }
 

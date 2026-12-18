@@ -78,3 +78,5 @@
 - **M2 能力落地（Chromium 109 x64）**：browser 级 CDP `sessionId` 路由；隔离 BrowserContext（Cookie/cache/localStorage/默认权限）；跨域 iframe/OOPIF；元素句柄失效重试；closed shadow root 定位。
 - **WebView2 能力边界**：Context 隔离、OOPIF、closed shadow（显式 `closed=` 选择器）返回 `unsupported_capability`，不静默降级；普通选择器零命中保持正常无匹配/等待语义；需要 M2 能力时使用 `browser.engine=chromium109`。
 - **回归与限制**：M2 的 7 组回归场景已覆盖（`-race -count=20` 零失败）；Win7 真机与 4GB 内存结论仍归 SPEC-019 release gate，SPEC-028 的 flake/P95 基线仍待传输层定稿后重测。
+- **M3 文件与文档能力（Chromium 109 x64）**：文件选择器拦截与单/多文件上传（隐藏 input、frame/shadow/OOPIF）；受控流式下载（Browser/Page 双路径、进度事件、等待落稳、大小与 SHA256 校验、同名防覆盖、只读拒绝）；`Page.printToPDF` 按参数打印并通过 `IO.read` 流读取、原子发布；全页/元素 clip/PNG/JPEG/scale 截图与 DPR 尺寸校验；统一产物记录、白名单/链接逃逸防护、只读策略、结构化审计与用户产物保留。默认本地白名单根为 `DownloadsDir()`，`browser.allowed_local_paths` 可追加；用户产物不受 `browser.artifacts_retention_days` 清理。
+- **M3 能力边界与回归**：M3 增强能力仅 Chromium 109 声明，WebView2/未声明引擎 fail closed 返回 `unsupported_capability`，默认当前视口失败截图保持兼容；未新增模型工具、M5 仿真或 M6 视觉回归/录屏。新增 `TestM3E2E*` 真实 Chromium 109 回归、敏感日志脱敏/产物保留验证、ST80/ST81 自检用例与重生成的能力矩阵；Win7 真机结论仍归 SPEC-019 release gate。

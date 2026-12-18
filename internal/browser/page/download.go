@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"win7harness/internal/browser/core"
+	"win7harness/internal/browser/redact"
 )
 
 const (
@@ -1522,7 +1523,7 @@ func sanitizeDownloadURL(raw string) string {
 		}
 	}
 	u.RawQuery = q.Encode()
-	return truncateUTF8(redactSensitiveText(u.String()), 2048)
+	return truncateUTF8(redact.Text(u.String()), 2048)
 }
 
 func sensitiveDownloadKey(key string) bool {
@@ -1539,7 +1540,7 @@ func sanitizeDownloadError(err error) string {
 	if err == nil {
 		return ""
 	}
-	return truncateUTF8(redactSensitiveText(err.Error()), 400)
+	return truncateUTF8(redact.Text(err.Error()), 400)
 }
 
 func sleepDownload(ctx context.Context, done <-chan struct{}, d time.Duration) error {

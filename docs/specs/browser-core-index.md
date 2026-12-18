@@ -1,6 +1,6 @@
 # 浏览器核心 Spec 索引 / Browser Core Spec Index
 
-状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027/028 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）； M2 已拆票（SPEC-033…038 done；SPEC-039 blocked：上游 SPEC-044 已交付 core 下载记录，待原票恢复迁移；SPEC-040 done、SPEC-041 done（AC-1–AC-8 已完成并验证；CI 阻断由 stage-ci CI-20261215-01 解除））；M3 已拆票（SPEC-042、SPEC-043、SPEC-044、SPEC-045 done；SPEC-046…048 为 draft，覆盖 FR-3.1…FR-3.3、M3-01..M3-13、NFR-4/5/7/8）；M4–M7 待拆解**
+状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027/028 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）； M2 已拆票（SPEC-033…038 done；SPEC-039 blocked：M3 下载记录数据源依赖已解除（见原票说明），待原票负责迁移与复验；SPEC-040 done、SPEC-041 done（AC-1–AC-8 已完成并验证；CI 阻断由 stage-ci CI-20261215-01 解除））；M3 已完成（SPEC-042…048 done；SPEC-047 CI 阻断由 CI-20261217-01 解除；覆盖 FR-3.1…FR-3.3、M3-01..M3-13、NFR-4/5/7/8；M3 收尾实现证据见各票实现记录与 `docs/browser-core-decisions.md` M3 实测补充证据）；M4 已拆票（2026-12-18：SPEC-049 done——12 方法+3 事件 Chromium 109 实测全 supported、只读决策表与错误码已定稿；SPEC-050 done——网络脱敏引擎共享包 `internal/browser/redact` 落地，SPEC-027 行为原样迁移不退化，`go list -deps` 无违禁包，NFR-6 样例扫描零命中；SPEC-051..057 依赖就绪待开工，口径见 `docs/browser-core-m4-plan.md` §0 与 ADR-009）；M5–M7 待拆解**
 需求来源：[../browser-core-requirements.md](../browser-core-requirements.md)
 实施路径：[../browser-core-implementation-path.md](../browser-core-implementation-path.md)
 决策记录：[../browser-core-decisions.md](../browser-core-decisions.md)
@@ -40,6 +40,18 @@
 | SPEC-043 | 支持文件选择器拦截与多文件上传 | done | P1 | 042 | FR-3.1；NFR-7/8；M3-01..04/12/13 | [SPEC-043](SPEC-043-m3-file-upload.md) |
 | SPEC-044 | 实现受控下载、完成等待与文件校验 | done | P1 | 042 | FR-3.2；NFR-7/8；M3-05..08/12 | [SPEC-044](SPEC-044-m3-controlled-download.md) |
 | SPEC-045 | 支持按参数打印 PDF 并落盘 | done | P1 | 042 | FR-3.3；NFR-7/8；M3-09/12 | [SPEC-045](SPEC-045-m3-pdf.md) |
+| SPEC-046 | 支持全页/元素截图并校验 DPR 尺寸 | done | P1 | 042 | FR-3.3；NFR-7/8；M3-10..13 | [SPEC-046](SPEC-046-m3-screenshot.md) |
+| SPEC-047 | 交付 M3 端到端场景与双架构回归验证 | done | P1 | 043, 044, 045, 046 | NFR-4/5/7/8；M3-13 | [SPEC-047](SPEC-047-m3-e2e-regression.md) |
+| SPEC-048 | 完成 M3 收尾：能力矩阵、selftest 与文档一致性 | done | P2 | 047 | NFR-4/8；M3-13 | [SPEC-048](SPEC-048-m3-closeout.md) |
+| SPEC-049 | 实测 M4 CDP 能力矩阵并定稿只读决策表与错误码 | done | P1 | — | 前置（解除 §2.6 挂起条件）；M4-05/09/10/11 证据；决策表/错误码定稿 | [SPEC-049](SPEC-049-m4-capability-matrix-readonly-policy.md) |
+| SPEC-050 | 建立网络脱敏引擎（共享契约） | done | P1 | 049 | M4-05；NFR-6 | [SPEC-050](SPEC-050-network-redaction-engine.md) |
+| SPEC-051 | 支持网络采集与 HAR 1.2 生成导出 | draft | P1 | 049, 050 | FR-4.1（M4-01..04）；M4-12 数据源 | [SPEC-051](SPEC-051-network-har.md) |
+| SPEC-052 | 支持 Fetch 路由、Mock 与请求改写并集成只读守卫 | draft | P1 | 049, 050 | FR-4.2（M4-06..08）；需求 §6.2 | [SPEC-052](SPEC-052-fetch-route-mock.md) |
+| SPEC-053 | 支持 HTTP Auth 自动应答 | draft | P1 | 049, 052 | FR-4.3（M4-09） | [SPEC-053](SPEC-053-http-auth.md) |
+| SPEC-054 | 支持 Service Worker 控制与离线/限速仿真 | draft | P1 | 049 | FR-4.3（M4-10/11） | [SPEC-054](SPEC-054-service-worker-emulation.md) |
+| SPEC-055 | 交付 browser_har 与 browser_network 工具 | draft | P1 | 051, 052, 053, 054 | M4-12；NFR-5/8 | [SPEC-055](SPEC-055-m4-tools.md) |
+| SPEC-056 | 交付 fixture 增量与 M4 端到端回归套件 | draft | P1 | 051, 052, 053, 054, 055 | M4-13；NFR-6 端到端证据 | [SPEC-056](SPEC-056-m4-fixture-regression.md) |
+| SPEC-057 | 完成 M4 收尾：能力声明、selftest 与文档一致 | draft | P2 | 056 | NFR-4/8；dev gate 汇总；M7 预算 9/11 | [SPEC-057](SPEC-057-m4-closeout.md) |
 
 ## 2. 需求覆盖表
 
@@ -88,11 +100,11 @@
 | NFR-1 P95 < 150ms | SPEC-028 | 覆盖（2026-12-15 新传输层开发机基线：click P95 68.30ms / fill P95 73.73ms；Win7 待 release gate） |
 | NFR-2 flake < 1% | SPEC-028 | 覆盖（2026-12-15 新传输层 20 轮零失败，flake 0%） |
 | NFR-3 Win7 兼容 | SPEC-019（release gate） | 部分覆盖；M0–M7 全量待 M2+ |
-| NFR-4 amd64/386 构建 | SPEC-015/018/028、SPEC-041、SPEC-047/048 | 覆盖 |
+| NFR-4 amd64/386 构建 | SPEC-015/018/028、SPEC-041、SPEC-047/048 | 覆盖（M3 amd64/386 构建通过） |
 | NFR-5 旧工具不退化 | SPEC-026、SPEC-028、SPEC-033、SPEC-039、SPEC-047 | 覆盖 |
 | NFR-6 无明文密钥 | SPEC-027（DOM 摘要脱敏） | 部分覆盖；HAR 脱敏待 M4 |
-| NFR-7 上传下载白名单 | SPEC-042..046 | 覆盖（042、043、044 done；045/046 draft） |
-| NFR-8 结构化日志 | SPEC-020（Observer）、SPEC-027、SPEC-034、SPEC-036、SPEC-037、SPEC-042..048 | 覆盖（M2/M3） |
+| NFR-7 上传下载白名单 | SPEC-042..046 | 覆盖（042、043、044、045、046 done） |
+| NFR-8 结构化日志 | SPEC-020（Observer）、SPEC-027、SPEC-034、SPEC-036、SPEC-037、SPEC-042..048 | 覆盖（M2/M3 全部 done） |
 | NFR-9 并行资源上限 | SPEC-035、SPEC-040 | 覆盖（M2） |
 | NFR-10 引擎可替换 | SPEC-020 | 覆盖 |
 
@@ -113,18 +125,31 @@
 | :--- | :--- | :--- |
 | FR-3.1 文件选择器拦截、多文件上传与路径白名单 | SPEC-043（共享策略 042） | 覆盖（043 done；共享 042 done） |
 | FR-3.2 下载行为、事件、等待完成与 SHA256 校验 | SPEC-044（共享策略 042） | 覆盖（044 done；共享 042 done） |
-| FR-3.3 `printToPDF`、全页/元素截图、格式/质量/DPR | SPEC-045、SPEC-046（共享产物 042） | 覆盖（045 done；046 draft；共享 042 done） |
-| M3-12 上传/下载/PDF 的权限与审计日志 | SPEC-042、SPEC-043、SPEC-044、SPEC-045 | 覆盖（042、043、044、045 done） |
-| M3-13 M3 端到端场景与双架构回归 | SPEC-047、SPEC-048 | 覆盖（047/048 draft） |
+| FR-3.3 `printToPDF`、全页/元素截图、格式/质量/DPR | SPEC-045、SPEC-046（共享产物 042） | 覆盖（045、046 done；共享 042 done） |
+| M3-12 上传/下载/PDF/截图的权限与审计日志 | SPEC-042、SPEC-043、SPEC-044、SPEC-045、SPEC-046 | 覆盖（042、043、044、045、046 done） |
+| M3-13 M3 端到端场景与双架构回归 | SPEC-047、SPEC-048 | 覆盖（047、048 done；CI-20261217-01） |
 
-### 2.6 M4–M7（待拆解，暂不建票）
+### 2.6 M4 功能需求（2026-12-18 拆票，口径见 `docs/browser-core-m4-plan.md` §0 与 ADR-009）
+
+| 需求 | 票据 | 状态 |
+| :--- | :--- | :--- |
+| FR-4.1 采集 / HAR 1.2 / 生成时脱敏 | SPEC-050（脱敏）、SPEC-051（采集与 HAR） | 覆盖（050 done；051 draft） |
+| FR-4.2 路由 / Mock / 改写 + 只读共存（需求 §6.2） | SPEC-049（决策表）、SPEC-052 | 覆盖 |
+| FR-4.3 HTTP Auth / Service Worker / 离线限速 | SPEC-053、SPEC-054 | 覆盖 |
+| M4-12 请求日志与 HAR 导出工具 | SPEC-055 | 覆盖 |
+| M4-13 测试（HAR 校验器 / Mock / 401 / SW / 离线） | SPEC-056 | 覆盖 |
+| NFR-4 双架构构建 | SPEC-051..055、SPEC-057 | 覆盖 |
+| NFR-5 旧工具不退化 | SPEC-055、SPEC-056 | 覆盖 |
+| NFR-6 无明文密钥 | SPEC-050、SPEC-056 | 覆盖（050 done：单测级样例扫描零命中；E2E `/secure` 场景归 SPEC-056；原"部分覆盖"结论由 SPEC-057 收口更新） |
+| NFR-8 结构化日志 | SPEC-049..056 | 覆盖 |
+
+### 2.7 M5–M7（待拆解，暂不建票）
 
 | 里程碑 | 需求 | 为什么暂不建票 |
 | :--- | :--- | :--- |
-| M4 | FR-4.1…FR-4.3 | 需先确认 `Fetch`/`Network` 矩阵，且要与现有只读 guard 共存方案定稿 |
-| M5 | FR-5.1…FR-5.2 | 依赖 M2 的 Context 与 M4 的网络事件（storageState 保存时机） |
-| M6 | FR-6.1…FR-6.4 | 依赖 SPEC-027 的 Artifacts 结构稳定 |
-| M7 | FR-7.1…FR-7.6 | 依赖 M1–M6 工具 schema 冻结 |
+| M5 | FR-5.1…FR-5.2 | 依赖 M4 网络事件与既有 Context（storageState 保存时机）；M4 能力票落地后拆 |
+| M6 | FR-6.1…FR-6.4 | 依赖 SPEC-027 的 Artifacts 结构稳定与 M4 HAR（失败自动归档含 HAR）；ADR-007 在 M6 前决定 |
+| M7 | FR-7.1…FR-7.6 | 依赖 M1–M6 工具 schema 冻结（M4 后工具预算记 9/11） |
 
 ## 3. 依赖关系与建议实施顺序
 
@@ -154,6 +179,11 @@ M3（共享契约先行，四条能力分支可并行）
   SPEC-042 ───────────────────────────┼─> SPEC-044 ─┼─> SPEC-047 ──> SPEC-048
                                       ├─> SPEC-045 ─┤
                                       └─> SPEC-046 ─┘
+
+M4（前置先行，能力分支可并行，工具/回归/收口串行）
+  SPEC-049 ──> SPEC-050 ──┬─> SPEC-051 ──────┐
+       │                  └─> SPEC-052 ──> SPEC-053 ─┤
+       └──────────────────────> SPEC-054 ─────────────┴─> SPEC-055 ──> SPEC-056 ──> SPEC-057
 ```
 
 拓扑序（同层可交错）：
@@ -169,8 +199,11 @@ M3（共享契约先行，四条能力分支可并行）
 9. `SPEC-040` → `SPEC-041`
 10. `SPEC-042` → `SPEC-043`、`SPEC-044`、`SPEC-045`、`SPEC-046`（四条能力分支可并行）
 11. `SPEC-047` → `SPEC-048`
+12. `SPEC-049` → `SPEC-050`；`SPEC-054` 仅依赖 049，可与 050..053 并行推进
+13. `SPEC-051`、`SPEC-052`（两条并行）→ `SPEC-053`（依赖 052）
+14. `SPEC-055`（依赖 051..054）→ `SPEC-056` → `SPEC-057`
 
-无循环依赖。`SPEC-019` 已完成（脚本入口交付，真机 release gate 由用户侧执行）；`SPEC-039` 仍为 blocked，上游 `SPEC-044` 已交付 core 下载记录数据源，待原票恢复迁移；M3 的 `SPEC-042`、`SPEC-043`、`SPEC-044`、`SPEC-045` 已按用户明确指令完成并验证，其余 `SPEC-046..048` 仍为 draft。
+无循环依赖。`SPEC-019` 已完成（脚本入口交付，真机 release gate 由用户侧执行）；`SPEC-039` 仍为 blocked，上游 `SPEC-044` 已交付 core 下载记录数据源，待原票恢复迁移；M3 的 `SPEC-042`…`SPEC-046` 已完成并验证，`SPEC-047` 已由 `CI-20261217-01` 解除 CI 阻断并结票，`SPEC-048` 已完成 M3 收尾；M3 全部票据 done。
 
 ## 4. 就绪条件检查
 
@@ -198,10 +231,27 @@ M3（共享契约先行，四条能力分支可并行）
 | 038 | 是 | 是 | 是 | 否（九类选择器转换范围已在 `closed_shadow.go` 列明） | done |
 | 039 | 是 | 是 | 是 | downloads 读路径字段受 M3 限制，非阻断 | blocked |
 | 040 | 是 | 是 | 是 | CI 时长待观察，非阻断 | done |
-| 041 | 是 | 是 | 是 | selftest 版本文件待定，非阻断 | draft |
+| 041 | 是 | 是 | 是 | selftest 版本文件已定，非阻断 | done |
 | 042 | 是 | 是 | 是 | 否（用户明确重启实现；无阻断问题） | done |
+| 043 | 是 | 是 | 是 | 否 | done |
+| 044 | 是 | 是 | 是 | 否 | done |
+| 045 | 是 | 是 | 是 | 否 | done |
+| 046 | 是 | 是 | 是 | 否 | done |
+| 047 | 是 | 是 | 是 | CI-20261217-01 已解除 CI 阻断 | done |
+| 048 | 是 | 是 | 是 | 否（Win7 真机与 GitHub 实跑按边界另行验证） | done |
+| 049 | 是 | 是 | 是 | 保守 deny 项已按默认定稿（见票据附录 A，待用户复核） | done |
+| 050 | 是 | 是 | 是 | 依赖 049 决策表落盘 | draft |
+| 051 | 是 | 是 | 是 | `Network` 缓冲上限以 049 实测为准 | draft |
+| 052 | 是 | 是 | 是 | `Fetch.enable` patterns 形态以 049 实测为准 | draft |
+| 053 | 是 | 是 | 是 | `continueWithAuth` 缺失时的降级路径由 049 写明 | draft |
+| 054 | 是 | 是 | 是 | 预设档位数值实现时定稿 | draft |
+| 055 | 是 | 是 | 是 | schema 依赖能力票命名，冻结基线在本票记录 | draft |
+| 056 | 是 | 是 | 是 | SW/限速时序敏感，20 轮压测判定 | draft |
+| 057 | 是 | 是 | 是 | selftest 版本文件开工时定 | draft |
 
 ## 5. 与需求文档的差异
+
+- M4 拆票（2026-12-18）：九项访谈决策与拆票结构记录于 `docs/browser-core-m4-plan.md`（其 §0 决策表为 M4 口径的唯一来源）与 ADR-009；只读下离线/限速与 SW bypass 按保守 deny 设计，由 SPEC-049 决策表定稿；HAR 保留期归 M6（需求 Q5 开放），M4 只管导出不管清理。
 
 - 需求文档 Q1/Q2 已关闭；Q3/Q5/Q6 仍开放且不阻塞 M3。Q4 的上传/下载白名单默认值在 M3 拆票时确认：默认 `DownloadsDir()` 并允许配置追加；该口径记录于 SPEC-042/043/044，不回写需求文档。
 - M3 补充确认：上传最大大小与允许类型/扩展名可配置，`0`/空表示不启用限制；上传快照记录来源路径、文件名、大小、类型且不复制内容；用户请求产物不参与失败产物自动清理。
@@ -214,6 +264,11 @@ M3（共享契约先行，四条能力分支可并行）
 
 | 日期 | 变更 |
 | :--- | :--- |
+| 2026-12-18（SPEC-049） | 实测 M4 CDP 能力矩阵并定稿只读决策表与错误码：cmd/cdp_probe 新增 M4 探测（事件路由、12 方法/3 事件、patterns 服务端过滤验证）与 -probe=m4 模式，矩阵由生成器再生成（46/47，唯一失败为预期内 flatten=false），M4 关键能力 14 行全 supported；新增 testdata/browsersite/api.html 最小桩（含 OOPIF 载体）；只读决策表（票据附录 A，R1–R11）与 M4 错误码清单（附录 B）定稿；ADR-009 转 Accepted、追加 M4 实测补充证据；实测发现：Fetch.enable 需显式 handleAuthRequests 才发 authRequired、Basic 凭据被 profile 缓存（同 realm 不重复挑战）、ServiceWorker.unregister 参数名为 scopeURL——均为 SPEC-051..055 设计输入；无缺方法项、无降级路径；CI 影响：无 |
+| 2026-12-18（M4 拆票） | 按 `docs/browser-core-m4-plan.md` v1.0 拆出 SPEC-049..057（9 票，覆盖 FR-4.1..4.3、M4-01..13、NFR-4/5/6/8）。SPEC-049 为开工资格（12 方法矩阵实测 + 只读决策表 + 错误码清单）置 `ready`；其余 `draft`，依赖见 §3。M3 收尾（SPEC-046..048 done）的实现与证据由 SPEC046 分支合入本分支，index M3 状态行与覆盖表随之刷新（实现证据见各票实现记录与 `docs/browser-core-decisions.md` M3 实测补充证据） |
+| 2026-12-17（SPEC-048 / M3 收尾） | 完成 M3 收尾：`cmd/cdp_probe` 增加上传（`Page.setInterceptFileChooserDialog`/`DOM.setFileInputFiles`）、下载（`Browser.setDownloadBehavior` allowAndName/events 与 `Page.setDownloadBehavior`）、PDF 与截图（`Page.getLayoutMetrics`/`Page.captureScreenshot`）探测，协议事件单列 `events` 并区分 `declared`；实际 Chromium 109.0.5414.0 `-probe=all` 重生成 JSON/MD 矩阵（probes 35/36，唯一失败为预期 flatten=false）；新增 selftest ST80/ST81（总 81），有运行时通过、无运行时 skip 且打印原因；同步 GUIDE/CHANGELOG/ADR 补充证据/known-limitations/索引，SPEC-039 仅更新 M3 下载数据源依赖已解除、仍保持 blocked；双架构构建、全量 go test、M3/M2 E2E、scripts/check.py 与 selftest 双条件通过；未在 GitHub Actions 或 Win7 真机实跑（VSCode GitHub Actions 扩展由用户侧运行）。 |
+| 2026-12-17（SPEC-047 + CI） | 新增 `TestM3E2ERegression` 与 `sensitive.html`，覆盖上传/流式下载/PDF/截图汇合、四类审计、敏感日志脱敏、失败产物清理与用户产物保留；CI 阻断由 `docs/ci-reviews.md` 的 `CI-20261217-01` 解除：`e2e-browser` 的 `-run` 与 `$required` 加入 `TestM3E2EScreenshot`、`TestM3E2ERegression`，保留任意 skip 判红；本地同款命令 required 41/missing 0/新增两项 pass（本机既有 symlink 子用例因权限 skip），全量 go test、M3 E2E `-race`、tools TestBrowser、双架构构建通过。 |
+| 2026-12-17（SPEC-046） | 全页/元素截图与 DPR 校验落地：新增 `CapabilityScreenshot`、`invalid_screenshot`/`screenshot_failed`、`ScreenshotOptions.Scale`，实现 PNG/JPEG 校验透传、`getLayoutMetrics` 全页尺寸、clip/scale、默认失败截图兼容与能力门禁；新增截图 fixture、协议单测与 `TestM3E2EScreenshot` 真实 Chromium 109 E2E（DPR1/2、全页/元素/scale、落盘/白名单/只读/审计）；定向 `-race`、core/page 全量 `-race`、SPEC-027 回归与双架构构建通过；审查修复：非全页且无 Clip 的非 1 Scale 返回 `invalid_screenshot`，Clip 明确为页面文档坐标并增加 scrollY=100 真实 E2E，统一 Clip.Scale 语义并修正 `Page.getLayoutMetrics` 错误文案，定向单测/-race/真实截图与汇合 E2E/双架构构建通过。 |
 | 2026-12-17（SPEC-045） | 实现按参数打印 PDF 并落盘：core 新增 `PDFOptions`/`PDFResult`/`PDFPrinter` 与 `CapabilityPDF`，page 新增 `pdf.go`，支持纸张/边距/背景/页眉页脚模板/页码范围透传，`transferMode=ReturnAsStream` 64KiB 分块读取与 `IO.close`，同目录临时文件校验 `%PDF-`/大小/SHA256 后无覆盖原子发布，失败清理且保留同目录用户文件；复用只读/白名单/链接逃逸门禁与固定字段审计。真实 Chromium 109 `TestM3E2EPDF`（4 页总页数、2-3 页码 2 页、纸张盒、模板文本、背景开关、越界/目录联接、只读）通过；core/page 全量 `-race`、M3 E2E 全套、tools TestBrowser、amd64/386 build 通过；符号链接子用例因本机权限 skip。CI 影响待评估（`e2e-browser` 尚未包含 `TestM3E2EPDF`，未改 workflow）。 |
 | 2026-12-15（SPEC-040） | M2 回归套件交付并完成代码审查修复：新增 `testdata/browsersite/context.html` 与 `internal/browser/m2_e2e_test.go`，覆盖 Context 四项隔离、跨域 iframe、open/closed shadow、句柄重试、能力缺失与 2 Context+4 Page 并行事件归属；`TestM2 -race -count=20` 通过，无 Chromium 整包 skip 已验，开发机峰值 WorkingSet 约 535.8 MiB（不声称 Win7 4GB 达标）；修复共享 session 判据、Context/非 Context 独立容量与并发二次复核，console 事件补 `frameId` 并按轮次精确断言，记入 SPEC-035/SPEC-024；CI 影响待评估（未改 workflow），SPEC-039 保持 blocked、SPEC-041 仍 draft |
 | 2026-12-15（SPEC-041） | M2 收尾除 CI workflow 外完成：core 能力位集声明仅 `chromium109` 支持 Context 隔离/OOPIF/closed shadow，WebView2 在三类调用前返回 `unsupported_capability`（真实宿主验证）；新增 ST78/ST79，`selftest_run` 总计 79 项且无 Chromium 时 skip；矩阵生成器文案更新并重生成两份矩阵 JSON/MD；implementation-path、ADR-004 补充证据、known-limitations、GUIDE、CHANGELOG 同步；AC-1/3/4/5/6/7/8 通过，AC-2 待 `stage-ci` 更新 `e2e-browser`，SPEC-028 保持 draft；CI 影响：阻断（待 stage-ci 处理） |

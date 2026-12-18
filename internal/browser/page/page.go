@@ -2,7 +2,6 @@ package page
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -549,28 +548,6 @@ func (p *Page) Locator(selector string) core.Locator {
 // Frame 进入子 frame。
 func (p *Page) Frame(selector string) core.FrameLocator {
 	return &frameLocator{page: p, frames: []string{selector}}
-}
-
-// Screenshot 截取 PNG。
-func (p *Page) Screenshot(ctx context.Context, opt core.ScreenshotOptions) ([]byte, error) {
-	if err := p.checkOpen("screenshot"); err != nil {
-		return nil, err
-	}
-	// SPEC-027：失败产物只截当前视口，避免 captureBeyondViewport 在部分页面拖慢/失败。
-	params := map[string]interface{}{"format": "png", "captureBeyondViewport": false}
-	if strings.EqualFold(opt.Format, "jpeg") {
-		params["format"] = "jpeg"
-		if opt.Quality > 0 {
-			params["quality"] = opt.Quality
-		}
-	}
-	var res struct {
-		Data string `json:"data"`
-	}
-	if err := p.conn.Call(ctx, "Page.captureScreenshot", params, &res); err != nil {
-		return nil, err
-	}
-	return base64.StdEncoding.DecodeString(res.Data)
 }
 
 // On 订阅页面事件。

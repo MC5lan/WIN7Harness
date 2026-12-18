@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -15,8 +16,16 @@ func TestPageSessionDeliver(t *testing.T) {
 		t.Fatalf("投递结果错误: %+v", im)
 	}
 
-	// 子会话事件（无 id）不应 panic，也不应消费 pending。
+	// 子会话事件（无 id）不应消费 pending；注册观察者后应原样转交。
+	var got []string
+	ps.setEventHandler(func(method string, params json.RawMessage) {
+		got = append(got, method+" "+string(params))
+	})
 	ps.deliver([]byte(`{"method":"Page.loadEventFired","params":{}}`))
+	ps.deliver([]byte(`{"method":"Fetch.requestPaused","params":{"requestId":"r1"}}`))
+	if len(got) != 2 || got[0] != "Page.loadEventFired {}" || got[1] != `Fetch.requestPaused {"requestId":"r1"}` {
+		t.Fatalf("事件转交错误: %+v", got)
+	}
 
 	ch2 := make(chan innerMessage, 1)
 	ps.pending[8] = ch2

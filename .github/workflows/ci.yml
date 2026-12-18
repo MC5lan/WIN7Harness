@@ -104,6 +104,16 @@ jobs:
             echo "::error file=internal/browser/core::core 包引入了被禁止的依赖（ADR-003）"
             exit 1
           fi
+      - name: 浏览器脱敏包依赖方向（ADR-003 / SPEC-050）
+        # 脱敏共享包不得反向依赖 net/http 或传输/引擎/工具包（SPEC-050 AC-1）；
+        # 与 core 门禁同型，作为单测 TestRedactPackageDeps 之外的第二道门。
+        env:
+          GOOS: windows
+        run: |
+          if go list -deps ./internal/browser/redact | grep -E 'net/http|browser/cdp|browser/chromium|internal/tools'; then
+            echo "::error file=internal/browser/redact::redact 包引入了被禁止的依赖（ADR-003 / SPEC-050 AC-1）"
+            exit 1
+          fi
       - name: 禁止旧 CDP session 隧道
         run: |
           if grep -R -n -E 'sendMessageToTarget|receivedMessageFromTarget' internal/browser --include='*.go'; then
@@ -173,7 +183,7 @@ jobs:
         # 仅此步骤开启 cgo，覆盖 SPEC-034 CDP、SPEC-035 Context 与 SPEC-037 Handle 的竞态检测。
         env:
           CGO_ENABLED: "1"
-        run: go test -race ./internal/core/... ./internal/llm/... ./internal/eval/... ./internal/coreutil/... ./internal/browser/core/... ./internal/browser/cdp/... ./internal/browser/locator ./internal/browser/page -count=1
+        run: go test -race ./internal/core/... ./internal/llm/... ./internal/eval/... ./internal/coreutil/... ./internal/browser/core/... ./internal/browser/cdp/... ./internal/browser/locator ./internal/browser/page ./internal/browser/redact/... -count=1
       - name: 编译 internal/tools 测试（Linux 侧只编译）
         # tools 的运行测试大量依赖 Windows，但测试代码本身必须能在 Linux 编译；
         # 之前 hooks_env_test.go 引用已删除的 withHookEnv，直到非 Windows 开发环境才暴露。
@@ -246,7 +256,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/e2e | Out-Null
           $log = "dist/e2e/e2e.jsonl"
           go test ./internal/browser/... ./internal/tools -count=1 -timeout 20m -v -json `
-            -run 'TestCoreE2E|TestFailureArtifacts|TestRealChromium109Open|TestLaunch|TestFormatSnapshot|TestSnapshot|TestFixtures|TestBrowser|TestPerf|TestM2|TestM3E2EUpload|TestM3E2EDownload|TestM3E2EPDF' |
+            -run 'TestCoreE2E|TestFailureArtifacts|TestRealChromium109Open|TestLaunch|TestFormatSnapshot|TestSnapshot|TestFixtures|TestBrowser|TestPerf|TestM2|TestM3E2EUpload|TestM3E2EDownload|TestM3E2EPDF|TestM3E2EScreenshot|TestM3E2ERegression' |
             Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -284,7 +294,9 @@ jobs:
             'TestM2RegressionSuite/AutoAttachDisabled',
             'TestM2RegressionSuite/Parallel',
             'TestM3E2EUpload',
-            'TestM3E2EPDF'
+            'TestM3E2EPDF',
+            'TestM3E2EScreenshot',
+            'TestM3E2ERegression'
           )
           $passed = @($events | Where-Object { $_.Action -eq 'pass' -and $_.Test } | ForEach-Object { $_.Test })
           $missing = @($required | Where-Object { $passed -notcontains $_ })

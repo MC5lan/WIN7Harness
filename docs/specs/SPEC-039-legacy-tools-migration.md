@@ -63,6 +63,7 @@ go test ./internal/tools -count=1
 ## 未决问题
 
 - [ ] `browser_downloads(list)` 的 core 数据源仍依赖 M3 下载记录能力；当前仅保留受控下载目录扫描的兼容实现，不能视为已迁移到 core Page，因此本票保持 `blocked`。
+  - 2026-12-17 依赖状态更新：M3 的 `SPEC-044` 已交付 `core.DownloadPage` / `Page.Downloads()` 下载记录，`TestM3E2EDownload` 与 `TestM3E2ERegression` 已验证可读取；其 M3 下载数据源依赖已解除。本票仍保持 `blocked`，`browser_downloads(list)` 的迁移、接线与验收由原票负责，未替它勾选完成或修改状态。
 
 ## 实现记录
 
