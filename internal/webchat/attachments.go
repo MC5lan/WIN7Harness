@@ -277,6 +277,8 @@ func extractOfficeAttachment(name string, raw []byte) string {
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".docx":
 		text, err = coreutil.ExtractDOCXText(raw)
+	case ".doc":
+		text, err = coreutil.ExtractDOCText(raw)
 	case ".pptx":
 		text, err = coreutil.ExtractPPTXText(raw)
 	case ".vsdx":
