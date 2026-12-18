@@ -479,9 +479,17 @@ rounds: 8
 | 语言 | 服务器命令 | 说明 |
 | :--- | :--- | :--- |
 | Go | `gopls` | Win7 上须使用 ≤ 0.15.3（Go 1.20 构建）；更高版本无法在 Win7 启动 |
-| Python | `pylsp`（或 `python -m pylsp`） | 需自备 Python 与 python-lsp-server |
-| TypeScript/JavaScript | `typescript-language-server --stdio` | 需自备 Node.js |
+| Python | `pylsp`（或 `python -m pylsp`） | 支持 `.py`/`.pyi`；需自备 Python 与 python-lsp-server |
+| TypeScript/JavaScript | `typescript-language-server --stdio` | 覆盖 `.ts/.tsx/.mts/.cts/.js/.jsx/.mjs/.cjs`；需自备 Node.js |
 | Rust | `rust-analyzer` | — |
+| C/C++ | `clangd` | 项目根优先识别 `compile_commands.json` / `CMakeLists.txt` |
+| Java | `jdtls` | 项目根识别 `pom.xml` / `build.gradle` / `settings.gradle` |
+| Lua | `lua-language-server` | — |
+| YAML | `yaml-language-server --stdio` | 需自备 Node.js |
+| Shell | `bash-language-server start` | 需自备 Node.js |
+| PHP | `intelephense --stdio` | 需自备 Node.js |
+| Ruby | `solargraph stdio` | — |
+| Zig | `zls` | — |
 
 - 动作：`diagnostics`、`definition`、`references`、`hover`（后三者需提供 `line`，`column` 可选，1-based）。
 - 语言服务器以当前用户凭据运行，受会话沙箱（`restricted`/`low`）与进程限额约束；没装对应服务器时返回安装提示，可先用 `diagnostics` 工具（Go 走 `go vet`、Rust 走 `cargo check`）做编译诊断。
@@ -492,6 +500,15 @@ rounds: 8
 - 可选 OCR：传 `ocr: true` 调用本机 tesseract 识别文字（`ocr_lang` 默认 `chi_sim+eng`，可写如 `chi_sim+eng` 的组合）。tesseract 不随程序分发，需自行安装（`PATH` 或 `C:\Program Files\Tesseract-OCR` 等常见目录）；未安装时返回安装提示，图片仍可直接交给视觉模型阅读。
 - 「设置 → 诊断与关于 → 运行自检」的结果下方会显示本机 OCR 引擎是否可用。
 
+### 9.7 联网搜索（`web_search`）与可选搜索 API
+
+- 默认无需 API Key：`web_search` 按顺序尝试 DuckDuckGo（html/lite）与 Bing 公开结果页，只返回标题/链接/摘要，正文由 `web_fetch` 另抓。
+- 可选 API（只从环境变量读取，不写入配置或日志）：
+  - Serper：设置 `WIN7HARNESS_SERPER_API_KEY`（或 `SERPER_API_KEY`）。
+  - SearXNG：设置 `WIN7HARNESS_SEARXNG_URL`（或 `SEARXNG_URL`），如 `http://127.0.0.1:8080`；实例需允许 `format=json`。
+  - `WIN7HARNESS_SEARCH_PROVIDER=serper|searxng|html` 可强制来源（`html` 关闭 API）。
+- 配置了 API 时优先走 API，失败或为空自动回退公开 HTML 结果页；离线/纯内网模式下 `web_search` 整体禁用。
+
 ---
 
 ## 10. 资料库
@@ -501,7 +518,7 @@ rounds: 8
 ### 10.1 导入
 
 - 点“导入文档”，选择多个文件；或把文件拖到输入框（不会自动进资料库，需在资料库页导入）。
-- 支持 UTF-8 / GBK 纯文本、Markdown、代码文件，以及 `.xlsx`（最多前 5 个工作表）、`.xls`（BIFF8，旧版 Excel）、`.docx`（Word 正文与表格）、`.doc`（Word 97-2003 正文纯文本）、`.pptx`（幻灯片文本）、`.vsdx`（Visio 页面节点与连接关系）与 `.pdf`（文本层；支持空口令加密 PDF 的 RC4/AES 解密；扫描件与需打开密码的 PDF 需先处理）；旧版 `.vsd`、Word 6.0/95 与加密 `.doc` 仍需本机 Word/Visio 工具处理。
+- 支持 UTF-8 / GBK 纯文本、Markdown、代码文件，以及 `.xlsx`（最多前 5 个工作表）、`.xls`（BIFF8，旧版 Excel）、`.docx`（Word 正文与表格）、`.doc`（Word 97-2003 正文纯文本）、`.pptx`（幻灯片文本）、`.vsdx`（Visio 页面节点与连接关系）与 `.pdf`（文本层；支持空口令加密 PDF 的 RC4/AES 解密；带打开密码的 PDF 在资料库不解析，可用 `read_file` 的 `password` 参数读取；扫描件需 OCR）；旧版 `.vsd`、Word 6.0/95 与加密 `.doc` 仍需本机 Word/Visio 工具处理。
 - 统计工具 `datatable` 支持 CSV / TSV / JSON / JSONL / `.xlsx` / `.xls`（自动识别 GBK 编码 CSV 与多工作表 `sheet` 参数）。
 - 四件套高标准办公工具（纯 Go 零依赖主写 + 本机 MS Office / WPS 轻量后处理联动，配套 `word-authoring` / `excel-authoring` / `ppt-authoring` / `visio-diagramming` 内置技能）：
   - `word_doc`：支持 4 套主题（含 GB/T 9704 公文红头）、独立封面、自动目录、页眉页脚页码、行内富文本/Callout、横竖页混排与合并表格、本地插图、纯 Go XML Run 归并模板填充；纯 Go 可读取旧版 `.doc` 正文文本；装有 Word/WPS 时可刷新目录域、读写旧版 `.doc` 与导出 PDF。
@@ -906,7 +923,7 @@ pluginctl rollback my-plugin
 - M2 的隔离 Context、跨域 OOPIF 与 closed shadow 仅在 Chromium 109 x64 上承诺；WebView2 上调用 Context/OOPIF 或显式 `closed=` 选择器会返回 `unsupported_capability`。M2 尚未在 Win7 真机复验，发布前以 `scripts\win7_validation.ps1` 归档为准。
 - 沙箱不是 OS 级隔离；`auto` 不是安全模式；高危操作逐条确认。
 - 后台任务/定时任务需要程序运行；无人值守时写操作默认被拒绝。
-- 资料库支持纯文本、Markdown、代码，以及 `.xlsx`/`.xls`/`.docx`/`.doc`/`.pptx`/`.vsdx`/`.pdf` 文本提取；空口令加密的 PDF（RC4/AES-128/AES-256）与 `.doc`（Word 97-2003）可直接读取正文文本；图片、扫描件 PDF、需打开密码的 PDF 与 Word 6.0/95/加密 `.doc` 不解析（扫描件需要 OCR）。
+- 资料库支持纯文本、Markdown、代码，以及 `.xlsx`/`.xls`/`.docx`/`.doc`/`.pptx`/`.vsdx`/`.pdf` 文本提取；空口令加密的 PDF（RC4/AES-128/AES-256）与 `.doc`（Word 97-2003）可直接读取正文文本；带打开密码的加密 PDF 在资料库/附件不解析，但模型可对单文件用 `read_file` 的 `password` 参数（用户或 owner 密码，仅内存使用）读取；图片、扫描件 PDF 与 Word 6.0/95/加密 `.doc` 不解析（扫描件需要 OCR）。
 - 深度研究依赖外部搜索/抓取，不能保证事实正确；重要结论按引用复核。
 - 任务看板只反映主引擎；后台任务在各自页面看结果。
 - 全屏只覆盖窗口所在显示器；托盘气泡受系统通知策略影响。

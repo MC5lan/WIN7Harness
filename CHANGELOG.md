@@ -9,7 +9,12 @@
 ### 办公文档
 
 - **旧版 Word `.doc` 纯 Go 文本提取**：`read_file`、`word_doc read`、资料库与附件导入支持 Word 97-2003（`.doc`）正文纯文本提取（解析 WordDocument 流与分片表，复用已有 `mscfb` 依赖，零新增依赖）；加密 `.doc` 与 Word 6.0/95 给出明确错误，`.vsd` 仍走本机 Visio COM。
-- **空口令加密 PDF 文本提取**：`read_file`、资料库与附件支持无打开密码的加密 PDF（Standard 安全处理器，RC4 / AES-128 / AES-256，含对象流与 ToUnicode）；需要打开密码的 PDF 给出明确提示。
+- **加密 PDF 文本提取**：`read_file`、资料库与附件支持空口令加密 PDF（Standard 安全处理器，RC4 / AES-128 / AES-256，含对象流与 ToUnicode）；需要打开密码的 PDF 可用 `read_file` 的 `password` 参数（用户密码或 owner 密码，仅本次调用内存使用）读取，资料库/附件仍给出明确提示。
+
+### 工具
+
+- **LSP 语言扩展**：`lsp` 增加 clangd（C/C++）、jdtls（Java）、lua-language-server、yaml-language-server、bash-language-server、intelephense（PHP）、solargraph（Ruby）、zls（Zig）及 `.pyi/.mts/.cts/.mjs/.cjs` 映射；项目根标记补充 `pom.xml`/`build.gradle`/`compile_commands.json` 等。
+- **web_search 可选搜索 API**：设置环境变量 `WIN7HARNESS_SERPER_API_KEY`（或 `SERPER_API_KEY`）或 `WIN7HARNESS_SEARXNG_URL`（或 `SEARXNG_URL`）后优先调用 API，失败自动回退 DuckDuckGo/Bing HTML；`WIN7HARNESS_SEARCH_PROVIDER=serper|searxng|html` 可指定来源。
 
 ### 诊断与文档
 
