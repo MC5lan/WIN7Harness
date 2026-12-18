@@ -233,6 +233,47 @@ func TestM3ProtocolEventsAndKeyCapabilities(t *testing.T) {
 	}
 }
 
+func TestSetEventAndProbeCommandRender(t *testing.T) {
+	m := newMatrix(engineChromium109, "http://127.0.0.1:9222", modeAll, "http://127.0.0.1:18080/api.html")
+	m.ProbeCommand = probeCommand(options{
+		base: "http://127.0.0.1:9222", out: "docs", probe: modeAll, url: "http://127.0.0.1:18080/api.html", engine: engineChromium109,
+	})
+	m.setDomains([]Domain{{
+		Name:    "Fetch",
+		Methods: []Method{{Name: "Fetch.enable", Supported: statusSupported}},
+		Events:  []Method{{Name: "Fetch.requestPaused", Supported: statusDeclared, Evidence: "协议声明存在（事件，未触发）"}},
+	}})
+	m.setEvent("Fetch.requestPaused", statusSupported, "事件可达（url=/sw.js）")
+	m.setEvent("Fetch.authRequired", statusSupported, "401 挑战可达")
+	m.Reachable = true
+	md := renderMarkdown(m)
+
+	for _, want := range []string{
+		"探测命令",
+		`go run ./cmd/cdp_probe -base=http://127.0.0.1:9222 -out=docs -probe=all -url=http://127.0.0.1:18080/api.html`,
+		"Fetch.requestPaused(event)",
+		"Fetch.authRequired(event)",
+		"事件可达（url=/sw.js）",
+		"401 挑战可达",
+	} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("Markdown 缺少 %q:\n%s", want, md)
+		}
+	}
+	st, evidence := m.methodStatus("Fetch.requestPaused")
+	if st != statusSupported || !strings.Contains(evidence, "事件可达") {
+		t.Fatalf("事件结论回读错误: %q %q", st, evidence)
+	}
+	// 未声明事件应显式补行，且不混入 method 列表。
+	d := m.domain("Fetch")
+	if len(d.Methods) != 1 {
+		t.Fatalf("事件不应混入域 method 列表（len=%d），events=%+v", len(d.Methods), d.Events)
+	}
+	if len(d.Events) != 2 || d.Events[1].Name != "Fetch.authRequired" || d.Events[1].Supported != statusSupported {
+		t.Fatalf("未声明事件未补行: %+v", d.Events)
+	}
+}
+
 func newFixtureServer(t *testing.T, path, body string) string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

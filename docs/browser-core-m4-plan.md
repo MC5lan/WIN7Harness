@@ -334,8 +334,8 @@ go test ./internal/browser -run 'TestRedact|TestM4' -count=1 -v
 
 已确认项见 §0，不再重复。以下为访谈未覆盖或依赖实测的未知，均不阻塞开工：
 
-1. **只读下的离线/限速与 SW bypass**：访谈 ① 仅点名 SW unregister，其余按保守 deny 设计，WP0 决策表复核后定稿。
+1. **只读下的离线/限速与 SW bypass**：已于 2026-12-18 由 SPEC-049 定稿（保守 deny 维持，另补充"恢复 neutral 在只读下允许"）；决策表与差异说明见 `docs/specs/SPEC-049-…-policy.md` 附录 A，落盘后不再改动。
 2. **HAR 保留期**：需求 §6.1 归 M6 定义（Q5 建议 7 天），M4 只管导出，不管清理。
 3. **selftest 版本文件**：以开工时实际版本文件为准，不预先写死。
-4. **`Fetch.enable` 的 patterns/filter 参数形态**：109 是否支持按 pattern 启用（支持则减少客户端过滤量），WP0 探测定。
+4. **`Fetch.enable` 的 patterns/filter 参数形态**：由 SPEC-049 矩阵实测定（结论回填 `docs/cdp-capability-matrix.md` 的 `Fetch.enable` 证据行）。
 5. **请求日志查询的分页与上限参数**：`browser_har list` 的参数细节在 SPEC-055 拆票时定稿。

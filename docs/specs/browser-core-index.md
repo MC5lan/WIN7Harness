@@ -1,6 +1,6 @@
 # 浏览器核心 Spec 索引 / Browser Core Spec Index
 
-状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027/028 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）； M2 已拆票（SPEC-033…038 done；SPEC-039 blocked：M3 下载记录数据源依赖已解除（见原票说明），待原票负责迁移与复验；SPEC-040 done、SPEC-041 done（AC-1–AC-8 已完成并验证；CI 阻断由 stage-ci CI-20261215-01 解除））；M3 已完成（SPEC-042…048 done；SPEC-047 CI 阻断由 CI-20261217-01 解除；覆盖 FR-3.1…FR-3.3、M3-01..M3-13、NFR-4/5/7/8；M3 收尾实现证据见各票实现记录与 `docs/browser-core-decisions.md` M3 实测补充证据）；M4 已拆票（2026-12-18：SPEC-049 ready，SPEC-050..057 draft，口径见 `docs/browser-core-m4-plan.md` §0 与 ADR-009）；M5–M7 待拆解**
+状态：**SPEC-015/016/017/018/019/020/021/022/023/024/025/027/028 已完成（done）；SPEC-026 done（Chromium 109 实测，WebView2 AC-7 待复测）； M2 已拆票（SPEC-033…038 done；SPEC-039 blocked：M3 下载记录数据源依赖已解除（见原票说明），待原票负责迁移与复验；SPEC-040 done、SPEC-041 done（AC-1–AC-8 已完成并验证；CI 阻断由 stage-ci CI-20261215-01 解除））；M3 已完成（SPEC-042…048 done；SPEC-047 CI 阻断由 CI-20261217-01 解除；覆盖 FR-3.1…FR-3.3、M3-01..M3-13、NFR-4/5/7/8；M3 收尾实现证据见各票实现记录与 `docs/browser-core-decisions.md` M3 实测补充证据）；M4 已拆票（2026-12-18：SPEC-049 done——12 方法+3 事件 Chromium 109 实测全 supported、只读决策表与错误码已定稿；SPEC-050..057 依赖就绪待开工，口径见 `docs/browser-core-m4-plan.md` §0 与 ADR-009）；M5–M7 待拆解**
 需求来源：[../browser-core-requirements.md](../browser-core-requirements.md)
 实施路径：[../browser-core-implementation-path.md](../browser-core-implementation-path.md)
 决策记录：[../browser-core-decisions.md](../browser-core-decisions.md)
@@ -43,7 +43,7 @@
 | SPEC-046 | 支持全页/元素截图并校验 DPR 尺寸 | done | P1 | 042 | FR-3.3；NFR-7/8；M3-10..13 | [SPEC-046](SPEC-046-m3-screenshot.md) |
 | SPEC-047 | 交付 M3 端到端场景与双架构回归验证 | done | P1 | 043, 044, 045, 046 | NFR-4/5/7/8；M3-13 | [SPEC-047](SPEC-047-m3-e2e-regression.md) |
 | SPEC-048 | 完成 M3 收尾：能力矩阵、selftest 与文档一致性 | done | P2 | 047 | NFR-4/8；M3-13 | [SPEC-048](SPEC-048-m3-closeout.md) |
-| SPEC-049 | 实测 M4 CDP 能力矩阵并定稿只读决策表与错误码 | ready | P1 | — | 前置（解除 §2.6 挂起条件）；M4-05/09/10/11 证据；index M3 刷新 | [SPEC-049](SPEC-049-m4-capability-matrix-readonly-policy.md) |
+| SPEC-049 | 实测 M4 CDP 能力矩阵并定稿只读决策表与错误码 | done | P1 | — | 前置（解除 §2.6 挂起条件）；M4-05/09/10/11 证据；决策表/错误码定稿 | [SPEC-049](SPEC-049-m4-capability-matrix-readonly-policy.md) |
 | SPEC-050 | 建立网络脱敏引擎（共享契约） | draft | P1 | 049 | M4-05；NFR-6 | [SPEC-050](SPEC-050-network-redaction-engine.md) |
 | SPEC-051 | 支持网络采集与 HAR 1.2 生成导出 | draft | P1 | 049, 050 | FR-4.1（M4-01..04）；M4-12 数据源 | [SPEC-051](SPEC-051-network-har.md) |
 | SPEC-052 | 支持 Fetch 路由、Mock 与请求改写并集成只读守卫 | draft | P1 | 049, 050 | FR-4.2（M4-06..08）；需求 §6.2 | [SPEC-052](SPEC-052-fetch-route-mock.md) |
@@ -239,7 +239,7 @@ M4（前置先行，能力分支可并行，工具/回归/收口串行）
 | 046 | 是 | 是 | 是 | 否 | done |
 | 047 | 是 | 是 | 是 | CI-20261217-01 已解除 CI 阻断 | done |
 | 048 | 是 | 是 | 是 | 否（Win7 真机与 GitHub 实跑按边界另行验证） | done |
-| 049 | 是 | 是 | 是 | 保守 deny 项待本票决策表定稿（非阻断，已按默认设计） | ready |
+| 049 | 是 | 是 | 是 | 保守 deny 项已按默认定稿（见票据附录 A，待用户复核） | done |
 | 050 | 是 | 是 | 是 | 依赖 049 决策表落盘 | draft |
 | 051 | 是 | 是 | 是 | `Network` 缓冲上限以 049 实测为准 | draft |
 | 052 | 是 | 是 | 是 | `Fetch.enable` patterns 形态以 049 实测为准 | draft |
@@ -264,6 +264,7 @@ M4（前置先行，能力分支可并行，工具/回归/收口串行）
 
 | 日期 | 变更 |
 | :--- | :--- |
+| 2026-12-18（SPEC-049） | 实测 M4 CDP 能力矩阵并定稿只读决策表与错误码：cmd/cdp_probe 新增 M4 探测（事件路由、12 方法/3 事件、patterns 服务端过滤验证）与 -probe=m4 模式，矩阵由生成器再生成（46/47，唯一失败为预期内 flatten=false），M4 关键能力 14 行全 supported；新增 testdata/browsersite/api.html 最小桩（含 OOPIF 载体）；只读决策表（票据附录 A，R1–R11）与 M4 错误码清单（附录 B）定稿；ADR-009 转 Accepted、追加 M4 实测补充证据；实测发现：Fetch.enable 需显式 handleAuthRequests 才发 authRequired、Basic 凭据被 profile 缓存（同 realm 不重复挑战）、ServiceWorker.unregister 参数名为 scopeURL——均为 SPEC-051..055 设计输入；无缺方法项、无降级路径；CI 影响：无 |
 | 2026-12-18（M4 拆票） | 按 `docs/browser-core-m4-plan.md` v1.0 拆出 SPEC-049..057（9 票，覆盖 FR-4.1..4.3、M4-01..13、NFR-4/5/6/8）。SPEC-049 为开工资格（12 方法矩阵实测 + 只读决策表 + 错误码清单）置 `ready`；其余 `draft`，依赖见 §3。M3 收尾（SPEC-046..048 done）的实现与证据由 SPEC046 分支合入本分支，index M3 状态行与覆盖表随之刷新（实现证据见各票实现记录与 `docs/browser-core-decisions.md` M3 实测补充证据） |
 | 2026-12-17（SPEC-048 / M3 收尾） | 完成 M3 收尾：`cmd/cdp_probe` 增加上传（`Page.setInterceptFileChooserDialog`/`DOM.setFileInputFiles`）、下载（`Browser.setDownloadBehavior` allowAndName/events 与 `Page.setDownloadBehavior`）、PDF 与截图（`Page.getLayoutMetrics`/`Page.captureScreenshot`）探测，协议事件单列 `events` 并区分 `declared`；实际 Chromium 109.0.5414.0 `-probe=all` 重生成 JSON/MD 矩阵（probes 35/36，唯一失败为预期 flatten=false）；新增 selftest ST80/ST81（总 81），有运行时通过、无运行时 skip 且打印原因；同步 GUIDE/CHANGELOG/ADR 补充证据/known-limitations/索引，SPEC-039 仅更新 M3 下载数据源依赖已解除、仍保持 blocked；双架构构建、全量 go test、M3/M2 E2E、scripts/check.py 与 selftest 双条件通过；未在 GitHub Actions 或 Win7 真机实跑（VSCode GitHub Actions 扩展由用户侧运行）。 |
 | 2026-12-17（SPEC-047 + CI） | 新增 `TestM3E2ERegression` 与 `sensitive.html`，覆盖上传/流式下载/PDF/截图汇合、四类审计、敏感日志脱敏、失败产物清理与用户产物保留；CI 阻断由 `docs/ci-reviews.md` 的 `CI-20261217-01` 解除：`e2e-browser` 的 `-run` 与 `$required` 加入 `TestM3E2EScreenshot`、`TestM3E2ERegression`，保留任意 skip 判红；本地同款命令 required 41/missing 0/新增两项 pass（本机既有 symlink 子用例因权限 skip），全量 go test、M3 E2E `-race`、tools TestBrowser、双架构构建通过。 |

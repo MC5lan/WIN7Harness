@@ -15,7 +15,7 @@
 | ADR-006 | 无 Win7 环境下采用 dev gate / release gate 双门槛 | Accepted |
 | ADR-007 | Trace/录屏产物默认存帧序列，WebM 编码作为可选增强 | Proposed |
 | ADR-008 | 32 位 Win7 不提供独立 Chromium，改由 WebView2 x86 承担 | Accepted（官方源实测） |
-| ADR-009 | M4 网络能力口径：仅 Chromium 109、只读被动、显式 HAR 与两个新工具 | Proposed（2026-12-18 需求访谈定稿；矩阵实测归 SPEC-049 回填） |
+| ADR-009 | M4 网络能力口径：仅 Chromium 109、只读被动、显式 HAR 与两个新工具 | Accepted（2026-12-18 SPEC-049 Chromium 109 实测回填） |
 
 ---
 
@@ -297,10 +297,24 @@ M6 实测帧率与磁盘占用（1080p、60s）。
 - 旧 7 个 `browser_*` 工具不动（NFR-5）；M7 的 11 个 Agent 工具预算占用记 9。
 - 需求 §6.2 的"只读模式扩展为对 `Fetch.fulfill` 的同步约束"按本 ADR 的 deny 口径落地。
 
-### 待验证
+### 证据（2026-12-18 SPEC-049 回填）
 
-- 12 个 M4 关键 CDP 方法在 Chromium 109 的实测结论（SPEC-049 回填后本 ADR 转 Accepted 并追加证据）。
-- 只读下离线/限速与 SW bypass 的归属按保守 deny 设计，SPEC-049 定稿（m4-plan §10-1）。
+- **探测命令**：Chrome `dist\chromium109\x64\chrome.exe --headless --site-per-process --remote-debugging-port=9222 --user-data-dir=%TEMP%\w7h109m4 about:blank`（109.0.5414.0），fixture 站 `cmd/browsersite` 双监听 18080/18081；探测 `go run ./cmd/cdp_probe -base=http://127.0.0.1:9222 -out=docs -probe=all -timeout=5m -url=http://127.0.0.1:18080/api.html`（矩阵头部已含该命令）。
+- **结论**：全矩阵探测 **46/47**，唯一失败为预期内的 `Target.setAutoAttach(flatten=false)@browser`（109 仅支持 `flatten=true`，M2 已知行为）。**12 个方法 + 3 个事件**（`Fetch.requestPaused`、`Fetch.authRequired`、`ServiceWorker.workerRegistrationUpdated`）在 Chromium 109 上全部 `supported`，M4 关键能力 14 行全部 `supported`，完整证据见 `docs/cdp-capability-matrix.{json,md}`：
+  - `Network.enable`：requestWillBeSent=5、responseReceived=5、loadingFinished=4，页面 `__apiState=done`。
+  - `Network.getResponseBody`：requestId=29936.3（/sw.js）返回 body=283 字节、base64=false（直读成功）。
+  - `Network.emulateNetworkConditions`：latency/download/upload 数值被接受；offline=true 导航失败 errorText=net::ERR_INTERNET_DISCONNECTED；已恢复 neutral。
+  - `Network.setBypassServiceWorker`：bypass true/false 均被接受（行为级效果归 SPEC-054 E2E）。
+  - `Fetch.enable(patterns)`：patterns=[{urlPattern:*/sw.js*, requestStage:Request}] 下仅 /sw.js 触发 requestPaused（文档未暂停）→ **109 支持服务端 pattern 过滤**（回答 m4-plan §10-4：SPEC-052 可依赖服务端过滤）。
+  - `Fetch.continueRequest` / `Fetch.fulfillRequest`（fulfill 200 mock 后页面呈现 #w7h-mock）/ `Fetch.failRequest`（BlockedByClient → loadingFailed net::ERR_BLOCKED_BY_CLIENT）全部可用。
+  - `Fetch.authRequired(event)` 可达（realm=browsersite source=Server）。
+  - `Fetch.continueWithAuth`：Default 放行 401 与 ProvideCredentials(user/pass) → 200 #protected 两形态均验证。
+  - `ServiceWorker.enable` + `ServiceWorker.workerRegistrationUpdated`（scope=http://127.0.0.1:18080/）可达；`ServiceWorker.unregister` 后 getRegistrations()=0。
+- **三条实测发现（SPEC-051..055 设计输入）**：
+  - ① `Fetch.enable` 需显式传 `handleAuthRequests:true` 才发 `Fetch.authRequired` 事件，否则不发（SPEC-053）。
+  - ② Chrome 把成功应答过的 Basic 凭据缓存在 profile 认证缓存，同 realm 不再触发挑战，109 无清除命令（SPEC-053 设计输入）。
+  - ③ `ServiceWorker.unregister` 参数名为 `scopeURL`（SPEC-054）。另 `Network.getResponseBody` 在页面未消费响应体时可能返回 No data found——SPEC-051 读取时机需在请求完成后，`Fetch` 响应阶段拦截 + `Fetch.getResponseBody` 为可用回退（SPEC-052）。
+- **AC-2 结论**：12 个方法（票据点名的 11 方法 + 事件可达性）在 109 上全部 supported，**无缺方法项、无需降级路径**。
 
 ---
 
@@ -323,3 +337,24 @@ M6 实测帧率与磁盘占用（1080p、60s）。
   - **产物与保留口径**：下载、PDF、截图统一复用 SPEC-042 的 `ArtifactRecord`（绝对路径、实际字节数、SHA256）、路径白名单、只读守卫和固定字段审计；用户产物与失败产物根分离，`TestUserArtifactsSurviveFailureArtifactRetention`、`TestPDFUserFileSurvivesFailureArtifactsRetention`、`TestScreenshotSaveArtifactAuditPolicyAndRetention`、`TestM3E2ERegression` 均在失败产物清理后验证用户产物仍存在。上传快照不复制来源文件内容。
   - **自检与回归**：新增 ST80（全页截图落盘 + 单页 PDF）与 ST81（文件上传回读 + 128KiB 流式下载校验），在有 Chromium 109 时执行通过，无运行时按既有 skip 判定返回原因；总自检用例数 81。
 - **未覆盖/限制**：本次未在 Win7 SP1 x64/x86 真机执行或归档（仍由 SPEC-019 release gate 用户侧执行）；未新增 M5 设备仿真、M6 图像差异/录屏、M7 模型工具；本地 `TestM3E2EPDF/.../symlink` 子用例因账户无创建符号链接权限 skip（junction 与白名单外目录逃逸已验证）。
+
+---
+
+## M4 实测补充证据（2026-12-18，Chromium 109）
+
+> 不修改既有 ADR 原文，仅追加 M4（SPEC-049）实现与实测依据；只读决策表（R1–R11）与错误码清单已定稿于 `docs/specs/SPEC-049-m4-capability-matrix-readonly-policy.md` 附录 A/B。
+
+- **实测条件**：Windows amd64 开发机、Chromium 109.0.5414.0 headless（`--site-per-process`）；fixture 站 `cmd/browsersite` 双监听 18080/18081，M4 使用新增最小桩 `testdata/browsersite/api.html`（含跨域 iframe OOPIF 载体）。矩阵结论仅覆盖开发机 Chromium 109 headless，Win7 真机归 SPEC-019 release gate。
+- **命令**：`go run ./cmd/cdp_probe -base=http://127.0.0.1:9222 -out=docs -probe=all -timeout=5m -url=http://127.0.0.1:18080/api.html`（矩阵头部已含）。全矩阵探测 **46/47**，唯一失败为预期内的 `Target.setAutoAttach(flatten=false)@browser`（109 仅接受 `flatten=true`，M2 已知行为）。
+- **M4 方法结论（14 行全部 `supported`，完整矩阵见 `docs/cdp-capability-matrix.{json,md}`）**：
+  - `Network.enable`：requestWillBeSent=5、responseReceived=5、loadingFinished=4，页面 `__apiState=done`。
+  - `Network.getResponseBody`：requestId=29936.3（/sw.js）返回 body=283 字节、base64=false（直读成功）。
+  - `Network.emulateNetworkConditions`：latency/download/upload 数值被接受；offline=true 导航失败 errorText=net::ERR_INTERNET_DISCONNECTED；已恢复 neutral。
+  - `Network.setBypassServiceWorker`：bypass true/false 均被接受（行为级效果归 SPEC-054 E2E）。
+  - `Fetch.enable(patterns)`：patterns=[{urlPattern:*/sw.js*, requestStage:Request}] 下仅 /sw.js 触发 requestPaused（文档未暂停）→ 109 支持服务端 pattern 过滤，SPEC-052 可依赖。
+  - `Fetch.continueRequest` / `Fetch.fulfillRequest`（fulfill 200 mock 后页面呈现 #w7h-mock）/ `Fetch.failRequest`（BlockedByClient → loadingFailed net::ERR_BLOCKED_BY_CLIENT）全部可用。
+  - `Fetch.authRequired(event)` 可达（realm=browsersite source=Server）。
+  - `Fetch.continueWithAuth`：Default 放行 401 与 ProvideCredentials(user/pass) → 200 #protected 两形态均验证。
+  - `ServiceWorker.enable` + `ServiceWorker.workerRegistrationUpdated`（scope=http://127.0.0.1:18080/）可达；`ServiceWorker.unregister` 后 getRegistrations()=0。
+  - **AC-2 结论**：12 个方法 + 3 个事件全部 supported，无缺方法项、无降级路径。
+- **三条实测发现（SPEC-051..055 设计输入）**：① `Fetch.enable` 需显式传 `handleAuthRequests:true` 才发 `authRequired` 事件（SPEC-053）；② Chrome 把成功应答过的 Basic 凭据缓存在 profile 认证缓存，同 realm 不再触发挑战，109 无清除命令（SPEC-053）；③ `ServiceWorker.unregister` 参数名为 `scopeURL`（SPEC-054）。另 `Network.getResponseBody` 在页面未消费响应体时可能返回 No data found——SPEC-051 读取时机需在请求完成后，`Fetch` 响应阶段拦截 + `Fetch.getResponseBody` 为可用回退（SPEC-052）。

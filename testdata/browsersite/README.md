@@ -23,6 +23,7 @@ go run ./cmd/browsersite -addr 127.0.0.1:18080 -alt 127.0.0.1:18081
 | `animated.html` | 动画稳定性 | `#mover` 800ms 位移；`#static-btn`；`window.__animationDone` |
 | `blocked.html` | 遮挡 | `#overlay` 覆盖 `#target`；`window.__removeOverlay()` |
 | `auth.html` | Basic Auth | `/auth/basic`、`/auth/check`；`#auth-check` `#auth-check-creds` |
+| `api.html` | M4 网络事件最小桩（SPEC-049 探测；`/api/*` 端点由 SPEC-056 扩展） | 加载时 fetch `/auth/check`（omit credentials）、`/sw.js`、`/download/big.bin?size=4096` 并读完响应体；`#cross-frame` 指向 `{{ALT_ORIGIN}}/oopif-child.html`（OOPIF 载体）；`#api-refresh`；`window.__apiState` `window.__apiStatus` `window.__callApi()` |
 | `sw.html` | Service Worker | `#sw-register` `#sw-unregister`；`window.__swState` |
 | `canvas.html` | 画布像素 | `#board`；`window.__canvasPixel(x,y)` |
 | `popup.html` | 新标签 | `#open-popup` → `window.open('/form.html?from=popup')` |

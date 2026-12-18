@@ -80,6 +80,13 @@ func runProbes(ctx context.Context, opt options, m *Matrix) int {
 			p.probeFrames(opt.url)
 		}
 	}
+	if opt.probe == modeM4 || opt.probe == modeAll {
+		if strings.TrimSpace(opt.url) == "" {
+			m.Probes = append(m.Probes, Probe{Name: "m4", OK: false, Detail: "已跳过：缺少 -url"})
+		} else {
+			p.probeM4(opt.url)
+		}
+	}
 	return 0
 }
 

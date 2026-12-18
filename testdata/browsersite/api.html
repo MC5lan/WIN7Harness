@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: api</title>
+</head>
+<body>
+<h1 id="api-title">fixture API</h1>
+<p>M4 最小桩页面：加载时对本机 fixture 端点发起 fetch（<code>/auth/check</code>、<code>/sw.js</code>、<code>/download/big.bin</code>）并读完响应体，
+供 SPEC-049 的 Network/Fetch 事件探测；同时挂一个跨域 iframe 作为 OOPIF 载体，
+使 <code>-probe=all -url=api.html</code> 的 frames 探测同样有证据。完整 <code>/api/*</code> JSON 端点由 SPEC-056（m4-plan WP6）扩展，本页不重建。</p>
+<iframe id="cross-frame" src="{{ALT_ORIGIN}}/oopif-child.html" width="360" height="90" title="跨域 iframe（OOPIF 载体）"></iframe>
+<button id="api-refresh" type="button">重新发起请求</button>
+<pre id="api-status">idle</pre>
+
+<script>
+(function () {
+  var out = document.getElementById('api-status');
+  function callAll() {
+    window.__apiState = 'running';
+    out.textContent = 'running';
+    function job(url, opts) {
+      return fetch(url, opts).then(function (r) {
+        // 读完响应体：让网络栈完成传输（loadingFinished），不只在响应头处 settle。
+        return r.text().then(function () { return r.status; });
+      });
+    }
+    var jobs = [
+      // credentials:'omit' 避免 401 触发浏览器级认证弹框（与 auth.html 的探测一致）。
+      job('/auth/check', { credentials: 'omit' }),
+      job('/sw.js', { cache: 'no-store' }),
+      job('/download/big.bin?size=4096', { cache: 'no-store' })
+    ];
+    Promise.all(jobs).then(function (codes) {
+      window.__apiState = 'done';
+      window.__apiStatus = codes.join(',');
+      out.textContent = 'status=' + codes.join(',');
+    }).catch(function (e) {
+      window.__apiState = 'error';
+      out.textContent = 'error: ' + e;
+    });
+  }
+  document.getElementById('api-refresh').addEventListener('click', callAll);
+  window.__callApi = callAll;
+  callAll();
+})();
+</script>
+</body>
+</html>

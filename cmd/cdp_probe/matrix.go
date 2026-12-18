@@ -14,19 +14,21 @@ import (
 
 // Matrix 是 docs/cdp-capability-matrix.json 的根结构。
 type Matrix struct {
-	Engine      string   `json:"engine"`
-	Version     string   `json:"version"`
-	GeneratedAt string   `json:"generated_at"`
-	Base        string   `json:"base"`
-	Mode        string   `json:"probe_mode"`
-	TargetURL   string   `json:"url,omitempty"`
-	Reachable   bool     `json:"reachable"`
-	Reason      string   `json:"reason,omitempty"`
-	Protocol    string   `json:"protocol_version,omitempty"`
-	Note        string   `json:"note,omitempty"`
-	Domains     []Domain `json:"domains"`
-	Probes      []Probe  `json:"probes"`
-	Summary     Summary  `json:"summary"`
+	Engine      string `json:"engine"`
+	Version     string `json:"version"`
+	GeneratedAt string `json:"generated_at"`
+	Base        string `json:"base"`
+	Mode        string `json:"probe_mode"`
+	TargetURL   string `json:"url,omitempty"`
+	Reachable   bool   `json:"reachable"`
+	Reason      string `json:"reason,omitempty"`
+	Protocol    string `json:"protocol_version,omitempty"`
+	Note        string `json:"note,omitempty"`
+	// ProbeCommand 记录生成本矩阵的完整探测命令（SPEC-049 AC-1：矩阵文档含探测命令）。
+	ProbeCommand string   `json:"probe_command,omitempty"`
+	Domains      []Domain `json:"domains"`
+	Probes       []Probe  `json:"probes"`
+	Summary      Summary  `json:"summary"`
 }
 
 // Domain 是一个 CDP 域的 method 声明与实测结论。
@@ -99,6 +101,22 @@ func (m *Matrix) setMethod(method, status, evidence string) {
 	// 协议未声明但被点名的 method：显式补一行 unsupported。
 	d.Methods = append(d.Methods, Method{Name: method, Supported: status, Evidence: evidence})
 	d.Total = len(d.Methods)
+}
+
+// setEvent 写入（或新增）某个协议事件的可达性结论。event 必须是 "Domain.eventName"。
+// 事件不是命令，不参与域 method 计数与 Summary（SPEC-049：事件可达性单列，declared 不代表实测）。
+func (m *Matrix) setEvent(event, status, evidence string) {
+	domain, _ := splitMethod(event)
+	d := m.domain(domain)
+	for i := range d.Events {
+		if d.Events[i].Name == event {
+			d.Events[i].Supported = status
+			d.Events[i].Evidence = evidence
+			return
+		}
+	}
+	// 协议未声明但被实测点名的事件：显式补一行，不静默丢弃。
+	d.Events = append(d.Events, Method{Name: event, Supported: status, Evidence: evidence})
 }
 
 func (m *Matrix) domain(name string) *Domain {
@@ -225,6 +243,9 @@ func renderMarkdown(m *Matrix) string {
 		fmt.Fprintf(&b, "| 目标页 | `%s` |\n", m.TargetURL)
 	}
 	fmt.Fprintf(&b, "| 协议版本 | `%s` |\n", emptyDash(m.Protocol))
+	if m.ProbeCommand != "" {
+		fmt.Fprintf(&b, "| 探测命令 | `%s` |\n", m.ProbeCommand)
+	}
 	fmt.Fprintf(&b, "| 生成时间 | `%s` |\n", m.GeneratedAt)
 	if m.Note != "" {
 		fmt.Fprintf(&b, "| 说明 | %s |\n", m.Note)
