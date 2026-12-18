@@ -10,7 +10,7 @@ Go module cache（`$(go env GOMODCACHE)`）中查看。
 |---|---|---|
 | `github.com/alexbrainman/sspi` | v0.0.0-20250919150558-7d374ff0d59e | BSD-3-Clause |
 | `github.com/jchv/go-webview2` | v0.0.0-20260205173254-56598839c808（本地 fork） | MIT |
-| `github.com/tetratelabs/wazero` | v1.6.0 | Apache-2.0 |
+| `github.com/tetratelabs/wazero` | v1.7.3 | Apache-2.0 |
 | `github.com/xuri/excelize/v2` | v2.8.0 | BSD-3-Clause |
 | `go.etcd.io/bbolt` | v1.3.8 | MIT |
 | `golang.org/x/image` | v0.13.0 | BSD-3-Clause |
@@ -22,7 +22,7 @@ Go module cache（`$(go env GOMODCACHE)`）中查看。
 
 ### WASM 运行时
 
-`github.com/tetratelabs/wazero` v1.6.0（Apache-2.0）用于 `internal/pluginwasm` 的纯 Go WASM 沙箱。
+`github.com/tetratelabs/wazero` v1.7.3（Apache-2.0）用于 `internal/pluginwasm` 的纯 Go WASM 沙箱。
 它是静态链接进 exe 的 Go 模块，不随包分发外部运行时，也不使用 CGO。
 选型见 `docs/decisions.md` ADR-014。
 

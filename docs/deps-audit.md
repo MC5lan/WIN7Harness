@@ -20,7 +20,7 @@
 | `go.etcd.io/bbolt` | v1.3.8 | MIT | 会话/索引/任务队列的嵌入式 KV | 纯 Go，无 CGO，Win7 可用 |
 | `github.com/alexbrainman/sspi` | v0.0.0-20250919150558 | BSD-3-Clause | NTLM/Negotiate 企业代理转发桥 | 只调用 Win7 已有的 SSPI，无新 DLL |
 | `github.com/jchv/go-webview2` | local fork | MIT | WebView2 宿主（Win32/COM） | 随包 Fixed 109；无系统 Evergreen |
-| `github.com/tetratelabs/wazero` | v1.6.0 | Apache-2.0 | 纯 Go WASM 运行时（`internal/pluginwasm`） | 无 CGO；Go 1.20；amd64/386 已过 Win7 spike |
+| `github.com/tetratelabs/wazero` | v1.7.3 | Apache-2.0 | 纯 Go WASM 运行时（`internal/pluginwasm`） | 无 CGO；Go 1.20；v1.6.0 已过 Win7 spike，2026-12-18 按 ADR-016 升级到 v1.7.3（amd64/386 构建通过，Win7 复验待 release gate） |
 | `golang.org/x/net` | v0.17.0 | BSD-3-Clause | HTTP/2、代理、IDNA | 纯 Go |
 | `golang.org/x/image` | v0.13.0 | BSD-3-Clause | 图片缩放、字体/栅格辅助 | 纯 Go |
 | `golang.org/x/text` | v0.13.0 | BSD-3-Clause | GBK/UTF-16 编码、宽度计算 | 纯 Go |

@@ -16,6 +16,12 @@
 - **LSP 语言扩展**：`lsp` 增加 clangd（C/C++）、jdtls（Java）、lua-language-server、yaml-language-server、bash-language-server、intelephense（PHP）、solargraph（Ruby）、zls（Zig）及 `.pyi/.mts/.cts/.mjs/.cjs` 映射；项目根标记补充 `pom.xml`/`build.gradle`/`compile_commands.json` 等。
 - **web_search 可选搜索 API**：设置环境变量 `WIN7HARNESS_SERPER_API_KEY`（或 `SERPER_API_KEY`）或 `WIN7HARNESS_SEARXNG_URL`（或 `SEARXNG_URL`）后优先调用 API，失败自动回退 DuckDuckGo/Bing HTML；`WIN7HARNESS_SEARCH_PROVIDER=serper|searxng|html` 可指定来源。
 
+### WASM 插件
+
+- **wazero v1.7.3 与函数调用预算**：升级 wazero 到 v1.7.3（仍为 `go 1.20`、零传递依赖、Apache-2.0）；`pluginwasm.Options.MaxFunctionCalls` 默认 0（不安装监听器），`--wasm-host`/`wasmprobe` 的 `--max-wasm-calls` 默认 2,000,000（传 0 关闭）；超限时终止模块并报“WASM 函数调用预算超限”。仍不提供指令级燃料，单函数紧循环由墙钟超时兜底。
+- **WASM 插件支持 `mcp.args` / `mcp.env`**：args 作为 guest argv 经 `--guest-arg` 透传；env 键名经 `--guest-env` 透传、值只进入 wasm-host 进程环境（不进命令行）；安装预览列出声明的 env 键。修复 wasm-host 启动参数中 module 路径须位于所有 flag 之后的问题。
+- **写前备份接入 `/undo`**：wasm-host 每次 `write_file` 记录 5 列 manifest（覆盖→唯一命名备份原内容，新建→new 条目）；MCP 调用层在每次工具调用结束后按偏移导入当前会话快照，WASM 插件的写入可用 `/undo` 回滚；导入后清理宿主备份并截断 manifest。
+
 ### 诊断与文档
 
 - 诊断页自检结果下方显示本机 OCR 引擎（tesseract）是否可用；`read_image` 的 `ocr` 用法与 `lsp` 语言服务器用法补入 GUIDE。

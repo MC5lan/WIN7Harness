@@ -175,6 +175,29 @@ D:\win7-validation\amd64\
   browser-smoke-version.stderr.log
 ```
 
+### WASM 运行时复验（wazero v1.7.3 升级后必跑，2026-12-18）
+
+ADR-016 升级 wazero v1.7.3 后，Win7 SP1 x64 VM（amd64 与 WOW64 386）需重跑 WASM MCP、能力函数、函数预算与插件生命周期验证（v1.6.0 的旧结论不能替代）：
+
+```powershell
+# 在 Win7 VM 仓库/解压的源码目录，Go 1.20.14
+go build -trimpath -o dist\wasmprobe.exe ./cmd/wasmprobe
+# 1) MCP echo 往返（预期退出码 0，stdout 含 "echo:hi"）
+dist\wasmprobe.exe -wasm internal\pluginwasm\testdata\mcp-echo\mcp-echo.wasm `
+  -stdin internal\pluginwasm\testdata\mcp-echo\mcp-input.jsonl -timeout 30s
+# 2) 函数预算（预期退出码 1，stderr 含“WASM 函数调用预算超限”）
+dist\wasmprobe.exe -wasm internal\pluginwasm\testdata\mcp-echo\mcp-echo.wasm `
+  -stdin internal\pluginwasm\testdata\mcp-echo\mcp-input.jsonl -max-wasm-calls 2
+# 3) 能力函数与写前备份（workdir 下预先放 input.txt；允许读/写）
+dist\wasmprobe.exe -wasm internal\pluginwasm\testdata\capabilities\capabilities.wasm `
+  -workdir D:\win7-validation\wasm-work -allow-read -allow-write `
+  input.txt output.txt http.txt ""
+```
+
+- 386 产物（WOW64）用 `GOARCH=386 go build` 重复以上命令；在 Win7 真机上安装并启停任一 WASM 插件，确认安装/签名/索引/启停/卸载与 MCP 插件走同一流程。
+- 开发机基线（2026-12-18，Windows 11 amd64 Ryzen 5 5600H，`BenchmarkRunMCPEcho -benchtime 10x`）：关闭函数监听约 25.9 ms/op（5.78 MB/op），开启函数预算（2,000,000）约 26.7 ms/op（5.90 MB/op，约 +3%）；非 Win7 真机数字，Win7 启动时间与 RSS 需在 VM 中补测并归档。
+- 结果（PASS/FAIL、构建 SHA256、命令输出）归档到本文件「已验证」节；不要用开发机结果代替 Win7 结论。
+
 ## 定时执行
 
 Win7 自带 `schtasks.exe`，不需要新版 Task Scheduler 模块。先手工确认上面的命令能跑通，再注册每日任务：
