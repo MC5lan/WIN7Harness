@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"win7harness/internal/commands"
+	"win7harness/internal/core"
 )
 
 type slashResult struct {
@@ -26,6 +27,7 @@ func (b *Backend) slashList() []map[string]interface{} {
 		{"/cost", "成本"}, {"/context", "上下文设置"}, {"/perm", "权限设置"},
 		{"/remote", "远程指挥台"}, {"/browser", "浏览器自动化"}, {"/theme", "主题"}, {"/compare", "并列比较"},
 		{"/export", "导出会话"}, {"/resume", "恢复中断任务"},
+		{"/memory", "管理跨会话长期记忆"}, {"/remember", "记住一条用户级长期记忆"},
 	}
 	out := make([]map[string]interface{}, 0, len(entries)+8)
 	for _, e := range entries {
@@ -43,6 +45,7 @@ const slashHelp = `可用命令：
 /help · /new · /settings · /model · /dir · /workspace
 /doctor · /selftest · /diagnostics · /update · /status · /usage · /cost
 /context · /perm · /remote · /browser · /theme · /compare · /export · /resume
+/memory（管理长期记忆） · /remember <内容>（记住用户级长期记忆）
 也可以直接输入 /自定义命令（来自 .harness/commands 或全局 commands 目录）。`
 
 // slash keeps the most-used local commands out of the model request and
@@ -90,6 +93,25 @@ func (b *Backend) slash(text string) slashResult {
 		return slashResult{Handled: true, Action: "settings:look"}
 	case "/compare":
 		return slashResult{Handled: true, Action: "settings:compare"}
+	case "/memory", "/memories":
+		return slashResult{Handled: true, Action: "settings:memory"}
+	case "/remember":
+		text := strings.TrimSpace(rest)
+		if text == "" {
+			return slashResult{Handled: true, Text: "用法：/remember <要长期记住的内容>"}
+		}
+		if n := len([]rune(text)); n > 400 {
+			return slashResult{Handled: true, Text: "单条记忆请控制在 400 字以内（当前 " + itoa(n) + " 字）"}
+		}
+		for _, e := range core.LoadUserMemory() {
+			if strings.TrimSpace(e.Text) == text {
+				return slashResult{Handled: true, Text: "用户级长期记忆里已有相同内容：" + text}
+			}
+		}
+		if _, err := core.AppendUserMemory("note", text); err != nil {
+			return slashResult{Handled: true, Text: "保存失败：" + err.Error()}
+		}
+		return slashResult{Handled: true, Text: "已写入用户级长期记忆（跨会话/跨工作区共享）：" + text}
 	case "/resume":
 		if b.eng == nil {
 			return slashResult{Handled: true, Text: "模型尚未配置，无法恢复任务。"}

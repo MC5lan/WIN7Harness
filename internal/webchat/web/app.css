@@ -2913,6 +2913,7 @@
   .usage-table tbody tr:nth-child(even) { background: var(--surface-page); }
   .usage-table tbody tr:last-child td { border-bottom: 0; }
   .usage-table td { font-variant-numeric: tabular-nums; }
+  .usage-table td.mem-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 520px; }
   .usage-table td .ico { vertical-align: -2px; margin-right: var(--sp-1); color: var(--text-tertiary); }
 
   .diag-pre {

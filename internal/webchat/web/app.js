@@ -126,7 +126,8 @@ const TOOL_SETTINGS={
   extensions:{title:'扩展与插件',content:'extensionsContent',sub:'技能、子代理、MCP 连接与插件；与图标轨共用同一页面',render:()=>renderExtensions()},
   usage:{title:'预算与单价',content:'budgetContent',sub:'花费上限、单价与子代理超时',save:true,render:()=>{ensureToolSection('budgetContent').innerHTML=settingsBudgetHTML()}},
   network:{title:'网络与通知',content:'networkContent',extra:['noticesContent'],sub:'代理、证书与通知',save:true,render:()=>{ensureToolSection('networkContent').innerHTML=settingsNetworkHTML();renderNotices()}},
-  diagnostics:{title:'诊断与关于',content:'diagnosticsContent',extra:['toolsContent'],sub:'离线自检、版本与配置文件',render:()=>{ensureToolSection('toolsContent').innerHTML=settingsToolsHTML();renderDiagnosticIntro()}}
+  diagnostics:{title:'诊断与关于',content:'diagnosticsContent',extra:['toolsContent'],sub:'离线自检、版本与配置文件',render:()=>{ensureToolSection('toolsContent').innerHTML=settingsToolsHTML();renderDiagnosticIntro()}},
+  memory:{title:'跨会话记忆',content:'memoryContent',sub:'用户级记忆（跨工作区共享）与当前项目记忆管理',render:()=>renderMemory()}
 };
 // 旧入口名 → 合并后的页面；openSettingsTab / showView 仍接受旧名字。
 const SETTINGS_ALIASES={auto:'perm',research:'knowledge',compare:'sessions',budget:'usage',notices:'network',tools:'diagnostics'};
@@ -3232,7 +3233,7 @@ async function renderExtensions(){
     const mcpInstall=`<div class="settings-card"><h2>安装 MCP <small>模板</small></h2><div class="sgrid"><div class="sfield"><label>模板</label><select id="mcpTpl" data-onchange="renderMCPParams()">${tplOpts}</select></div></div><div id="mcpParams"></div><div class="settings-actions mt10" ><button class="primary" data-onclick="installMCPForm()">安装</button><span class="help" id="mcpInstallMsg"></span></div></div>`;
     const onCnt=(x.skills||[]).filter(s=>s.enabled!==false).length;
     const skillN=(x.skills||[]).length,agentN=(x.agents||[]).length,mcpN=(x.mcp_config||[]).length,instN=(x.plugins||[]).length,devN=(x.devices||[]).length;
-    c.innerHTML=`<div class="seg-tabs" role="tablist" aria-label="扩展分区"><button type="button" class="seg-tab" role="tab" data-ext-tab="market" data-onclick="setExtSubTab('market')">插件市场</button><button type="button" class="seg-tab" role="tab" data-ext-tab="installed" data-onclick="setExtSubTab('installed')">已装插件<span class="seg-badge">${instN}</span></button><button type="button" class="seg-tab" role="tab" data-ext-tab="skills" data-onclick="setExtSubTab('skills')">技能与子代理<span class="seg-badge">${skillN+agentN}</span></button><button type="button" class="seg-tab" role="tab" data-ext-tab="mcp" data-onclick="setExtSubTab('mcp')">MCP 与设备<span class="seg-badge">${mcpN+devN}</span></button></div><div class="ext-panel" data-ext-panel="market"><div id="extMarketPanel"></div></div><div class="ext-panel" data-ext-panel="installed"><div class="settings-card"><h2>已安装插件 <small>本地 ZIP / MCP</small></h2><p class="help">${esc(x.plugin_warning||'插件以当前用户权限运行，不是沙箱。')}</p><div id="extInstalledPanel"></div><div class="sgrid mt10"><div class="sfield"><label>本地插件 ZIP</label><input id="pluginZipPath" placeholder="C:\\path\\plugin.zip"></div></div><div class="settings-actions"><button class="primary" data-onclick="pluginPreviewForm()">预览安装</button><span class="help" id="pluginMsg"></span></div><div id="pluginPreviewBox"></div></div></div><div class="ext-panel" data-ext-panel="skills"><div class="settings-card"><h2>技能 <small>${onCnt}/${skillN} 个已启用</small></h2><p class="help">点“开始”会新建会话并预填角色提示词；右侧可启用/禁用或复制技能。</p><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>范围</th><th>状态</th><th>说明</th><th>操作</th></tr></thead><tbody>${skills}</tbody></table></div></div><div class="settings-card"><h2>子代理 <small>${esc(x.agent_warn||'')}</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>模型</th><th>说明</th><th>工具</th><th>操作</th></tr></thead><tbody>${agents}</tbody></table></div><div class="settings-actions mt10"><button class="primary" data-onclick="openAgentModal()">新建子代理</button><span class="help">保存在 .harness/agents，随项目进版本库。</span></div></div></div><div class="ext-panel" data-ext-panel="mcp"><div class="settings-card"><h2>MCP 服务</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>目标</th><th>状态</th><th>错误</th><th>操作</th></tr></thead><tbody>${mcp}</tbody></table></div><div class="settings-actions mt10" ><button data-onclick="reloadMCPUI()">重连 MCP</button></div></div>${mcpInstall}<div class="settings-card"><h2>已配对设备 <small>${devN} 个</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>配对</th><th>最后使用</th><th>状态</th></tr></thead><tbody>${dev}</tbody></table></div><p class="help mt10" >记忆条目：${x.memory||0}</p></div></div>`;
+    c.innerHTML=`<div class="seg-tabs" role="tablist" aria-label="扩展分区"><button type="button" class="seg-tab" role="tab" data-ext-tab="market" data-onclick="setExtSubTab('market')">插件市场</button><button type="button" class="seg-tab" role="tab" data-ext-tab="installed" data-onclick="setExtSubTab('installed')">已装插件<span class="seg-badge">${instN}</span></button><button type="button" class="seg-tab" role="tab" data-ext-tab="skills" data-onclick="setExtSubTab('skills')">技能与子代理<span class="seg-badge">${skillN+agentN}</span></button><button type="button" class="seg-tab" role="tab" data-ext-tab="mcp" data-onclick="setExtSubTab('mcp')">MCP 与设备<span class="seg-badge">${mcpN+devN}</span></button></div><div class="ext-panel" data-ext-panel="market"><div id="extMarketPanel"></div></div><div class="ext-panel" data-ext-panel="installed"><div class="settings-card"><h2>已安装插件 <small>本地 ZIP / MCP</small></h2><p class="help">${esc(x.plugin_warning||'插件以当前用户权限运行，不是沙箱。')}</p><div id="extInstalledPanel"></div><div class="sgrid mt10"><div class="sfield"><label>本地插件 ZIP</label><input id="pluginZipPath" placeholder="C:\\path\\plugin.zip"></div></div><div class="settings-actions"><button class="primary" data-onclick="pluginPreviewForm()">预览安装</button><span class="help" id="pluginMsg"></span></div><div id="pluginPreviewBox"></div></div></div><div class="ext-panel" data-ext-panel="skills"><div class="settings-card"><h2>技能 <small>${onCnt}/${skillN} 个已启用</small></h2><p class="help">点“开始”会新建会话并预填角色提示词；右侧可启用/禁用或复制技能。</p><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>范围</th><th>状态</th><th>说明</th><th>操作</th></tr></thead><tbody>${skills}</tbody></table></div></div><div class="settings-card"><h2>子代理 <small>${esc(x.agent_warn||'')}</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>模型</th><th>说明</th><th>工具</th><th>操作</th></tr></thead><tbody>${agents}</tbody></table></div><div class="settings-actions mt10"><button class="primary" data-onclick="openAgentModal()">新建子代理</button><span class="help">保存在 .harness/agents，随项目进版本库。</span></div></div></div><div class="ext-panel" data-ext-panel="mcp"><div class="settings-card"><h2>MCP 服务</h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>目标</th><th>状态</th><th>错误</th><th>操作</th></tr></thead><tbody>${mcp}</tbody></table></div><div class="settings-actions mt10" ><button data-onclick="reloadMCPUI()">重连 MCP</button></div></div>${mcpInstall}<div class="settings-card"><h2>已配对设备 <small>${devN} 个</small></h2><div class="table-wrap"><table class="usage-table"><thead><tr><th>名称</th><th>配对</th><th>最后使用</th><th>状态</th></tr></thead><tbody>${dev}</tbody></table></div><p class="help mt10" >记忆条目：${x.memory||0}（其中用户级 ${x.user_memory||0} 条）</p></div></div>`;
     renderMCPParams();
     setMsgTo('extensionsMsg','');
     renderPluginSection(c,x);
@@ -3945,7 +3946,135 @@ function goBrowserAutomation(){setAutoSubTab('sched')}
 const toolSections={};
 function ensureToolSection(id){if(!toolSections[id]){toolSections[id]=document.createElement('div');toolSections[id].className='settings-content';toolSections[id].id=id;toolSections[id].dataset.section=id}return toolSections[id]}
 // 静态 id 优先（同一分区可能同时存在于主页或 Sheet 里），否则按需创建。
-function sectionTarget(id){return $(id)||ensureToolSection(id)}function updateSettingsActions(tool){
+function sectionTarget(id){return $(id)||ensureToolSection(id)}
+let memoryData=null, memoryEditing=null;
+function memoryRowHTML(scope,rows){
+  if(!rows||!rows.length)return `<tr><td colspan="4" class="txt-muted">暂无${scope==='user'?'用户级':'项目'}记忆。</td></tr>`;
+  return rows.map(e=>{
+    const id=esc(e.id||''), sc=scope==='user'?'user':'project';
+    return `<tr><td>${esc(e.at||'—')}</td><td>[${esc(e.tag||'note')}]</td><td class="mem-text">${esc(e.text||'')}</td><td><div class="srow"><button type="button" data-onclick="memoryEdit('${sc}','${id}')">编辑</button><button type="button" class="danger" data-onclick="memoryDelete('${sc}','${id}')">删除</button></div></td></tr>`;
+  }).join('');
+}
+function memoryPageHTML(){
+  const user=(memoryData&&memoryData.user)||[], project=(memoryData&&memoryData.project)||[];
+  let editing=memoryEditing, editEntry=null;
+  if(editing){
+    const list=editing.scope==='user'?user:project;
+    editEntry=list.find(x=>x.id===editing.id)||null;
+    if(!editEntry){memoryEditing=null;editing=null}
+  }
+  const scope=editing?editing.scope:'user';
+  const tag=editing&&editEntry?(editEntry.tag||'note'):'note';
+  const text=editing&&editEntry?(editEntry.text||''):'';
+  const projectPath=(memoryData&&memoryData.project_file)||'';
+  const userPath=(memoryData&&memoryData.user_file)||'';
+  return `
+    <div class="settings-card">
+      <h2>长期记忆 <small>用户级 ${user.length} 条 · 当前项目 ${project.length} 条</small></h2>
+      <p class="help">用户级记忆保存在本机数据目录，跨全部会话与工作区共享；项目记忆保存在当前工作区的 <code>.harness/memory.md</code>。模型通过 <code>memory_save(scope=user|project)</code> 写入、<code>memory_search</code> 检索；记忆属于模型笔记，可能过时，冲突时以代码和命令结果为准。请勿记录密钥、口令或访问令牌。</p>
+      <div class="sgrid">
+        <div class="sfield"><label>用户级记忆文件</label><div class="aboutline">${esc(userPath||'不可用')}</div></div>
+        <div class="sfield"><label>项目记忆文件</label><div class="aboutline">${esc(projectPath||'尚未设置工作区')}</div></div>
+      </div>
+    </div>
+    <div class="settings-card">
+      <h2>${editing?'编辑记忆':'添加记忆'} <small>单条 ≤ 400 字</small></h2>
+      <div class="sgrid">
+        <div class="sfield"><label for="memScope">作用域</label><select id="memScope" ${editing?'disabled':''}>${selOpts([['user','用户级（跨会话/跨工作区共享）'],['project','项目级（仅当前工作区）']],scope)}</select></div>
+        <div class="sfield"><label for="memTag">标签</label><input id="memTag" maxlength="24" placeholder="pref / build / env" value="${esc(tag)}"></div>
+      </div>
+      <div class="sfield mt10"><label for="memText">记忆内容</label><textarea id="memText" rows="3" maxlength="400" placeholder="一条可独立理解的事实或偏好，例如：回答先给结论，代码示例优先用中文注释">${esc(text)}</textarea></div>
+      <div class="settings-actions mt10">
+        <button type="button" class="primary" data-onclick="memorySubmit()">${editing?'保存修改':'添加记忆'}</button>
+        ${editing?'<button type="button" data-onclick="memoryCancelEdit()">取消编辑</button>':''}
+        <span class="help" id="memFormMsg"></span>
+      </div>
+    </div>
+    <div class="settings-card">
+      <h2>用户级记忆 <small>${user.length} 条 · 跨工作区共享</small></h2>
+      <div class="table-wrap"><table class="usage-table"><thead><tr><th>日期</th><th>标签</th><th>内容</th><th>操作</th></tr></thead><tbody>${memoryRowHTML('user',user)}</tbody></table></div>
+      <div class="settings-actions mt10">
+        <button type="button" data-onclick="renderMemory()">刷新</button>
+        <button type="button" class="danger" data-onclick="memoryClear('user')" ${user.length?'':'disabled'}>清空用户级记忆</button>
+      </div>
+    </div>
+    <div class="settings-card">
+      <h2>项目记忆 <small>${project.length} 条 · 当前工作区</small></h2>
+      ${projectPath?'':'<p class="help">尚未设置工作区，项目记忆暂不可用。</p>'}
+      <div class="table-wrap"><table class="usage-table"><thead><tr><th>日期</th><th>标签</th><th>内容</th><th>操作</th></tr></thead><tbody>${memoryRowHTML('project',project)}</tbody></table></div>
+      <div class="settings-actions mt10">
+        <button type="button" class="danger" data-onclick="memoryClear('project')" ${(project.length&&projectPath)?'':'disabled'}>清空项目记忆</button>
+      </div>
+    </div>`;
+}
+function renderMemoryContent(){
+  const c=sectionTarget('memoryContent');if(!c)return;
+  if(!memoryData){c.innerHTML='<div class="settings-card">正在读取长期记忆…</div>';return}
+  c.innerHTML=memoryPageHTML();
+}
+async function renderMemory(){
+  const c=sectionTarget('memoryContent');if(!c)return;
+  memoryEditing=null;
+  c.innerHTML='<div class="settings-card">正在读取长期记忆…</div>';
+  try{
+    memoryData=await window.memoryList()||{};
+    renderMemoryContent();
+  }catch(e){
+    c.innerHTML=stateBlock('error','长期记忆读取失败',e);
+  }
+}
+function memoryEdit(scope,id){
+  if(!memoryData)return;
+  const list=(scope==='user'?memoryData.user:memoryData.project)||[];
+  const entry=list.find(x=>x.id===id);if(!entry)return;
+  memoryEditing={scope:scope==='user'?'user':'project',id:id};
+  renderMemoryContent();
+  const el=$('memText');
+  if(el){try{el.focus();el.setSelectionRange(el.value.length,el.value.length)}catch(_){}}
+}
+function memoryCancelEdit(){memoryEditing=null;renderMemoryContent()}
+async function memorySubmit(){
+  const editing=memoryEditing;
+  const scope=editing?editing.scope:gv('memScope','user');
+  const tag=gv('memTag','').trim()||'note';
+  const text=gv('memText','').trim();
+  if(!text){if($('memFormMsg'))$('memFormMsg').textContent='请输入记忆内容';setMsg('请输入记忆内容','bad');return}
+  try{
+    const next=editing?await window.memoryUpdate(scope,editing.id,tag,text):await window.memoryAdd(scope,tag,text);
+    memoryData=next||memoryData;
+    memoryEditing=null;
+    renderMemoryContent();
+    setMsg(editing?'记忆已更新':'记忆已添加','ok');
+  }catch(e){
+    const msg=$('memFormMsg');if(msg)msg.textContent=String(e||'保存失败');
+    setMsg('保存失败：'+e,'bad');
+  }
+}
+async function memoryDelete(scope,id){
+  const label=scope==='user'?'用户级':'项目级';
+  const ok=await openConfirmModal('删除记忆','确定删除这条'+label+'记忆吗？','删除');
+  if(!ok)return;
+  try{
+    const next=await window.memoryDelete(scope,id);
+    memoryData=next||memoryData;
+    if(memoryEditing&&memoryEditing.id===id&&memoryEditing.scope===scope)memoryEditing=null;
+    renderMemoryContent();
+    setMsg('已删除记忆','ok');
+  }catch(e){setMsg('删除失败：'+e,'bad')}
+}
+async function memoryClear(scope){
+  const label=scope==='user'?'用户级':'当前项目';
+  const ok=await openConfirmModal('清空记忆','确定清空全部'+label+'记忆吗？该操作不可撤销。','清空');
+  if(!ok)return;
+  try{
+    const next=await window.memoryClear(scope);
+    memoryData=next||memoryData;
+    memoryEditing=null;
+    renderMemoryContent();
+    setMsg('已清空'+label+'记忆','ok');
+  }catch(e){setMsg('清空失败：'+e,'bad')}
+}
+function updateSettingsActions(tool){
   const open=$('settingsOpen');
   if(open){const can=settingsTab==='workspace'||settingsTab==='extensions';open.hidden=!can;if(can){open.textContent=settingsTab==='extensions'?'打开配置':'打开目录';open.onclick=()=>openKnown(settingsTab==='extensions'?'config':'workdir')}}
   const title=tool?tool.title:(SETTINGS_TITLES[settingsTab]||'设置');

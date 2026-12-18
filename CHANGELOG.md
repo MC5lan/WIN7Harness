@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+### 跨会话记忆
+
+- **用户级长期记忆**：新增本机数据目录 `user-memory.md`，跨全部会话与工作区共享；项目记忆保持 `.harness/memory.md`。`memory_save` 支持 `scope=project`（默认）/`user`，`memory_search` / `memory_list` 支持 `scope=all`（默认）/`project`/`user`；系统提示同时注入用户级与项目级摘要，即使暂无记忆也会提示用法。
+- **可视化管理**：设置中心新增「跨会话记忆」页，可按作用域查看、添加、编辑、删除、清空条目并显示文件位置；新增 `/remember <内容>` 与 `/memory` 斜杠命令；扩展页记忆计数改为包含用户级条目。
+- **安全与治理**：写入/编辑拒绝常见密钥、口令、令牌形态，单条 ≤ 400 字，每个作用域最多保留 500 条（超出裁剪最旧）；编辑/删除/清空使用原子重写并保留文件注释；用户级文件权限 0600，忘记/过期 ID 返回刷新提示。文档补充隐私与明文边界说明。
+
 ### 模型协议
 
 - **多协议模型接入**：`core.Provider` 新增 `protocol` 字段；客户端支持 OpenAI Chat Completions（默认，兼容旧配置与现有端点）、OpenAI Responses API、Anthropic Messages（Claude）与 Google Gemini generateContent/streamGenerateContent；统一流式、工具调用、思考、提示缓存与 token 用量归一。

@@ -192,10 +192,12 @@ func (b *Backend) extensions() map[string]interface{} {
 			"last": d.LastSeen.Format("01-02 15:04"), "expired": d.Expired(now),
 		})
 	}
+	userMem := len(core.LoadUserMemory())
 	return map[string]interface{}{
 		"skills": skillItems, "agents": agentItems, "agent_warn": agentWarn,
 		"mcp_status": mcpStatus, "mcp_config": configured, "devices": deviceItems,
-		"memory":          len(core.LoadMemory(b.workDir)),
+		"memory":          len(core.LoadMemory(b.workDir)) + userMem,
+		"user_memory":     userMem,
 		"plugins":         b.pluginView()["installed"],
 		"plugin_warning":  plugin.SandboxWarning,
 		"plugin_market":   b.pluginMarketCached(),
