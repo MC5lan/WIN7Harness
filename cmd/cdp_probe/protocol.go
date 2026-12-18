@@ -45,6 +45,9 @@ type protocolDomain struct {
 			Name string `json:"name"`
 		} `json:"parameters"`
 	} `json:"commands"`
+	Events []struct {
+		Name string `json:"name"`
+	} `json:"events"`
 }
 
 // fetchProtocol 读取 /json/protocol 的静态声明。
@@ -97,12 +100,21 @@ func buildDomains(proto *protocolDescription) []Domain {
 				Evidence:  "协议声明存在（未探测）",
 			})
 		}
+		events := make([]Method, 0, len(d.Events))
+		for _, ev := range d.Events {
+			events = append(events, Method{
+				Name:      d.Domain + "." + ev.Name,
+				Supported: statusDeclared,
+				Evidence:  "协议声明存在（事件，未触发）",
+			})
+		}
 		domains = append(domains, Domain{
 			Name:      d.Domain,
 			Total:     len(methods),
 			Supported: 0,
 			Status:    domainStatus(methods),
 			Methods:   methods,
+			Events:    events,
 		})
 	}
 	sort.SliceStable(domains, func(i, j int) bool { return domains[i].Name < domains[j].Name })
@@ -149,9 +161,16 @@ var keyCapabilities = []keyCapability{
 	{"Page.createIsolatedWorld", "Page.createIsolatedWorld", "每 frame 注入引擎"},
 	{"DOM.getDocument", "DOM.getDocument(pierce:true)", "closed shadow root 遍历"},
 	{"DOM.performSearch", "DOM.performSearch", "shadow/canvas 节点检索"},
-	{"Page.printToPDF", "Page.printToPDF", "M3 PDF"},
+	{"Page.setInterceptFileChooserDialog", "Page.setInterceptFileChooserDialog", "M3 上传文件选择器拦截"},
+	{"DOM.setFileInputFiles", "DOM.setFileInputFiles", "M3 上传设置文件"},
+	{"Page.fileChooserOpened", "Page.fileChooserOpened(event)", "M3 上传文件选择器事件"},
 	{"Browser.setDownloadBehavior", "Browser.setDownloadBehavior", "M3 下载目录"},
 	{"Page.setDownloadBehavior", "Page.setDownloadBehavior", "M3 下载目录（旧 API）"},
+	{"Browser.downloadWillBegin", "Browser.downloadWillBegin(event)", "M3 下载开始事件"},
+	{"Browser.downloadProgress", "Browser.downloadProgress(event)", "M3 下载进度事件"},
+	{"Page.printToPDF", "Page.printToPDF", "M3 PDF"},
+	{"Page.getLayoutMetrics", "Page.getLayoutMetrics", "M3 截图布局尺寸"},
+	{"Page.captureScreenshot", "Page.captureScreenshot", "M3 截图（全页/clip/格式）"},
 	{"Fetch.enable", "Fetch.enable", "M4 路由/拦截"},
 	{"Network.getAllCookies", "Network.getAllCookies", "M5 storageState"},
 	{"Page.startScreencast", "Page.startScreencast", "M6 录屏"},

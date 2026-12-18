@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -187,6 +189,8 @@ func (p *prober) baseline() {
 		p.mark("Target.setAutoAttach", statusNotProbed, "createTarget 失败，未继续")
 		for _, m := range []string{
 			"Page.createIsolatedWorld", "DOM.getDocument", "DOM.performSearch", "Page.printToPDF",
+			"Page.setInterceptFileChooserDialog", "DOM.setFileInputFiles",
+			"Page.getLayoutMetrics", "Page.captureScreenshot",
 			"Browser.setDownloadBehavior", "Page.setDownloadBehavior", "Fetch.enable",
 			"Network.getAllCookies", "Page.startScreencast",
 			"Runtime.evaluate", "Input.dispatchKeyEvent", "Emulation.setDeviceMetricsOverride",
@@ -248,15 +252,31 @@ func (p *prober) baseline() {
 	})
 
 	p.step("Browser.setDownloadBehavior", func(ctx context.Context) (string, error) {
-		err := p.conn.Call(ctx, "Browser.setDownloadBehavior", map[string]interface{}{
+		dir, dirErr := os.MkdirTemp("", "w7h-cdp-probe-download-*")
+		if dirErr != nil {
+			p.mark("Browser.setDownloadBehavior", statusDeclaredOnly, "创建临时下载目录失败: "+dirErr.Error())
+			return "", dirErr
+		}
+		defer os.RemoveAll(dir)
+		callErr := p.conn.Call(ctx, "Browser.setDownloadBehavior", map[string]interface{}{
+			"behavior":      "allowAndName",
+			"downloadPath":  dir,
+			"eventsEnabled": true,
+		}, nil)
+		restoreErr := p.conn.Call(ctx, "Browser.setDownloadBehavior", map[string]interface{}{
 			"behavior":      "default",
 			"eventsEnabled": false,
 		}, nil)
-		if err != nil {
-			p.mark("Browser.setDownloadBehavior", statusDeclaredOnly, err.Error())
-			return "", err
+		if callErr != nil {
+			p.mark("Browser.setDownloadBehavior", statusDeclaredOnly, "allowAndName/eventsEnabled=true 失败: "+callErr.Error())
+			return "", callErr
 		}
-		detail := "behavior=default 被接受"
+		if restoreErr != nil {
+			detail := "allowAndName + 临时 downloadPath + eventsEnabled=true 被接受；恢复 default 失败: " + restoreErr.Error()
+			p.mark("Browser.setDownloadBehavior", statusPartial, detail)
+			return "", restoreErr
+		}
+		detail := "allowAndName + 临时 downloadPath + eventsEnabled=true 被接受；随后恢复 default/eventsEnabled=false"
 		p.mark("Browser.setDownloadBehavior", statusSupported, detail)
 		return detail, nil
 	})
@@ -371,12 +391,27 @@ func (p *prober) baseline() {
 	})
 
 	p.stepPage("Page.setDownloadBehavior", "Page.setDownloadBehavior", func(ctx context.Context) (string, error) {
-		err := ps.Call(ctx, "Page.setDownloadBehavior", map[string]interface{}{"behavior": "default"}, nil)
-		if err != nil {
-			p.mark("Page.setDownloadBehavior", statusDeclaredOnly, err.Error())
-			return "", err
+		dir, dirErr := os.MkdirTemp("", "w7h-cdp-probe-page-download-*")
+		if dirErr != nil {
+			p.mark("Page.setDownloadBehavior", statusDeclaredOnly, "创建临时下载目录失败: "+dirErr.Error())
+			return "", dirErr
 		}
-		detail := "behavior=default 被接受（deprecated API）"
+		defer os.RemoveAll(dir)
+		callErr := ps.Call(ctx, "Page.setDownloadBehavior", map[string]interface{}{
+			"behavior":     "allow",
+			"downloadPath": dir,
+		}, nil)
+		restoreErr := ps.Call(ctx, "Page.setDownloadBehavior", map[string]interface{}{"behavior": "default"}, nil)
+		if callErr != nil {
+			p.mark("Page.setDownloadBehavior", statusDeclaredOnly, "behavior=allow 失败: "+callErr.Error())
+			return "", callErr
+		}
+		if restoreErr != nil {
+			detail := "behavior=allow + 临时 downloadPath 被接受；恢复 default 失败: " + restoreErr.Error()
+			p.mark("Page.setDownloadBehavior", statusPartial, detail)
+			return "", restoreErr
+		}
+		detail := "behavior=allow + 临时 downloadPath 被接受；随后恢复 default（deprecated API）"
 		p.mark("Page.setDownloadBehavior", statusSupported, detail)
 		return detail, nil
 	})
@@ -512,7 +547,179 @@ func (p *prober) baseline() {
 		return detail, nil
 	})
 
+	p.probeM3Upload(ps)
+	p.probeM3Screenshot(ps)
+
 	_ = p.conn.Call(p.ctx, "Target.closeTarget", map[string]interface{}{"targetId": pageTargetID}, nil)
+}
+
+// probeM3Upload 验证 M3 上传所需方法：文件选择器拦截开关与 DOM.setFileInputFiles。
+// 只操作探测用的 about:blank 临时页与临时文件，不触发页面导航或文件选择器事件。
+func (p *prober) probeM3Upload(ps *pageSession) {
+	p.stepPage("Page.setInterceptFileChooserDialog", "Page.setInterceptFileChooserDialog", func(ctx context.Context) (string, error) {
+		if err := ps.Call(ctx, "Page.setInterceptFileChooserDialog", map[string]interface{}{"enabled": true}, nil); err != nil {
+			p.mark("Page.setInterceptFileChooserDialog", statusDeclaredOnly, err.Error())
+			return "", err
+		}
+		if err := ps.Call(ctx, "Page.setInterceptFileChooserDialog", map[string]interface{}{"enabled": false}, nil); err != nil {
+			detail := "enabled=true 被接受；恢复 enabled=false 失败: " + err.Error()
+			p.mark("Page.setInterceptFileChooserDialog", statusPartial, detail)
+			return "", err
+		}
+		detail := "enabled=true 被接受；随后恢复 enabled=false"
+		p.mark("Page.setInterceptFileChooserDialog", statusSupported, detail)
+		return detail, nil
+	})
+
+	p.stepPage("DOM.setFileInputFiles", "DOM.setFileInputFiles", func(ctx context.Context) (string, error) {
+		tmp, tmpErr := os.CreateTemp("", "w7h-cdp-probe-upload-*.txt")
+		if tmpErr != nil {
+			p.mark("DOM.setFileInputFiles", statusDeclaredOnly, "创建临时上传文件失败: "+tmpErr.Error())
+			return "", tmpErr
+		}
+		tmpPath := tmp.Name()
+		defer os.Remove(tmpPath)
+		if _, err := tmp.WriteString("cdp-probe"); err != nil {
+			_ = tmp.Close()
+			p.mark("DOM.setFileInputFiles", statusDeclaredOnly, "写入临时上传文件失败: "+err.Error())
+			return "", err
+		}
+		if err := tmp.Close(); err != nil {
+			p.mark("DOM.setFileInputFiles", statusDeclaredOnly, "关闭临时上传文件失败: "+err.Error())
+			return "", err
+		}
+
+		var created struct {
+			Result struct {
+				ObjectID string          `json:"objectId"`
+				Value    json.RawMessage `json:"value"`
+			} `json:"result"`
+			ExceptionDetails *json.RawMessage `json:"exceptionDetails"`
+		}
+		createExpr := `(()=>{const i=document.createElement('input');i.type='file';i.id='__w7h_cdp_probe_file';i.multiple=true;(document.body||document.documentElement).appendChild(i);return i;})()`
+		if err := ps.Call(ctx, "Runtime.evaluate", map[string]interface{}{
+			"expression": createExpr, "returnByValue": false,
+		}, &created); err != nil {
+			p.mark("DOM.setFileInputFiles", statusDeclaredOnly, "创建临时文件 input 失败: "+err.Error())
+			return "", err
+		}
+		objectID := created.Result.ObjectID
+		if objectID == "" || created.ExceptionDetails != nil {
+			err := fmt.Errorf("Runtime.evaluate 未返回临时文件 input 的 objectId")
+			p.mark("DOM.setFileInputFiles", statusDeclaredOnly, err.Error())
+			return "", err
+		}
+		defer func() {
+			cleanupCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			_ = ps.Call(cleanupCtx, "Runtime.evaluate", map[string]interface{}{
+				"expression":    `(()=>{const e=document.getElementById('__w7h_cdp_probe_file');if(e)e.remove();})()`,
+				"returnByValue": true,
+			}, nil)
+			_ = ps.Call(cleanupCtx, "Runtime.releaseObject", map[string]interface{}{"objectId": objectID}, nil)
+		}()
+
+		if err := ps.Call(ctx, "DOM.setFileInputFiles", map[string]interface{}{
+			"files":    []string{tmpPath},
+			"objectId": objectID,
+		}, nil); err != nil {
+			p.mark("DOM.setFileInputFiles", statusDeclaredOnly, err.Error())
+			return "", err
+		}
+		var countRes struct {
+			Result struct {
+				Value json.RawMessage `json:"value"`
+			} `json:"result"`
+		}
+		if err := ps.Call(ctx, "Runtime.evaluate", map[string]interface{}{
+			"expression":    "document.getElementById('__w7h_cdp_probe_file').files.length",
+			"returnByValue": true,
+		}, &countRes); err != nil {
+			p.mark("DOM.setFileInputFiles", statusPartial, "files.length 回读失败: "+err.Error())
+			return "", err
+		}
+		var count int
+		_ = json.Unmarshal(countRes.Result.Value, &count)
+		if count != 1 {
+			err := fmt.Errorf("DOM.setFileInputFiles 后 files.length=%d，期望 1", count)
+			p.mark("DOM.setFileInputFiles", statusPartial, err.Error())
+			return "", err
+		}
+		detail := "临时文件通过 objectId 写入成功，input.files.length=1；随后移除 input 并释放 objectId"
+		p.mark("DOM.setFileInputFiles", statusSupported, detail)
+		return detail, nil
+	})
+}
+
+// probeM3Screenshot 验证 M3 截图所需的布局指标、当前视口截图与 clip/captureBeyondViewport 参数。
+func (p *prober) probeM3Screenshot(ps *pageSession) {
+	p.stepPage("Page.getLayoutMetrics", "Page.getLayoutMetrics", func(ctx context.Context) (string, error) {
+		var res struct {
+			CSSContentSize struct {
+				Width  float64 `json:"width"`
+				Height float64 `json:"height"`
+			} `json:"cssContentSize"`
+			ContentSize struct {
+				Width  float64 `json:"width"`
+				Height float64 `json:"height"`
+			} `json:"contentSize"`
+		}
+		err := ps.Call(ctx, "Page.getLayoutMetrics", nil, &res)
+		if err != nil {
+			p.mark("Page.getLayoutMetrics", statusDeclaredOnly, err.Error())
+			return "", err
+		}
+		w, h := res.CSSContentSize.Width, res.CSSContentSize.Height
+		if w <= 0 || h <= 0 {
+			w, h = res.ContentSize.Width, res.ContentSize.Height
+		}
+		if w <= 0 || h <= 0 {
+			err := fmt.Errorf("Page.getLayoutMetrics 未返回正的内容尺寸")
+			p.mark("Page.getLayoutMetrics", statusPartial, err.Error())
+			return "", err
+		}
+		detail := fmt.Sprintf("contentSize=%.1fx%.1f（cssContentSize 优先，回退 contentSize）", w, h)
+		p.mark("Page.getLayoutMetrics", statusSupported, detail)
+		return detail, nil
+	})
+
+	p.stepPage("Page.captureScreenshot", "Page.captureScreenshot", func(ctx context.Context) (string, error) {
+		var res struct {
+			Data string `json:"data"`
+		}
+		err := ps.Call(ctx, "Page.captureScreenshot", map[string]interface{}{
+			"format": "png", "captureBeyondViewport": false,
+		}, &res)
+		if err != nil {
+			p.mark("Page.captureScreenshot", statusDeclaredOnly, err.Error())
+			return "", err
+		}
+		pngData, decodeErr := base64.StdEncoding.DecodeString(res.Data)
+		if decodeErr != nil || len(pngData) < 8 || pngData[0] != 0x89 || string(pngData[1:4]) != "PNG" {
+			if decodeErr == nil {
+				decodeErr = fmt.Errorf("返回数据不是 PNG")
+			}
+			p.mark("Page.captureScreenshot", statusDeclaredOnly, "PNG 解码失败: "+decodeErr.Error())
+			return "", decodeErr
+		}
+
+		var clipRes struct {
+			Data string `json:"data"`
+		}
+		clipErr := ps.Call(ctx, "Page.captureScreenshot", map[string]interface{}{
+			"format":                "png",
+			"captureBeyondViewport": true,
+			"clip":                  map[string]interface{}{"x": 0, "y": 0, "width": 16, "height": 16, "scale": 1},
+		}, &clipRes)
+		if clipErr != nil {
+			detail := fmt.Sprintf("viewport PNG %d 字节可用；clip+captureBeyondViewport=true 失败: %v", len(pngData), clipErr)
+			p.mark("Page.captureScreenshot", statusPartial, detail)
+			return "", clipErr
+		}
+		detail := fmt.Sprintf("viewport PNG %d 字节；clip 16x16 + captureBeyondViewport=true 返回 %d 字节", len(pngData), len(clipRes.Data))
+		p.mark("Page.captureScreenshot", statusSupported, detail)
+		return detail, nil
+	})
 }
 
 // frameID 取主 frame 的 id（Page.getFrameTree）。

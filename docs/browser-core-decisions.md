@@ -302,3 +302,24 @@ M6 实测帧率与磁盘占用（1080p、60s）。
 - 12 个 M4 关键 CDP 方法在 Chromium 109 的实测结论（SPEC-049 回填后本 ADR 转 Accepted 并追加证据）。
 - 只读下离线/限速与 SW bypass 的归属按保守 deny 设计，SPEC-049 定稿（m4-plan §10-1）。
 
+---
+
+## M3 实测补充证据（2026-12-17，Chromium 109）
+
+> 不修改既有 ADR 原文，仅追加 M3 实现与实测依据。
+
+- **实测条件**：Windows amd64 开发机、Go 1.20.14、本机 `third_party/chromium109/runtime/1070054/x64/chrome.exe`（`HeadlessChrome/109.0.5414.0`）；浏览器测试在非沙箱宿主环境运行（`WIN7H_CHROMIUM109_DIR=third_party\chromium109\runtime\1070054\x64`、`W7H_REQUIRE_BROWSER=1`）。真实 E2E 使用本地 loopback fixture，无外网依赖。Win7 SP1 真机尚未验证，结论不覆盖 Win7 release gate。
+- **cdp_probe 实测（`-probe=all -url http://127.0.0.1:18080/oopif.html`，Chrome 以 `--site-per-process` 启动）**：生成矩阵 `probes_ok=35/36`（唯一失败为预期内的 `Target.setAutoAttach(flatten=false)@browser` — 109 仅接受 `flatten=true`）。关键 M3 方法：
+  - `Page.setInterceptFileChooserDialog` = `supported`（`enabled=true` 后恢复 `false`）；`DOM.setFileInputFiles` = `supported`（用临时文件与 objectId 写入后 `input.files.length=1`，随后清理 input/objectId）。
+  - `Browser.setDownloadBehavior` = `supported`（`allowAndName` + 临时 `downloadPath` + `eventsEnabled=true`，随后恢复 `default/false`）；`Page.setDownloadBehavior` = `supported`（deprecated API，`allow` + 临时目录后被接受并恢复 `default`）。
+  - `Page.printToPDF` = `supported`（默认参数与 `transferMode=ReturnAsStream` 均可用）；`Page.getLayoutMetrics` = `supported`（`cssContentSize` 优先并回退 `contentSize`）；`Page.captureScreenshot` = `supported`（当前视口 PNG 返回真实 PNG 头；`clip 16x16 + captureBeyondViewport=true` 被接受）。
+  - 事件 `Page.fileChooserOpened`、`Browser.downloadWillBegin`、`Browser.downloadProgress` 在 `/json/protocol` 声明存在，矩阵标记为 `declared` 并明确“事件，未触发”，不把声明写成实测支持。完整方法与事件证据见 `docs/cdp-capability-matrix.json/.md`。
+- **选择依据与实测结果**：
+  - **下载策略**：优先 `Browser.setDownloadBehavior(allowAndName, eventsEnabled=true)`，失败才回退 deprecated `Page.setDownloadBehavior(allow)`；这是让多 Page/Context 归属、进度事件与防同名覆盖在同一上下文可用的最小路径。`TestM3E2EDownload` 在真实 Chromium 109 观察到 `willBegin + 多次 progress + completed`，独立读取 4MiB/1MiB 文件比对大小与 SHA256，并验证同 Context 其他 Page 与同名第二次下载不覆盖；`TestM3E2ERegression` 验证 512KiB 流式下载与 `Page.Downloads()` 记录可读。
+  - **PDF 策略**：`Page.printToPDF` 使用 `transferMode=ReturnAsStream`，以 64KiB `IO.read` 分块和独立 5 秒上下文的 `IO.close` 读取/关闭；目标同目录临时文件校验 `%PDF-` 头、字节数与 SHA256 后无覆盖发布。`TestM3E2EPDF` 实测 A4 4 页、`pageRanges=2-3` 2 页、Letter 纸张盒、页眉页脚/背景开关与白名单/目录联接/只读拒绝；`TestM3E2ERegression` 实测单页 `%PDF-` 与产物一致。
+  - **截图策略**：`FullPage` 用 `Page.getLayoutMetrics` 的 CSS 内容尺寸向上取整并传 `captureBeyondViewport=true` 与 clip；`Clip` 按页面文档坐标（CSS 像素）直接传 clip + `captureBeyondViewport=true`（由 `getBoundingClientRect()` 构造时需加上 `window.scrollX/scrollY`）；默认当前视口保持 `captureBeyondViewport=false` 且无 clip，保证 SPEC-027 失败截图路径不回退。顶层 `Scale` 仅用于全页缩放（0/1 默认 1），非全页且未设置 `Clip` 时传其他值返回 `invalid_screenshot`；`Clip.Scale` 0 默认 1 且忽略顶层 `Scale`。实测 Chromium 109（DPR=1/2）中 clip 输出像素 = CSS 尺寸 × DPR × scale（如 120×80、DPR2、scale1 → 240×160；scale2 → 480×320），因此 `TestM3E2EScreenshot` 断言全页 `scrollWidth/scrollHeight × DPR`、元素边界 × DPR × scale，并采样底部标记像素确认完整滚动内容；另在 scrollY=100 时以 `getBoundingClientRect()+scrollX/scrollY` 构造页面坐标 clip，验证滚动后仍截到目标元素；fake 协议测试断言 `Page.captureScreenshot` 的 clip/captureBeyondViewport/quality/scale 参数与非法视口 Scale 拒绝，`Page.getLayoutMetrics` 失败文案指向实际 method。
+  - **上传与安全策略**：`Upload` 使用 `Page.setInterceptFileChooserDialog` + `Page.fileChooserOpened` + 目标 session 的 `DOM.setFileInputFiles`，对所有来源先做白名单、只读、大小/类型/扩展名与二次解析校验；`TestM3E2EUpload` 12 个子场景在真实 Chromium 109 通过（含隐藏 input、多文件、非 multiple 拒绝无部分赋值、frame/shadow/OOPIF、junction 逃逸与只读拒绝），`TestM3E2ERegression` 另外验证上传内容回读与审计。
+  - **能力边界**：M3 增强能力分别由 `CapabilityFileUpload`、`CapabilityPDF`、`CapabilityScreenshot` 声明，且 `CapabilitiesM3` 仅由 `chromium109` 装配；WebView2/未声明引擎返回 `unsupported_capability`，默认失败截图无需新能力位。`CapabilityScreenshot` 针对 FullPage/Clip/非 1 scale 等增强选项 fail closed，不关闭旧视口 PNG/JPEG 路径。
+  - **产物与保留口径**：下载、PDF、截图统一复用 SPEC-042 的 `ArtifactRecord`（绝对路径、实际字节数、SHA256）、路径白名单、只读守卫和固定字段审计；用户产物与失败产物根分离，`TestUserArtifactsSurviveFailureArtifactRetention`、`TestPDFUserFileSurvivesFailureArtifactsRetention`、`TestScreenshotSaveArtifactAuditPolicyAndRetention`、`TestM3E2ERegression` 均在失败产物清理后验证用户产物仍存在。上传快照不复制来源文件内容。
+  - **自检与回归**：新增 ST80（全页截图落盘 + 单页 PDF）与 ST81（文件上传回读 + 128KiB 流式下载校验），在有 Chromium 109 时执行通过，无运行时按既有 skip 判定返回原因；总自检用例数 81。
+- **未覆盖/限制**：本次未在 Win7 SP1 x64/x86 真机执行或归档（仍由 SPEC-019 release gate 用户侧执行）；未新增 M5 设备仿真、M6 图像差异/录屏、M7 模型工具；本地 `TestM3E2EPDF/.../symlink` 子用例因账户无创建符号链接权限 skip（junction 与白名单外目录逃逸已验证）。

@@ -50,10 +50,12 @@ const (
 	CapabilityFileUpload
 	// CapabilityPDF：按参数打印 PDF 并通过 CDP 流落盘（M3）。
 	CapabilityPDF
+	// CapabilityScreenshot：全页、元素 clip 与缩放截图（M3 增强；默认视口截图不受此位限制）。
+	CapabilityScreenshot
 	// CapabilitiesM2 是 M2 可选能力对应的引擎能力集。
 	CapabilitiesM2 = CapabilityContextIsolation | CapabilityOOPIF | CapabilityClosedShadow
 	// CapabilitiesM3 是 M3 已声明可选能力集。
-	CapabilitiesM3 = CapabilityFileUpload | CapabilityPDF
+	CapabilitiesM3 = CapabilityFileUpload | CapabilityPDF | CapabilityScreenshot
 )
 
 // Has 报告当前位集是否包含 want 中的全部能力。
