@@ -25,8 +25,8 @@ var (
 // 企业内网常出现“聊天能连、go mod download 连不上”或
 // “浏览器能开、git 报 unknown authority”。这里把两者补齐。
 //
-// NTLM/Kerberos 代理认证不在环境变量能力范围内；需要网管提供 Basic 代理
-// 或 VPN/本机网关。纯 PAC 解析已支持。
+// NTLM/Kerberos 代理认证由 netbridge 本机转发桥完成（代理环境变量指向桥，
+// 桥用当前 Windows 用户凭据与上游握手）；纯 PAC 解析已支持。
 func childNetEnv() []string {
 	caOnce.Do(func() {
 		caPath = filepath.Join(core.LocalDataDir(), "ca-bundle.pem")

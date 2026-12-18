@@ -331,7 +331,7 @@ type APIError struct {
 
 func (e *APIError) Error() string {
 	if e.Status == 407 {
-		msg := "代理要求认证（NTLM/Kerberos 集成认证暂不支持；请改用 Basic 代理、VPN/透明网关，或等待 SSPI 本机转发桥）"
+		msg := "代理要求认证（NTLM/Kerberos 集成认证由本机 SSPI 转发桥自动处理；若仍失败，请检查系统代理/代理模式配置或桥是否启动，也可改用 Basic 代理、VPN/透明网关）"
 		if e.Message != "" {
 			msg += "：" + e.Message
 		}
