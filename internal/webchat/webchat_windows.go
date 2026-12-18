@@ -177,6 +177,7 @@ func Run(cfg *core.Config, opt Options) int {
 			w.Dispatch(func() { w.Eval(testProbeJS) })
 		})
 	}
+	installNavigationGuard(w, b.openExternalURL)
 	w.SetHtml(renderIndexHTML())
 	b.initEngine()
 	// 更新替换脚本会等待这个标记；延迟到窗口/页面/引擎都初始化后再写。
