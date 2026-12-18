@@ -52,8 +52,33 @@ func e2eManager(t *testing.T) *Manager {
 	t.Helper()
 	// 默认产物目录来自 LocalDataDir；测试改到临时 home，避免把失败证据写进用户目录。
 	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
-	m := &Manager{stopIdle: make(chan struct{}), profileDirOverride: t.TempDir()}
-	t.Cleanup(m.CloseAll)
+	profileDir := t.TempDir()
+	m := &Manager{stopIdle: make(chan struct{}), profileDirOverride: profileDir}
+	t.Cleanup(func() {
+		m.CloseAll()
+		if t.Failed() {
+			for _, line := range core.RecentLogs() {
+				if strings.Contains(line, "action_deadline") {
+					t.Log(line)
+				}
+			}
+		}
+		// Chromium 的子进程可能比主进程晚几百毫秒退出，t.TempDir 的清理
+		// 会因 Cookies/chrome_debug.log 仍被占用而失败。这里先带重试删掉：
+		// 目录删掉后必须再保持一小段时间，否则残留进程会立刻把文件写回来。
+		deadline := time.Now().Add(60 * time.Second)
+		for time.Now().Before(deadline) {
+			if err := os.RemoveAll(profileDir); err == nil {
+				// 进程退出可能要十几秒（满载时），必须确认目录持续不存在，
+				// 否则残留进程会在我们返回后把文件写回来。
+				time.Sleep(time.Second)
+				if _, err := os.Stat(profileDir); os.IsNotExist(err) {
+					return
+				}
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+	})
 	return m
 }
 
