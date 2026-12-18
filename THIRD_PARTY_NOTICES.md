@@ -10,12 +10,14 @@ Go module cache（`$(go env GOMODCACHE)`）中查看。
 |---|---|---|
 | `github.com/alexbrainman/sspi` | v0.0.0-20250919150558-7d374ff0d59e | BSD-3-Clause |
 | `github.com/jchv/go-webview2` | v0.0.0-20260205173254-56598839c808（本地 fork） | MIT |
+| `github.com/richardlehane/mscfb` | v1.0.4 | Apache-2.0 |
 | `github.com/tetratelabs/wazero` | v1.7.3 | Apache-2.0 |
-| `github.com/xuri/excelize/v2` | v2.8.0 | BSD-3-Clause |
+| `github.com/xuri/excelize/v2` | v2.9.0 | BSD-3-Clause |
 | `go.etcd.io/bbolt` | v1.3.8 | MIT |
-| `golang.org/x/image` | v0.13.0 | BSD-3-Clause |
-| `golang.org/x/net` | v0.17.0 | BSD-3-Clause |
-| `golang.org/x/text` | v0.13.0 | BSD-3-Clause |
+| `golang.org/x/image` | v0.18.0 | BSD-3-Clause |
+| `golang.org/x/net` | v0.35.0 | BSD-3-Clause |
+| `golang.org/x/sys` | v0.30.0 | BSD-3-Clause |
+| `golang.org/x/text` | v0.22.0 | BSD-3-Clause |
 
 间接依赖（Windows 加载器、测试断言、`x/sys` 等）见 `go.mod` 的 `require` 块；
 均为 MIT / BSD 等宽松许可。发布时请保留本文件和上游版权声明。
