@@ -321,7 +321,7 @@ my-plugin.zip
 
 ## 9. 索引 index.json
 
-> 索引读取/缓存/验签（SPEC-007）、市场浏览/安装（SPEC-008）与升级/回滚（SPEC-011）均已实现。官方静态索引已上线到 `registry/`；官方 registry 运营后台/自助上传仍未建设，当前只有示例插件。
+> 索引读取/缓存/验签（SPEC-007）、市场浏览/安装（SPEC-008）与升级/回滚（SPEC-011）均已实现。官方静态索引已上线到 `registry/`；官方 registry 托管服务/审核后台已由 SPEC-030 落地（`cmd/registryserve`），市场已发布 `csv-tools`、`hash-verify`、`image-tools`、`json-tools`、`log-analyzer`、`pdf-tools`、`text-encode` 7 个插件（`example-echo` 已 yank，仅作链路冒烟）。
 
 ### 9.1 结构
 

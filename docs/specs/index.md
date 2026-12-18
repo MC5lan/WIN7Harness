@@ -2,7 +2,7 @@
 
 > 浏览器核心（Playwright-core 路线）票据是另一条线，见 [browser-core-index.md](browser-core-index.md)（SPEC-015…048；M2 的 SPEC-033…038 已完成，SPEC-039 blocked（M3 下载数据源依赖已解除，待原票恢复迁移），SPEC-040/041 done（M2 收尾完成）；M3 已完成 SPEC-042…048（done；SPEC-047 CI 阻断由 CI-20261217-01 解除；SPEC-048 M3 收尾完成）；SPEC-028 done（2026-12-15 重测通过）；M4 前置票 SPEC-049 done（矩阵实测+决策表+错误码），SPEC-050..057 待开工；插件市场线最新票据为 SPEC-029）。
 
-状态：**M1 已落地；索引/缓存（SPEC-007）、市场浏览/安装（SPEC-008）、依赖检查（SPEC-009）、运行时检测（SPEC-010）、升级/回滚（SPEC-011）、错误模型（SPEC-012）、工具链/示例（SPEC-013）已完成；Win7 双架构实机验证（SPEC-014）已通过；官方静态签名索引 bootstrap 已落地到 `registry/`（运营后台/自助上传仍待建）**
+状态：**M1 已落地；索引/缓存（SPEC-007）、市场浏览/安装（SPEC-008）、依赖检查（SPEC-009）、运行时检测（SPEC-010）、升级/回滚（SPEC-011）、错误模型（SPEC-012）、工具链/示例（SPEC-013）已完成；Win7 双架构实机验证（SPEC-014）已通过；官方静态签名索引已落地到 `registry/`，registry 托管服务/审核后台（SPEC-030）已交付（`cmd/registryserve` + `internal/registryservice`），官方市场已发布 7 个插件（`example-echo` 已 yank，仅作链路冒烟）**
 需求来源：[../requirements.md](../requirements.md)
 架构：[../ARCHITECTURE.md](../ARCHITECTURE.md) · 规范：[../plugin-spec.md](../plugin-spec.md) · 决策：[../decisions.md](../decisions.md)
 实现状态：[../plugin-spec.md#14-实现状态](../plugin-spec.md#14-实现状态)
@@ -27,7 +27,7 @@
 | SPEC-014 | 完成插件功能 Win7 双架构验证 | done | P3 | 全部 | NFR-1/2；M5 | [SPEC-014](SPEC-014-win7-validation.md) |
 | SPEC-029 | 官方签名索引与默认市场源 | done | P1 | 007, 008, 013 | FR-4；ADR-009 | [SPEC-029](SPEC-029-official-index.md) |
 | SPEC-030 | 官方 registry 托管服务与审核后台 | done | P1 | 029 | FR-4/5/6；ADR-009 | [SPEC-030](SPEC-030-registry-service.md) |
-| SPEC-031 | WASM 插件运行时与能力沙箱 | draft | P2 | 003 | ADR-001/006 | [SPEC-031](SPEC-031-wasm-plugin-runtime.md) |
+| SPEC-031 | WASM 插件运行时与能力沙箱 | draft（实验性已实现，未结票） | P2 | 003 | ADR-001/006 | [SPEC-031](SPEC-031-wasm-plugin-runtime.md) |
 
 ## 2. 需求覆盖表
 
@@ -72,12 +72,13 @@
 
 | 项 | 原因 | 来源 |
 | :--- | :--- | :--- |
-| 官方 registry 运营后台与自助上传 | 静态签名索引已随仓库交付；审核后台/自助上传后续另建 | ADR-009 |
 | UI 面板/主题/技能/命令/Hook 混合包 | 范围外，仅工具插件 | requirements §3.2 |
 | 自动下载/安装运行时 | 明确不做，只检测 | ADR-007 |
 | 后台静默更新 | 与离线/无遥测原则冲突 | ADR-008 |
 | 原生 32 位 Win7 VM | 已明确跳过；386 在 Win7 x64 WOW64 验证 | SPEC-014 |
 | 插件市场评分/下载量/付费 | 不在首版范围 | requirements §3.2 |
+
+> 注：官方 registry 运营后台与自助上传原列为本表延期项，后续已由 SPEC-030 交付（`cmd/registryserve` + `internal/registryservice`，见 ADR-015）。
 
 ## 4. 依赖顺序（建议实施顺序）
 

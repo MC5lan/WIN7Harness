@@ -669,13 +669,13 @@ rounds: 8
    **截图语义与限制**：`FullPage=true` 先读 `Page.getLayoutMetrics`（优先 `cssContentSize`，回退 `contentSize`，向上取整），以 `captureBeyondViewport=true` 覆盖完整滚动内容；元素区域通过 `Clip` 传入页面文档坐标（CSS 像素；`getBoundingClientRect()` 等视口坐标需加 `window.scrollX/window.scrollY`），`Clip.Scale` 默认 1（0 也按 1），顶层 `Scale` 仅用于全页缩放（0/1 默认 1；非全页且未设置 `Clip` 时传入其他值返回 `invalid_screenshot`）。输出像素尺寸按 `CSS 尺寸 × DPR × scale` 计（`Scale=1` 时全页高度等于 `scrollHeight × DPR`）。全页/clip/非 1 scale 需要引擎声明 `CapabilityScreenshot`；格式非法、Quality 越界、clip 负坐标/非正宽高或非有限/负 scale 会在调用 CDP 前返回 `invalid_screenshot`。DPR 校验测试使用 CDP 临时设置，不把设备仿真当成 M5 产品能力；图像差异/视觉回归属于 M6，录屏属于 M6，系统窗口截图/跨窗口拼接及 M7 工具不在 M3 范围。Win7 SP1 真机结论仍由 `SPEC-019` 发布门禁负责，当前仅在 Windows 开发机 + Chromium 109 上验证。
 
 
-### 14.6 工具插件（当前 main 已包含，尚未发版）
+### 14.6 工具插件
 
 图标轨 → 扩展与插件 → 工具插件：
 
 1. **本地 ZIP**：填本地插件包路径 → 预览（名称、版本、作者、权限、启动命令、依赖、验签状态）→ 确认安装。安装后默认禁用。
 2. **启用**：再次确认权限和“不是沙箱”。插件以当前用户权限运行；`permissions` 是告知，不是运行时拦截。WASM 插件会在安装预览和启用确认里列出能力（读写工作区、HTTP 白名单），需要勾选或确认。
-3. **市场 / 私有源**：默认索引指向官方 `registry/index.json`（签名公钥内置），打开扩展页会自动检查一次；索引必须带 `index.sig.json` 签名，安装时还会校验整包 SHA256、作者公钥和 `min_app_version`。当前官方市场只有 `example-echo` 示例插件；私有源填地址和 `key_id=BASE64` 公钥后点“保存并检查”。GitHub raw 不通时，客户端会自动尝试 Gitee 镜像；也可手动填 `https://gitee.com/mc5lan/WIN7Harness/raw/main/registry/index.json`，官方公钥不变。
+3. **市场 / 私有源**：默认索引指向官方 `registry/index.json`（签名公钥内置），打开扩展页会自动检查一次；索引必须带 `index.sig.json` 签名，安装时还会校验整包 SHA256、作者公钥和 `min_app_version`。当前官方市场已发布 `csv-tools`、`hash-verify`、`image-tools`、`json-tools`、`log-analyzer`、`pdf-tools`、`text-encode` 7 个插件（`example-echo` 已 yank，仅作市场链路冒烟）；私有源填地址和 `key_id=BASE64` 公钥后点“保存并检查”。GitHub raw 不通时，客户端会自动尝试 Gitee 镜像；也可手动填 `https://gitee.com/mc5lan/WIN7Harness/raw/main/registry/index.json`，官方公钥不变。
 4. **升级 / 回滚**：同 ID 只允许一个启用版本；升级保留上一版，失败可回滚到上一版。
 5. **依赖**：预览提示依赖不满足时，可点「安装缺失依赖」：按依赖顺序安装缺失插件并启用；失败会回滚本次新增。版本冲突、跨索引源或依赖环仍会拒绝。
 6. **运行中限制**：有会话或后台任务运行时，启停、升级、回滚、卸载会被拒绝；等任务结束后再操作。
@@ -871,7 +871,7 @@ pluginctl rollback my-plugin
 | 工具总被拒绝 | 检查权限模式是否“只读计划”、规则是否 deny、路径是否越界、沙箱是否 `low` |
 | 定时任务不跑 | 程序需保持运行；模型已配置；任务未停用；看“最近运行”原因 |
 | 深度研究失败 | 模型可用、网络可访问搜索/抓取；先跑快速档；看报告错误 |
-| 资料库导入失败 | 只支持 UTF-8/GBK 文本；检查 4 MB/200 个限制、是否二进制 |
+| 资料库导入失败 | 支持 UTF-8/GBK 纯文本及 `.xlsx`/`.xls`/`.docx`/`.pptx`/`.vsdx`/`.pdf` 文本提取；检查 4 MB/200 个限制，加密文件、扫描件与旧版 `.doc`/`.vsd` 需先转换或 OCR |
 | 更新失败 | 程序目录是否可写；改用新版安装包；看通知页错误 |
 | 点 X 没退出 | 已收进托盘；托盘菜单退出，或 `WIN7H_CLOSE_TO_TRAY=0` |
 | 启动异常/崩溃 | 设置 → 通知 → 异常报告；导出诊断包；输入 `/crash` |

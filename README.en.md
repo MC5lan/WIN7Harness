@@ -72,7 +72,7 @@ Useful commands: `/help`, `/doctor`, `/status`, `/context`, `/model`, `/dir`, `/
 | **UI** | Bundled WebView2 Fixed 109; 52px icon rail + session drawer, drag/drop/paste attachments, Studio Light / Studio Dark themes, safe Markdown, collapsible tool cards, full-window settings. |
 | **Safety** | Permission modes, ask-by-default, high-risk confirmations, per-hunk diff review, DPAPI/password-encrypted API keys, SHA256 + Ed25519 update verification. |
 | **Deployment** | Per-user/all-users install, portable USB mode, USB password, tray, single-instance activation. |
-| **Operations** | 77-item selftest, `/doctor`, crash dumps, one-click redacted diagnostics, usage/cost tracking, budget limits, auto verification, LSP/MCP isolation. |
+| **Operations** | 81-item selftest, `/doctor`, crash dumps, one-click redacted diagnostics, usage/cost tracking, budget limits, auto verification, LSP/MCP isolation. |
 | **Offline** | Local models need no cloud key. No telemetry; network access only to configured endpoints, update checks and remote MCP. |
 
 ---

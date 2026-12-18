@@ -15,7 +15,7 @@ owner: unassigned
 
 ## 背景
 
-当前插件是 MCP stdio 子进程，以当前用户权限运行；`permissions` 只做告知，Win7 上没有 AppContainer，宿主无法可靠限制文件/网络/注册表。若要做到“能力白名单、内存/超时限制”的强隔离，WASM 是唯一现实的架构方向。本文是设计草案，**当前未实现**，也没有选定运行时。
+当前插件是 MCP stdio 子进程，以当前用户权限运行；`permissions` 只做告知，Win7 上没有 AppContainer，宿主无法可靠限制文件/网络/注册表。若要做到“能力白名单、内存/超时限制”的强隔离，WASM 是唯一现实的架构方向。运行时已选定 wazero v1.6.0（ADR-014），能力沙箱与显式能力函数已有实验性实现（见下方 Spike 结果与 `docs/plugin-spec.md` §14）；指令级燃料上限与验收收口未完成，本票仍为 draft。
 
 ## 约束
 

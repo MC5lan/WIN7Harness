@@ -16,7 +16,7 @@ owner: unassigned
 
 ## 背景
 
-`registry/` 已有静态签名索引、信任根和示例包，`registryadmin` 可在本地改索引并签名。还缺一个让作者自助提交、维护者审核、审核后发布的服务端。本文定义它的最小形态；当前**未实现**。
+`registry/` 已有静态签名索引、信任根和示例包，`registryadmin` 可在本地改索引并签名。本文定义一个让作者自助提交、维护者审核、审核后发布的服务端的最小形态；**已实现**（`cmd/registryserve` + `internal/registryservice`，验收项已勾选，见下方实现记录）。
 
 ## 目标
 
