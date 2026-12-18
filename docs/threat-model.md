@@ -29,7 +29,7 @@
 | 网页内容 | `web_fetch` / `web_search` | 外部不可信 | 结果标记 `external` 并套不可信内容边界；仍可能提示注入 |
 | MCP 服务 | 本地命令或远程 HTTP/SSE | 外部不可信 | 环境变量白名单、输出预算、Job/进程树回收；不是沙箱 |
 | 本地 hooks | 用户配置中的任意命令 | 等同本机代码执行 | 仅用户配置可加；pre_tool 非零退出可阻断 |
-| WebView2 运行时 | 随包目录，不是系统 Evergreen | 第三方冻结组件 | 只加载本地内置页面；安装包哈希校验；主页面外链导航仍待补强制拦截 |
+| WebView2 运行时 | 随包目录，不是系统 Evergreen | 第三方冻结组件 | 只加载本地内置页面（COM 级 `NavigationStarting` 仅允许 `about:blank`，`NewWindowRequested` 强制 `Handled` 且仅 `http(s)` 交系统浏览器）；安装包哈希校验 |
 | 工具插件 | 本地 ZIP、市场签名索引 | 外部不可信 | 索引签名、整包 SHA256、作者公钥、权限告知、生命周期守卫；**不是沙箱** |
 | 浏览器自动化 | 白名单内网页面/CDP 宿主 | 外部不可信 | 独立 `browser-profile`、域名白名单、只读/交互策略、受控下载；不是网络沙箱 |
 | 更新清单 | GitHub Releases / 自建 `latest.json` | 需签名验证 | Ed25519 + TUF-lite 字段；未注入公钥的开发构建不验签 |

@@ -22,6 +22,10 @@
 - **WASM 插件支持 `mcp.args` / `mcp.env`**：args 作为 guest argv 经 `--guest-arg` 透传；env 键名经 `--guest-env` 透传、值只进入 wasm-host 进程环境（不进命令行）；安装预览列出声明的 env 键。修复 wasm-host 启动参数中 module 路径须位于所有 flag 之后的问题。
 - **写前备份接入 `/undo`**：wasm-host 每次 `write_file` 记录 5 列 manifest（覆盖→唯一命名备份原内容，新建→new 条目）；MCP 调用层在每次工具调用结束后按偏移导入当前会话快照，WASM 插件的写入可用 `/undo` 回滚；导入后清理宿主备份并截断 manifest。
 
+### 安全
+
+- **主界面外链导航 COM 级硬拦截**：扩展本地 `go-webview2` 绑定（`ICoreWebView2NavigationStartingEventArgs`、`ICoreWebView2NewWindowRequestedEventArgs` 及事件处理器），注册 `NavigationStarting` / `NewWindowRequested`；顶层导航仅允许应用自带的 `about:blank` 文档，其它一律 `Cancel`；新窗口请求始终 `Handled=true`，仅 `http(s)` 链接交给系统默认浏览器、其它协议丢弃。与现有 JS 点击 / `window.open` 拦截形成两道防线。
+
 ### 诊断与文档
 
 - 诊断页自检结果下方显示本机 OCR 引擎（tesseract）是否可用；`read_image` 的 `ocr` 用法与 `lsp` 语言服务器用法补入 GUIDE。
