@@ -2,13 +2,15 @@ package core
 
 import "strings"
 
-// Provider 描述一个 OpenAI 兼容的模型服务端点。
-// 只要对方实现了 POST {BaseURL}/chat/completions 即可接入，
-// 因此官方 OpenAI、DeepSeek、Moonshot、通义、Ollama、LM Studio、vLLM、llama.cpp server 全部通用。
+// Provider 描述一个模型服务端点。
+// Protocol 选择模型 API 协议：空/chat 为 OpenAI Chat Completions（默认，
+// 兼容 /chat/completions 服务），responses 为 OpenAI Responses API，
+// anthropic 为 Anthropic Messages，gemini 为 Google Gemini generateContent。
 type Provider struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	BaseURL string `json:"base_url"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	BaseURL  string `json:"base_url"`
+	Protocol string `json:"protocol,omitempty"`
 	// APIKey 只在内存里保存明文；落盘时清空，改为写 APIKeyEnc。
 	APIKey string `json:"api_key,omitempty"`
 	// APIKeyEnc 是 DPAPI 加密后的 Key（dpapi:v1:base64）；拷贝到

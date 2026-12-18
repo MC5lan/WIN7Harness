@@ -49,6 +49,9 @@ type ToolCall struct {
 	ID       string       `json:"id"`
 	Type     string       `json:"type"`
 	Function FunctionCall `json:"function"`
+	// ThoughtSignature 是 Gemini 思考模型的函数调用签名（其他协议为空）。
+	// 回放历史时必须原样带回对应的 functionCall part，否则 Gemini 3 等模型会拒绝工具调用。
+	ThoughtSignature string `json:"thought_signature,omitempty"`
 }
 
 // FunctionCall 工具调用内容。
@@ -84,12 +87,17 @@ type Usage struct {
 	CacheWriteTokens int `json:"cache_write_tokens,omitempty"`
 }
 
-// Client 是 OpenAI 兼容客户端。
+// Client 是模型 API 客户端，可按 Protocol 使用 OpenAI Chat Completions、
+// OpenAI Responses、Anthropic Messages 或 Google Gemini 协议。
 type Client struct {
 	BaseURL string
 	APIKey  string
 	Model   string
 	Org     string
+	// Protocol 选择模型 API 协议：空/chat 为 OpenAI Chat Completions（默认），
+	// responses 为 OpenAI Responses API，anthropic 为 Anthropic Messages，
+	// gemini 为 Google Gemini generateContent。
+	Protocol string
 	// SessionID 是 OpenCode Go 要求的稳定会话标识（x-opencode-session）。
 	// 每个会话一个，用于上游路由与提示缓存；其他端点忽略此字段。
 	SessionID string
@@ -263,7 +271,10 @@ type Handlers struct {
 	OnContent   func(string)
 	// OnToolCall 在流结束时对每个完整工具调用回调一次
 	OnToolCall func(name, args, id string)
-	OnUsage    func(Usage)
+	// OnToolCallExt 与 OnToolCall 相同，但携带协议扩展字段（如 Gemini 工具调用的
+	// ThoughtSignature）。非空时优先于 OnToolCall。
+	OnToolCallExt func(ToolCall)
+	OnUsage       func(Usage)
 	// OnFinish 在收到 finish_reason 时回调（如 stop / length / tool_calls）。
 	// length 表示输出被 max_tokens 截断，调用方应丢弃工具调用并提示用户。
 	OnFinish func(reason string)
@@ -343,23 +354,18 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("HTTP %d: %s", e.Status, e.Message)
 }
 
-// Endpoint 拼出 chat/completions 完整地址（兼容用户只填根域名的情形）。
+// Endpoint 返回当前协议流式请求的完整地址（兼容用户只填根域名的情形）。
 func (c *Client) Endpoint() string {
-	base := c.BaseURL
-	if base == "" {
-		base = "https://api.openai.com/v1"
+	switch c.protocol() {
+	case core.ProtocolResponses:
+		return c.responsesEndpoint()
+	case core.ProtocolAnthropic:
+		return c.anthropicEndpoint()
+	case core.ProtocolGemini:
+		return c.geminiEndpoint(true)
+	default:
+		return c.chatEndpoint()
 	}
-	if strings.HasSuffix(base, "/chat/completions") {
-		return base
-	}
-	if !strings.HasSuffix(base, "/v1") && !strings.Contains(base, "/v1/") &&
-		!strings.HasSuffix(base, "/v4") && !strings.Contains(base, "/api/") {
-		// 常见错误：直接填了域名，补 /v1
-		if !strings.Contains(strings.TrimPrefix(strings.TrimPrefix(base, "https://"), "http://"), "/") {
-			base += "/v1"
-		}
-	}
-	return base + "/chat/completions"
 }
 
 // cleartextAPIKeyWarn 判断端点是否走明文且不在回环/私网内；是则返回警告文案。
@@ -506,10 +512,23 @@ func systemMessageOrderErr(err error) bool {
 		strings.Contains(low, "only one")
 }
 
-// setHeaders 统一请求头。OpenCode Go 要求稳定会话 ID；
-// 其他 OpenAI 兼容端点会忽略它。
+// setHeaders 按协议统一认证与扩展请求头。OpenCode Go 要求稳定会话 ID；
+// Anthropic 用 x-api-key + anthropic-version，Gemini 用 x-goog-api-key。
 func (c *Client) setHeaders(req *http.Request) {
 	req.Header.Set("User-Agent", "WIN7Harness/"+core.Version)
+	switch c.protocol() {
+	case core.ProtocolAnthropic:
+		if c.APIKey != "" {
+			req.Header.Set("x-api-key", c.APIKey)
+		}
+		req.Header.Set("anthropic-version", "2023-06-01")
+		return
+	case core.ProtocolGemini:
+		if c.APIKey != "" {
+			req.Header.Set("x-goog-api-key", c.APIKey)
+		}
+		return
+	}
 	if c.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.APIKey)
 	}
@@ -590,9 +609,9 @@ func (c *Client) do(ctx context.Context, body []byte) (*http.Response, error) {
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
 		resp.Body.Close()
 		msg := extractErr(data)
-		// 端点不支持 tools / max_tokens / stream_options 时自动降级重试一次
+		// 端点不支持 tools / max_tokens / stream_options 等参数时按协议自动降级重试一次
 		if resp.StatusCode == 400 || resp.StatusCode == 422 {
-			if trimmed, stripped, changed := degrade(body, msg); changed {
+			if trimmed, stripped, changed := c.degradeBody(body, msg); changed {
 				core.Logf("llm: 上游 %d，已自动降级重试（剥离 %s 后重发一次）", resp.StatusCode, strings.Join(stripped, "、"))
 				resp2, err2 := c.tryPost(ctx, trimmed)
 				if err2 == nil && resp2.StatusCode < 400 {
@@ -989,14 +1008,14 @@ out:
 	if h.OnUsage != nil {
 		h.OnUsage(usage)
 	}
-	if h.OnToolCall != nil {
+	if h.OnToolCall != nil || h.OnToolCallExt != nil {
 		for i, idx := range order {
 			a := calls[idx]
 			id := a.id
 			if id == "" {
 				id = fmt.Sprintf("call_%d_%d", time.Now().UnixNano(), i)
 			}
-			h.OnToolCall(a.name, a.args.String(), id)
+			emitToolCall(h, id, a.name, a.args.String(), "")
 		}
 	}
 	return usage, contentBuf.String(), len(order) > 0, nil
@@ -1045,13 +1064,13 @@ func (c *Client) readWhole(resp *http.Response, h Handlers) (Usage, string, bool
 		h.OnContent(m.Content)
 	}
 	hasTool := len(m.ToolCalls) > 0
-	if h.OnToolCall != nil {
+	if h.OnToolCall != nil || h.OnToolCallExt != nil {
 		for _, tc := range m.ToolCalls {
 			id := tc.ID
 			if id == "" {
 				id = fmt.Sprintf("call_%d", time.Now().UnixNano())
 			}
-			h.OnToolCall(tc.Function.Name, tc.Function.Arguments, id)
+			emitToolCall(h, id, tc.Function.Name, tc.Function.Arguments, "")
 		}
 	}
 	if h.OnUsage != nil {
@@ -1062,9 +1081,7 @@ func (c *Client) readWhole(resp *http.Response, h Handlers) (Usage, string, bool
 
 // Ping 测试连通性：优先 GET /models，回退空对话。
 func (c *Client) Ping(ctx context.Context) (string, error) {
-	base := c.Endpoint()
-	base = strings.TrimSuffix(base, "/chat/completions")
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/models", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.modelsURL(), nil)
 	if err != nil {
 		return "", err
 	}
@@ -1086,11 +1103,21 @@ func (c *Client) Ping(ctx context.Context) (string, error) {
 				ID string `json:"id"`
 			} `json:"data"`
 			Models []struct {
+				ID   string `json:"id"`
 				Name string `json:"name"`
 			} `json:"models"`
 		}
-		if json.Unmarshal(data, &out) == nil && len(out.Data) > 0 {
-			return fmt.Sprintf("连接成功，可用模型 %d 个（如 %s）", len(out.Data), out.Data[0].ID), nil
+		if json.Unmarshal(data, &out) == nil {
+			if len(out.Data) > 0 {
+				return fmt.Sprintf("连接成功，可用模型 %d 个（如 %s）", len(out.Data), out.Data[0].ID), nil
+			}
+			if len(out.Models) > 0 {
+				id := out.Models[0].ID
+				if id == "" {
+					id = strings.TrimPrefix(out.Models[0].Name, "models/")
+				}
+				return fmt.Sprintf("连接成功，可用模型 %d 个（如 %s）", len(out.Models), id), nil
+			}
 		}
 		return "连接成功", nil
 	}
@@ -1131,8 +1158,7 @@ func (c *Client) ListModels(ctx context.Context) ([]string, error) {
 
 // ListModelsWithMeta 从 GET {base}/models 拉取模型 ID 及可选的窗口/输出上限元数据。
 func (c *Client) ListModelsWithMeta(ctx context.Context) ([]ModelInfo, error) {
-	base := strings.TrimSuffix(c.Endpoint(), "/chat/completions")
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/models", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.modelsURL(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -1157,16 +1183,19 @@ func (c *Client) ListModelsWithMeta(ctx context.Context) ([]ModelInfo, error) {
 		return nil, fmt.Errorf("拉取模型列表失败：HTTP %d：%s", resp.StatusCode, snip)
 	}
 	type rawModel struct {
-		ID                  string `json:"id"`
-		Name                string `json:"name"`
-		ContextLength       int    `json:"context_length"`
-		MaxModelLen         int    `json:"max_model_len"`
-		ContextWindow       int    `json:"context_window"`
-		InputTokenLimit     int    `json:"input_token_limit"`
-		MaxOutputTokens     int    `json:"max_output_tokens"`
-		MaxCompletionTokens int    `json:"max_completion_tokens"`
-		OutputTokenLimit    int    `json:"output_token_limit"`
-		TopProvider         struct {
+		ID                    string   `json:"id"`
+		Name                  string   `json:"name"`
+		ContextLength         int      `json:"context_length"`
+		MaxModelLen           int      `json:"max_model_len"`
+		ContextWindow         int      `json:"context_window"`
+		InputTokenLimit       int      `json:"input_token_limit"`
+		MaxOutputTokens       int      `json:"max_output_tokens"`
+		MaxCompletionTokens   int      `json:"max_completion_tokens"`
+		OutputTokenLimit      int      `json:"output_token_limit"`
+		InputTokenLimitCamel  int      `json:"inputTokenLimit"`
+		OutputTokenLimitCamel int      `json:"outputTokenLimit"`
+		SupportedMethods      []string `json:"supportedGenerationMethods"`
+		TopProvider           struct {
 			ContextLength       int `json:"context_length"`
 			MaxCompletionTokens int `json:"max_completion_tokens"`
 			MaxOutputTokens     int `json:"max_output_tokens"`
@@ -1197,16 +1226,23 @@ func (c *Client) ListModelsWithMeta(ctx context.Context) ([]ModelInfo, error) {
 	}
 	indexByID := map[string]int{}
 	var infos []ModelInfo
+	protocol := c.protocol()
 	add := func(m rawModel) {
 		id := strings.TrimSpace(m.ID)
 		if id == "" {
 			id = strings.TrimSpace(m.Name)
 		}
+		if protocol == core.ProtocolGemini {
+			id = strings.TrimPrefix(id, "models/")
+			if len(m.SupportedMethods) > 0 && !geminiSupportsGenerate(m.SupportedMethods) {
+				return
+			}
+		}
 		if id == "" {
 			return
 		}
-		cw := pickCtx(m.ContextLength, m.MaxModelLen, m.ContextWindow, m.InputTokenLimit, m.TopProvider.ContextLength)
-		mo := pickOut(m.MaxOutputTokens, m.MaxCompletionTokens, m.OutputTokenLimit, m.TopProvider.MaxCompletionTokens, m.TopProvider.MaxOutputTokens)
+		cw := pickCtx(m.ContextLength, m.MaxModelLen, m.ContextWindow, m.InputTokenLimit, m.InputTokenLimitCamel, m.TopProvider.ContextLength)
+		mo := pickOut(m.MaxOutputTokens, m.MaxCompletionTokens, m.OutputTokenLimit, m.OutputTokenLimitCamel, m.TopProvider.MaxCompletionTokens, m.TopProvider.MaxOutputTokens)
 		if idx, ok := indexByID[id]; ok {
 			if infos[idx].ContextWindow == 0 && cw > 0 {
 				infos[idx].ContextWindow = cw

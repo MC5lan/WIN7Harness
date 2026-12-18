@@ -14,6 +14,7 @@ import (
 type settingsForm struct {
 	ProviderID string `json:"provider_id"`
 	BaseURL    string `json:"base_url"`
+	Protocol   string `json:"protocol"`
 	Model      string `json:"model"`
 	WorkDir    string `json:"work_dir"`
 	APIKey     string `json:"api_key"`
@@ -165,6 +166,9 @@ func (b *Backend) applySettingsNow(f settingsForm) (map[string]interface{}, erro
 	}
 	p.BaseURL = base
 	p.Model = model
+	if strings.TrimSpace(f.Protocol) != "" {
+		p.Protocol = core.NormalizeProtocol(f.Protocol)
+	}
 	p.NoAuth = f.NoAuth
 	cfg.Model = model
 	if f.ClearKey {
@@ -319,7 +323,7 @@ func engineConfigSignature(cfg *core.Config, p core.Provider) string {
 		return ""
 	}
 	return strings.Join([]string{
-		p.ID, p.BaseURL, p.APIKey, boolStr(p.NoAuth),
+		p.ID, p.BaseURL, p.APIKey, boolStr(p.NoAuth), core.NormalizeProtocol(p.Protocol),
 		cfg.Model, cfg.WorkDir, cfg.ToolProfile, cfg.PromptCache,
 		cfg.SystemPrompt, cfg.ReasoningEffort,
 		boolStr(cfg.LowMemory), cfg.PermMode, boolStr(cfg.AutoApprove),
@@ -349,6 +353,7 @@ func (b *Backend) settingsView() map[string]interface{} {
 			"id":         x.ID,
 			"name":       x.Name,
 			"base_url":   x.BaseURL,
+			"protocol":   core.NormalizeProtocol(x.Protocol),
 			"model":      x.Model,
 			"models":     append([]string(nil), x.Models...),
 			"model_caps": x.ModelCaps,
@@ -361,6 +366,7 @@ func (b *Backend) settingsView() map[string]interface{} {
 		"provider_id":  p.ID,
 		"providers":    providers,
 		"base_url":     p.BaseURL,
+		"protocol":     core.NormalizeProtocol(p.Protocol),
 		"model":        cfg.Model,
 		"work_dir":     cfg.WorkDir,
 		"has_key":      strings.TrimSpace(p.APIKey) != "",
@@ -441,7 +447,7 @@ func isBuiltinProviderID(id string) bool {
 	return false
 }
 
-func (b *Backend) addProvider(name, baseURL string, noAuth bool, apiKey, model string) (map[string]interface{}, error) {
+func (b *Backend) addProvider(name, baseURL string, noAuth bool, apiKey, model, protocol string) (map[string]interface{}, error) {
 	if b.eng != nil && b.eng.Running() {
 		return nil, errors.New("正在生成，先停止当前任务再新增提供方")
 	}
@@ -475,11 +481,12 @@ func (b *Backend) addProvider(name, baseURL string, noAuth bool, apiKey, model s
 		id = baseID + "-" + itoa(n)
 	}
 	b.cfg.Providers = append(b.cfg.Providers, core.Provider{
-		ID:      id,
-		Name:    name,
-		BaseURL: base,
-		NoAuth:  noAuth,
-		APIKey:  strings.TrimSpace(apiKey),
+		ID:       id,
+		Name:     name,
+		BaseURL:  base,
+		Protocol: core.NormalizeProtocol(protocol),
+		NoAuth:   noAuth,
+		APIKey:   strings.TrimSpace(apiKey),
 	})
 	b.cfg.ActiveProvider = len(b.cfg.Providers) - 1
 	b.cfg.Model = ""

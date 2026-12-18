@@ -99,8 +99,13 @@ func (e *Engine) callModelTurn(ctx context.Context, msgs []llm.Message) modelTur
 			content.WriteString(s)
 			e.emit(Event{Kind: "content", Text: s})
 		},
-		OnToolCall: func(name, args, id string) {
-			calls = append(calls, pendingCall{id: id, name: name, args: args})
+		OnToolCallExt: func(tc llm.ToolCall) {
+			calls = append(calls, pendingCall{
+				id:        tc.ID,
+				name:      tc.Function.Name,
+				args:      tc.Function.Arguments,
+				signature: tc.ThoughtSignature,
+			})
 		},
 		OnFinish: func(reason string) {
 			finishReason = reason

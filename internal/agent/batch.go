@@ -13,6 +13,7 @@ import (
 // pendingCall 一次待执行的工具调用。
 type pendingCall struct {
 	id, name, args string
+	signature      string // Gemini 等协议的调用签名，回放历史时原样带回
 }
 
 // 并发度上限：本机 IO 型任务，4 路足够，避免把工具输出刷屏。

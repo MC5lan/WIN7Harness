@@ -19,6 +19,7 @@ import (
 type doctorForm struct {
 	ProviderID string `json:"provider_id"`
 	BaseURL    string `json:"base_url"`
+	Protocol   string `json:"protocol"`
 	APIKey     string `json:"api_key"`
 	ClearKey   bool   `json:"clear_key"`
 	NoAuth     bool   `json:"no_auth"`
@@ -81,6 +82,9 @@ func (b *Backend) probeEndpoint(f doctorForm) (map[string]interface{}, error) {
 			p = cand
 			break
 		}
+	}
+	if strings.TrimSpace(f.Protocol) != "" {
+		p.Protocol = core.NormalizeProtocol(f.Protocol)
 	}
 	base := strings.TrimSpace(f.BaseURL)
 	if base != "" {

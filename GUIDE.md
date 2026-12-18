@@ -8,7 +8,7 @@
 WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智能体：
 
 - Go 核心 + 随包分发的 **WebView2 Fixed 109** 界面，不依赖系统 WebView2、.NET 或 Electron。
-- 模型走 OpenAI Chat Completions 兼容端点；配置、会话、资料库、报告都保存在本机。
+- 模型支持 OpenAI Chat Completions 兼容端点，以及 OpenAI Responses API、Anthropic Messages（Claude）与 Google Gemini 原生协议；配置、会话、资料库、报告都保存在本机。
 - 能读写工作区文件、跑命令/测试、查代码、开子代理、定时执行任务、做资料库和深度研究。
 
 ---
@@ -88,10 +88,10 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
 
 最少需要配置三项：
 
-1. **接入方式 / Base URL**
-   - 内置 OpenAI 兼容预设，也可添加自定义端点。
-   - 示例：`https://api.example.com/v1`。
-   - 本地 Ollama / LM Studio / vLLM 也可以填本机地址。
+1. **接入协议 / Base URL**
+   - 内置 OpenAI Chat Completions 兼容预设，并支持 OpenAI Responses API、Anthropic Messages（Claude）、Google Gemini 原生协议；也可添加自定义端点。
+   - 示例：OpenAI 兼容 `https://api.example.com/v1`、Anthropic `https://api.anthropic.com`、Gemini `https://generativelanguage.googleapis.com`。
+   - 本地 Ollama / LM Studio / vLLM 也可以填本机地址（协议保持默认 OpenAI Chat Completions）。
 2. **API Key**
    - 只保存在本机；再次保存时留空表示保持原 Key，勾选“清除已保存的 Key”才会删除。
    - 内网免密网关（如 Ollama / LM Studio / 无鉴权 vLLM）可勾选 **无需 API Key**，也支持点击提供方旁的 **新增 / 删除** 管理多个自定义内网端点。
@@ -266,7 +266,7 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
 ### 5.5 模型与思考强度
 
 - 输入框右下角的运行时胶囊（模型短名 · 思考强度等级，如「模型 · 自动」「模型 · 高」，不显示“思考”二字）：点击弹出统一浮层，顶部可过滤模型并从端点重新拉取 `/models`（刷新小图标），中部按端点分组列出各端点的模型（组标题标注“当前端点”），底部“思考强度”分段（自动/低/中/高）；选中其他端点的模型会同时切换活动端点，选择会保存到配置，对所有会话生效（不是只影响当前会话），切换后立即重建当前会话引擎。
-- 多个 OpenAI 兼容端点可在设置 → 模型与端点里保存：每张端点卡显示名称、Base URL、Key 状态与模型数，可测试连接、拉取模型、删除或点选编辑；新增端点支持 Ollama / LM Studio / vLLM / OpenCode Go 预设，并可直接填写 Key 与默认模型。
+- 多个模型端点可在设置 → 模型与端点里保存（协议可选 OpenAI Chat Completions / OpenAI Responses / Anthropic Messages / Google Gemini）：每张端点卡显示名称、协议、Base URL、Key 状态与模型数，可测试连接、拉取模型、删除或点选编辑；新增端点支持 Ollama / LM Studio / vLLM / OpenCode Go / Anthropic Claude / Google Gemini 预设，并可直接填写 Key 与默认模型。
 - “思考”下拉：自动/低/中/高；端点不支持时会自动降级并提示。
 - 切换模型/强度会重建当前会话引擎；生成中不允许切换。
 
@@ -292,8 +292,9 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
 > 设置页已改为自动保存：文本输入约 1–1.2 秒防抖，失焦、切换设置页或离开设置页时立即落盘；保存成功后不会重建整个表单。清除 Key、启用远程/离线、沙箱切到 `low`、禁用 GPU 等敏感项会先弹确认。`Ctrl+S` 可立即触发保存。
 
 - **提供方**：切换预设/自定义接入。
+- **接入协议**：OpenAI Chat Completions（默认，`/chat/completions`）、OpenAI Responses API（`/responses`）、Anthropic Messages（`/v1/messages`，`x-api-key`）或 Google Gemini（`/v1beta/models/{模型}:streamGenerateContent`，`x-goog-api-key`）；按端点实际提供的 API 协议选择。
 - **API Key**：留空保持，填写覆盖，勾选清除。
-- **Base URL**：OpenAI 兼容端点；自动规范化 `/v1`。
+- **Base URL**：按协议自动拼接端点路径；OpenAI 兼容地址会自动规范化 `/v1`，Anthropic/Gemini 可直接填官网地址或对应 API 根路径。
 - **模型 ID**：手输或从 `/models` 选择；可过滤。
 - **默认工作目录**：新会话/Agent 默认目录；会同步当前分组。
 

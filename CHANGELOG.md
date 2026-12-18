@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+### 模型协议
+
+- **多协议模型接入**：`core.Provider` 新增 `protocol` 字段；客户端支持 OpenAI Chat Completions（默认，兼容旧配置与现有端点）、OpenAI Responses API、Anthropic Messages（Claude）与 Google Gemini generateContent/streamGenerateContent；统一流式、工具调用、思考、提示缓存与 token 用量归一。
+- **协议感知设置与诊断**：设置 → 模型与端点新增接入协议选择、协议说明与 Base URL 占位提示；新增端点弹窗支持 Anthropic / Gemini 预设与协议字段；测试连接、拉取 `/models`（Gemini 过滤非生成模型并剥离 `models/` 前缀、读取窗口/输出上限）与三步诊断按协议发请求，诊断报告显示当前协议。
+- **思考与自动降级**：Responses 发送 `reasoning`，Anthropic 发送 `thinking`（按 `max_tokens` 约束预算，启用时省略温度），Gemini 发送 `thinkingConfig`；上游拒绝高级参数时按协议剥离后重试一次。Gemini 工具调用的 `thoughtSignature` 随会话持久化并在历史中原样回放；Anthropic 支持 system 块 `cache_control`。
+
 ### 办公文档
 
 - **旧版 Word `.doc` 纯 Go 文本提取**：`read_file`、`word_doc read`、资料库与附件导入支持 Word 97-2003（`.doc`）正文纯文本提取（解析 WordDocument 流与分片表，复用已有 `mscfb` 依赖，零新增依赖）；加密 `.doc` 与 Word 6.0/95 给出明确错误，`.vsd` 仍走本机 Visio COM。

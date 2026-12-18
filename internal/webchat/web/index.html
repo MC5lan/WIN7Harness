@@ -528,8 +528,9 @@
   <div class="dialog dialog-xs" role="dialog" aria-modal="true" aria-labelledby="providerModalTitle">
     <h3 id="providerModalTitle">新增端点</h3>
     <div class="modalbody">
-      <p class="help">适合内网网关、Ollama、vLLM、LM Studio 等 OpenAI 兼容服务。可保存多个端点，随时切换。</p>
-      <div class="sfield"><label for="provPreset">预设</label><select id="provPreset" data-onchange="applyProviderPreset()"><option value="">自定义</option><option value="ollama">Ollama 本地（127.0.0.1:11434）</option><option value="lmstudio">LM Studio（127.0.0.1:1234）</option><option value="vllm">vLLM（127.0.0.1:8000）</option><option value="opencodego">OpenCode Go</option></select></div>
+      <p class="help">支持 OpenAI Chat / Responses、Anthropic Messages、Google Gemini 原生协议，以及兼容 /chat/completions 的网关、Ollama、vLLM、LM Studio。可保存多个端点，随时切换。</p>
+      <div class="sfield"><label for="provPreset">预设</label><select id="provPreset" data-onchange="applyProviderPreset()"><option value="">自定义</option><option value="ollama">Ollama 本地（127.0.0.1:11434）</option><option value="lmstudio">LM Studio（127.0.0.1:1234）</option><option value="vllm">vLLM（127.0.0.1:8000）</option><option value="opencodego">OpenCode Go</option><option value="anthropic">Anthropic Claude（Messages API）</option><option value="gemini">Google Gemini（generateContent）</option></select></div>
+      <div class="sfield mt10"><label for="provProtocolInput">协议</label><select id="provProtocolInput"><option value="chat">OpenAI Chat Completions（/chat/completions，兼容默认）</option><option value="responses">OpenAI Responses API（/responses）</option><option value="anthropic">Anthropic Messages（/v1/messages）</option><option value="gemini">Google Gemini（generateContent）</option></select></div>
       <div class="sfield mt10"><label for="provNameInput">名称</label><input id="provNameInput" maxlength="48" placeholder="例如：内网 Qwen 网关"></div>
       <div class="sfield mt10"><label for="provBaseInput">Base URL</label><input id="provBaseInput" placeholder="http://10.0.0.8:8000/v1"></div>
       <div class="sfield mt10"><label for="provKeyInput">API Key（可留空）</label><input id="provKeyInput" type="password" autocomplete="off" placeholder="sk-…"></div>

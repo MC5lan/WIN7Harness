@@ -1503,7 +1503,7 @@ function syncThemeCards(){
 // 之前的实现是单向锁存器，任何 input/change（包括改回原值）都会永久点亮"未保存"，
 // 这里改成真正的 diff：100%→90%→100% 归零，并且明确列出改了哪些字段。
 const SETTING_CTRL={
-  provider_id:'s_provider',base_url:'s_base',model:'s_model',work_dir:'s_workdir',api_key:'s_key',no_auth:'s_noauth',temperature:'s_temp',max_tokens:'s_maxtok',context_window:'s_ctx',tool_profile:'s_toolprofile',prompt_cache:'s_promptcache',reasoning_effort:'s_effort',system_prompt:'s_sysprompt',max_tool_rounds:'s_maxrounds',param_mode:'s_parammode',
+  provider_id:'s_provider',base_url:'s_base',protocol:'s_protocol',model:'s_model',work_dir:'s_workdir',api_key:'s_key',no_auth:'s_noauth',temperature:'s_temp',max_tokens:'s_maxtok',context_window:'s_ctx',tool_profile:'s_toolprofile',prompt_cache:'s_promptcache',reasoning_effort:'s_effort',system_prompt:'s_sysprompt',max_tool_rounds:'s_maxrounds',param_mode:'s_parammode',
   theme:'s_theme',font_scale:'s_fontscale',send_on_enter:'s_sendenter',show_thinking:'s_think',cost_board:'s_costboard',low_memory:'s_lowmem',vm_mode:'s_vmmode',disable_gpu:'s_disablegpu',diff_preview:'s_diff',
   perm_mode:'s_permmode',auto_approve:'s_autoapprove',sandbox_mode:'s_sandbox',perm_rules:'s_permrules',perm_dirs:'s_permdirs',trusted_unc:'s_trustedunc',
   proxy_mode:'s_proxymode',proxy_url:'s_proxyurl',tls_extra_ca:'s_tlsca',tls_insecure:'s_tlsinsecure',offline_mode:'s_offline',web_fetch_allow_intranet:'s_webfetch_intra',timeout_sec:'s_timeout',update_source:'s_updsource',update_repo:'s_updrepo',update_url:'s_updurl',check_update_on_start:'s_updcheck',auto_download_update:'s_updauto',remote_enabled:'s_remote',remote_port:'s_remoteport',remote_lan:'s_remotelan',remote_https:'s_remotehttps',remote_approval:'s_remoteapproval',
@@ -1511,7 +1511,7 @@ const SETTING_CTRL={
   verify_mode:'s_verify',max_sub_tasks:'s_maxtasks'
 };
 const SETTING_LABELS={
-  provider_id:'提供方',base_url:'Base URL',model:'模型 ID',work_dir:'工作目录',api_key:'API Key',no_auth:'免鉴权',temperature:'温度',max_tokens:'最大输出',context_window:'上下文窗口',tool_profile:'工具档位',prompt_cache:'提示词缓存',reasoning_effort:'思考强度',system_prompt:'系统提示词',max_tool_rounds:'最大工具轮次',param_mode:'运行模式',
+  provider_id:'提供方',base_url:'Base URL',protocol:'接入协议',model:'模型 ID',work_dir:'工作目录',api_key:'API Key',no_auth:'免鉴权',temperature:'温度',max_tokens:'最大输出',context_window:'上下文窗口',tool_profile:'工具档位',prompt_cache:'提示词缓存',reasoning_effort:'思考强度',system_prompt:'系统提示词',max_tool_rounds:'最大工具轮次',param_mode:'运行模式',
   theme:'主题',font_scale:'字号',send_on_enter:'Enter 发送',show_thinking:'显示思考',cost_board:'成本看板',low_memory:'低内存',vm_mode:'虚拟机模式',disable_gpu:'禁用 GPU',diff_preview:'差异预览',
   perm_mode:'审批模式',auto_approve:'低风险自动放行',sandbox_mode:'沙箱',perm_rules:'权限规则',perm_dirs:'可写目录',trusted_unc:'UNC 前缀',
   proxy_mode:'代理',proxy_url:'代理地址',tls_extra_ca:'根证书',tls_insecure:'跳过证书校验',offline_mode:'离线模式',web_fetch_allow_intranet:'内网抓取',timeout_sec:'超时',update_source:'更新源',update_repo:'GitHub 仓库',update_url:'清单地址',check_update_on_start:'启动检查更新',auto_download_update:'自动下载更新',remote_enabled:'远程指挥台',remote_port:'远程端口',remote_lan:'局域网监听',remote_https:'远程 HTTPS',remote_approval:'远程审批',
@@ -1521,7 +1521,7 @@ const SETTING_LABELS={
 // 后端用空串表示"走默认"，但表单 select 会显示第一项（auto/ask/light 等）。
 // 比对时把空串归一到同一默认值，否则切一次 tab 就会误报"思考强度/审批模式被改"。
 const SETTING_DEFAULTS={
-  theme:'light',reasoning_effort:'auto',tool_profile:'auto',prompt_cache:'auto',
+  theme:'light',protocol:'chat',reasoning_effort:'auto',tool_profile:'auto',prompt_cache:'auto',
   perm_mode:'ask',sandbox_mode:'restricted',diff_preview:'large',
   proxy_mode:'system',update_source:'github',verify_mode:'auto'
 };
@@ -1602,7 +1602,7 @@ function discardSettingsChanges(){
   setMsg('已丢弃未保存的修改','ok');
 }
 // ── 自动保存：防抖、串行化、敏感项确认 ──
-const ENGINE_SETTING_KEYS=new Set(['provider_id','base_url','model','api_key','no_auth','work_dir','tool_profile','prompt_cache','system_prompt','reasoning_effort','low_memory','perm_mode','auto_approve','sandbox_mode','perm_rules','perm_dirs','trusted_unc','proxy_mode','proxy_url','tls_extra_ca','tls_insecure','timeout_sec','offline_mode','web_fetch_allow_intranet','verify_mode','router_on','fast_model','max_tokens','context_window','max_tool_rounds','subagent_timeout_sec','max_sub_tasks']);
+const ENGINE_SETTING_KEYS=new Set(['provider_id','base_url','protocol','model','api_key','no_auth','work_dir','tool_profile','prompt_cache','system_prompt','reasoning_effort','low_memory','perm_mode','auto_approve','sandbox_mode','perm_rules','perm_dirs','trusted_unc','proxy_mode','proxy_url','tls_extra_ca','tls_insecure','timeout_sec','offline_mode','web_fetch_allow_intranet','verify_mode','router_on','fast_model','max_tokens','context_window','max_tool_rounds','subagent_timeout_sec','max_sub_tasks']);
 const SENSITIVE_SETTING_IDS=new Set(['s_remote','s_remote_lan','s_remotehttps','s_offline','s_disablegpu','s_tlsinsecure','s_updauto','s_autoapprove','s_sandbox']);
 const SENSITIVE_CONFIRM={
   s_remote:'启用远程指挥台会开放本机监听端口，确定继续？',
@@ -2063,12 +2063,14 @@ function providerChanged(){
   const id=$('s_provider')&&$('s_provider').value;
   const p=(appSettings.providers||[]).find(x=>x.id===id);
   if(!p)return;
+  if($('s_protocol'))$('s_protocol').value=p.protocol||'chat';
   if($('s_base'))$('s_base').value=p.base_url||'';
   if($('s_model'))$('s_model').value=p.model||'';
   if($('s_noauth'))$('s_noauth').checked=!!p.no_auth;
   // 表单跟着所选端点走：标题、Key 占位符都要同步，避免“卡片说已配置、输入框说未配置”。
   if($('s_editProvName'))$('s_editProvName').textContent=p.name||p.id;
   if($('s_key'))$('s_key').placeholder=p.no_auth?'当前提供方免鉴权，可留空':(p.has_key?'已配置；留空保持，填写覆盖':'尚未配置');
+  updateProtocolUI();
   populateSettingsModels();updateModelAutoHints();
 }
 // 端点卡片：点主体切换编辑对象；测试 / 拉取 / 删除各自独立，避免嵌套按钮。
@@ -2089,7 +2091,7 @@ async function selectProviderCard(id){
 async function testProviderFromCard(id){
   const p=(appSettings.providers||[]).find(x=>x.id===id);if(!p)return;
   setDoctorOut('loading','','正在测试 '+p.name+' …');
-  probeAsync({provider_id:id,base_url:p.base_url,model:p.model,no_auth:!!p.no_auth,models_only:false},(r,err)=>{
+  probeAsync({provider_id:id,base_url:p.base_url,protocol:p.protocol||'chat',model:p.model,no_auth:!!p.no_auth,models_only:false},(r,err)=>{
     setDoctorOut(err?'bad':(r.ok?'ok':'bad'),err?'':(r.text||''),err?('测试失败：'+err):((r.ok?'端点连接正常':'端点探测未完全通过')+' · '+p.name));
     setMsg(err?('测试失败：'+err):(r.ok?'端点连接正常':'端点探测未完全通过'),(err||!r.ok)?'bad':'ok');
   });
@@ -2097,7 +2099,7 @@ async function testProviderFromCard(id){
 async function fetchProviderModelsFromCard(id){
   if(busy)return;
   const p=(appSettings.providers||[]).find(x=>x.id===id);if(!p)return;
-  probeAsync({provider_id:id,base_url:p.base_url,model:p.model,no_auth:!!p.no_auth,models_only:true},(r,err)=>{
+  probeAsync({provider_id:id,base_url:p.base_url,protocol:p.protocol||'chat',model:p.model,no_auth:!!p.no_auth,models_only:true},(r,err)=>{
     if(err){setMsg('拉取模型失败：'+err,'bad');return}
     const list=(r&&r.models)||[];
     if(list.length){p.models=list;if(r.model_caps)p.model_caps=r.model_caps;populateRuntime();renderSettings();}
@@ -2125,7 +2127,7 @@ async function pickCA(){try{const p=await window.browseCA();if(p&&$('s_tlsca')){
 function captureSettings(){
  if(!appSettings)appSettings={};
  switch(SETTINGS_ALIASES[settingsTab]||settingsTab){
-  case 'model': appSettings.provider_id=gv('s_provider',appSettings.provider_id||'');appSettings.base_url=gv('s_base',appSettings.base_url||'');appSettings.model=gv('s_model',appSettings.model||'');appSettings.work_dir=gv('s_workdir',appSettings.work_dir||'');appSettings.api_key=gv('s_key','');appSettings.no_auth=gc('s_noauth');break;
+  case 'model': appSettings.provider_id=gv('s_provider',appSettings.provider_id||'');appSettings.base_url=gv('s_base',appSettings.base_url||'');appSettings.protocol=gv('s_protocol',appSettings.protocol||'chat');appSettings.model=gv('s_model',appSettings.model||'');appSettings.work_dir=gv('s_workdir',appSettings.work_dir||'');appSettings.api_key=gv('s_key','');appSettings.no_auth=gc('s_noauth');break;
   case 'prefs': appSettings.temperature=nm('s_temp',appSettings.temperature||0);appSettings.max_tokens=ni('s_maxtok',appSettings.max_tokens||0);appSettings.context_window=ni('s_ctx',appSettings.context_window||0);appSettings.tool_profile=gv('s_toolprofile',appSettings.tool_profile||'auto');appSettings.prompt_cache=gv('s_promptcache',appSettings.prompt_cache||'auto');appSettings.reasoning_effort=gv('s_effort',appSettings.reasoning_effort||'auto');appSettings.system_prompt=gv('s_sysprompt',appSettings.system_prompt||'');appSettings.max_tool_rounds=ni('s_maxrounds',appSettings.max_tool_rounds||0);appSettings.param_mode=gv('s_parammode',appSettings.param_mode||'');break;
   case 'look': appSettings.theme=gv('s_theme',appSettings.theme||'light');appSettings.font_scale=ni('s_fontscale',appSettings.font_scale||100);appSettings.send_on_enter=gc('s_sendenter');appSettings.show_thinking=gc('s_think');appSettings.cost_board=gc('s_costboard');appSettings.low_memory=gc('s_lowmem');appSettings.vm_mode=gc('s_vmmode');appSettings.disable_gpu=gc('s_disablegpu');appSettings.diff_preview=gv('s_diff',appSettings.diff_preview||'large');break;
   case 'perm': appSettings.perm_mode=gv('s_permmode',appSettings.perm_mode||'ask');appSettings.auto_approve=gc('s_autoapprove');appSettings.sandbox_mode=gv('s_sandbox',appSettings.sandbox_mode||'restricted');appSettings.perm_rules=gv('s_permrules',appSettings.perm_rules||'');appSettings.perm_dirs=gv('s_permdirs',appSettings.perm_dirs||'');appSettings.trusted_unc=gv('s_trustedunc',appSettings.trusted_unc||'');appSettings.verify_mode=gv('s_verify',appSettings.verify_mode||'auto');appSettings.max_sub_tasks=ni('s_maxtasks',appSettings.max_sub_tasks||3);break;
@@ -2181,6 +2183,21 @@ async function selectParamMode(id){
   if(m.perm_mode&&(appSettings.perm_mode||'ask')!==m.perm_mode)showToast('任务运行中，审批模式未能切换',true);
   markSettingsDirty();scheduleSettingsAutoSave(250);
 }
+const PROTOCOL_LABELS={chat:'OpenAI Chat',responses:'OpenAI Responses',anthropic:'Anthropic Messages',gemini:'Google Gemini'};
+const PROTOCOL_HINTS={
+  chat:'OpenAI Chat Completions：POST {BaseURL}/chat/completions，兼容 OpenAI、DeepSeek、Ollama、vLLM 等；Base URL 如 https://api.example.com/v1。',
+  responses:'OpenAI Responses API：POST {BaseURL}/responses；Base URL 常用 https://api.openai.com/v1。',
+  anthropic:'Anthropic Messages：POST {BaseURL}/v1/messages（x-api-key + anthropic-version）；Base URL 常用 https://api.anthropic.com。',
+  gemini:'Google Gemini：POST {BaseURL}/v1beta/models/{模型}:streamGenerateContent（x-goog-api-key）；Base URL 常用 https://generativelanguage.googleapis.com。'
+};
+const PROTOCOL_PLACEHOLDERS={chat:'https://api.example.com/v1',responses:'https://api.openai.com/v1',anthropic:'https://api.anthropic.com',gemini:'https://generativelanguage.googleapis.com'};
+function protocolLabel(v){return PROTOCOL_LABELS[v]||PROTOCOL_LABELS.chat}
+function updateProtocolUI(){
+  const v=gv('s_protocol','chat');
+  if($('s_base'))$('s_base').placeholder=PROTOCOL_PLACEHOLDERS[v]||PROTOCOL_PLACEHOLDERS.chat;
+  const hint=$('s_protocolHint');if(hint)hint.textContent=PROTOCOL_HINTS[v]||PROTOCOL_HINTS.chat;
+}
+function protocolChanged(){updateProtocolUI()}
 function settingsModelHTML(){
   const p=appSettings||{};
   // 表单显示的是“正在编辑的端点”（可能是非活动端点），而不是始终显示活动端点。
@@ -2188,19 +2205,21 @@ function settingsModelHTML(){
   const selVal=($('s_provider')&&$('s_provider').value)||'';
   const editID=(p.providers||[]).some(x=>x.id===selVal)?selVal:(p.provider_id||'');
   const curProv=(p.providers||[]).find(x=>x.id===editID)||((p.providers||[])[0]||{});
+  const proto=curProv.protocol||'chat';
   const noAuth=!!curProv.no_auth;
   const provCards=(p.providers||[]).map(x=>{
     const active=x.id===p.provider_id, selected=x.id===editID;
-    const meta=[x.has_key?'Key 已配置':'无 Key',((x.models||[]).length)+' 个模型'].join(' · ');
+    const meta=[protocolLabel(x.protocol),x.has_key?'Key 已配置':'无 Key',((x.models||[]).length)+' 个模型'].join(' · ');
     return `<div class="prov-card${active?' is-active':''}${selected?' is-selected':''}" data-provider-id="${esc(x.id)}"><button type="button" class="prov-main" data-onclick="selectProviderCard('${esc(x.id)}')" title="选择此端点进行编辑"><span class="prov-name">${esc(x.name)}${active?'<em class="prov-badge">当前</em>':''}</span><span class="prov-url">${esc(x.base_url||'（未填写 Base URL）')}</span><span class="prov-meta">${meta}</span></button><span class="prov-actions"><button type="button" data-onclick="testProviderFromCard('${esc(x.id)}')" ${x.base_url?'':'disabled'}>测试</button><button type="button" data-onclick="fetchProviderModelsFromCard('${esc(x.id)}')" ${x.base_url?'':'disabled'}>拉取</button>${((p.providers||[]).length>1)?`<button type="button" class="danger" data-onclick="removeProviderById('${esc(x.id)}')">删除</button>`:''}</span></div>`;
   }).join('');
   const providers=setGroupHTML('端点 / 提供方',[
-    setBlockRowHTML('已保存的端点',`<div class="prov-list" id="provList">${provCards}</div>`,'支持内网网关、Ollama、vLLM、LM Studio 等 OpenAI 兼容服务；点卡片切换编辑对象，保存后生效。'),
+    setBlockRowHTML('已保存的端点',`<div class="prov-list" id="provList">${provCards}</div>`,'支持 OpenAI Chat/Responses、Anthropic Messages、Gemini 原生协议与兼容 /chat/completions 的端点；点卡片切换编辑对象，保存后生效。'),
     setRowHTML('',`<button type="button" class="primary" data-onclick="openProviderModal()">新增端点</button><input type="hidden" id="s_provider" value="${esc(curProv.id||editID||'')}">`)
   ]);
   const endpoint=setGroupHTML(`端点与模型接入 <small>当前编辑：<span id="s_editProvName">${esc(curProv.name||'未选择')}</span></small>`,[
     setBlockRowHTML('API Key',`<div class="srow"><input id="s_key" type="password" autocomplete="off" class="flex1" placeholder="${noAuth?'当前提供方免鉴权，可留空':(curProv.has_key?'已保存；留空保持不变，填写即覆盖':'尚未配置')}"><button type="button" id="s_keyToggle" class="ghost" data-onclick="toggleKeyVisible()">显示</button></div><div class="srow mt10"><label class="check p0"><input id="s_noauth" type="checkbox" ${noAuth?'checked':''}>无需 API Key（免鉴权内网网关 / 本地模型）</label></div>`,'已保存的 Key 留空不变，填写即覆盖。'),
-    setBlockRowHTML('Base URL',`<div class="srow"><input id="s_base" class="flex1" value="${esc(curProv.base_url)}" placeholder="https://api.example.com/v1" data-oninput="modelInputChanged()"><button type="button" id="s_doctorBtn" data-onclick="runEndpointDoctor()">测试连接</button></div><div id="s_doctorOut" class="diag-out mt10" hidden></div>`),
+    setBlockRowHTML('接入协议',`<select id="s_protocol" data-onchange="protocolChanged()">${selOpts([['chat','OpenAI Chat Completions（兼容默认）'],['responses','OpenAI Responses API'],['anthropic','Anthropic Messages（Claude）'],['gemini','Google Gemini（generateContent）']],proto)}</select><div class="help mt10" id="s_protocolHint">${esc(PROTOCOL_HINTS[proto]||PROTOCOL_HINTS.chat)}</div>`,'按端点实际提供的 API 协议选择；鉴权头、请求体与流解析会随之切换。'),
+    setBlockRowHTML('Base URL',`<div class="srow"><input id="s_base" class="flex1" value="${esc(curProv.base_url)}" placeholder="${esc(PROTOCOL_PLACEHOLDERS[proto]||'https://api.example.com/v1')}" data-oninput="modelInputChanged()"><button type="button" id="s_doctorBtn" data-onclick="runEndpointDoctor()">测试连接</button></div><div id="s_doctorOut" class="diag-out mt10" hidden></div>`),
     setBlockRowHTML('模型 ID',`<div class="model-picker"><div class="srow"><input id="s_model" value="${esc(curProv.model)}" placeholder="模型 ID（可直接手输）" class="flex1" data-oninput="modelInputChanged()"><button data-onclick="refreshModelsUI()">拉取模型</button></div><div class="srow mt10"><input id="s_modelFilter" type="search" autocomplete="off" placeholder="过滤模型…" data-oninput="filterModelsUI()" class="flex1"><select id="s_modelList" title="已获取的模型：选择即填入上方模型 ID" data-onchange="settingsModelSelected()"></select></div><div id="s_modelCatalog" class="help mt10"></div></div>`,'可从端点的 /models 拉取列表；下拉选择会填入上方模型 ID，仍可手输自定义 ID。'),
     setRowHTML('默认工作目录',`<div class="srow"><input id="s_workdir" value="${esc(p.work_dir)}" placeholder="C:\\Users\\me\\project" class="flex1"><button data-onclick="pickWorkDir()">选择</button></div>`,'新会话 / Agent 的默认工作区；会同步到当前分组。')
   ]);
@@ -4107,20 +4126,24 @@ function closeConfirmModal(ok){
   if(fn)fn(!!ok);
 }
 const PROVIDER_PRESETS={
-  ollama:{name:'Ollama 本地',base:'http://127.0.0.1:11434/v1'},
-  lmstudio:{name:'LM Studio',base:'http://127.0.0.1:1234/v1'},
-  vllm:{name:'vLLM',base:'http://127.0.0.1:8000/v1'},
-  opencodego:{name:'OpenCode Go',base:'https://opencode.ai/zen/go/v1'}
+  ollama:{name:'Ollama 本地',base:'http://127.0.0.1:11434/v1',protocol:'chat'},
+  lmstudio:{name:'LM Studio',base:'http://127.0.0.1:1234/v1',protocol:'chat'},
+  vllm:{name:'vLLM',base:'http://127.0.0.1:8000/v1',protocol:'chat'},
+  opencodego:{name:'OpenCode Go',base:'https://opencode.ai/zen/go/v1',protocol:'chat'},
+  anthropic:{name:'Anthropic Claude',base:'https://api.anthropic.com',protocol:'anthropic'},
+  gemini:{name:'Google Gemini',base:'https://generativelanguage.googleapis.com',protocol:'gemini'}
 };
 function applyProviderPreset(){
   const k=($('provPreset')||{}).value||'';
   const p=PROVIDER_PRESETS[k];if(!p)return;
   if($('provNameInput'))$('provNameInput').value=p.name;
   if($('provBaseInput'))$('provBaseInput').value=p.base;
+  if($('provProtocolInput'))$('provProtocolInput').value=p.protocol||'chat';
 }
 function openProviderModal(){
   ['provNameInput','provBaseInput','provKeyInput','provModelInput'].forEach(id=>{if($(id))$(id).value=''});
   if($('provPreset'))$('provPreset').value='';
+  if($('provProtocolInput'))$('provProtocolInput').value='chat';
   if($('provNoAuthCheck'))$('provNoAuthCheck').checked=false;
   if($('provError'))$('provError').textContent='';
   const m=$('providerModal');if(m)m.classList.add('on');
@@ -4131,12 +4154,12 @@ function closeProviderModal(){
   releaseModalFocus();
 }
 async function submitProviderModal(){
-  const name=gv('provNameInput','').trim(), base=gv('provBaseInput','').trim(), noAuth=gc('provNoAuthCheck');
+  const name=gv('provNameInput','').trim(), base=gv('provBaseInput','').trim(), noAuth=gc('provNoAuthCheck'), protocol=gv('provProtocolInput','chat')||'chat';
   const key=noAuth?'':gv('provKeyInput','').trim(), model=gv('provModelInput','').trim();
   const err=$('provError');
   if(!name){if(err)err.textContent='请填写提供方名称';return}
   try{
-    const next=await queueSave(()=>window.addProvider(name,base,noAuth,key,model));
+    const next=await queueSave(()=>window.addProvider(name,base,noAuth,key,model,protocol));
     closeProviderModal();
     appSettings=next||appSettings;
     clearSettingsDirty();
@@ -4159,6 +4182,7 @@ function probeAsync(form,cb){
 function endpointForm(modelsOnly){return {
   provider_id:gv('s_provider',appSettings&&appSettings.provider_id||''),
   base_url:gv('s_base',''),
+  protocol:gv('s_protocol','chat'),
   api_key:gv('s_key',''),
   no_auth:gc('s_noauth'),
   model:gv('s_model',''),

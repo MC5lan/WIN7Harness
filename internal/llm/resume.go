@@ -175,12 +175,16 @@ func (c *Client) chatOnce(ctx context.Context, msgs []Message, tools []ToolDef,
 	if len(msgs) == 0 {
 		return Usage{}, "", false, errors.New("消息为空")
 	}
+	if c.protocol() != core.ProtocolChat {
+		return c.chatOnceProtocol(ctx, msgs, tools, temp, maxTokens, h)
+	}
 	wireMsgs := wireMessages(msgs)
 	if c.systemMerged() {
 		// 端点已确认只接受单条 system 消息：直接合并，省掉一次必然 400 的请求。
 		wireMsgs, _ = mergeSystemMessages(wireMsgs)
 	}
 	c.markPromptCache(wireMsgs)
+	stripToolSignatures(wireMsgs)
 	req := chatRequest{
 		Model:           c.Model,
 		Messages:        wireMsgs,
@@ -215,6 +219,7 @@ func (c *Client) chatOnce(ctx context.Context, msgs []Message, tools []ToolDef,
 		if merged, changed := mergeSystemMessages(msgs); changed {
 			wireMsgs = wireMessages(merged)
 			c.markPromptCache(wireMsgs)
+			stripToolSignatures(wireMsgs)
 			req.Messages = wireMsgs
 			if retryBody, mErr := json.Marshal(req); mErr == nil {
 				core.Logf("llm: 端点拒绝多条 system 消息，已合并为一条后重发")

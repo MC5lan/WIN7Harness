@@ -28,6 +28,7 @@ func (s DoctorStep) ok() bool { return s.Err == nil && s.Status > 0 && s.Status 
 // DoctorReport 是 /doctor 的结构化结果。
 type DoctorReport struct {
 	At            time.Time
+	Protocol      string
 	BaseURL       string
 	Endpoint      string
 	Model         string
@@ -46,6 +47,7 @@ func (r DoctorReport) Text() string {
 	fmt.Fprintf(&b, "端点诊断 %s\r\n", r.At.Format("2006-01-02 15:04:05"))
 	fmt.Fprintf(&b, "地址：%s\r\n", r.Endpoint)
 	fmt.Fprintf(&b, "Base：%s\r\n", r.BaseURL)
+	fmt.Fprintf(&b, "协议：%s\r\n", core.ProtocolLabel(r.Protocol))
 	fmt.Fprintf(&b, "模型：%s\r\n", emptyDash(r.Model))
 	fmt.Fprintf(&b, "User-Agent：%s\r\n", r.UserAgent)
 	if r.SessionHeader {
@@ -97,13 +99,15 @@ func emptyDash(s string) string {
 // Doctor 依次探测 /models、无工具对话、带工具对话。
 // 只发极短请求，不生成完整回答；不会打印 API Key。
 func (c *Client) Doctor(ctx context.Context) DoctorReport {
+	proto := c.protocol()
 	rep := DoctorReport{
 		At:            time.Now(),
+		Protocol:      proto,
 		BaseURL:       c.BaseURL,
 		Endpoint:      c.Endpoint(),
 		Model:         c.Model,
 		UserAgent:     "WIN7Harness/" + core.Version,
-		SessionHeader: core.IsOpenCodeGo(c.BaseURL),
+		SessionHeader: core.IsOpenCodeGo(c.BaseURL) && (proto == core.ProtocolChat || proto == core.ProtocolResponses),
 	}
 	rep.Models = c.probeModels(ctx)
 	rep.Chat = c.probeChat(ctx, false)
@@ -132,8 +136,7 @@ func (c *Client) CheckChat(ctx context.Context) error {
 
 func (c *Client) probeModels(ctx context.Context) DoctorStep {
 	step := DoctorStep{Name: "models"}
-	base := strings.TrimSuffix(c.Endpoint(), "/chat/completions")
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/models", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.modelsURL(), nil)
 	if err != nil {
 		step.Err = err
 		return step
@@ -142,35 +145,94 @@ func (c *Client) probeModels(ctx context.Context) DoctorStep {
 	return c.doProbe(req, step)
 }
 
-func (c *Client) probeChat(ctx context.Context, withTools bool) DoctorStep {
-	step := DoctorStep{Name: "chat"}
-	body := map[string]interface{}{
-		"model":      c.Model,
-		"messages":   []map[string]string{{"role": "user", "content": "hi"}},
-		"max_tokens": 16,
-		"stream":     false,
-	}
-	if withTools {
-		step.Name = "tools"
-		body["tools"] = []map[string]interface{}{{
-			"type": "function",
-			"function": map[string]interface{}{
+func (c *Client) doctorProbeBody(withTools bool) ([]byte, error) {
+	emptyParams := map[string]interface{}{"type": "object", "properties": map[string]interface{}{}}
+	switch c.protocol() {
+	case core.ProtocolResponses:
+		body := map[string]interface{}{
+			"model":             c.Model,
+			"input":             "hi",
+			"max_output_tokens": 16,
+			"stream":            false,
+			"store":             false,
+		}
+		if withTools {
+			body["tools"] = []map[string]interface{}{{
+				"type":        "function",
 				"name":        "ping",
 				"description": "Return ok.",
-				"parameters": map[string]interface{}{
-					"type":       "object",
-					"properties": map[string]interface{}{},
+				"parameters":  emptyParams,
+			}}
+			body["tool_choice"] = "auto"
+		}
+		return json.Marshal(body)
+	case core.ProtocolAnthropic:
+		body := map[string]interface{}{
+			"model":      c.Model,
+			"max_tokens": 16,
+			"messages":   []map[string]interface{}{{"role": "user", "content": "hi"}},
+			"stream":     false,
+		}
+		if withTools {
+			body["tools"] = []map[string]interface{}{{
+				"name":         "ping",
+				"description":  "Return ok.",
+				"input_schema": emptyParams,
+			}}
+			body["tool_choice"] = map[string]string{"type": "auto"}
+		}
+		return json.Marshal(body)
+	case core.ProtocolGemini:
+		body := map[string]interface{}{
+			"contents": []map[string]interface{}{{
+				"role":  "user",
+				"parts": []map[string]string{{"text": "hi"}},
+			}},
+			"generationConfig": map[string]interface{}{"maxOutputTokens": 16},
+		}
+		if withTools {
+			body["tools"] = []map[string]interface{}{{
+				"functionDeclarations": []map[string]interface{}{{
+					"name":        "ping",
+					"description": "Return ok.",
+					"parameters":  map[string]interface{}{"type": "OBJECT", "properties": map[string]interface{}{}},
+				}},
+			}}
+		}
+		return json.Marshal(body)
+	default:
+		body := map[string]interface{}{
+			"model":      c.Model,
+			"messages":   []map[string]string{{"role": "user", "content": "hi"}},
+			"max_tokens": 16,
+			"stream":     false,
+		}
+		if withTools {
+			body["tools"] = []map[string]interface{}{{
+				"type": "function",
+				"function": map[string]interface{}{
+					"name":        "ping",
+					"description": "Return ok.",
+					"parameters":  emptyParams,
 				},
-			},
-		}}
-		body["tool_choice"] = "auto"
+			}}
+			body["tool_choice"] = "auto"
+		}
+		return json.Marshal(body)
 	}
-	raw, err := json.Marshal(body)
+}
+
+func (c *Client) probeChat(ctx context.Context, withTools bool) DoctorStep {
+	step := DoctorStep{Name: "chat"}
+	if withTools {
+		step.Name = "tools"
+	}
+	raw, err := c.doctorProbeBody(withTools)
 	if err != nil {
 		step.Err = err
 		return step
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Endpoint(), bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.nonStreamEndpoint(), bytes.NewReader(raw))
 	if err != nil {
 		step.Err = err
 		return step

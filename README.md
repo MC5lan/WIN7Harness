@@ -68,7 +68,7 @@
 
 | 类别 | 能力 |
 | :--- | :--- |
-|  **模型** | 任意 OpenAI Chat Completions 兼容端点；支持流式、思考强度、提示缓存、模型列表拉取、自动降级。可保存多个端点随时切换。 |
+|  **模型** | 支持 OpenAI Chat Completions（兼容端点）、OpenAI Responses API、Anthropic Messages（Claude）与 Google Gemini 原生协议；支持流式、工具调用、思考强度、提示缓存、模型列表拉取、自动降级。可保存多个端点随时切换。 |
 |  **多会话** | 每会话独立引擎/历史/运行态；可同时运行多个会话，切换不打断；后台任务有并发上限。 |
 |  **编程智能体** | 文件读写/搜索、代码索引、命令执行、测试、Git、补丁逐段审阅、长期记忆、技能包、MCP、子代理、并发任务。 |
 |  **办公文档** | Word / Excel / PowerPoint / Visio 生成与读取；无 Office 时纯 Go 兜底，有 Office 时可套模板、导出 PDF。 |

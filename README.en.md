@@ -64,7 +64,7 @@ Useful commands: `/help`, `/doctor`, `/status`, `/context`, `/model`, `/dir`, `/
 
 | Area | What you get |
 | :--- | :--- |
-| **Models** | Any OpenAI Chat Completions compatible endpoint: OpenCode Go, DeepSeek, Moonshot, GLM, Qwen, SiliconFlow, Ollama, LM Studio, vLLM, llama.cpp server. Multiple endpoints can be saved and switched quickly. |
+| **Models** | OpenAI Chat Completions compatible endpoints (OpenCode Go, DeepSeek, Moonshot, GLM, Qwen, SiliconFlow, Ollama, LM Studio, vLLM, llama.cpp server) plus native OpenAI Responses API, Anthropic Messages (Claude) and Google Gemini generateContent protocols; streaming, tool calls, reasoning effort, prompt cache, model discovery and automatic parameter degradation. Multiple endpoints can be saved and switched quickly. |
 | **Agent** | Read/write/search files, run commands and tests, Git operations, patch review, long-term memory, bundled skills, MCP, subagents, parallel tasks. |
 | **Office documents** | Word / Excel / PowerPoint / Visio generation and reading; pure-Go fallback without Office, optional local Office/WPS for templates and PDF export. |
 | **Plugins** | Local ZIP / signed-index install, permission consent, enable/disable/upgrade/rollback, MCP tool injection; plugins are not a sandbox. |

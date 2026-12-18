@@ -19,6 +19,7 @@ func (e *Engine) appendAssistant(content, reasoning string, calls []pendingCall)
 				Name:      c.name,
 				Arguments: c.args,
 			},
+			ThoughtSignature: c.signature,
 		})
 	}
 	e.mu.Lock()
