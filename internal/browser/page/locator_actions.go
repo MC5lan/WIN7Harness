@@ -13,7 +13,8 @@ import (
 
 // actionabilityGraceTimeout 是共享预算耗尽、尚未完成任何 actionability
 // 采样时补做一次归因采样的上限；它只读页面状态，不会执行动作。
-const actionabilityGraceTimeout = 250 * time.Millisecond
+// 250ms 在满载 CI 上不够一次 CDP 采样，会把“不可见”误报成裸 timeout。
+const actionabilityGraceTimeout = time.Second
 
 // perform 实现 SPEC-022 的两段等待与 SPEC-037 的句柄生命周期：
 //  1. 等选择器出现（LocatorTimeout）；
@@ -270,6 +271,8 @@ func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptio
 	// 阶段一：等元素出现并捕获首个句柄。等待缺失元素仍沿用 LocatorTimeout；
 	// 一旦捕获了句柄，后续失效由重试预算控制。
 	var lastErr error = core.NewNotVisible(op, l.raw, "未找到匹配元素")
+	var lastMatch locator.Match
+	haveMatch := false
 	if !haveHandle {
 		for {
 			if be := budgetError(); be != nil {
@@ -300,6 +303,7 @@ func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptio
 				if !picked {
 					return core.NewDetached(op, l.raw, "收窄后的序号超出匹配范围")
 				}
+				lastMatch, haveMatch = m, true
 				h, cerr := captureSelectorHandle(workCtx, l.page, route, original, spec, l.raw, m, l.narrowed, l.index)
 				if cerr != nil {
 					cerr = normalizeHandleError(op, l.raw, cerr)
@@ -341,6 +345,15 @@ func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptio
 			}
 			rem := remaining(locateStart, locateBudget)
 			if rem <= 0 {
+				// 预算被定位/句柄捕获耗尽时，用已经拿到的匹配做一次归因，
+				// 避免把“不可见/被遮挡”误报成裸 timeout（不再发 CDP 请求）。
+				logf("browser: action_deadline phase=locate op=%s haveMatch=%v elapsed=%s", op, haveMatch, time.Since(start))
+				if haveMatch {
+					logf("browser: action_deadline_match visible=%v blocker=%q", lastMatch.Visible, lastMatch.Blocker)
+					if classified := l.classifyMatch(lastMatch, req, op); classified != nil {
+						return classified
+					}
+				}
 				te := core.NewTimeout(op, l.raw, time.Since(start), locateBudget)
 				te.Cause = lastErr
 				return te
@@ -368,26 +381,12 @@ func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptio
 	)
 	for {
 		if be := budgetError(); be != nil {
-			if ctx.Err() == nil && lastFail != nil {
-				return lastFail
-			}
-			// 共享预算可能被定位/句柄捕获耗尽，导致一次 actionability 采样都没做；
-			// 此时补一次只读归因，避免把“不可见/被遮挡”误报成裸 timeout。
-			if ctx.Err() == nil && lastFail == nil {
-				if classified := l.classifyActionabilityOnce(ctx, route.handle, req, op); classified != nil {
-					return classified
-				}
-			}
-			return be
+			return l.budgetExhaustedError(ctx, route.handle, req, op, lastFail, be)
 		}
 		m, ferr := route.handle.inspect(workCtx, op)
 		if ferr != nil {
 			if be := budgetError(); be != nil {
-				if ctx.Err() == nil && lastFail != nil &&
-					!errors.Is(ferr, context.DeadlineExceeded) && !errors.Is(ferr, context.Canceled) {
-					return lastFail
-				}
-				return be
+				return l.budgetExhaustedError(ctx, route.handle, req, op, lastFail, be)
 			}
 			ferr = normalizeHandleError(op, l.raw, ferr)
 			if core.IsCode(ferr, core.CodeUnsupported) {
@@ -515,10 +514,9 @@ func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptio
 		}
 		rem := remaining(actionStart, actionBudget)
 		if rem <= 0 {
-			if lastFail != nil {
-				return lastFail
-			}
-			return core.NewTimeout(op, l.raw, time.Since(start), actionBudget)
+			logf("browser: action_deadline phase=action op=%s hasLastFail=%v elapsed=%s", op, lastFail != nil, time.Since(start))
+			return l.budgetExhaustedError(ctx, route.handle, req, op, lastFail,
+				core.NewTimeout(op, l.raw, time.Since(start), actionBudget))
 		}
 		attempt++
 		poll := locator.PollInterval(attempt - 1)
@@ -529,14 +527,38 @@ func (l *Locator) doPerform(ctx context.Context, op string, act core.ActionOptio
 		}
 		if err := sleepCtx(workCtx, clampSleep(poll, rem)); err != nil {
 			if be := budgetError(); be != nil {
-				if ctx.Err() == nil && lastFail != nil {
-					return lastFail
-				}
-				return be
+				return l.budgetExhaustedError(ctx, route.handle, req, op, lastFail, be)
 			}
 			return core.NewCanceled(op, l.raw, err)
 		}
 	}
+}
+
+// deadlineLike 判断错误是否只是“时间到了”，而不是具体的 actionability 归因。
+func deadlineLike(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return true
+	}
+	return core.IsCode(err, core.CodeTimeout) || core.IsCode(err, core.CodeCanceled)
+}
+
+// budgetExhaustedError 在共享预算耗尽时优先返回有意义的归因：
+// 真实的 not_visible/blocked 直接返回；只有 timeout/canceled 时补一次只读采样，
+// 避免满载机器上把“不可见/被遮挡”误报成裸 timeout。
+func (l *Locator) budgetExhaustedError(ctx context.Context, h *ElementHandle, req locator.Requirement, op string, lastFail, budgetErr error) error {
+	if ctx.Err() != nil {
+		return budgetErr
+	}
+	if lastFail != nil && !deadlineLike(lastFail) {
+		return lastFail
+	}
+	if classified := l.classifyActionabilityOnce(ctx, h, req, op); classified != nil {
+		return classified
+	}
+	return budgetErr
 }
 
 // classifyActionabilityOnce 在共享预算耗尽时补做一次 actionability 采样，
@@ -554,8 +576,17 @@ func (l *Locator) classifyActionabilityOnce(ctx context.Context, h *ElementHandl
 	if err != nil {
 		return nil
 	}
-	ok, reason, detail := locator.Check(locator.StateFromMatch(m), req)
-	if ok || reason == locator.CondStable {
+	return l.classifyMatch(m, req, op)
+}
+
+// classifyMatch 用一次已取得的匹配做 actionability 归因。
+// 单次采样无法证明 stable，因此跳过该条件（Stable 置 true）；
+// 可见性/禁用/遮挡仍可定性，足以区分 not_visible 与 blocked。
+func (l *Locator) classifyMatch(m locator.Match, req locator.Requirement, op string) error {
+	st := locator.StateFromMatch(m)
+	st.Stable = true
+	ok, reason, detail := locator.Check(st, req)
+	if ok {
 		return nil
 	}
 	return actionabilityError(op, l.raw, reason, detail)
