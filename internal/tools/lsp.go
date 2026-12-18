@@ -103,7 +103,7 @@ func ShutdownLSP() {
 func init() {
 	register(Tool{
 		Name: "lsp",
-		Desc: "IDE 级语言服务：诊断、定义跳转、引用查找、悬停。自动使用 gopls（Go）/ pylsp（Python）/ typescript-language-server（TS/JS）/ rust-analyzer（Rust）；没装对应服务器时返回安装提示。",
+		Desc: "IDE 级语言服务：诊断、定义跳转、引用查找、悬停。自动使用 gopls（Go）/ pylsp（Python）/ typescript-language-server（TS/JS）/ rust-analyzer（Rust）/ clangd（C/C++）/ jdtls（Java）/ lua-language-server（Lua）/ yaml-language-server（YAML）/ bash-language-server（Shell）/ intelephense（PHP）/ solargraph（Ruby）/ zls（Zig）；没装对应服务器时返回安装提示。",
 		Schema: `{
   "type":"object",
   "properties":{
@@ -137,7 +137,7 @@ func runLSP(ctx *Context, args map[string]interface{}) (Result, error) {
 	abs, _ := filepath.Abs(path)
 	cmd, cmdArgs, ok := lspCommandFor(abs)
 	if !ok {
-		return Result{}, fmt.Errorf("没有找到 %s 对应的语言服务器。安装 gopls / pylsp / typescript-language-server / rust-analyzer 后可用；当前仍可用 diagnostics 工具做编译诊断", filepath.Ext(abs))
+		return Result{}, fmt.Errorf("没有找到 %s 对应的语言服务器。安装对应语言服务器（gopls / pylsp / typescript-language-server / rust-analyzer / clangd / jdtls / lua-language-server / yaml-language-server / bash-language-server / intelephense / solargraph / zls）后可用；当前仍可用 diagnostics 工具做编译诊断", filepath.Ext(abs))
 	}
 	root := lspRoot(ctx.WorkDir, abs)
 	baseCtx := context.Background()
@@ -219,29 +219,36 @@ func runLSP(ctx *Context, args map[string]interface{}) (Result, error) {
 
 func lspCommandFor(path string) (string, []string, bool) {
 	ext := strings.ToLower(filepath.Ext(path))
-	candidates := []struct {
+	type candidate struct {
 		cmd  string
 		args []string
-	}{
-		{"gopls", nil},
 	}
+	var candidates []candidate
 	switch ext {
 	case ".go":
-	case ".py":
-		candidates = []struct {
-			cmd  string
-			args []string
-		}{{"pylsp", nil}, {"python", []string{"-m", "pylsp"}}}
-	case ".ts", ".tsx", ".js", ".jsx":
-		candidates = []struct {
-			cmd  string
-			args []string
-		}{{"typescript-language-server", []string{"--stdio"}}}
+		candidates = []candidate{{"gopls", nil}}
+	case ".py", ".pyi":
+		candidates = []candidate{{"pylsp", nil}, {"python", []string{"-m", "pylsp"}}}
+	case ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs":
+		candidates = []candidate{{"typescript-language-server", []string{"--stdio"}}}
 	case ".rs":
-		candidates = []struct {
-			cmd  string
-			args []string
-		}{{"rust-analyzer", nil}}
+		candidates = []candidate{{"rust-analyzer", nil}}
+	case ".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx":
+		candidates = []candidate{{"clangd", nil}}
+	case ".java":
+		candidates = []candidate{{"jdtls", nil}}
+	case ".lua":
+		candidates = []candidate{{"lua-language-server", nil}}
+	case ".yaml", ".yml":
+		candidates = []candidate{{"yaml-language-server", []string{"--stdio"}}}
+	case ".sh", ".bash":
+		candidates = []candidate{{"bash-language-server", []string{"start"}}}
+	case ".php":
+		candidates = []candidate{{"intelephense", []string{"--stdio"}}}
+	case ".rb":
+		candidates = []candidate{{"solargraph", []string{"stdio"}}}
+	case ".zig":
+		candidates = []candidate{{"zls", nil}}
 	default:
 		return "", nil, false
 	}
@@ -255,7 +262,11 @@ func lspCommandFor(path string) (string, []string, bool) {
 
 func lspRoot(workDir, file string) string {
 	dir := filepath.Dir(file)
-	markers := []string{"go.mod", "pyproject.toml", "package.json", "Cargo.toml"}
+	markers := []string{
+		"go.mod", "pyproject.toml", "setup.py", "package.json", "Cargo.toml",
+		"pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle",
+		"compile_commands.json", "CMakeLists.txt", ".git",
+	}
 	for {
 		for _, m := range markers {
 			if _, err := os.Stat(filepath.Join(dir, m)); err == nil {

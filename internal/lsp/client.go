@@ -450,18 +450,36 @@ func languageID(path string) string {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".go":
 		return "go"
-	case ".py":
+	case ".py", ".pyi":
 		return "python"
-	case ".ts":
+	case ".ts", ".mts", ".cts":
 		return "typescript"
 	case ".tsx":
 		return "typescriptreact"
-	case ".js":
+	case ".js", ".mjs", ".cjs":
 		return "javascript"
 	case ".jsx":
 		return "javascriptreact"
 	case ".rs":
 		return "rust"
+	case ".c", ".h":
+		return "c"
+	case ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx":
+		return "cpp"
+	case ".java":
+		return "java"
+	case ".lua":
+		return "lua"
+	case ".yaml", ".yml":
+		return "yaml"
+	case ".sh", ".bash":
+		return "shellscript"
+	case ".php":
+		return "php"
+	case ".rb":
+		return "ruby"
+	case ".zig":
+		return "zig"
 	}
 	return "plaintext"
 }
