@@ -3952,7 +3952,7 @@ function memoryRowHTML(scope,rows){
   if(!rows||!rows.length)return `<tr><td colspan="4" class="txt-muted">暂无${scope==='user'?'用户级':'项目'}记忆。</td></tr>`;
   return rows.map(e=>{
     const id=esc(e.id||''), sc=scope==='user'?'user':'project';
-    return `<tr><td>${esc(e.at||'—')}</td><td>[${esc(e.tag||'note')}]</td><td class="mem-text">${esc(e.text||'')}</td><td><div class="srow"><button type="button" data-onclick="memoryEdit('${sc}','${id}')">编辑</button><button type="button" class="danger" data-onclick="memoryDelete('${sc}','${id}')">删除</button></div></td></tr>`;
+    return `<tr><td>${esc(e.at||'—')}</td><td>[${esc(e.tag||'note')}]</td><td class="mem-text">${esc(e.text||'')}</td><td><div class="srow"><button type="button" data-onclick="memoryEdit('${sc}','${id}')">编辑</button><button type="button" class="danger" data-onclick="memoryDeleteEntry('${sc}','${id}')">删除</button></div></td></tr>`;
   }).join('');
 }
 function memoryPageHTML(){
@@ -3995,7 +3995,7 @@ function memoryPageHTML(){
       <div class="table-wrap"><table class="usage-table"><thead><tr><th>日期</th><th>标签</th><th>内容</th><th>操作</th></tr></thead><tbody>${memoryRowHTML('user',user)}</tbody></table></div>
       <div class="settings-actions mt10">
         <button type="button" data-onclick="renderMemory()">刷新</button>
-        <button type="button" class="danger" data-onclick="memoryClear('user')" ${user.length?'':'disabled'}>清空用户级记忆</button>
+        <button type="button" class="danger" data-onclick="memoryClearScope('user')" ${user.length?'':'disabled'}>清空用户级记忆</button>
       </div>
     </div>
     <div class="settings-card">
@@ -4003,7 +4003,7 @@ function memoryPageHTML(){
       ${projectPath?'':'<p class="help">尚未设置工作区，项目记忆暂不可用。</p>'}
       <div class="table-wrap"><table class="usage-table"><thead><tr><th>日期</th><th>标签</th><th>内容</th><th>操作</th></tr></thead><tbody>${memoryRowHTML('project',project)}</tbody></table></div>
       <div class="settings-actions mt10">
-        <button type="button" class="danger" data-onclick="memoryClear('project')" ${(project.length&&projectPath)?'':'disabled'}>清空项目记忆</button>
+        <button type="button" class="danger" data-onclick="memoryClearScope('project')" ${(project.length&&projectPath)?'':'disabled'}>清空项目记忆</button>
       </div>
     </div>`;
 }
@@ -4050,7 +4050,7 @@ async function memorySubmit(){
     setMsg('保存失败：'+e,'bad');
   }
 }
-async function memoryDelete(scope,id){
+async function memoryDeleteEntry(scope,id){
   const label=scope==='user'?'用户级':'项目级';
   const ok=await openConfirmModal('删除记忆','确定删除这条'+label+'记忆吗？','删除');
   if(!ok)return;
@@ -4062,7 +4062,7 @@ async function memoryDelete(scope,id){
     setMsg('已删除记忆','ok');
   }catch(e){setMsg('删除失败：'+e,'bad')}
 }
-async function memoryClear(scope){
+async function memoryClearScope(scope){
   const label=scope==='user'?'用户级':'当前项目';
   const ok=await openConfirmModal('清空记忆','确定清空全部'+label+'记忆吗？该操作不可撤销。','清空');
   if(!ok)return;

@@ -92,7 +92,7 @@ ok('动态生成的设置控件 ID 齐全', missDyn.length === 0, missDyn.join('
 ok('.app 仍是 grid', /\.app\s*\{[^}]*display:\s*grid/.test(css));
 ok('设置页隐藏侧栏', /body\[data-view="settings"\] \.side \{ display: none; \}/.test(css));
 ok('自动化/扩展保留侧栏', !/body\[data-view="automation"\] \.side/.test(css));
-ok('.snavitem 共 8 个（精简后）', (html.match(/class="snavitem/g) || []).length === 8, (html.match(/class="snavitem/g) || []).length + ' 个');
+ok('.snavitem 共 9 个（含跨会话记忆）', (html.match(/class="snavitem/g) || []).length === 9, (html.match(/class="snavitem/g) || []).length + ' 个');
 ok('模式与偏好独立分区', /data-tab="prefs"/.test(html) && /function settingsPrefsHTML/.test(js));
 ok('快捷键帮助面板', /id="shortcutModal"/.test(html) && /function openShortcutHelp/.test(js) && /const SHORTCUTS=/.test(js) && /\.shortcut-row kbd/.test(css));
 ok('统一状态卡片', /function stateBlock/.test(js) && /\.state-block\.is-error/.test(css));
