@@ -407,8 +407,14 @@ func pdfNumOf(v pdfValue) (float64, bool) {
 	return float64(n), ok
 }
 
-// ExtractPDFText 提取 PDF 文本层的纯文本。
+// ExtractPDFText 提取 PDF 文本层的纯文本（未加密或空口令加密 PDF）。
 func ExtractPDFText(data []byte) (string, error) {
+	return ExtractPDFTextWithPassword(data, "")
+}
+
+// ExtractPDFTextWithPassword 提取 PDF 文本层的纯文本。password 为加密 PDF 的
+// 打开密码（用户密码或 owner 密码均可；仅本次调用在内存中使用，不落盘）。
+func ExtractPDFTextWithPassword(data []byte, password string) (string, error) {
 	if len(data) == 0 {
 		return "", fmt.Errorf("PDF 内容为空")
 	}
@@ -423,7 +429,7 @@ func ExtractPDFText(data []byte) (string, error) {
 		return "", fmt.Errorf("PDF 中没有可解析的对象")
 	}
 	doc := &pdfDoc{objects: objects}
-	if err := doc.initEncryption(data); err != nil {
+	if err := doc.initEncryption(data, password); err != nil {
 		return "", err
 	}
 	expandObjectStreams(doc)

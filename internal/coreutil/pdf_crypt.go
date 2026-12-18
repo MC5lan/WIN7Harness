@@ -42,7 +42,7 @@ var pdfPasswordPadding = []byte{
 	0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
 }
 
-func (d *pdfDoc) initEncryption(raw []byte) error {
+func (d *pdfDoc) initEncryption(raw []byte, password string) error {
 	trailer := findPDFTrailer(raw, d.objects)
 	if trailer == nil {
 		return nil
@@ -59,7 +59,7 @@ func (d *pdfDoc) initEncryption(raw []byte) error {
 	if r, ok := encVal.(pdfRef); ok {
 		encObjNum = r.Num
 	}
-	enc, err := buildPDFEncryption(encDict, trailer, d)
+	enc, err := buildPDFEncryption(encDict, trailer, d, password)
 	if err != nil {
 		return err
 	}
@@ -120,7 +120,7 @@ func findPDFTrailer(raw []byte, objects map[int]pdfValue) pdfDict {
 	return fallback
 }
 
-func buildPDFEncryption(encDict pdfDict, trailer pdfDict, d *pdfDoc) (*pdfEncryption, error) {
+func buildPDFEncryption(encDict pdfDict, trailer pdfDict, d *pdfDoc, password string) (*pdfEncryption, error) {
 	filter := pdfNameOf(d.resolve(encDict["Filter"]))
 	if filter != "" && filter != "Standard" {
 		return nil, fmt.Errorf("加密 PDF 使用了不支持的加密处理器 %s", filter)
@@ -131,12 +131,13 @@ func buildPDFEncryption(encDict pdfDict, trailer pdfDict, d *pdfDoc) (*pdfEncryp
 	if b, ok := d.resolve(encDict["EncryptMetadata"]).(bool); ok {
 		encryptMetadata = b
 	}
-	p := int32(pdfNumOr(d.resolve(encDict["P"]), 0))
+	// /P 可能写成有符号负数（如 -4）或无符号 32 位值（如 4294967292），统一按低 32 位截断。
+	p := int32(uint32(int64(pdfNumOr(d.resolve(encDict["P"]), 0))))
 	id0 := pdfFirstID(trailer, d)
 	o := pdfStringBytes(d.resolve(encDict["O"]))
 	u := pdfStringBytes(d.resolve(encDict["U"]))
 	if v == 5 {
-		return buildPDFEncryptionV5(encDict, v, r, u, d)
+		return buildPDFEncryptionV5(encDict, v, r, o, u, d, password)
 	}
 	if v < 1 || v > 4 || r < 2 || r > 4 {
 		return nil, fmt.Errorf("加密 PDF 的版本不受支持（V=%d R=%d）", v, r)
@@ -167,38 +168,52 @@ func buildPDFEncryption(encDict pdfDict, trailer pdfDict, d *pdfDoc) (*pdfEncryp
 	if len(o) < 32 {
 		return nil, errors.New("加密 PDF 的 O 字段长度非法")
 	}
-	key := pdfLegacyFileKey(o[:32], p, id0, r, keyLen, encryptMetadata)
-	if !pdfValidateUserPassword(key, u, id0, r) {
+	key := pdfLegacyFileKey(pdfPadPassword(password), o[:32], p, id0, r, keyLen, encryptMetadata)
+	if pdfValidateUserPassword(key, u, id0, r) {
+		return &pdfEncryption{v: v, r: r, key: key, stmMethod: method}, nil
+	}
+	if password == "" {
 		return nil, errors.New("该 PDF 已加密且需要打开密码，请先用查看器解密或另存后再读取")
 	}
-	return &pdfEncryption{v: v, r: r, key: key, stmMethod: method}, nil
+	if recovered := pdfLegacyRecoverUserPad(o[:32], password, r, keyLen); recovered != nil {
+		key = pdfLegacyFileKey(recovered, o[:32], p, id0, r, keyLen, encryptMetadata)
+		if pdfValidateUserPassword(key, u, id0, r) {
+			return &pdfEncryption{v: v, r: r, key: key, stmMethod: method}, nil
+		}
+	}
+	return nil, errors.New("PDF 打开密码不正确")
 }
 
-func buildPDFEncryptionV5(encDict pdfDict, v, r int, u []byte, d *pdfDoc) (*pdfEncryption, error) {
+func buildPDFEncryptionV5(encDict pdfDict, v, r int, o, u []byte, d *pdfDoc, password string) (*pdfEncryption, error) {
 	if r != 5 && r != 6 {
 		return nil, fmt.Errorf("加密 PDF 的 AES-256 版本不受支持（R=%d）", r)
 	}
 	if len(u) < 48 {
 		return nil, errors.New("加密 PDF 的 U 字段长度非法")
 	}
-	var hash, ikey []byte
-	if r == 5 {
-		s1 := sha256.Sum256(u[32:40])
-		hash = s1[:]
-		s2 := sha256.Sum256(u[40:48])
-		ikey = s2[:]
+	pw := []byte(password)
+	tryUser := bytes.Equal(pdfV5Hash(pw, u[32:40], nil, r), u[:32])
+	var ikey, wrapped []byte
+	if tryUser {
+		ikey = pdfV5Hash(pw, u[40:48], nil, r)
+		wrapped = pdfStringBytes(d.resolve(encDict["UE"]))
 	} else {
-		hash = pdfR6Hash(nil, u[32:40], nil)
-		ikey = pdfR6Hash(nil, u[40:48], nil)
+		if password == "" {
+			return nil, errors.New("该 PDF 已加密且需要打开密码，请先用查看器解密或另存后再读取")
+		}
+		if len(o) < 48 {
+			return nil, errors.New("PDF 打开密码不正确")
+		}
+		if !bytes.Equal(pdfV5Hash(pw, o[32:40], u[:48], r), o[:32]) {
+			return nil, errors.New("PDF 打开密码不正确")
+		}
+		ikey = pdfV5Hash(pw, o[40:48], u[:48], r)
+		wrapped = pdfStringBytes(d.resolve(encDict["OE"]))
 	}
-	if !bytes.Equal(hash, u[:32]) {
-		return nil, errors.New("该 PDF 已加密且需要打开密码，请先用查看器解密或另存后再读取")
+	if len(wrapped) < 32 {
+		return nil, errors.New("加密 PDF 的密钥密文字段缺失")
 	}
-	ue := pdfStringBytes(d.resolve(encDict["UE"]))
-	if len(ue) < 32 {
-		return nil, errors.New("加密 PDF 的 UE 字段缺失")
-	}
-	key, err := aesCBCDecryptNoPad(ikey, make([]byte, 16), ue[:32])
+	key, err := aesCBCDecryptNoPad(ikey, make([]byte, 16), wrapped[:32])
 	if err != nil || len(key) != 32 {
 		return nil, errors.New("加密 PDF 的密钥解包失败")
 	}
@@ -207,6 +222,28 @@ func buildPDFEncryptionV5(encDict pdfDict, v, r int, u []byte, d *pdfDoc) (*pdfE
 		return nil, err
 	}
 	return &pdfEncryption{v: v, r: r, key: key, stmMethod: m}, nil
+}
+
+func pdfV5Hash(pw, salt, userKey []byte, r int) []byte {
+	if r == 5 {
+		h := sha256.New()
+		h.Write(pw)
+		h.Write(salt)
+		h.Write(userKey)
+		return h.Sum(nil)
+	}
+	return pdfR6Hash(pw, salt, userKey)
+}
+
+func pdfPadPassword(password string) []byte {
+	b := []byte(password)
+	if len(b) > 32 {
+		b = b[:32]
+	}
+	out := make([]byte, 32)
+	copy(out, b)
+	copy(out[len(b):], pdfPasswordPadding[:32-len(b)])
+	return out
 }
 
 func pdfCryptFilterMethod(encDict pdfDict, d *pdfDoc, key string) (pdfCryptMethod, int, error) {
@@ -265,9 +302,9 @@ func pdfNumOr(v pdfValue, def float64) float64 {
 	return def
 }
 
-func pdfLegacyFileKey(o []byte, p int32, id0 []byte, r, keyLen int, encryptMetadata bool) []byte {
+func pdfLegacyFileKey(userPad, o []byte, p int32, id0 []byte, r, keyLen int, encryptMetadata bool) []byte {
 	h := md5.New()
-	h.Write(pdfPasswordPadding)
+	h.Write(userPad)
 	h.Write(o)
 	var pb [4]byte
 	binary.LittleEndian.PutUint32(pb[:], uint32(p))
@@ -286,6 +323,42 @@ func pdfLegacyFileKey(o []byte, p int32, id0 []byte, r, keyLen int, encryptMetad
 	key := make([]byte, keyLen)
 	copy(key, digest[:keyLen])
 	return key
+}
+
+// pdfLegacyRecoverUserPad 用 owner 密码从 O 字段恢复用户填充串（R2–R4）。
+func pdfLegacyRecoverUserPad(o []byte, password string, r, keyLen int) []byte {
+	h := md5.Sum(pdfPadPassword(password))
+	digest := h[:]
+	if r >= 3 {
+		for i := 0; i < 50; i++ {
+			sum := md5.Sum(digest[:keyLen])
+			digest = sum[:]
+		}
+	}
+	key := make([]byte, keyLen)
+	copy(key, digest[:keyLen])
+	data := make([]byte, 32)
+	copy(data, o[:32])
+	if r == 2 {
+		c, err := rc4.NewCipher(key)
+		if err != nil {
+			return nil
+		}
+		c.XORKeyStream(data, data)
+		return data
+	}
+	for i := 19; i >= 0; i-- {
+		k := make([]byte, len(key))
+		for j := range key {
+			k[j] = key[j] ^ byte(i)
+		}
+		c, err := rc4.NewCipher(k)
+		if err != nil {
+			return nil
+		}
+		c.XORKeyStream(data, data)
+	}
+	return data
 }
 
 func pdfValidateUserPassword(key, u, id0 []byte, r int) bool {
