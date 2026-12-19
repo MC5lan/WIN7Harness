@@ -66,24 +66,35 @@ func (e *Engine) handleLengthFinish(turn modelTurn) {
 	e.emit(Event{Kind: "error", Text: msg, Err: true})
 }
 
-// finishTurn 处理"模型不再调用工具"的收尾：自动验证、计划审批、turn_end。
-// 返回 continueLoop=true 表示已把反馈写回历史，应继续下一轮。
-func (e *Engine) finishTurn(ctx context.Context, turn modelTurn, verifyTries *int) (continueLoop bool) {
+// finishTurn 处理"模型不再调用工具"的收尾：自动验证、计划审批。
+// 返回 continueLoop=true 表示已把反馈写回历史，应继续下一轮；
+// ended=true 表示本轮正常完成（turn_end 由 runAsync 在确认没有插话竞态后发出，
+// 避免刚发出 turn_end 就收到插话造成事件顺序错乱）。
+func (e *Engine) finishTurn(ctx context.Context, turn modelTurn, verifyTries *int) (continueLoop, ended bool, endUsage llm.Usage) {
+	if ctx.Err() != nil {
+		return false, false, llm.Usage{}
+	}
 	if report, ran := e.autoVerify(ctx, verifyTries); ran && report != "" {
+		if ctx.Err() != nil {
+			// 自动验证途中被停止/插话：不再把验证报告写回上下文。
+			return false, false, llm.Usage{}
+		}
 		m := llm.Message{Role: "user", Content: report}
 		e.mu.Lock()
 		e.Messages = append(e.Messages, m)
 		e.mu.Unlock()
 		e.logMessage(m)
-		return true
+		return true, false, llm.Usage{}
+	}
+	if ctx.Err() != nil {
+		return false, false, llm.Usage{}
 	}
 	if e.planApproval(turn.content) {
-		return true
+		return true, false, llm.Usage{}
 	}
-	e.emit(Event{Kind: "turn_end", Text: fmt.Sprintf("%d", turn.usage.TotalTokens), Usage: turn.usage})
-	e.runTurnEndHooks()
-	e.scheduleAutoMemory()
-	return false
+	// 正常完成的 turn_end / runTurnEndHooks / scheduleAutoMemory 由 runAsync 的
+	// afterLoop 在确认没有插话竞态后统一发出，避免先发 turn_end 再收到插话。
+	return false, true, turn.usage
 }
 
 // executeToolRound 执行一批工具调用，并按原始顺序回填 tool 消息。

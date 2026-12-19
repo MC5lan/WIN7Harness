@@ -24,7 +24,7 @@ func (e *Engine) authorizeToolCall(name string, args map[string]interface{}) (pr
 		if e.Confirm == nil {
 			return false, "错误：" + name + " 需要用户授权，但当前没有可用的确认通道，已拒绝。"
 		}
-		if !e.Confirm(permBanner("需要授权："+name, dec.Reason), permDetail(name, args)) {
+		if !e.confirmGate(permBanner("需要授权："+name, dec.Reason), permDetail(name, args)) {
 			return false, "错误：用户拒绝了 " + name + " 的这次调用。不要再重复尝试，改走别的方案或询问用户。"
 		}
 		return true, ""
@@ -46,7 +46,7 @@ func (e *Engine) toolContext(preApproved bool) *tools.Context {
 			if e.Confirm == nil {
 				return false
 			}
-			return e.Confirm(title, detail)
+			return e.confirmGate(title, detail)
 		},
 		ConfirmDiff: func(title, path string, hunks []core.DiffHunk, allowPartial bool) []int {
 			if e.ConfirmDiff == nil {
@@ -60,7 +60,7 @@ func (e *Engine) toolContext(preApproved bool) *tools.Context {
 						body += string(l.Prefix) + l.Text + "\n"
 					}
 				}
-				if e.Confirm(title, body) {
+				if e.confirmGate(title, body) {
 					all := make([]int, len(hunks))
 					for i := range all {
 						all[i] = i
@@ -69,7 +69,7 @@ func (e *Engine) toolContext(preApproved bool) *tools.Context {
 				}
 				return nil
 			}
-			return e.ConfirmDiff(title, path, hunks, allowPartial)
+			return e.confirmDiffGate(title, path, hunks, allowPartial)
 		},
 		Progress: func(s string) {
 			e.emit(Event{Kind: "status", Text: s})

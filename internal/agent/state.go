@@ -17,11 +17,36 @@ import (
 // 这几个组件仍然是同一把锁保护自己的字段；Engine 不再直接持有
 // 9 组互不相关的状态。
 
+// stopReason 记录当前 turn 被取消的原因：用户点停止还是生成途中插话。
+// 两者的收尾语义不同（插话要保留截断草稿并接着跑新一轮）。
+type stopReason int
+
+const (
+	stopNone stopReason = iota
+	stopUser
+	stopSteer
+)
+
+// steerRequest 是一次已被接受的插话请求，由 runAsync 在旧调用返回后消费。
+type steerRequest struct {
+	text      string
+	msg       llm.Message
+	newTurnID string
+}
+
 type sessionState struct {
 	mu       sync.Mutex
 	Messages []llm.Message
 	cancel   context.CancelFunc
 	running  bool
+
+	// 以下字段同受 mu 保护。
+	// turnID 是当前（或最近一次）用户请求的标识，随事件下发供界面隔离新旧流。
+	turnID  string
+	turnSeq uint64
+	// stopReason 记录当前 turn 的取消原因；stopSteer 时 pendingSteer 非空。
+	stopReason   stopReason
+	pendingSteer *steerRequest
 }
 
 func (s *sessionState) reset() {
@@ -29,6 +54,10 @@ func (s *sessionState) reset() {
 	s.Messages = nil
 	s.cancel = nil
 	s.running = false
+	s.turnID = ""
+	s.stopReason = stopNone
+	s.pendingSteer = nil
+	// turnSeq 故意不归零：避免同一引擎实例里 turn_id 复用，导致旧页面的迟到帧误匹配。
 	s.mu.Unlock()
 }
 

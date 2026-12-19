@@ -38,6 +38,8 @@ WebView2 Fixed 109 UI
 
 `internal/agent/turnlog.go` 记录 turn_start / assistant / tool_call / tool_result / phase / turn_end。崩溃后用 `/resume` 重建历史；缺失工具结果补“结果未知”。
 
+**流式插话（Interrupt & Steer）**：每次用户请求分配 `turn_id`（`sessionState.turnID`，随所有 `agent.Event` 下发）。`Engine.Steer()` 在引擎锁内做判定：写入 `pendingSteer`、`stopReason=stopSteer` 并取消当前 ctx；模型流式调用以 `ctx.Err()` 返回后，`loop` 交回 `loopEndSteered`（含已生成正文），`runAsync` 的 `afterLoop` 在同一 goroutine 内把截断草稿（`llm.Message.Interrupted`，上限 64 KB）与插话消息（`llm.Message.Steer`）追加进 `Messages`，预分配的 `newTurnID` 切换为新 turn 并继续下一轮，不触发 `turn_end` 与 `runTurnEndHooks`；自然结束与插话在锁内互斥，若插话落在自然完成之后的收尾窗口，旧回答保持完整并发出 `turn_end`，插话作为紧随其后的新 turn。正在 `Confirm` / `ConfirmDiff` / `PlanApprove` 阻塞时 `userGates > 0`，`Steer()` 返回 `SteerNeedsUserInput` 由上层转排队。`wireMessages` 发往模型前清除本地标记并给插话消息注入 `SteerInstruction`（相邻 user 消息会合并），会话文件仍保存原话与标记。
+
 ### 工具与权限
 
 - `internal/tools/registry.go` 定义工具元数据、读写/执行属性与并行安全性。

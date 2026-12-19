@@ -66,6 +66,9 @@ type wireMessage struct {
 	Name       string     `json:"name,omitempty"`
 	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
+	// 本地插话/中断标记（仅落盘与界面展示，wireMessages 发往模型前会清除）。
+	Interrupted bool `json:"interrupted,omitempty"`
+	Steer       bool `json:"is_steer,omitempty"`
 }
 
 // UnmarshalJSON 同时接受字符串与数组两种 content。
@@ -80,8 +83,10 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 		Content    json.RawMessage `json:"content"`
 		Reasoning  string          `json:"reasoning_content"`
 		Name       string          `json:"name"`
-		ToolCalls  []ToolCall      `json:"tool_calls"`
-		ToolCallID string          `json:"tool_call_id"`
+		ToolCalls   []ToolCall      `json:"tool_calls"`
+		ToolCallID  string          `json:"tool_call_id"`
+		Interrupted bool            `json:"interrupted"`
+		Steer       bool            `json:"is_steer"`
 	}
 	var w wire
 	if err := json.Unmarshal(data, &w); err != nil {
@@ -92,6 +97,8 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 	m.Name = w.Name
 	m.ToolCalls = w.ToolCalls
 	m.ToolCallID = w.ToolCallID
+	m.Interrupted = w.Interrupted
+	m.Steer = w.Steer
 	m.Content = ""
 	m.Parts = nil
 	m.Cache = false
@@ -133,11 +140,13 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 // “自己还要继续想”的信号，长任务里可能每轮重新生成几万字思考、正文为空。
 func (m Message) MarshalJSON() ([]byte, error) {
 	w := wireMessage{
-		Role:       m.Role,
-		Reasoning:  m.Reasoning,
-		Name:       m.Name,
-		ToolCalls:  m.ToolCalls,
-		ToolCallID: m.ToolCallID,
+		Role:        m.Role,
+		Reasoning:   m.Reasoning,
+		Name:        m.Name,
+		ToolCalls:   m.ToolCalls,
+		ToolCallID:  m.ToolCallID,
+		Interrupted: m.Interrupted,
+		Steer:       m.Steer,
 	}
 	if len(m.Parts) > 0 {
 		parts := make([]Part, 0, len(m.Parts)+1)

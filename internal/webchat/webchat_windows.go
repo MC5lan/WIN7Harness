@@ -216,6 +216,91 @@ type sessionRuntime struct {
 	liveReasoning strings.Builder
 	liveStatus    string
 	lastError     string
+
+	// 插话排队与幂等（仅内存，应用重启后不保留）：steerMu 保护以下字段。
+	steerMu    sync.Mutex
+	steerQueue []queuedSteer
+	steerSeen  map[string]bool
+	steerOrder []string
+
+	// 异步落盘单飞：同一次插话只保留一个保存 goroutine，期间再次请求只置 dirty。
+	saveMu      sync.Mutex
+	saveRunning bool
+	saveAgain   bool
+}
+
+// queuedSteer 是一条等待本轮结束后再消费的排队消息。
+type queuedSteer struct {
+	id   string
+	text string
+}
+
+func (rt *sessionRuntime) seenSteerID(id string) bool {
+	if rt == nil || id == "" {
+		return false
+	}
+	rt.steerMu.Lock()
+	defer rt.steerMu.Unlock()
+	return rt.steerSeen[id]
+}
+
+func (rt *sessionRuntime) rememberSteerID(id string) {
+	if rt == nil || id == "" {
+		return
+	}
+	rt.steerMu.Lock()
+	defer rt.steerMu.Unlock()
+	if rt.steerSeen == nil {
+		rt.steerSeen = map[string]bool{}
+	}
+	rt.steerSeen[id] = true
+	rt.steerOrder = append(rt.steerOrder, id)
+	// 只保留最近 64 个幂等键，避免长期运行内存增长。
+	for len(rt.steerOrder) > 64 {
+		delete(rt.steerSeen, rt.steerOrder[0])
+		rt.steerOrder = rt.steerOrder[1:]
+	}
+}
+
+func (rt *sessionRuntime) enqueueSteer(id, text string) {
+	if rt == nil {
+		return
+	}
+	rt.steerMu.Lock()
+	rt.steerQueue = append(rt.steerQueue, queuedSteer{id: id, text: text})
+	rt.steerMu.Unlock()
+}
+
+func (rt *sessionRuntime) pushFrontSteer(item queuedSteer) {
+	if rt == nil {
+		return
+	}
+	rt.steerMu.Lock()
+	rt.steerQueue = append([]queuedSteer{item}, rt.steerQueue...)
+	rt.steerMu.Unlock()
+}
+
+func (rt *sessionRuntime) popSteer() (queuedSteer, bool) {
+	if rt == nil {
+		return queuedSteer{}, false
+	}
+	rt.steerMu.Lock()
+	defer rt.steerMu.Unlock()
+	if len(rt.steerQueue) == 0 {
+		return queuedSteer{}, false
+	}
+	item := rt.steerQueue[0]
+	rt.steerQueue = rt.steerQueue[1:]
+	return item, true
+}
+
+func (rt *sessionRuntime) queuedSteerCount() int {
+	if rt == nil {
+		return 0
+	}
+	rt.steerMu.Lock()
+	defer rt.steerMu.Unlock()
+	return len(rt.steerQueue)
 }
 
 func (rt *sessionRuntime) resetLive(clearErr bool) {
@@ -250,6 +335,18 @@ func (rt *sessionRuntime) recordEvent(ev agent.Event) {
 		// 回归见 TestToolStartClearsLiveReasoningButHistoryKeepsIt。
 		rt.liveContent.Reset()
 		rt.liveReasoning.Reset()
+	case "turn_interrupted":
+		// 截断草稿与插话已写入 History，实时缓冲清空，等新一轮重新累积。
+		rt.liveContent.Reset()
+		rt.liveReasoning.Reset()
+		rt.liveStatus = ""
+	case "turn_start":
+		rt.liveContent.Reset()
+		rt.liveReasoning.Reset()
+		rt.liveStatus = ""
+		if ev.Steer {
+			rt.liveStatus = "已插话，继续生成…"
+		}
 	case "turn_end":
 		rt.liveContent.Reset()
 		rt.liveReasoning.Reset()
@@ -349,13 +446,18 @@ type Backend struct {
 	pendingSettings *settingsForm
 
 	// 流式 reasoning/content 合并缓冲：避免逐 token 往 WebView2 发 Eval 拖垮 Win7 软渲染。
+	// streamTurn 记录缓冲内容所属的 turn_id，插话时据此精确丢弃旧 turn 的残帧。
 	streamMu      sync.Mutex
 	streamSID     string
+	streamTurn    string
 	streamKind    string
 	streamBuf     strings.Builder
 	streamTimer   *time.Timer
 	streamStopped bool
 	dispatchFn    func(fn string, v interface{})
+
+	// 插话绑定方法串行化：保证幂等键检查与状态写入原子。
+	steerMu sync.Mutex
 
 	// 持久化失败提示的节流：磁盘满/权限错误时每个保存点都弹 toast 会淹没界面。
 	persistMu   sync.Mutex
@@ -366,6 +468,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("state", b.state)
 	_ = b.w.Bind("send", b.send)
 	_ = b.w.Bind("sendWithAttachments", b.sendWithAttachments)
+	_ = b.w.Bind("steer", b.steer)
 	_ = b.w.Bind("attachFiles", b.attachFiles)
 	_ = b.w.Bind("pickImageFiles", b.pickImageFiles)
 	_ = b.w.Bind("attachLocalPaths", b.attachLocalPaths)
@@ -975,6 +1078,14 @@ func (b *Backend) state() map[string]interface{} {
 		history = historyView(msgs)
 	}
 	liveContent, liveReasoning, liveStatus, lastErr := b.runtimeFor(sessionID).liveSnapshot(running)
+	turnID := ""
+	steerQueued := 0
+	if rt := b.runtimeFor(sessionID); rt != nil {
+		if rt.eng != nil {
+			turnID = rt.eng.CurrentTurnID()
+		}
+		steerQueued = rt.queuedSteerCount()
+	}
 	return map[string]interface{}{
 		"ready":            b.eng != nil,
 		"running":          running,
@@ -995,6 +1106,8 @@ func (b *Backend) state() map[string]interface{} {
 		"live_reasoning":   liveReasoning,
 		"live_status":      liveStatus,
 		"last_error":       lastErr,
+		"turn_id":          turnID,
+		"steer_queue":      steerQueued,
 	}
 }
 
@@ -1425,6 +1538,8 @@ func (b *Backend) emit(ev agent.Event) {
 func (b *Backend) onSessionRunDone(sid string) {
 	_ = b.saveSessionByID(sid)
 	b.dispatch("sessionsChanged", b.sessionsView())
+	// 先落盘/刷新侧栏，再消费排队消息（若有）。
+	b.drainSteerQueue(sid)
 }
 
 const (
@@ -1432,19 +1547,21 @@ const (
 	streamCoalesceMaxBytes = 4096
 )
 
-func (b *Backend) enqueueStreamDelta(sid, kind, text string) {
+func (b *Backend) enqueueStreamDelta(sid, turn, kind, text string) {
 	if text == "" {
 		return
 	}
-	var flushSID, flushKind, flushText string
+	var flushSID, flushTurn, flushKind, flushText string
 	b.streamMu.Lock()
-	if (b.streamSID != "" && (b.streamSID != sid || b.streamKind != kind)) && b.streamBuf.Len() > 0 {
+	if (b.streamSID != "" && (b.streamSID != sid || b.streamTurn != turn || b.streamKind != kind)) && b.streamBuf.Len() > 0 {
 		flushSID = b.streamSID
+		flushTurn = b.streamTurn
 		flushKind = b.streamKind
 		flushText = b.streamBuf.String()
 		b.streamBuf.Reset()
 	}
 	b.streamSID = sid
+	b.streamTurn = turn
 	b.streamKind = kind
 	b.streamBuf.WriteString(text)
 	if b.streamBuf.Len() >= streamCoalesceMaxBytes {
@@ -1453,16 +1570,18 @@ func (b *Backend) enqueueStreamDelta(sid, kind, text string) {
 			b.streamTimer = nil
 		}
 		curSID := b.streamSID
+		curTurn := b.streamTurn
 		curKind := b.streamKind
 		curText := b.streamBuf.String()
 		b.streamBuf.Reset()
 		b.streamSID = ""
+		b.streamTurn = ""
 		b.streamKind = ""
 		b.streamMu.Unlock()
 		if flushText != "" {
-			b.dispatchStreamDelta(flushSID, flushKind, flushText)
+			b.dispatchStreamDelta(flushSID, flushTurn, flushKind, flushText)
 		}
-		b.dispatchStreamDelta(curSID, curKind, curText)
+		b.dispatchStreamDelta(curSID, curTurn, curKind, curText)
 		return
 	}
 	if !b.streamStopped && b.streamTimer == nil {
@@ -1471,7 +1590,7 @@ func (b *Backend) enqueueStreamDelta(sid, kind, text string) {
 	b.streamMu.Unlock()
 
 	if flushText != "" {
-		b.dispatchStreamDelta(flushSID, flushKind, flushText)
+		b.dispatchStreamDelta(flushSID, flushTurn, flushKind, flushText)
 	}
 }
 
@@ -1482,15 +1601,35 @@ func (b *Backend) flushStreamDelta() {
 		b.streamTimer = nil
 	}
 	sid := b.streamSID
+	turn := b.streamTurn
 	kind := b.streamKind
 	text := b.streamBuf.String()
 	b.streamBuf.Reset()
 	b.streamSID = ""
+	b.streamTurn = ""
 	b.streamKind = ""
 	b.streamMu.Unlock()
 
 	if text != "" {
-		b.dispatchStreamDelta(sid, kind, text)
+		b.dispatchStreamDelta(sid, turn, kind, text)
+	}
+}
+
+// dropStreamDelta 丢弃指定会话/turn 还在合并缓冲里的残帧。
+// 插话时旧 turn 的权威全文由 turn_interrupted.partial_text 携带，残帧不能再发，
+// 否则会混进新一轮的气泡里造成双流串字。turn 为空表示不限制。
+func (b *Backend) dropStreamDelta(sid, turn string) {
+	b.streamMu.Lock()
+	defer b.streamMu.Unlock()
+	if b.streamSID != "" && b.streamSID == sid && (turn == "" || b.streamTurn == turn) {
+		if b.streamTimer != nil {
+			b.streamTimer.Stop()
+			b.streamTimer = nil
+		}
+		b.streamBuf.Reset()
+		b.streamSID = ""
+		b.streamTurn = ""
+		b.streamKind = ""
 	}
 }
 
@@ -1502,22 +1641,25 @@ func (b *Backend) stopStreamCoalescer() {
 		b.streamTimer = nil
 	}
 	sid := b.streamSID
+	turn := b.streamTurn
 	kind := b.streamKind
 	text := b.streamBuf.String()
 	b.streamBuf.Reset()
 	b.streamSID = ""
+	b.streamTurn = ""
 	b.streamKind = ""
 	b.streamMu.Unlock()
 
 	if text != "" {
-		b.dispatchStreamDelta(sid, kind, text)
+		b.dispatchStreamDelta(sid, turn, kind, text)
 	}
 }
 
-func (b *Backend) dispatchStreamDelta(sid, kind, text string) {
+func (b *Backend) dispatchStreamDelta(sid, turn, kind, text string) {
 	b.dispatch("agentEvent", map[string]interface{}{
 		"kind":       kind,
 		"session_id": sid,
+		"turn_id":    turn,
 		"text":       text,
 		"id":         "",
 		"name":       "",
@@ -1532,14 +1674,20 @@ func (b *Backend) emitFor(sid string, ev agent.Event) {
 	rt := b.runtimeFor(sid)
 	rt.recordEvent(ev)
 	if ev.Kind == "reasoning" || ev.Kind == "content" {
-		b.enqueueStreamDelta(sid, ev.Kind, ev.Text)
+		b.enqueueStreamDelta(sid, ev.TurnID, ev.Kind, ev.Text)
 		return
 	}
-	b.flushStreamDelta()
-	core.Logf("webchat: event session=%s kind=%s", sid, ev.Kind)
+	if ev.Kind == "turn_interrupted" {
+		// 丢弃旧 turn 仍在合并缓冲里的残帧；权威草稿由本事件的 partial_text 携带。
+		b.dropStreamDelta(sid, ev.TurnID)
+	} else {
+		b.flushStreamDelta()
+	}
+	core.Logf("webchat: event session=%s kind=%s turn=%s", sid, ev.Kind, ev.TurnID)
 	msg := map[string]interface{}{
 		"kind":       ev.Kind,
 		"session_id": sid,
+		"turn_id":    ev.TurnID,
 		"text":       ev.Text,
 		"id":         ev.ID,
 		"name":       ev.Name,
@@ -1553,6 +1701,20 @@ func (b *Backend) emitFor(sid string, ev agent.Event) {
 		msg["detail"] = ev.Detail
 	}
 	switch ev.Kind {
+	case "turn_start":
+		msg["steer"] = ev.Steer
+		if ev.SteerText != "" {
+			// 仅在旧 turn 没有走 turn_interrupted（自然结束竞态/已停止）时携带，
+			// 前端据此补画插话用户气泡，避免与 turn_interrupted 重复。
+			msg["steer_message"] = ev.SteerText
+		}
+	case "turn_interrupted":
+		msg["new_turn_id"] = ev.NewTurnID
+		msg["partial_text"] = ev.Partial
+		msg["steer_message"] = ev.SteerText
+		msg["reason"] = ev.Reason
+		// 截断草稿与插话消息已写入引擎历史：异步落盘，不在引擎/UI 线程上做磁盘 I/O。
+		b.saveSessionAsync(sid)
 	case "turn_end":
 		msg["usage"] = map[string]interface{}{
 			"prompt_tokens":     ev.Usage.PromptTokens,
@@ -1584,6 +1746,39 @@ func (b *Backend) emitFor(sid string, ev agent.Event) {
 		}
 	}
 	b.dispatch("agentEvent", msg)
+}
+
+// saveSessionAsync 异步单飞保存会话：同一次插话只保留一个保存 goroutine，
+// 期间再次触发只置 dirty，由该 goroutine 循环补写，避免在机械硬盘上堆并发写。
+func (b *Backend) saveSessionAsync(sid string) {
+	rt := b.runtimeFor(sid)
+	if rt == nil {
+		return
+	}
+	rt.saveMu.Lock()
+	if rt.saveRunning {
+		rt.saveAgain = true
+		rt.saveMu.Unlock()
+		return
+	}
+	rt.saveRunning = true
+	rt.saveMu.Unlock()
+	core.SafeGo("webchat:steer-save", func() {
+		for {
+			if err := b.saveSessionByID(sid); err == nil {
+				b.dispatch("sessionsChanged", b.sessionsView())
+			}
+			rt.saveMu.Lock()
+			if rt.saveAgain {
+				rt.saveAgain = false
+				rt.saveMu.Unlock()
+				continue
+			}
+			rt.saveRunning = false
+			rt.saveMu.Unlock()
+			return
+		}
+	})
 }
 
 func (b *Backend) dispatch(fn string, v interface{}) {

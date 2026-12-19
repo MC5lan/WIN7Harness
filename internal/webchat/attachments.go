@@ -413,5 +413,5 @@ func (b *Backend) sendWithAttachments(text, refsJSON string) (map[string]interfa
 	if err := b.saveCurrent(); err == nil {
 		b.dispatch("sessionsChanged", b.sessionsView())
 	}
-	return map[string]interface{}{"ok": true}, nil
+	return map[string]interface{}{"ok": true, "turn_id": b.eng.CurrentTurnID()}, nil
 }

@@ -4335,3 +4335,27 @@
 .help.txt-bad, #pluginMarketMsg { overflow-wrap: anywhere; word-break: break-word; }
 .usage-table td .help.txt-bad { max-height: 7.5em; overflow-y: auto; max-width: 420px; }
 
+/* 流式插话：均为静态边框/色块，无动画、无滤镜，vm-mode 下无额外开销 */
+.steermode {
+  height: 32px; padding: 0 10px; border: 1px solid var(--accent);
+  border-radius: 16px; background: var(--accent-soft); color: var(--accent);
+  font-size: var(--fs-micro); line-height: 30px; cursor: pointer; white-space: nowrap;
+}
+.steermode.queue { border-color: var(--border-subtle); background: var(--surface-sunken); color: var(--text-tertiary); }
+.steer-divider {
+  display: flex; align-items: center; justify-content: center;
+  margin: 8px 0; color: var(--text-tertiary); font-size: var(--fs-micro);
+}
+.steer-divider span {
+  padding: 2px 10px; border: 1px dashed var(--accent); border-radius: 10px; background: var(--accent-soft);
+  color: var(--accent);
+}
+.msg.steer .bubble { border-left: 3px solid var(--accent); }
+.msg.steer .who { color: var(--accent); }
+.msg.interrupted .bubble { border-left: 3px solid var(--text-tertiary); }
+.interrupted-label {
+  display: inline-block; margin-bottom: 4px; padding: 1px 8px;
+  border: 1px solid var(--border-subtle); border-radius: 8px;
+  background: var(--surface-sunken); color: var(--text-tertiary); font-size: var(--fs-micro);
+}
+
