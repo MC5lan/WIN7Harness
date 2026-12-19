@@ -97,7 +97,7 @@ func WriteCrashReport(kind, detail string) (string, error) {
 	fmt.Fprintf(&b, "类型: %s\r\n", kind)
 	fmt.Fprintf(&b, "进程: pid=%d  goroutine=%d\r\n", os.Getpid(), runtime.NumGoroutine())
 	fmt.Fprintf(&b, "Go: %s  %s/%s\r\n", runtime.Version(), runtime.GOOS, runtime.GOARCH)
-	fmt.Fprintf(&b, "\r\n----- 现场明细 -----\r\n%s\r\n", detail)
+	fmt.Fprintf(&b, "\r\n----- 现场明细 -----\r\n%s\r\n", RedactText(detail))
 	fmt.Fprintf(&b, "\r\n----- 环境 -----\r\n%s\r\n", envDump())
 	fmt.Fprintf(&b, "\r\n----- 配置（已脱敏） -----\r\n%s\r\n", RedactedConfigJSON())
 	fmt.Fprintf(&b, "\r\n----- 日志尾部 -----\r\n")

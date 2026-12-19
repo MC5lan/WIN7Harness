@@ -76,7 +76,7 @@ func ExportDiag(outPath string, opt DiagOptions) (string, error) {
 	if opt.IncludeCrash {
 		if reports := ListCrashReports(1); len(reports) > 0 {
 			if body, err := os.ReadFile(reports[0]); err == nil {
-				write("crash.txt", string(body))
+				write("crash.txt", RedactText(string(body)))
 			}
 			if opt.IncludeCrashDump {
 				if dumps := listCrashFiles(".dmp"); len(dumps) > 0 {
@@ -134,7 +134,7 @@ func diagReadme(opt DiagOptions) string {
 		b.WriteString("  checks.txt            自检结果与修复建议\r\n")
 	}
 	if opt.IncludeConfig {
-		b.WriteString("  config.redacted.json  配置（API Key 已脱敏，仅保留首尾各 4 位）\r\n")
+		b.WriteString("  config.redacted.json  配置（API Key 已完全打码）\r\n")
 	}
 	if opt.IncludeLogs {
 		b.WriteString("  logs.txt              最近日志\r\n")
@@ -371,13 +371,10 @@ func sessionListing(limit int) string {
 	return b.String()
 }
 
-// maskSecret 保留首尾各 4 位，其余打码；空值原样返回。
+// maskSecret 完全打码，不泄露任何字符（长度前缀/尾字符都可能帮助缩小密钥范围）。
 func maskSecret(s string) string {
 	if s == "" {
 		return ""
 	}
-	if len(s) <= 8 {
-		return "****"
-	}
-	return s[:4] + "****" + s[len(s)-4:]
+	return "****"
 }

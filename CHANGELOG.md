@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+### 稳定性与可观测性
+
+- **MCP 客户端并发与取消**：改为每连接一个常驻读协程按响应 id 分发，多个工具调用可并发在途（不再持锁串行）；单次调用超时/上下文取消只删除该 pending 请求并向服务端发送 `notifications/cancelled`，不再标记连接关闭或杀掉多会话共享的 MCP 子进程；读取失败/显式 Close 才唤醒全部在途请求；支持服务端主动 `ping` 请求应答；`Boot` 改为并行启动握手并保持按配置顺序注册工具预算。
+- **斜杠命令补齐**：实现 `/undo`（按当前会话快照撤销最近一次文件改动）、`/compact`（调用引擎压缩并立即落盘）、`/plan [on|off]`（切换只读计划模式，同时同步所有会话运行时引擎的 `PlanMode` 与 Policy；新建引擎也按 `PermMode=plan` 初始化 PlanMode）与 `/goal <目标>`（启动后台目标收敛循环、无参数回看结果）；修复关闭自动验证时目标收敛永不达成、被误判 stalled 的问题；`/` 候选与帮助、GUIDE 同步更新。
+- **日志/诊断/崩溃脱敏与运行期轮转**：新增 `core.RedactText` 统一脱敏常见凭据（`sk-`/`AIza`/`ghp_`/`github_pat_`/`xox`/`AKIA`/JWT、Bearer、Authorization/key=value、JSON 敏感字段、URL userinfo/query），`Logf` 写盘/内存队列、`LogTail`/`RecentLogs`、崩溃报告明细与日志尾部、诊断包 `logs.txt`/`crash.txt` 均经过脱敏；`config.redacted.json` 的 API Key 改为完全打码；`Logf` 运行期超过 2MB 自动轮转 `harness.log.1`，不再只在启动时检查。
+
 ### 数据层与性能
 
 - **追加式会话消息日志**：元数据与消息彻底拆分——`<id>.json` 只保存标题/分组/归档/隔离目录/时间/统计/`message_count`，消息逐条追加到 `<id>.jsonl`；消息前缀一致时只写增量行并 `Sync`，仅改标题/归档/统计等元数据保存完全不触碰日志。截断/编辑重发/重生成/上下文压缩导致前缀变化，或旧版内联 `messages` 布局首次保存时，原子重写日志并自动迁移；崩溃留下的半截尾行/损坏行加载时跳过，下次保存自动重写修复。

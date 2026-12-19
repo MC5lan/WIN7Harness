@@ -39,18 +39,6 @@ func (e *Engine) RunGoal(ctx context.Context, goal string) *GoalReport {
 			prompt := goalStepPrompt(goal, step, round)
 			return e.spawnSub(prompt, "目标第 "+itoa(round)+" 轮："+step, false)
 		},
-		Verify: func(round int) (bool, string) {
-			if !e.verifyEnabled() {
-				return false, ""
-			}
-			e.emit(Event{Kind: "status", Text: "目标收敛：整体验证中…"})
-			res := e.runVerify(ctx)
-			if res.Skipped != "" {
-				// 验证跑不起来时不当作失败，交给轮数与进展判定。
-				return false, "验证未执行：" + res.Skipped
-			}
-			return res.OK, res.VerifySummary()
-		},
 		OnEvent: func(s string) {
 			e.emit(Event{Kind: "status", Text: s})
 		},
@@ -62,6 +50,19 @@ func (e *Engine) RunGoal(ctx context.Context, goal string) *GoalReport {
 				return false
 			}
 		},
+	}
+	// 自动验证关闭时不挂 Verify 回调：GoalRunner 会在全部步骤完成后直接判达成；
+	// 若挂一个恒返回 false 的回调，会永远走不到 allDone，最后被误判为 stalled。
+	if e.verifyEnabled() {
+		runner.Verify = func(round int) (bool, string) {
+			e.emit(Event{Kind: "status", Text: "目标收敛：整体验证中…"})
+			res := e.runVerify(ctx)
+			if res.Skipped != "" {
+				// 验证跑不起来时不当作失败，交给轮数与进展判定。
+				return false, "验证未执行：" + res.Skipped
+			}
+			return res.OK, res.VerifySummary()
+		}
 	}
 	rep := runner.Run()
 	if rep == nil {

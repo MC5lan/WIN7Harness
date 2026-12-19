@@ -5057,6 +5057,20 @@ sendMsg=async function(){
       input.value='';
       if(r.send){input.value=r.send;return _sendMsg()}
       if(r.action==='new'){showView('chat');await newSession();return}
+      if(r.action&&r.action.startsWith('perm:')){
+        const mode=r.action.slice(5)||'ask';
+        if(appSettings)appSettings.perm_mode=mode;
+        applyPermChip();
+        const sel=$('s_permmode');if(sel)sel.value=mode;
+        if(r.text){addMsg('WIN7 Harness',r.text);setStatus('')}
+        return;
+      }
+      if(r.action==='goal'){
+        setBusy(true);setStatus('目标收敛中…');
+        if(r.text)addMsg('WIN7 Harness',r.text);
+        refreshTaskBoard();
+        return;
+      }
       if(r.action&&r.action.startsWith('settings:')){openSettingsTab(r.action.slice(9)||'model');return}
       if(r.text){addMsg('WIN7 Harness',r.text);setStatus('');return}
     }catch(e){addMsg('WIN7 Harness','命令执行失败：'+e,'error')}

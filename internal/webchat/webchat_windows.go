@@ -639,6 +639,7 @@ func (b *Backend) startEngine(rec *sessionRecord) error {
 		Emit:        func(ev agent.Event) { b.emitFor(sid, ev) },
 		Confirm:     b.confirm,
 		ConfirmDiff: b.confirmDiff,
+		PlanMode:    strings.EqualFold(strings.TrimSpace(b.cfg.PermMode), "plan"),
 	})
 	if err != nil {
 		b.note = "模型客户端初始化失败：" + err.Error()
