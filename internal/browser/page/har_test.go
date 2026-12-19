@@ -397,7 +397,10 @@ func TestHAREventAggregationSuccessFailureRedirect(t *testing.T) {
 
 func TestHARQueueBoundedDropOldestDoesNotBlockReader(t *testing.T) {
 	oldCap := harQueueCap
-	harQueueCap = 2
+	// 容量必须 >= setup 事件的 3 条（req/resp/fin）：单核或高负载下消费 goroutine
+	// 可能在这 3 次投递之间不被调度，若容量更小会把 requestWillBeSent 挤出队列，
+	// 后续 resp/fin 变成孤儿事件，body 抓取永不发生（CI 单测曾因此超时）。
+	harQueueCap = 3
 	defer func() { harQueueCap = oldCap }()
 
 	root := t.TempDir()
@@ -413,12 +416,13 @@ func TestHARQueueBoundedDropOldestDoesNotBlockReader(t *testing.T) {
 	harEmit(conn, "Network.responseReceived", harResp("r1", 100.1, "XHR", 200, "OK", "text/plain", nil))
 	harEmit(conn, "Network.loadingFinished", harFinished("r1", 100.2, 9))
 
-	// 等消费 goroutine 卡在慢响应体抓取上，此时队列容量只剩 2。
+	// 等消费 goroutine 卡在慢响应体抓取上；此刻 setup 批次已被取走，队列为空。
 	harWaitFor(t, func() bool { return len(conn.callsBy("Network.getResponseBody")) >= 1 }, "body 抓取开始")
 
-	// reader（事件回调）继续投递 4 个事件：必须立即返回，不能阻塞。
+	// reader（事件回调）继续投递 5 个事件：必须立即返回，不能阻塞；
+	// 容量 3 → 保留最新 3 条，丢最旧 2 条并计数。
 	start := time.Now()
-	for i := 0; i < 4; i++ {
+	for i := 0; i < 5; i++ {
 		harEmit(conn, "Network.loadingFinished", harFinished("unknown", 200.0+float64(i), 0))
 	}
 	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
@@ -431,7 +435,7 @@ func TestHARQueueBoundedDropOldestDoesNotBlockReader(t *testing.T) {
 		t.Fatalf("应保留 1 条已采集条目：%+v", summary)
 	}
 	if summary.DroppedEvents != 2 {
-		t.Fatalf("队列容量 2、投递 4 条应丢最旧 2 条，实际 DroppedEvents=%d", summary.DroppedEvents)
+		t.Fatalf("队列容量 3、投递 5 条应丢最旧 2 条，实际 DroppedEvents=%d", summary.DroppedEvents)
 	}
 }
 
