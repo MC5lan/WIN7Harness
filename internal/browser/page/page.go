@@ -79,6 +79,7 @@ type Page struct {
 	downloadSubs          []*downloadSub
 	downloadNotify        chan struct{}
 	droppedDownloadEvents int64
+	har                   *harRecorder
 	fallbackRoot          string
 	fallbackDir           string
 	fallbackGen           uint64
@@ -108,6 +109,7 @@ func newPage(e *Engine, t Target, conn Conn, opener string, owned bool) *Page {
 	if _, ok := conn.(FrameSessionConn); ok {
 		p.frames = newFrameRegistry(t.ID, conn)
 	}
+	p.har = newHARRecorder(p)
 	p.touch()
 	return p
 }
@@ -181,6 +183,9 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 		if method == "Page.frameNavigated" {
 			return
 		}
+	} else if strings.HasPrefix(method, "Network.") {
+		// 无 frameRegistry 的旧页级直连：Network 事件只从这里经过。
+		p.harObserve(nil, method, raw)
 	}
 	switch method {
 	case "Page.loadEventFired":
@@ -507,6 +512,9 @@ func (p *Page) markClosed(reason string) {
 		p.mu.Unlock()
 		p.cancelFileChooserWait()
 		p.invalidateHandles(reason, nil)
+		if p.har != nil {
+			p.har.stopOnClose()
+		}
 		close(p.done)
 		_ = p.conn.Close()
 		if onClose != nil {

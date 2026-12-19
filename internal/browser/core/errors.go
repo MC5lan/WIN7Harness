@@ -73,6 +73,8 @@ const (
 	CodeInvalidScreenshot Code = "invalid_screenshot"
 	// CodeScreenshotFailed：截图协议调用、结果解码或布局指标读取失败（SPEC-046）。
 	CodeScreenshotFailed Code = "screenshot_failed"
+	// CodeHarFailed：网络采集、HAR 生成、校验或导出失败（SPEC-051，SPEC-049 附录 B）。
+	CodeHarFailed Code = "har_failed"
 )
 
 // PwError 是浏览器内核的统一错误载体。
@@ -459,6 +461,24 @@ func NewScreenshotFailed(op, reason string, cause error) *PwError {
 		Op:    op,
 		Cause: cause,
 		Hint:  "检查页面状态、布局指标与 CDP 截图返回数据后重试",
+	}
+}
+
+// NewHarFailed 构造 HAR 采集、生成、校验或导出失败错误（SPEC-051）。
+func NewHarFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "HAR 采集或导出失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeHarFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查 HAR 录制状态（是否已 start/stop）、CDP 响应体可用性与白名单输出目录后重试",
 	}
 }
 

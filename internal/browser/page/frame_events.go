@@ -3,6 +3,7 @@ package page
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"win7harness/internal/browser/core"
@@ -241,6 +242,11 @@ func (p *Page) replayFrameEventsLocked() {
 }
 
 func (p *Page) handleFrameEvent(s *frameSession, method string, raw json.RawMessage) {
+	if strings.HasPrefix(method, "Network.") {
+		// root session 与 OOPIF 子 session 的 Network 事件统一从这里进入 HAR 采集器。
+		p.harObserve(s, method, raw)
+		return
+	}
 	if method == "Page.fileChooserOpened" {
 		p.handleFileChooserOpened(s, raw)
 		return
@@ -460,6 +466,10 @@ func (p *Page) startFrameSession(s *frameSession) {
 	p.frames.mu.Unlock()
 	p.noteFrameSessionReady(s)
 	_ = s.conn.Call(ctx, "Page.setLifecycleEventsEnabled", map[string]bool{"enabled": true}, nil)
+	if p.har.isRecording() {
+		// 录制期间新挂载的 OOPIF session 补启用 Network 域（SPEC-051）。
+		_ = s.conn.Call(ctx, "Network.enable", nil, nil)
+	}
 	if err := enableChildAutoAttach(ctx, s); err != nil {
 		logf("browser: frame session %s auto-attach: %v", s.root, err)
 	}
