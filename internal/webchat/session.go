@@ -3,6 +3,7 @@
 package webchat
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -94,13 +95,21 @@ type sessionRecord struct {
 	Order    int                `json:"-"`
 	Created  time.Time          `json:"created,omitempty"`
 	Updated  time.Time          `json:"updated"`
-	Messages []llm.Message      `json:"messages"`
+	Messages []llm.Message      `json:"messages,omitempty"`
 	Stats    *sessionUsageStats `json:"stats,omitempty"`
-	// MessageCount 是消息条数（摘要列表用，不落进会话 JSON）。
+	// MessageCount 是消息条数；元数据 JSON（不再内联 messages）与摘要列表都靠它判断空会话。
 	// MetaOnly 表示这条记录来自 list() 的摘要，没有加载 Messages；
 	// 保存这种记录会把磁盘上的完整历史覆盖成空，必须拒绝。
-	MessageCount int  `json:"-"`
+	MessageCount int  `json:"message_count,omitempty"`
 	MetaOnly     bool `json:"-"`
+
+	// persisted* 是当前进程里该记录已落盘消息日志的状态（不序列化）：
+	// 下一次保存若前缀一致就只追加 JSONL 增量；旧内联布局/前缀变化/日志损坏时整份重写并迁移。
+	persistedID      string
+	persistedJSONL   bool
+	persistedDamaged bool
+	persistedMsgs    []llm.Message
+	persistedRefs    map[string]bool
 }
 
 // sessionMeta 是会话侧车摘要（<id>.json.meta）：列表只读小文件 + 内存缓存，
@@ -131,7 +140,7 @@ func metaFromRecord(rec *sessionRecord, size, modNano int64) sessionMeta {
 		IsolatedRepo:      rec.IsolatedRepo,
 		Created:           rec.Created,
 		Updated:           rec.Updated,
-		MessageCount:      len(rec.Messages),
+		MessageCount:      sessionMessageCount(rec),
 		SourceSize:        size,
 		SourceModUnixNano: modNano,
 	}
@@ -162,7 +171,9 @@ type sessionMetaCacheEntry struct {
 
 type sessionStore struct {
 	dir string
-	// metaMu 只保护摘要缓存；会话文件本身仍按 ID 各自原子落盘。
+	// opMu 串行化同一 store 内的消息日志/元数据/资源写入与加载，避免读到半截追加行；
+	// metaMu 只保护摘要缓存。
+	opMu      sync.Mutex
 	metaMu    sync.Mutex
 	metaCache map[string]sessionMetaCacheEntry
 }
@@ -316,7 +327,12 @@ func decodeSessionRecord(data []byte) (*sessionRecord, error) {
 	if rec.Version == 0 {
 		rec.Version = sessionFileVersion
 	}
-	rec.MessageCount = len(rec.Messages)
+	// 旧格式把 messages 内联在元数据 JSON 里；新的 JSONL 布局靠 message_count 字段。
+	if len(rec.Messages) > 0 {
+		rec.MessageCount = len(rec.Messages)
+	} else if rec.MessageCount < 0 {
+		rec.MessageCount = 0
+	}
 	return &rec, nil
 }
 
@@ -329,6 +345,8 @@ func readSessionFile(path string) (*sessionRecord, error) {
 }
 
 func (s *sessionStore) load(id string) (*sessionRecord, error) {
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
 	data, err := readFileShared(s.path(id))
 	if err != nil {
 		return nil, err
@@ -339,7 +357,42 @@ func (s *sessionStore) load(id string) (*sessionRecord, error) {
 	}
 	rec.ID = id
 	rec.MetaOnly = false
-	rec.Messages = hydrateSessionImages(s.assetsDir(id), rec.Messages)
+	assetsDir := s.assetsDir(id)
+
+	// 消息正文优先从追加式 <id>.jsonl 读取；日志存在时它是最新完整消息源。
+	logMsgs, logExists, damaged, lerr := s.readMessageLog(id)
+	if lerr != nil {
+		return nil, lerr
+	}
+	if logExists {
+		rec.persistedRefs = collectImageRefs(logMsgs)
+		rec.Messages = hydrateSessionImages(assetsDir, logMsgs)
+		rec.MessageCount = len(rec.Messages)
+		rec.persistedMsgs = append([]llm.Message(nil), rec.Messages...)
+		rec.persistedJSONL = true
+		rec.persistedDamaged = damaged
+		rec.persistedID = id
+		return rec, nil
+	}
+	// 兼容旧版/上版会话：messages 内联在 <id>.json（可能含 w7h-img: 引用），下次保存迁移为 JSONL。
+	if len(rec.Messages) > 0 {
+		rec.persistedRefs = collectImageRefs(rec.Messages)
+		rec.Messages = hydrateSessionImages(assetsDir, rec.Messages)
+		rec.MessageCount = len(rec.Messages)
+		rec.persistedMsgs = append([]llm.Message(nil), rec.Messages...)
+		rec.persistedJSONL = false
+		rec.persistedDamaged = false
+		rec.persistedID = id
+		return rec, nil
+	}
+	// 空会话（新元数据无 messages，或旧 messages:[]）：下一次追加/保存直接落 JSONL。
+	rec.Messages = nil
+	rec.MessageCount = 0
+	rec.persistedMsgs = nil
+	rec.persistedRefs = map[string]bool{}
+	rec.persistedJSONL = true
+	rec.persistedDamaged = false
+	rec.persistedID = id
 	return rec, nil
 }
 
@@ -387,6 +440,8 @@ func (s *sessionStore) saveWithUpdated(rec *sessionRecord, updated time.Time) er
 		// 防御：list() 返回的摘要记录没有 Messages，直接保存会清空磁盘历史。
 		return fmt.Errorf("会话 %s 仅加载了摘要，拒绝覆盖保存", rec.ID)
 	}
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
 	rec.Version = sessionFileVersion
 	now := time.Now()
 	if rec.Created.IsZero() {
@@ -394,17 +449,73 @@ func (s *sessionStore) saveWithUpdated(rec *sessionRecord, updated time.Time) er
 	}
 	rec.Updated = updated
 	rec.MessageCount = len(rec.Messages)
+	if err := s.persistRecordLocked(rec); err != nil {
+		return err
+	}
+	return nil
+}
 
-	persist := s.prepareForDisk(rec)
-	data, err := json.Marshal(persist)
+// persistRecordLocked 把会话落盘：消息走追加式 <id>.jsonl，元数据走紧凑 <id>.json + .meta 侧车。
+// 仅当消息前缀一致且已是 JSONL 布局时追加增量；前缀变化（截断/重生成/压缩/编辑）或旧布局迁移时
+// 整份原子重写消息日志，并回收不再被引用的孤儿图片资源。调用方需持有 opMu。
+func (s *sessionStore) persistRecordLocked(rec *sessionRecord) error {
+	logPath := s.logPath(rec.ID)
+	canAppend := rec.persistedID == rec.ID && rec.persistedJSONL && !rec.persistedDamaged &&
+		len(rec.Messages) >= len(rec.persistedMsgs) &&
+		messagePrefixEqual(rec.persistedMsgs, rec.Messages)
+	rewrote := false
+	var usedRefs map[string]bool
+	if canAppend {
+		delta := rec.Messages[len(rec.persistedMsgs):]
+		if len(delta) > 0 {
+			diskDelta, deltaRefs := s.prepareMessagesForDisk(rec.ID, delta)
+			data, err := encodeMessagesJSONL(diskDelta)
+			if err != nil {
+				return err
+			}
+			if err := s.appendMessageLog(logPath, data); err != nil {
+				// 可能已写入半截行：标记损坏，下次保存整份重写修复。
+				rec.persistedDamaged = true
+				return err
+			}
+			rec.persistedRefs = mergeRefs(rec.persistedRefs, deltaRefs)
+		}
+		rec.persistedMsgs = append([]llm.Message(nil), rec.Messages...)
+	} else {
+		diskMsgs, allRefs := s.prepareMessagesForDisk(rec.ID, rec.Messages)
+		data, err := encodeMessagesJSONL(diskMsgs)
+		if err != nil {
+			return err
+		}
+		if len(data) == 0 {
+			if err := os.Remove(logPath); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+		} else if err := core.WriteFileAtomic(logPath, data, 0o600); err != nil {
+			return err
+		}
+		rec.persistedMsgs = append([]llm.Message(nil), rec.Messages...)
+		rec.persistedRefs = allRefs
+		rec.persistedJSONL = true
+		rec.persistedDamaged = false
+		rec.persistedID = rec.ID
+		usedRefs = allRefs
+		rewrote = true
+	}
+
+	// 元数据 JSON 不再内联 messages，只留会话元信息/统计与 message_count。
+	metaRec := *rec
+	metaRec.Messages = nil
+	metaRec.MetaOnly = false
+	metaData, err := json.Marshal(&metaRec)
 	if err != nil {
 		return err
 	}
 	jsonPath := s.path(rec.ID)
-	if err := core.WriteFileAtomic(jsonPath, data, 0o600); err != nil {
+	if err := core.WriteFileAtomic(jsonPath, metaData, 0o600); err != nil {
 		return err
 	}
-	size := int64(len(data))
+	size := int64(len(metaData))
 	mod := time.Now().UnixNano()
 	if st, err := os.Stat(jsonPath); err == nil {
 		size, mod = st.Size(), st.ModTime().UnixNano()
@@ -416,33 +527,157 @@ func (s *sessionStore) saveWithUpdated(rec *sessionRecord, updated time.Time) er
 		}
 	}
 	s.cacheMeta(filepath.Base(jsonPath), size, mod, meta, true)
+	if rewrote {
+		s.gcAssets(rec.ID, usedRefs)
+	}
 	return nil
 }
 
-// prepareForDisk 返回用于落盘的记录副本：把内联 base64 图片转存为会话资源文件，
-// 会话 JSON 只保留 w7h-img:<sha256>.<ext> 引用；内存里的 rec 保持不变，
-// 模型请求仍拿到完整 data URL。
-func (s *sessionStore) prepareForDisk(rec *sessionRecord) *sessionRecord {
-	cp := *rec
-	cp.MetaOnly = false
-	needCopy := false
-	for i := range rec.Messages {
-		if messageHasInlineImage(&rec.Messages[i]) {
-			needCopy = true
-			break
-		}
-	}
-	if !needCopy {
-		return &cp
-	}
-	msgs := make([]llm.Message, len(rec.Messages))
-	copy(msgs, rec.Messages)
-	assetsDir := s.assetsDir(rec.ID)
+func (s *sessionStore) logPath(id string) string {
+	return filepath.Join(s.dir, safeSessionID(id)+".jsonl")
+}
+
+func encodeMessagesJSONL(msgs []llm.Message) ([]byte, error) {
+	var buf bytes.Buffer
 	for i := range msgs {
-		if !messageHasInlineImage(&msgs[i]) {
+		line, err := json.Marshal(msgs[i])
+		if err != nil {
+			return nil, err
+		}
+		buf.Write(line)
+		buf.WriteByte('\n')
+	}
+	return buf.Bytes(), nil
+}
+
+func (s *sessionStore) appendMessageLog(logPath string, data []byte) error {
+	if len(data) == 0 {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(logPath), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	n, werr := f.Write(data)
+	if werr == nil && n != len(data) {
+		werr = fmt.Errorf("会话日志只写入 %d/%d 字节", n, len(data))
+	}
+	if werr == nil {
+		werr = f.Sync()
+	}
+	cerr := f.Close()
+	if werr != nil {
+		return werr
+	}
+	return cerr
+}
+
+// readMessageLog 逐行读取 <id>.jsonl。崩溃留下的半截尾行/损坏行会被跳过并标记 damaged，
+// 下次保存整份重写修复；不返回错误，避免单行损坏导致整个会话打不开。
+func (s *sessionStore) readMessageLog(id string) (msgs []llm.Message, exists, damaged bool, err error) {
+	data, rerr := readFileShared(s.logPath(id))
+	if rerr != nil {
+		if os.IsNotExist(rerr) {
+			return nil, false, false, nil
+		}
+		return nil, false, false, rerr
+	}
+	for len(data) > 0 {
+		idx := bytes.IndexByte(data, '\n')
+		var line []byte
+		complete := idx >= 0
+		if complete {
+			line = data[:idx]
+			data = data[idx+1:]
+		} else {
+			line = data
+			data = nil
+		}
+		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
-		parts := append([]llm.Part(nil), msgs[i].Parts...)
+		var m llm.Message
+		if uerr := json.Unmarshal(line, &m); uerr != nil {
+			damaged = true
+			core.Logf("webchat: 会话 %s 消息日志存在损坏行（已跳过，下次保存重写）：%v", id, uerr)
+			continue
+		}
+		if !complete {
+			// 完整 JSON 但缺少换行：保留消息并标记，下次保存补齐。
+			damaged = true
+		}
+		msgs = append(msgs, m)
+	}
+	return msgs, true, damaged, nil
+}
+
+func messagePrefixEqual(old, cur []llm.Message) bool {
+	if len(cur) < len(old) {
+		return false
+	}
+	for i := range old {
+		if !sameLLMMessage(&old[i], &cur[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameLLMMessage(a, b *llm.Message) bool {
+	if a.Role != b.Role || a.Content != b.Content || a.Reasoning != b.Reasoning ||
+		a.Name != b.Name || a.ToolCallID != b.ToolCallID || a.Cache != b.Cache || a.Hidden != b.Hidden {
+		return false
+	}
+	if len(a.ToolCalls) != len(b.ToolCalls) {
+		return false
+	}
+	for i := range a.ToolCalls {
+		x, y := &a.ToolCalls[i], &b.ToolCalls[i]
+		if x.ID != y.ID || x.Type != y.Type || x.Function.Name != y.Function.Name ||
+			x.Function.Arguments != y.Function.Arguments || x.ThoughtSignature != y.ThoughtSignature {
+			return false
+		}
+	}
+	if len(a.Parts) != len(b.Parts) {
+		return false
+	}
+	for i := range a.Parts {
+		x, y := &a.Parts[i], &b.Parts[i]
+		if x.Type != y.Type || x.Text != y.Text {
+			return false
+		}
+		if (x.ImageURL == nil) != (y.ImageURL == nil) {
+			return false
+		}
+		if x.ImageURL != nil && (x.ImageURL.URL != y.ImageURL.URL || x.ImageURL.Detail != y.ImageURL.Detail) {
+			return false
+		}
+		if (x.CacheControl == nil) != (y.CacheControl == nil) {
+			return false
+		}
+		if x.CacheControl != nil && y.CacheControl != nil && x.CacheControl.Type != y.CacheControl.Type {
+			return false
+		}
+	}
+	return true
+}
+
+// prepareMessagesForDisk 返回用于写入 JSONL 的消息副本：内联 base64 图片转存为内容寻址资源文件，
+// 日志只保留 w7h-img:<sha256>.<ext> 引用；同时返回本批消息引用的资源集合供 GC 使用。
+func (s *sessionStore) prepareMessagesForDisk(id string, msgs []llm.Message) ([]llm.Message, map[string]bool) {
+	out := make([]llm.Message, len(msgs))
+	copy(out, msgs)
+	assetsDir := s.assetsDir(id)
+	var refs map[string]bool
+	for i := range out {
+		collectRefsFromParts(out[i].Parts, &refs)
+		if !messageHasInlineImage(&out[i]) {
+			continue
+		}
+		parts := append([]llm.Part(nil), out[i].Parts...)
 		changed := false
 		for j := range parts {
 			p := &parts[j]
@@ -457,13 +692,69 @@ func (s *sessionStore) prepareForDisk(rec *sessionRecord) *sessionRecord {
 			img.URL = sessionImageRefPrefix + ref
 			p.ImageURL = &img
 			changed = true
+			addImageRef(&refs, ref)
 		}
 		if changed {
-			msgs[i].Parts = parts
+			out[i].Parts = parts
 		}
 	}
-	cp.Messages = msgs
-	return &cp
+	return out, refs
+}
+
+func addImageRef(refs *map[string]bool, ref string) {
+	if ref == "" {
+		return
+	}
+	if *refs == nil {
+		*refs = make(map[string]bool)
+	}
+	(*refs)[ref] = true
+}
+
+func collectRefsFromParts(parts []llm.Part, refs *map[string]bool) {
+	for _, p := range parts {
+		if p.Type == "image_url" && p.ImageURL != nil && strings.HasPrefix(p.ImageURL.URL, sessionImageRefPrefix) {
+			addImageRef(refs, strings.TrimPrefix(p.ImageURL.URL, sessionImageRefPrefix))
+		}
+	}
+}
+
+func collectImageRefs(msgs []llm.Message) map[string]bool {
+	var refs map[string]bool
+	for i := range msgs {
+		collectRefsFromParts(msgs[i].Parts, &refs)
+	}
+	return refs
+}
+
+func mergeRefs(dst, src map[string]bool) map[string]bool {
+	if len(src) == 0 {
+		return dst
+	}
+	if dst == nil {
+		dst = make(map[string]bool, len(src))
+	}
+	for k := range src {
+		dst[k] = true
+	}
+	return dst
+}
+
+// gcAssets 删除会话资源目录里不再被任何已保存消息引用的孤儿图片。
+func (s *sessionStore) gcAssets(id string, refs map[string]bool) {
+	dir := s.assetsDir(id)
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		if e.IsDir() || refs[e.Name()] {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil && !os.IsNotExist(err) {
+			core.Logf("webchat: 清理孤儿会话图片 %s 失败：%v", e.Name(), err)
+		}
+	}
 }
 
 func messageHasInlineImage(m *llm.Message) bool {
@@ -617,10 +908,13 @@ func hydrateSessionImages(assetsDir string, msgs []llm.Message) []llm.Message {
 }
 
 func (s *sessionStore) delete(id string) error {
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
 	if err := os.Remove(s.path(id)); err != nil {
 		return err
 	}
 	_ = os.Remove(s.path(id) + ".meta")
+	_ = os.Remove(s.logPath(id))
 	_ = os.RemoveAll(s.assetsDir(id))
 	s.metaMu.Lock()
 	delete(s.metaCache, filepath.Base(s.path(id)))
