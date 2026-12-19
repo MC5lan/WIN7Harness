@@ -3,6 +3,8 @@
 package webchat
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -19,7 +22,15 @@ import (
 	"win7harness/internal/llm"
 )
 
-const sessionFileVersion = 1
+const (
+	sessionFileVersion = 1
+	// sessionImageRefPrefix 是会话 JSON 里引用外置图片资源的标记；
+	// 真正的 base64 图片存到 <store.dir>/.assets/<session>/<sha256>.<ext>，
+	// 加载时再还原成 data URL，模型请求与导出逻辑保持不变。
+	sessionImageRefPrefix = "w7h-img:"
+	// historyPageMessages 是 state()/sessionHistory 每次下发给前端的历史消息条数。
+	historyPageMessages = 120
+)
 
 type dailyUsageBucket struct {
 	Tokens  int     `json:"tokens,omitempty"`
@@ -85,10 +96,75 @@ type sessionRecord struct {
 	Updated  time.Time          `json:"updated"`
 	Messages []llm.Message      `json:"messages"`
 	Stats    *sessionUsageStats `json:"stats,omitempty"`
+	// MessageCount 是消息条数（摘要列表用，不落进会话 JSON）。
+	// MetaOnly 表示这条记录来自 list() 的摘要，没有加载 Messages；
+	// 保存这种记录会把磁盘上的完整历史覆盖成空，必须拒绝。
+	MessageCount int  `json:"-"`
+	MetaOnly     bool `json:"-"`
+}
+
+// sessionMeta 是会话侧车摘要（<id>.json.meta）：列表只读小文件 + 内存缓存，
+// 不再为每次 turn_end/发送/切会话全量解析所有会话的历史 JSON。
+type sessionMeta struct {
+	Version           int       `json:"version"`
+	ID                string    `json:"id"`
+	Title             string    `json:"title,omitempty"`
+	Group             string    `json:"group,omitempty"`
+	Archived          bool      `json:"archived,omitempty"`
+	IsolatedWorkDir   string    `json:"isolated_workdir,omitempty"`
+	IsolatedRepo      string    `json:"isolated_repo,omitempty"`
+	Created           time.Time `json:"created,omitempty"`
+	Updated           time.Time `json:"updated"`
+	MessageCount      int       `json:"message_count"`
+	SourceSize        int64     `json:"source_size,omitempty"`
+	SourceModUnixNano int64     `json:"source_mod_unix_nano,omitempty"`
+}
+
+func metaFromRecord(rec *sessionRecord, size, modNano int64) sessionMeta {
+	return sessionMeta{
+		Version:           rec.Version,
+		ID:                rec.ID,
+		Title:             rec.Title,
+		Group:             rec.Group,
+		Archived:          rec.Archived,
+		IsolatedWorkDir:   rec.IsolatedWorkDir,
+		IsolatedRepo:      rec.IsolatedRepo,
+		Created:           rec.Created,
+		Updated:           rec.Updated,
+		MessageCount:      len(rec.Messages),
+		SourceSize:        size,
+		SourceModUnixNano: modNano,
+	}
+}
+
+func (m sessionMeta) record() sessionRecord {
+	return sessionRecord{
+		Version:         m.Version,
+		ID:              m.ID,
+		Title:           m.Title,
+		Group:           m.Group,
+		Archived:        m.Archived,
+		IsolatedWorkDir: m.IsolatedWorkDir,
+		IsolatedRepo:    m.IsolatedRepo,
+		Created:         m.Created,
+		Updated:         m.Updated,
+		MessageCount:    m.MessageCount,
+		MetaOnly:        true,
+	}
+}
+
+type sessionMetaCacheEntry struct {
+	size    int64
+	modNano int64
+	meta    sessionMeta
+	valid   bool
 }
 
 type sessionStore struct {
 	dir string
+	// metaMu 只保护摘要缓存；会话文件本身仍按 ID 各自原子落盘。
+	metaMu    sync.Mutex
+	metaCache map[string]sessionMetaCacheEntry
 }
 
 func newSessionStore() *sessionStore {
@@ -97,6 +173,20 @@ func newSessionStore() *sessionStore {
 	return &sessionStore{dir: dir}
 }
 
+// sessionMessageCount 兼容完整记录与只带摘要的列表记录。
+func sessionMessageCount(rec *sessionRecord) int {
+	if rec == nil {
+		return 0
+	}
+	if rec.MessageCount > 0 {
+		return rec.MessageCount
+	}
+	return len(rec.Messages)
+}
+
+// list 返回会话摘要列表（Messages 为空、MetaOnly=true）。
+// 稳态下只做 ReadDir + 内存缓存命中，不读取会话正文 JSON。
+// 需要完整消息的调用方用 listFull() 或 load(id)。
 func (s *sessionStore) list() []sessionRecord {
 	ents, err := os.ReadDir(s.dir)
 	if err != nil {
@@ -107,27 +197,15 @@ func (s *sessionStore) list() []sessionRecord {
 		if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".json") {
 			continue
 		}
-		var rec sessionRecord
-		data, err := os.ReadFile(filepath.Join(s.dir, e.Name()))
-		if err != nil {
-			core.Logf("webchat: 读取会话 %s 失败，已跳过：%v", e.Name(), err)
+		info, ierr := e.Info()
+		if ierr != nil {
 			continue
 		}
-		if err := json.Unmarshal(data, &rec); err != nil {
-			// 单个坏文件不能拖垮整个列表，但要留下日志，避免“会话凭空消失”无从排查。
-			core.Logf("webchat: 会话 %s 解析失败，已跳过：%v", e.Name(), err)
+		meta, ok := s.metaForFile(e.Name(), info)
+		if !ok {
 			continue
 		}
-		if rec.Version > sessionFileVersion {
-			// 不能把未来版本的记录交给旧代码：批量操作会按旧结构回写，
-			// 把新字段（甚至消息本身）静默覆盖掉。
-			core.Logf("webchat: 会话 %s 版本 %d 高于当前支持的 %d，已跳过", e.Name(), rec.Version, sessionFileVersion)
-			continue
-		}
-		if strings.TrimSpace(rec.ID) == "" {
-			continue
-		}
-		out = append(out, rec)
+		out = append(out, meta.record())
 	}
 	orders := loadSessionOrders()
 	for i := range out {
@@ -150,11 +228,84 @@ func (s *sessionStore) list() []sessionRecord {
 	return out
 }
 
-func (s *sessionStore) load(id string) (*sessionRecord, error) {
-	data, err := readFileShared(s.path(id))
-	if err != nil {
-		return nil, err
+// listFull 加载全部会话的完整记录，仅供用量跨会话分析、全文搜索等确实需要正文的路径。
+func (s *sessionStore) listFull() []sessionRecord {
+	metas := s.list()
+	out := make([]sessionRecord, 0, len(metas))
+	for _, m := range metas {
+		rec, err := s.load(m.ID)
+		if err != nil {
+			core.Logf("webchat: 读取会话 %s 失败，已跳过：%v", m.ID, err)
+			continue
+		}
+		rec.Order = m.Order
+		out = append(out, *rec)
 	}
+	return out
+}
+
+func (s *sessionStore) metaForFile(name string, info os.FileInfo) (sessionMeta, bool) {
+	jsonPath := filepath.Join(s.dir, name)
+	size, mod := info.Size(), info.ModTime().UnixNano()
+	s.metaMu.Lock()
+	if e, ok := s.metaCache[name]; ok && e.size == size && e.modNano == mod {
+		s.metaMu.Unlock()
+		return e.meta, e.valid
+	}
+	s.metaMu.Unlock()
+
+	if meta, ok := readMetaSidecar(jsonPath, size, mod); ok {
+		s.cacheMeta(name, size, mod, meta, true)
+		return meta, true
+	}
+	rec, err := readSessionFile(jsonPath)
+	if err != nil {
+		core.Logf("webchat: 会话 %s 读取失败，已跳过：%v", name, err)
+		s.cacheMeta(name, size, mod, sessionMeta{}, false)
+		return sessionMeta{}, false
+	}
+	if strings.TrimSpace(rec.ID) == "" {
+		s.cacheMeta(name, size, mod, sessionMeta{}, false)
+		return sessionMeta{}, false
+	}
+	meta := metaFromRecord(rec, size, mod)
+	// 旧版本没有侧车摘要：首次扫描时补写一份，之后启动不再解析历史正文。
+	if body, err := json.Marshal(meta); err == nil {
+		_ = core.WriteFileAtomic(jsonPath+".meta", body, 0o600)
+	}
+	s.cacheMeta(name, size, mod, meta, true)
+	return meta, true
+}
+
+func (s *sessionStore) cacheMeta(name string, size, mod int64, meta sessionMeta, valid bool) {
+	s.metaMu.Lock()
+	if s.metaCache == nil {
+		s.metaCache = make(map[string]sessionMetaCacheEntry)
+	}
+	s.metaCache[name] = sessionMetaCacheEntry{size: size, modNano: mod, meta: meta, valid: valid}
+	s.metaMu.Unlock()
+}
+
+func readMetaSidecar(jsonPath string, size, modNano int64) (sessionMeta, bool) {
+	data, err := os.ReadFile(jsonPath + ".meta")
+	if err != nil {
+		return sessionMeta{}, false
+	}
+	var meta sessionMeta
+	if err := json.Unmarshal(data, &meta); err != nil {
+		return sessionMeta{}, false
+	}
+	if meta.Version <= 0 || meta.Version > sessionFileVersion || strings.TrimSpace(meta.ID) == "" {
+		return sessionMeta{}, false
+	}
+	// 正文文件被外部工具/旧版本/崩溃恢复改写时摘要失效，退回解析一次正文并刷新摘要。
+	if meta.SourceSize != size || meta.SourceModUnixNano != modNano {
+		return sessionMeta{}, false
+	}
+	return meta, true
+}
+
+func decodeSessionRecord(data []byte) (*sessionRecord, error) {
 	var rec sessionRecord
 	if err := json.Unmarshal(data, &rec); err != nil {
 		return nil, err
@@ -162,11 +313,34 @@ func (s *sessionStore) load(id string) (*sessionRecord, error) {
 	if rec.Version > sessionFileVersion {
 		return nil, fmt.Errorf("会话文件版本 %d 高于当前程序支持的 %d，请升级 WIN7 Harness 后再打开", rec.Version, sessionFileVersion)
 	}
-	rec.ID = id
 	if rec.Version == 0 {
 		rec.Version = sessionFileVersion
 	}
+	rec.MessageCount = len(rec.Messages)
 	return &rec, nil
+}
+
+func readSessionFile(path string) (*sessionRecord, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return decodeSessionRecord(data)
+}
+
+func (s *sessionStore) load(id string) (*sessionRecord, error) {
+	data, err := readFileShared(s.path(id))
+	if err != nil {
+		return nil, err
+	}
+	rec, err := decodeSessionRecord(data)
+	if err != nil {
+		return nil, err
+	}
+	rec.ID = id
+	rec.MetaOnly = false
+	rec.Messages = hydrateSessionImages(s.assetsDir(id), rec.Messages)
+	return rec, nil
 }
 
 // readFileShared 读取可能正被后台保存原子替换的会话文件：Windows 共享冲突
@@ -203,8 +377,15 @@ func (s *sessionStore) saveKeepUpdated(rec *sessionRecord) error {
 }
 
 func (s *sessionStore) saveWithUpdated(rec *sessionRecord, updated time.Time) error {
+	if rec == nil {
+		return errors.New("会话记录为空")
+	}
 	if rec.Version > sessionFileVersion {
 		return fmt.Errorf("拒绝保存版本 %d 的会话（当前支持 %d），避免降级覆盖", rec.Version, sessionFileVersion)
+	}
+	if rec.MetaOnly {
+		// 防御：list() 返回的摘要记录没有 Messages，直接保存会清空磁盘历史。
+		return fmt.Errorf("会话 %s 仅加载了摘要，拒绝覆盖保存", rec.ID)
 	}
 	rec.Version = sessionFileVersion
 	now := time.Now()
@@ -212,15 +393,239 @@ func (s *sessionStore) saveWithUpdated(rec *sessionRecord, updated time.Time) er
 		rec.Created = now
 	}
 	rec.Updated = updated
-	data, err := json.MarshalIndent(rec, "", "  ")
+	rec.MessageCount = len(rec.Messages)
+
+	persist := s.prepareForDisk(rec)
+	data, err := json.Marshal(persist)
 	if err != nil {
 		return err
 	}
-	return core.WriteFileAtomic(s.path(rec.ID), data, 0o600)
+	jsonPath := s.path(rec.ID)
+	if err := core.WriteFileAtomic(jsonPath, data, 0o600); err != nil {
+		return err
+	}
+	size := int64(len(data))
+	mod := time.Now().UnixNano()
+	if st, err := os.Stat(jsonPath); err == nil {
+		size, mod = st.Size(), st.ModTime().UnixNano()
+	}
+	meta := metaFromRecord(rec, size, mod)
+	if body, err := json.Marshal(meta); err == nil {
+		if err := core.WriteFileAtomic(jsonPath+".meta", body, 0o600); err != nil {
+			core.Logf("webchat: 写入会话摘要 %s 失败（不影响正文）：%v", rec.ID, err)
+		}
+	}
+	s.cacheMeta(filepath.Base(jsonPath), size, mod, meta, true)
+	return nil
+}
+
+// prepareForDisk 返回用于落盘的记录副本：把内联 base64 图片转存为会话资源文件，
+// 会话 JSON 只保留 w7h-img:<sha256>.<ext> 引用；内存里的 rec 保持不变，
+// 模型请求仍拿到完整 data URL。
+func (s *sessionStore) prepareForDisk(rec *sessionRecord) *sessionRecord {
+	cp := *rec
+	cp.MetaOnly = false
+	needCopy := false
+	for i := range rec.Messages {
+		if messageHasInlineImage(&rec.Messages[i]) {
+			needCopy = true
+			break
+		}
+	}
+	if !needCopy {
+		return &cp
+	}
+	msgs := make([]llm.Message, len(rec.Messages))
+	copy(msgs, rec.Messages)
+	assetsDir := s.assetsDir(rec.ID)
+	for i := range msgs {
+		if !messageHasInlineImage(&msgs[i]) {
+			continue
+		}
+		parts := append([]llm.Part(nil), msgs[i].Parts...)
+		changed := false
+		for j := range parts {
+			p := &parts[j]
+			if p.Type != "image_url" || p.ImageURL == nil || !strings.HasPrefix(p.ImageURL.URL, "data:image/") {
+				continue
+			}
+			ref, ok := s.storeInlineImage(assetsDir, p.ImageURL.URL)
+			if !ok {
+				continue
+			}
+			img := *p.ImageURL
+			img.URL = sessionImageRefPrefix + ref
+			p.ImageURL = &img
+			changed = true
+		}
+		if changed {
+			msgs[i].Parts = parts
+		}
+	}
+	cp.Messages = msgs
+	return &cp
+}
+
+func messageHasInlineImage(m *llm.Message) bool {
+	if m == nil {
+		return false
+	}
+	for _, p := range m.Parts {
+		if p.Type == "image_url" && p.ImageURL != nil && strings.HasPrefix(p.ImageURL.URL, "data:image/") {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *sessionStore) assetsDir(id string) string {
+	return filepath.Join(s.dir, ".assets", safeSessionID(id))
+}
+
+func imageExtForMime(mime string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(mime)) {
+	case "image/png":
+		return ".png", true
+	case "image/jpeg", "image/jpg":
+		return ".jpg", true
+	case "image/gif":
+		return ".gif", true
+	case "image/webp":
+		return ".webp", true
+	case "image/bmp":
+		return ".bmp", true
+	}
+	return "", false
+}
+
+func imageMimeForExt(ext string) string {
+	switch strings.ToLower(ext) {
+	case ".png":
+		return "image/png"
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".gif":
+		return "image/gif"
+	case ".webp":
+		return "image/webp"
+	case ".bmp":
+		return "image/bmp"
+	}
+	return "image/png"
+}
+
+// storeInlineImage 把 data URL 解码为内容寻址资源文件，返回相对文件名。
+// 格式不支持/解码失败/写盘失败时返回 false，调用方保留原内联 URL（不丢数据）。
+func (s *sessionStore) storeInlineImage(assetsDir, dataURL string) (string, bool) {
+	const marker = ";base64,"
+	idx := strings.Index(dataURL, marker)
+	if idx < 0 {
+		return "", false
+	}
+	mime := strings.TrimPrefix(dataURL[:idx], "data:")
+	ext, ok := imageExtForMime(mime)
+	if !ok {
+		return "", false
+	}
+	raw, err := base64.StdEncoding.DecodeString(dataURL[idx+len(marker):])
+	if err != nil || len(raw) == 0 {
+		return "", false
+	}
+	sum := sha256.Sum256(raw)
+	name := fmt.Sprintf("%x%s", sum, ext)
+	if err := os.MkdirAll(assetsDir, 0o700); err != nil {
+		return "", false
+	}
+	path := filepath.Join(assetsDir, name)
+	if st, err := os.Stat(path); err == nil && st.Size() == int64(len(raw)) {
+		return name, true
+	}
+	if err := core.WriteFileAtomic(path, raw, 0o600); err != nil {
+		core.Logf("webchat: 保存会话图片失败（保留内联）：%v", err)
+		return "", false
+	}
+	return name, true
+}
+
+func validImageRef(ref string) bool {
+	dot := strings.LastIndexByte(ref, '.')
+	if dot != 64 {
+		return false
+	}
+	for i := 0; i < dot; i++ {
+		c := ref[i]
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	switch ref[dot+1:] {
+	case "png", "jpg", "jpeg", "gif", "webp", "bmp":
+		return true
+	}
+	return false
+}
+
+func readSessionImageRef(assetsDir, ref string) (string, bool) {
+	if !validImageRef(ref) {
+		return "", false
+	}
+	data, err := os.ReadFile(filepath.Join(assetsDir, ref))
+	if err != nil || len(data) == 0 {
+		return "", false
+	}
+	return "data:" + imageMimeForExt(filepath.Ext(ref)) + ";base64," + base64.StdEncoding.EncodeToString(data), true
+}
+
+// hydrateSessionImages 把磁盘上的图片引用还原为 data URL；资源缺失时丢弃该图片段，
+// 不影响会话正文加载。返回处理后的消息切片。
+func hydrateSessionImages(assetsDir string, msgs []llm.Message) []llm.Message {
+	for i := range msgs {
+		parts := msgs[i].Parts
+		if len(parts) == 0 {
+			continue
+		}
+		changed := false
+		for j := range parts {
+			p := &parts[j]
+			if p.Type != "image_url" || p.ImageURL == nil || !strings.HasPrefix(p.ImageURL.URL, sessionImageRefPrefix) {
+				continue
+			}
+			ref := strings.TrimPrefix(p.ImageURL.URL, sessionImageRefPrefix)
+			dataURL, ok := readSessionImageRef(assetsDir, ref)
+			img := *p.ImageURL
+			if ok {
+				img.URL = dataURL
+			} else {
+				core.Logf("webchat: 会话图片资源缺失，已跳过：%s", ref)
+				img.URL = ""
+			}
+			p.ImageURL = &img
+			changed = true
+		}
+		if changed {
+			kept := parts[:0]
+			for _, p := range parts {
+				if p.Type == "image_url" && p.ImageURL != nil && p.ImageURL.URL == "" {
+					continue
+				}
+				kept = append(kept, p)
+			}
+			msgs[i].Parts = kept
+		}
+	}
+	return msgs
 }
 
 func (s *sessionStore) delete(id string) error {
-	return os.Remove(s.path(id))
+	if err := os.Remove(s.path(id)); err != nil {
+		return err
+	}
+	_ = os.Remove(s.path(id) + ".meta")
+	_ = os.RemoveAll(s.assetsDir(id))
+	s.metaMu.Lock()
+	delete(s.metaCache, filepath.Base(s.path(id)))
+	s.metaMu.Unlock()
+	return nil
 }
 
 func (s *sessionStore) path(id string) string {
@@ -311,8 +716,38 @@ func historyView(msgs []llm.Message) []map[string]interface{} {
 	return out
 }
 
+// historyPage 取 msgs 中位于 before 之前（不含 before）的最近一页显示消息。
+// before<=0 或超出长度时取末尾一页。返回：显示消息、本页起始原始下标、
+// 是否还有更早消息、以及 start 之前的用户消息数（前端编辑/重发索引偏移）。
+func historyPage(msgs []llm.Message, before, limit int) (items []map[string]interface{}, start int, hasMore bool, userOffset int) {
+	if limit <= 0 {
+		limit = historyPageMessages
+	}
+	if limit > 300 {
+		limit = 300
+	}
+	end := before
+	if end <= 0 || end > len(msgs) {
+		end = len(msgs)
+	}
+	start = end - limit
+	if start < 0 {
+		start = 0
+	}
+	// 不把 tool 结果和它所属的 assistant(tool_calls) 拆到两页。
+	for start > 0 && msgs[start].Role == "tool" {
+		start--
+	}
+	for i := 0; i < start; i++ {
+		if msgs[i].Role == "user" && strings.TrimSpace(msgs[i].Content) != "" {
+			userOffset++
+		}
+	}
+	return historyView(msgs[start:end]), start, start > 0, userOffset
+}
+
 func isReusableEmptySession(rec *sessionRecord) bool {
-	if rec == nil || rec.Archived || len(rec.Messages) > 0 {
+	if rec == nil || rec.Archived || sessionMessageCount(rec) > 0 {
 		return false
 	}
 	t := strings.TrimSpace(rec.Title)

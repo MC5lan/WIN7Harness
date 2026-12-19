@@ -216,20 +216,43 @@ type sessionRuntime struct {
 	liveReasoning strings.Builder
 	liveStatus    string
 	lastError     string
+	// endSaved 表示 error/budget 事件已即时落盘，OnRunDone 不必重复保存同一份状态。
+	endSaved bool
 }
 
-func (rt *sessionRuntime) resetLive(clearErr bool) {
+func (e *sessionRuntime) resetLive(clearErr bool) {
+	if e == nil {
+		return
+	}
+	e.liveMu.Lock()
+	e.liveContent.Reset()
+	e.liveReasoning.Reset()
+	e.liveStatus = ""
+	e.endSaved = false
+	if clearErr {
+		e.lastError = ""
+	}
+	e.liveMu.Unlock()
+}
+
+func (rt *sessionRuntime) markEndSaved() {
 	if rt == nil {
 		return
 	}
 	rt.liveMu.Lock()
-	rt.liveContent.Reset()
-	rt.liveReasoning.Reset()
-	rt.liveStatus = ""
-	if clearErr {
-		rt.lastError = ""
-	}
+	rt.endSaved = true
 	rt.liveMu.Unlock()
+}
+
+func (rt *sessionRuntime) consumeEndSaved() bool {
+	if rt == nil {
+		return false
+	}
+	rt.liveMu.Lock()
+	v := rt.endSaved
+	rt.endSaved = false
+	rt.liveMu.Unlock()
+	return v
 }
 
 func (rt *sessionRuntime) recordEvent(ev agent.Event) {
@@ -374,6 +397,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("sessionNew", b.newSession)
 	_ = b.w.Bind("sessionNewInGroup", b.newSessionInGroup)
 	_ = b.w.Bind("sessionSelect", b.selectSession)
+	_ = b.w.Bind("sessionHistory", b.sessionHistory)
 	_ = b.w.Bind("sessionReorder", b.sessionReorder)
 	_ = b.w.Bind("sessionArchive", b.archiveSession)
 	_ = b.w.Bind("sessionRename", b.renameSession)
@@ -955,6 +979,54 @@ func (b *Backend) clearAutoAllow() {
 	b.confirmMu.Unlock()
 }
 
+// historyMessages 返回指定会话当前可见的完整消息列表（当前会话优先用引擎实时历史）。
+func (b *Backend) historyMessages(sessionID string) ([]llm.Message, error) {
+	if rec := b.activeSession(); rec != nil && rec.ID == sessionID {
+		if b.eng != nil {
+			running := b.eng.Running()
+			if live := b.eng.History(); len(live) > 0 || running {
+				return live, nil
+			}
+		}
+		return rec.Messages, nil
+	}
+	if strings.TrimSpace(sessionID) == "" {
+		return nil, errors.New("缺少会话 ID")
+	}
+	if b.store == nil {
+		return nil, errors.New("会话存储不可用")
+	}
+	rec, err := b.store.load(sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("读取会话失败：%v", err)
+	}
+	return rec.Messages, nil
+}
+
+// sessionHistory 返回某会话在 beforeStart 之前的一页更早历史（供前端“加载更早消息”）。
+// 分页按原始消息下标对齐，不拆散 assistant(tool_calls) 与随后的 tool 结果。
+func (b *Backend) sessionHistory(sessionID string, beforeStart, limit int) (map[string]interface{}, error) {
+	sessionID = strings.TrimSpace(sessionID)
+	msgs, err := b.historyMessages(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if limit <= 0 {
+		limit = historyPageMessages
+	}
+	if limit > 300 {
+		limit = 300
+	}
+	items, start, hasMore, userOffset := historyPage(msgs, beforeStart, limit)
+	return map[string]interface{}{
+		"session_id":          sessionID,
+		"history":             items,
+		"history_start":       start,
+		"history_has_more":    hasMore,
+		"history_user_offset": userOffset,
+	}, nil
+}
+
 func (b *Backend) state() map[string]interface{} {
 	running := b.eng != nil && b.eng.Running()
 	note := b.note
@@ -962,7 +1034,11 @@ func (b *Backend) state() map[string]interface{} {
 		note = "尚未配置模型。"
 	}
 	rec := b.activeSession()
+	// state 只下发最近一页历史，完整历史由 sessionHistory 按需分段加载。
 	history := []map[string]interface{}{}
+	historyStart := 0
+	historyHasMore := false
+	historyUserOffset := 0
 	sessionID := ""
 	if rec != nil {
 		sessionID = rec.ID
@@ -972,29 +1048,32 @@ func (b *Backend) state() map[string]interface{} {
 				msgs = live
 			}
 		}
-		history = historyView(msgs)
+		history, historyStart, historyHasMore, historyUserOffset = historyPage(msgs, 0, historyPageMessages)
 	}
 	liveContent, liveReasoning, liveStatus, lastErr := b.runtimeFor(sessionID).liveSnapshot(running)
 	return map[string]interface{}{
-		"ready":            b.eng != nil,
-		"running":          running,
-		"model":            b.model,
-		"reasoning_effort": b.cfg.ReasoningEffort,
-		"workdir":          b.workDir,
-		"provider":         b.cfg.Provider().Name,
-		"note":             note,
-		"runtime":          b.runtimeDir,
-		"version":          core.Version,
-		"go":               runtime.GOOS + "/" + runtime.GOARCH,
-		"session_id":       sessionID,
-		"sessions":         b.sessionsView(),
-		"workgroups":       b.workGroupsView(),
-		"history":          history,
-		"pending_settings": b.hasPendingSettings(),
-		"live_content":     liveContent,
-		"live_reasoning":   liveReasoning,
-		"live_status":      liveStatus,
-		"last_error":       lastErr,
+		"ready":               b.eng != nil,
+		"running":             running,
+		"model":               b.model,
+		"reasoning_effort":    b.cfg.ReasoningEffort,
+		"workdir":             b.workDir,
+		"provider":            b.cfg.Provider().Name,
+		"note":                note,
+		"runtime":             b.runtimeDir,
+		"version":             core.Version,
+		"go":                  runtime.GOOS + "/" + runtime.GOARCH,
+		"session_id":          sessionID,
+		"sessions":            b.sessionsView(),
+		"workgroups":          b.workGroupsView(),
+		"history":             history,
+		"history_start":       historyStart,
+		"history_has_more":    historyHasMore,
+		"history_user_offset": historyUserOffset,
+		"pending_settings":    b.hasPendingSettings(),
+		"live_content":        liveContent,
+		"live_reasoning":      liveReasoning,
+		"live_status":         liveStatus,
+		"last_error":          lastErr,
 	}
 }
 
@@ -1007,7 +1086,7 @@ func (b *Backend) sessionsView() []map[string]interface{} {
 			"title":        rec.Title,
 			"group":        rec.Group,
 			"archived":     rec.Archived,
-			"empty":        len(rec.Messages) == 0,
+			"empty":        sessionMessageCount(&rec) == 0,
 			"running":      b.sessionRunning(rec.ID),
 			"isolated":     strings.TrimSpace(rec.IsolatedWorkDir) != "",
 			"isolated_dir": rec.IsolatedWorkDir,
@@ -1128,15 +1207,11 @@ func (b *Backend) searchSessions(query string) []map[string]interface{} {
 	if q == "" || b.store == nil {
 		return []map[string]interface{}{}
 	}
-	records := b.store.list()
+	// 全文搜索需要正文，这里显式加载完整记录（list() 自身只返回摘要）。
+	records := b.store.listFull()
 	out := make([]map[string]interface{}, 0, 16)
 	for _, rec := range records {
 		msgs := rec.Messages
-		if len(msgs) == 0 {
-			if loaded, err := b.store.load(rec.ID); err == nil && loaded != nil {
-				msgs = loaded.Messages
-			}
-		}
 		hits := 0
 		snippet := ""
 		if strings.Contains(strings.ToLower(rec.Title), q) {
@@ -1423,6 +1498,10 @@ func (b *Backend) emit(ev agent.Event) {
 }
 
 func (b *Backend) onSessionRunDone(sid string) {
+	// error/budget 分支已在 emitFor 里即时保存并广播过 sessionsChanged，这里不重复写盘。
+	if rt := b.runtimeFor(sid); rt != nil && rt.consumeEndSaved() {
+		return
+	}
 	_ = b.saveSessionByID(sid)
 	b.dispatch("sessionsChanged", b.sessionsView())
 }
@@ -1575,11 +1654,19 @@ func (b *Backend) emitFor(sid string, ev agent.Event) {
 			msg["effort_fallback"] = true
 			core.Logf("webchat: reasoning effort downgraded to auto after fallback")
 		}
+		// turn_end 在引擎循环退出前即时保存一次并标记 endSaved，
+		// onSessionRunDone 看到标记后不再重复整份保存（此前同一轮会连存两次）。
 		if err := b.saveSessionByID(sid); err == nil {
+			if rt != nil {
+				rt.markEndSaved()
+			}
 			b.dispatch("sessionsChanged", b.sessionsView())
 		}
 	case "error", "budget":
 		if err := b.saveSessionByID(sid); err == nil {
+			if rt != nil {
+				rt.markEndSaved()
+			}
 			b.dispatch("sessionsChanged", b.sessionsView())
 		}
 	}

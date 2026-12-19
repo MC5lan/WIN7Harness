@@ -319,7 +319,7 @@ func SnapshotFileFor(conv, path string) error {
 			meta.Existed = true
 			// 内容去重：同会话里已有内容完全相同的 .bak 就不再落盘一份，改为指向它。
 			// 只回扫同会话最近 snapshotSameAsCheck 条（绝大多数命中都是“连续两次快照没变”）。
-			if sameID := findSameContent(root, currentSnapConv, hash); sameID != "" {
+			if sameID := findSameContent(root, conv, hash); sameID != "" {
 				_ = os.Remove(bakTmp)
 				meta.SameAs = sameID
 			} else if err := os.Rename(bakTmp, filepath.Join(dir, id+".bak")); err != nil {
@@ -337,7 +337,7 @@ func SnapshotFileFor(conv, path string) error {
 		return err
 	}
 	// 当前会话每次写都做局部保留；全局字节上限/孤儿清理按 64 次或 1 分钟节流。
-	pruneConvSnapshots(root, currentSnapConv, snapshotRetain)
+	pruneConvSnapshots(root, conv, snapshotRetain)
 	snapshotWrites++
 	if snapshotPruneAt.IsZero() || snapshotWrites%64 == 0 || time.Since(snapshotPruneAt) >= time.Minute {
 		pruneSnapshots(root, snapshotRetain)

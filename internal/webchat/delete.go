@@ -44,8 +44,11 @@ func (b *Backend) deleteSession(id string) (map[string]interface{}, error) {
 			if candidate.Archived {
 				continue
 			}
-			c := candidate
-			next = &c
+			loaded, err := b.store.load(candidate.ID)
+			if err != nil {
+				continue
+			}
+			next = loaded
 			break
 		}
 		if next == nil {
@@ -72,12 +75,16 @@ func (b *Backend) restoreAllArchived() (map[string]interface{}, error) {
 	if b.eng != nil && b.eng.Running() {
 		return nil, errors.New("正在生成，先停止当前任务再恢复会话")
 	}
-	for _, rec := range b.store.list() {
-		if !rec.Archived {
+	for _, meta := range b.store.list() {
+		if !meta.Archived {
 			continue
 		}
+		rec, err := b.store.load(meta.ID)
+		if err != nil {
+			return nil, err
+		}
 		rec.Archived = false
-		if err := b.store.save(&rec); err != nil {
+		if err := b.store.save(rec); err != nil {
 			return nil, err
 		}
 	}

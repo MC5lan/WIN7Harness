@@ -87,7 +87,7 @@ function queueSave(fn){
 }
 window.onerror=(m,s,l,c,e)=>{try{window.uiError(String(m)+' @'+l+':'+c)}catch(_){}};
 const chat=$('chat'), input=$('input'), sendBtn=$('send'), stopBtn=$('stop');
-let appState={}, appSettings={}, busy=false, assistantEl=null, currentTool={}, historyLimit=120, toolOpenState={}, currentView='chat', settingsTab='model', mcpCatalog=[], sessionManagerQuery='', autoScroll=true, updateInfo=null, settingsDirty=false, settingsBaseline=null, settingsChanged=[], sideOpen=false, elapsedTimer=null, elapsedStart=0, attachments=[], attachSessionID='';
+let appState={}, appSettings={}, busy=false, assistantEl=null, currentTool={}, historyLimit=120, historyLoadingOlder=false, toolOpenState={}, currentView='chat', settingsTab='model', mcpCatalog=[], sessionManagerQuery='', autoScroll=true, updateInfo=null, settingsDirty=false, settingsBaseline=null, settingsChanged=[], sideOpen=false, elapsedTimer=null, elapsedStart=0, attachments=[], attachSessionID='';
 let settingsAutoTimer=null, settingsAutoInFlight=false, settingsAutoQueued=false, settingsAutoPromise=null, settingsAutoError='';
 let browserAutoTimer=null, browserAutoInFlight=false, browserAutoQueued=false, browserAutoPending=false, browserAutoPendingPayload=null, browserBaseline=null;
 let saveQueue=Promise.resolve();
@@ -1275,6 +1275,7 @@ async function archiveSession(id,archived){hideSessionMenu();const before=appSta
   if(st&&st.session_id&&attachSessionID&&st.session_id!==attachSessionID)clearAttachments();
   if(st&&st.session_id)attachSessionID=st.session_id;
   appState=st||{};
+  if(appState.history_has_more===undefined)appState.history_has_more=false;
   if($('sideWork')){const p=String(appState.workdir||'').replace(/[\\/]+$/,'');$('sideWork').textContent=p?p.split(/[\\/]/).pop():'未设置工作区';$('sideWork').title=appState.workdir||'点击设置工作区'}
   applyPermChip();
   if(prevWD&&appState.workdir!==prevWD){contextCache=null;closeAssist()}
@@ -1290,13 +1291,38 @@ function appendToolDetail(card,detail){
   const d=document.createElement('div');d.className='tdetail';d.textContent=detail;body.appendChild(d);
 }
 function addHistoryTool(t,key){const row=document.createElement('div');row.className='msg toolmsg';const av=document.createElement('div');av.className='avatar bot';const bubble=document.createElement('div');bubble.className='bubble';const card=toolCard(t,t.name,t.args||'',false,key);appendToolDetail(card,t.detail);bubble.appendChild(card);row.appendChild(av);row.appendChild(bubble);chat.appendChild(row)}
+async function loadOlderHistory(){
+  if(historyLoadingOlder)return;
+  if(!appState||!appState.session_id)return;
+  const sid=appState.session_id;
+  const before=Number(appState.history_start||0);
+  if(before<=0){appState.history_has_more=false;renderHistory(appState.history||[],true);return}
+  historyLoadingOlder=true;
+  try{
+    const st=await window.sessionHistory(sid,before,120)||{};
+    if(!appState||appState.session_id!==sid)return;
+    const older=Array.isArray(st.history)?st.history:[];
+    appState.history=older.concat(appState.history||[]);
+    appState.history_start=Number(st.history_start||0);
+    appState.history_has_more=!!st.history_has_more;
+    appState.history_user_offset=Number(st.history_user_offset||0);
+    historyLimit=Math.max(historyLimit,appState.history.length);
+    renderHistory(appState.history,true);
+  }catch(e){showToast('加载更早消息失败：'+e,true)}
+  finally{historyLoadingOlder=false}
+}
 function renderHistory(hist,keepScroll){
   const oldH=chat.scrollHeight,oldT=chat.scrollTop;
   chat.textContent='';resetAssistant();autoScroll=true;
-  const list=hist||[];const start=Math.max(0,list.length-historyLimit);
-  if(start>0){const btn=document.createElement('button');btn.className='older-btn';btn.textContent='显示更早 '+start+' 条';btn.onclick=()=>{historyLimit+=100;renderHistory(list,true)};chat.appendChild(btn)}
-  let uIdx=0;
-  for(let k=0;k<start;k++){if(list[k].role==='user'||list[k].role==='你')uIdx++}
+  const list=hist||[];const paged=!!(hist&&hist===appState.history);const start=Math.max(0,list.length-historyLimit);
+  if(paged&&appState.history_has_more){
+    const btn=document.createElement('button');btn.className='older-btn';btn.textContent='加载更早消息';btn.onclick=()=>{loadOlderHistory()};chat.appendChild(btn)
+  }else if(start>0){
+    const btn=document.createElement('button');btn.className='older-btn';btn.textContent='显示更早 '+start+' 条';btn.onclick=()=>{historyLimit+=100;renderHistory(list,true)};chat.appendChild(btn)
+  }
+  let uIdx;
+  if(paged){uIdx=Number(appState.history_user_offset||0)}
+  else{let n=0;for(let k=0;k<start;k++){if(list[k].role==='user'||list[k].role==='你')n++}uIdx=n}
   let lastAstIdx=-1;
   for(let k=start;k<list.length;k++){if(list[k].role!=='user'&&list[k].role!=='你'&&String(list[k].text||'').trim())lastAstIdx=k}
   for(let i=start;i<list.length;i++){

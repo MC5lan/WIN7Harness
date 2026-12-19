@@ -1,6 +1,10 @@
 package agent
 
-import "time"
+import (
+	"time"
+
+	"win7harness/internal/llm"
+)
 
 // loopPhase 是 Agent 主循环的显式状态。
 //
@@ -33,9 +37,11 @@ func (p loopPhase) String() string {
 // 这样状态机可以先把“要压缩”记录到 turnlog，再做耗时操作。
 func (e *Engine) compactNeeded() bool {
 	e.mu.Lock()
-	raw := estimateMessagesTokens(e.Messages)
-	n := len(e.Messages)
+	hist := make([]llm.Message, len(e.Messages))
+	copy(hist, e.Messages)
+	n := len(hist)
 	e.mu.Unlock()
+	raw := estimateMessagesTokens(trimOldToolImages(hist))
 	if n < 2 {
 		return false
 	}

@@ -36,8 +36,11 @@ func (b *Backend) archiveSession(id string, archived bool) (map[string]interface
 			if candidate.Archived {
 				continue
 			}
-			c := candidate
-			next = &c
+			loaded, err := b.store.load(candidate.ID)
+			if err != nil {
+				continue
+			}
+			next = loaded
 			break
 		}
 		if next == nil {

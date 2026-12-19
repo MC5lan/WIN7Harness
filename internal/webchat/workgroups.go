@@ -164,13 +164,18 @@ func (b *Backend) workGroupRemove(name string) (map[string]interface{}, error) {
 		return nil, err
 	}
 	// 会话的归属也一并清掉，否则 UI 会从 sessions 里把「幽灵分组」重新渲染出来。
-	sessions := b.store.list()
-	for i := range sessions {
-		if strings.EqualFold(sessions[i].Group, name) {
-			sessions[i].Group = ""
-			if err := b.store.save(&sessions[i]); err != nil {
-				return nil, err
-			}
+	// list() 只有摘要，必须按 ID 加载完整记录再改字段保存，避免清空历史。
+	for _, meta := range b.store.list() {
+		if !strings.EqualFold(meta.Group, name) {
+			continue
+		}
+		rec, err := b.store.load(meta.ID)
+		if err != nil {
+			return nil, err
+		}
+		rec.Group = ""
+		if err := b.store.save(rec); err != nil {
+			return nil, err
 		}
 	}
 	b.sessionMu.Lock()

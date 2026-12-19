@@ -844,6 +844,7 @@ func (e *Engine) buildContext() []llm.Message {
 	hist := make([]llm.Message, len(e.Messages))
 	copy(hist, e.Messages)
 	e.mu.Unlock()
+	hist = trimOldToolImages(hist)
 
 	plan := e.buildPromptPlan()
 	// 先按完整资料组装；如果系统提示 + 工具定义已经超过压缩预算，

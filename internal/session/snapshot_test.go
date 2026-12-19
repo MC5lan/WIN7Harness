@@ -311,3 +311,68 @@ func TestSnapshotSameAsAnchorPromotedOnPrune(t *testing.T) {
 		t.Fatalf("撤销后内容应为 constant，实际 %q", got)
 	}
 }
+
+// 跨会话回归：SnapshotFileFor(conv, ...) 的去重与保留必须只看 conv 自己的目录，
+// 不能在后台会话写入时误用全局 currentSnapConv（否则会把别的会话快照当同内容锚点或误裁）。
+func TestSnapshotFileForUsesLocalConv(t *testing.T) {
+	home := withTempHome(t)
+	SetCurrentConv("convA")
+
+	// A 会话已有一条相同内容的快照。
+	dir := t.TempDir()
+	f := filepath.Join(dir, "same.txt")
+	if err := os.WriteFile(f, []byte("shared-content"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := SnapshotFile(f); err != nil {
+		t.Fatal(err)
+	}
+	aEntries := scanSnapshots(filepath.Join(SnapshotsDir(), "convA"))
+	if len(aEntries) != 1 {
+		t.Fatalf("convA snapshots = %d", len(aEntries))
+	}
+
+	// 后台 B 会话写同样内容：不能引用 A 的快照 ID，也不能裁掉 A 的保留点。
+	if err := SnapshotFileFor("convB", f); err != nil {
+		t.Fatal(err)
+	}
+	bEntries := scanSnapshots(filepath.Join(SnapshotsDir(), "convB"))
+	if len(bEntries) != 1 {
+		t.Fatalf("convB snapshots = %d", len(bEntries))
+	}
+	if bEntries[0].meta.SameAs != "" {
+		t.Fatalf("convB 去重错误引用了其他会话的快照：%q", bEntries[0].meta.SameAs)
+	}
+
+	// A 放满 201 条元数据（超过 snapshotRetain=200）；B 再写一次不应误裁 A。
+	aDir := filepath.Join(home, "snapshots", "convA", "202601")
+	if err := os.MkdirAll(aDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	base := time.Now()
+	for i := 0; i < snapshotRetain+1; i++ {
+		id := fmt.Sprintf("9000%04d", i)
+		meta := snapshotMeta{
+			Path: filepath.Join(dir, fmt.Sprintf("dummy-%d.txt", i)), Existed: true,
+			At: base.Format(time.RFC3339), ConvID: "convA", Size: 1,
+		}
+		body, _ := json.Marshal(meta)
+		if err := os.WriteFile(filepath.Join(aDir, id+".json"), body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := len(scanSnapshots(filepath.Join(SnapshotsDir(), "convA")))
+	if before != snapshotRetain+2 {
+		t.Fatalf("convA 初始条数 = %d", before)
+	}
+	if err := SnapshotFileFor("convB", f); err != nil {
+		t.Fatal(err)
+	}
+	after := len(scanSnapshots(filepath.Join(SnapshotsDir(), "convA")))
+	if after != before {
+		t.Fatalf("写 convB 时误裁了 convA：%d -> %d", before, after)
+	}
+	if got := len(scanSnapshots(filepath.Join(SnapshotsDir(), "convB"))); got != 2 {
+		t.Fatalf("convB 条数 = %d", got)
+	}
+}

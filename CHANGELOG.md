@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+### 数据层与性能
+
+- **多会话快照串账修复**：`SnapshotFileFor(conv, ...)` 的内容去重与局部保留改用局部 `conv`，不再误用全局 `currentSnapConv`；后台会话写入不会引用/误裁其它会话的撤销快照；补跨会话回归测试。
+- **会话摘要侧车与内存缓存**：`<会话>.json.meta` 保存标题/分组/归档/更新时间和消息数，`sessionStore.list()` 只读摘要（带 mtime+size 校验与内存缓存，旧会话首次扫描自动补写侧车），不再在每次 turn_end/发送/切会话时全量解析所有会话历史；`listFull()` 仅供用量跨会话分析与全文搜索等确实需要正文的路径。旧格式会话文件保持兼容，摘要记录（`MetaOnly`）拒绝被直接保存覆盖磁盘历史。
+- **图片外置与上下文剪裁**：保存会话时把内联 base64 图片外置到 `webui-sessions/.assets/<会话>/<sha256>.<ext>` 内容寻址文件，会话 JSON 只存引用、保存改用紧凑 JSON，加载时还原 data URL（资源缺失自动跳过图片段，不影响正文）；删除会话同步清理摘要与图片资源。模型请求上下文只保留最近一条工具图片消息里的图片，更早的工具截图替换为文字占位（用户上传图片不受影响），避免多轮截图重复占用 token/带宽/内存。
+- **保存去重**：turn_end 不再与 `onSessionRunDone` 连续保存两遍；error/budget 即时保存后通过 `endSaved` 标记避免重复写盘；`state()` 只下发最近 120 条历史（附 `history_start`/`history_has_more`/`history_user_offset`），新增 `sessionHistory` 绑定与前端的「加载更早消息」按需分页，编辑/重发索引带偏移保持正确。
+
 ### 桌面控制（Computer Use）
 
 - **看屏幕与多模态回灌**：新增 `desktop_screenshot`，支持主屏、虚拟屏幕（`all_monitors`）、屏幕区域（`x/y/width/height`）与指定窗口截图，默认缩到最长边 1568 像素、超过 1.5MB 自动转 JPEG，以 `[[img:...]]` 送入模型；结果附带截取区域屏幕坐标、原始/发送尺寸与换算比例、光标位置、前台窗口与屏幕信息。图片回灌泛化到 `read_image`/`browser_observe`/`desktop_screenshot` 并在回灌前统一剥离载荷。
