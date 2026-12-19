@@ -203,3 +203,129 @@ func TestMemoryFilePreservesNonEntryLines(t *testing.T) {
 		t.Fatalf("memory after edit/delete = %+v", got)
 	}
 }
+
+func TestRecallMemoriesRanksByRelevance(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	work := t.TempDir()
+	if _, err := AppendUserMemory("pref", "回答先给结论，部署脚本要用 rsync 上传"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AppendUserMemory("note", "常用编辑器是 VS Code"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AppendMemory(work, "build", "构建用 GOOS=windows GOARCH=386 ./build.sh"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AppendMemory(work, "deploy", "部署流程：先跑 go test，再用 deploy.sh 发布"); err != nil {
+		t.Fatal(err)
+	}
+	hits := RecallMemories(work, "部署脚本怎么发布", 4, 500)
+	if len(hits) < 2 {
+		t.Fatalf("recall hits = %+v", hits)
+	}
+	if hits[0].Text != "回答先给结论，部署脚本要用 rsync 上传" || hits[0].Scope != MemoryScopeUser {
+		t.Fatalf("top recall hit = %+v", hits[0])
+	}
+	if one := RecallMemories(work, "部署", 1, 500); len(one) != 1 {
+		t.Fatalf("limit=1 hits = %+v", one)
+	}
+	if none := RecallMemories(work, "zzzz-no-match-xyz", 4, 500); len(none) != 0 {
+		t.Fatalf("unrelated query hits = %+v", none)
+	}
+	if got := RecallMemories(work, "   ", 4, 500); len(got) != 0 {
+		t.Fatalf("empty query hits = %+v", got)
+	}
+	if got := RecallMemories(work, "构建 GOARCH", 4, 1); len(got) > 1 {
+		t.Fatalf("maxChars should limit hits: %+v", got)
+	}
+}
+
+func TestMemorySimilarity(t *testing.T) {
+	if got := MemorySimilarity("回答先给结论", "回答先给结论"); got != 1 {
+		t.Fatalf("identical similarity = %v", got)
+	}
+	if got := MemorySimilarity("包管理用 pnpm", "包管理用 pnpm，不要用 npm"); got < 0.89 {
+		t.Fatalf("superset similarity = %v", got)
+	}
+	if got := MemorySimilarity("构建用 go build", "编辑器是 VS Code"); got >= 0.3 {
+		t.Fatalf("unrelated similarity = %v", got)
+	}
+}
+
+func TestApplyMemoryCandidatesDedupeAndReplace(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	work := t.TempDir()
+	if _, err := AppendUserMemory("pref", "回答先给结论"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AppendMemory(work, "build", "构建命令：go build ./..."); err != nil {
+		t.Fatal(err)
+	}
+
+	added, updated, skipped := ApplyMemoryCandidates(work, []MemoryCandidate{
+		{Scope: "user", Tag: "pref", Text: "回答先给结论"},
+		{Scope: "user", Tag: "pref", Text: "常用语言是 Go"},
+		{Scope: "user", Tag: "pref", Text: "回答先给结论。"},
+		{Scope: "user", Tag: "pref", Text: "回答先给结论，并尽量使用中文"},
+		{Scope: "user", Tag: "pref", Text: "api_key=sk-1234567890abcdef1234"},
+		{Scope: "user", Text: strings.Repeat("长", 401)},
+		{Scope: "all", Text: "非法作用域"},
+	})
+	if added != 1 || updated != 1 || skipped != 5 {
+		t.Fatalf("apply counts = added:%d updated:%d skipped:%d", added, updated, skipped)
+	}
+	user := LoadUserMemory()
+	if len(user) != 2 {
+		t.Fatalf("user memory = %+v", user)
+	}
+	seenSuperset := false
+	for _, e := range user {
+		if strings.Contains(e.Text, "api_key") || strings.Contains(e.Text, "长发") {
+			t.Fatalf("bad candidate persisted: %+v", e)
+		}
+		if e.Text == "回答先给结论，并尽量使用中文" {
+			seenSuperset = true
+		}
+	}
+	if !seenSuperset {
+		t.Fatalf("superset merge missing: %+v", user)
+	}
+
+	// 同作用域按 replace_id 更新。
+	project := LoadMemory(work)
+	if len(project) != 1 {
+		t.Fatalf("project memory = %+v", project)
+	}
+	pid := project[0].ID
+	added, updated, skipped = ApplyMemoryCandidates(work, []MemoryCandidate{{
+		Scope: "project", Tag: "build", Text: "构建命令：go build -trimpath ./...", ReplaceID: pid,
+	}})
+	if added != 0 || updated != 1 || skipped != 0 {
+		t.Fatalf("same-scope replace counts = %d/%d/%d", added, updated, skipped)
+	}
+	project = LoadMemory(work)
+	if len(project) != 1 || project[0].Text != "构建命令：go build -trimpath ./..." {
+		t.Fatalf("replaced project memory = %+v", project)
+	}
+
+	// 跨作用域迁移：把项目条目改为用户级。
+	pid = project[0].ID
+	added, updated, skipped = ApplyMemoryCandidates(work, []MemoryCandidate{{
+		Scope: "user", Tag: "build", Text: "跨项目构建约定：go build -trimpath ./...", ReplaceID: pid,
+	}})
+	if added != 0 || updated != 1 || skipped != 0 {
+		t.Fatalf("cross-scope replace counts = %d/%d/%d", added, updated, skipped)
+	}
+	if len(LoadMemory(work)) != 0 {
+		t.Fatalf("old project entry should be removed: %+v", LoadMemory(work))
+	}
+	found := false
+	for _, e := range LoadUserMemory() {
+		if e.Text == "跨项目构建约定：go build -trimpath ./..." {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("migrated user memory missing: %+v", LoadUserMemory())
+	}
+}

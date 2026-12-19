@@ -412,6 +412,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("memoryUpdate", b.memoryUpdate)
 	_ = b.w.Bind("memoryDelete", b.memoryDelete)
 	_ = b.w.Bind("memoryClear", b.memoryClear)
+	_ = b.w.Bind("memorySetConfig", b.memorySetConfig)
 	_ = b.w.Bind("updateRuntime", b.updateRuntime)
 	_ = b.w.Bind("usage", b.usage)
 	_ = b.w.Bind("usageOverview", b.usageOverview)

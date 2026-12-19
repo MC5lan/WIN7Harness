@@ -133,6 +133,12 @@ type Engine struct {
 	// TurnLogDir 为轮次详细日志目录（通常 <data>/sessions）；空表示关闭。
 	// 由 App 注入，子代理不写日志。sessionID/turnLog 由 turnLogState 保护。
 	TurnLogDir string
+
+	// 自动沉淀记忆：每轮结束后静默一段时间触发，若期间有新消息则取消重排（见 automemory.go）。
+	autoMemoryMu    sync.Mutex
+	autoMemoryTimer *time.Timer
+	autoMemoryGen   uint64
+	autoMemoryBusy  int32
 }
 
 // New 创建引擎。

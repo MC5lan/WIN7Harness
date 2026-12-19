@@ -82,6 +82,7 @@ func (e *Engine) finishTurn(ctx context.Context, turn modelTurn, verifyTries *in
 	}
 	e.emit(Event{Kind: "turn_end", Text: fmt.Sprintf("%d", turn.usage.TotalTokens), Usage: turn.usage})
 	e.runTurnEndHooks()
+	e.scheduleAutoMemory()
 	return false
 }
 

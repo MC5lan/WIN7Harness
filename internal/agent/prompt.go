@@ -134,6 +134,7 @@ func buildPromptPlan(workDir string, opt PromptOptions) PromptPlan {
 
 	// S3-S5 是可裁剪的项目资料：系统提示+工具已经超预算时优先省略，
 	// 保证安全规则和当前任务仍然发得出去。
+	memoryText := ""
 	if !opt.Minimal {
 		// S3 项目约定：仓库内文件，按 mtime 缓存的 Block；不可信项目内容。
 		add("project", "项目约定", projectDocBlock(workDir), "project", true, projectBudget)
@@ -142,7 +143,8 @@ func buildPromptPlan(workDir string, opt PromptOptions) PromptPlan {
 		add("skills", "技能索引", skills.Block(workDir), "mixed", true, skillBudget)
 
 		// S5 长期记忆（用户级/项目级）：模型生成的笔记，可能与现状不符。
-		add("memory", "长期记忆", memoryBlock(workDir), "model-notes", true, memoryBudget)
+		memoryText = memoryBlock(workDir)
+		add("memory", "长期记忆", memoryText, "model-notes", true, memoryBudget)
 	}
 
 	// S6 稳定环境：工作目录、数据目录、配置/日志路径。同一会话稳定。
@@ -179,6 +181,11 @@ func buildPromptPlan(workDir string, opt PromptOptions) PromptPlan {
 		task.WriteString("<skill name=\"" + name + "\" trust=\"user\">\n")
 		task.WriteString(clipRunes(opt.ActiveSkillBody, 12000))
 		task.WriteString("\n</skill>")
+	}
+	if !opt.Minimal {
+		if recall := memoryRecallBlock(workDir, opt.Query, memoryText); recall != "" {
+			task.WriteString("\n\n" + recall)
+		}
 	}
 	add("task", "任务状态", task.String(), "system", false, 0)
 

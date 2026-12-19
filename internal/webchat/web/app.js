@@ -3978,6 +3978,12 @@ function memoryPageHTML(){
       </div>
     </div>
     <div class="settings-card">
+      <h2>自动沉淀与动态召回</h2>
+      <p class="help">动态召回已启用：每轮会根据当前问题从长期记忆中挑选相关条目追加到提示词尾部（最多 4 条，不额外调用模型）。</p>
+      <label class="check p0 mt10"><input id="memAutoSummary" type="checkbox" data-onchange="memoryAutoChanged(this.checked)" ${(memoryData&&memoryData.auto_summary)?'checked':''}>每轮对话结束后静默 15 秒，自动调用模型沉淀长期记忆（默认关闭）</label>
+      <p class="help mt10">开启后会额外调用模型并消耗 token（若开启“轻任务模型路由”会优先使用快速模型）；重复内容自动跳过，过时/冲突条目通过模型返回的 replace_id 更新；仍可能误记，请定期在下方核对。</p>
+    </div>
+    <div class="settings-card">
       <h2>${editing?'编辑记忆':'添加记忆'} <small>单条 ≤ 400 字</small></h2>
       <div class="sgrid">
         <div class="sfield"><label for="memScope">作用域</label><select id="memScope" ${editing?'disabled':''}>${selOpts([['user','用户级（跨会话/跨工作区共享）'],['project','项目级（仅当前工作区）']],scope)}</select></div>
@@ -4073,6 +4079,18 @@ async function memoryClearScope(scope){
     renderMemoryContent();
     setMsg('已清空'+label+'记忆','ok');
   }catch(e){setMsg('清空失败：'+e,'bad')}
+}
+async function memoryAutoChanged(checked){
+  try{
+    const next=await window.memorySetConfig(!!checked);
+    memoryData=next||memoryData;
+    if(memoryData)memoryData.auto_summary=!!checked;
+    renderMemoryContent();
+    setMsg(checked?'已开启自动沉淀记忆（每轮结束静默后额外调用模型）':'已关闭自动沉淀记忆','ok');
+  }catch(e){
+    renderMemoryContent();
+    setMsg('保存自动沉淀设置失败：'+e,'bad');
+  }
 }
 function updateSettingsActions(tool){
   const open=$('settingsOpen');

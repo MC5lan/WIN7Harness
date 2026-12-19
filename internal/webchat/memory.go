@@ -38,11 +38,25 @@ func (b *Backend) memoryView() map[string]interface{} {
 		"project_file": projectFile,
 		"user":         user,
 		"project":      project,
+		"auto_summary": b.cfg != nil && b.cfg.MemoryAutoSummary,
 		"limits": map[string]int{
 			"max_entries":    core.MemoryMaxEntries,
 			"max_text_runes": memoryFormMaxRunes,
 		},
 	}
+}
+
+// memorySetConfig 保存自动沉淀长期记忆开关（默认关闭；开启后额外调用模型）。
+func (b *Backend) memorySetConfig(autoSummary bool) (map[string]interface{}, error) {
+	if b.cfg == nil {
+		return nil, errors.New("配置未加载")
+	}
+	b.cfg.MemoryAutoSummary = autoSummary
+	if err := b.cfg.Save(); err != nil {
+		return nil, err
+	}
+	core.PublishConfig(b.cfg)
+	return b.memoryView(), nil
 }
 
 func memoryFormScope(scope string) (string, error) {

@@ -38,3 +38,42 @@ func memoryBlock(workDir string) string {
 	b.WriteString("\n记忆规则：用户偏好/跨项目事实用 memory_save(scope=user)；本项目事实用 memory_save(scope=project，默认)；检索用 memory_search（默认查全部，也可指定 scope）。与代码、命令结果冲突时以现状为准，不要在回答里重复罗列全部记忆；不要保存密钥、口令等敏感信息。")
 	return b.String()
 }
+
+// memoryRecallBlock 按当前用户问题动态召回相关旧记忆，追加在动态尾部，
+// 不打断稳定前缀缓存；已被稳定摘要包含的条目不重复注入。
+func memoryRecallBlock(workDir, query, stableBlock string) string {
+	q := strings.TrimSpace(query)
+	if q == "" {
+		return ""
+	}
+	hits := core.RecallMemories(workDir, q, 8, 1200)
+	if len(hits) == 0 {
+		return ""
+	}
+	var lines []string
+	used := 0
+	for _, e := range hits {
+		if stableBlock != "" && strings.Contains(stableBlock, e.Text) {
+			continue
+		}
+		label := core.MemoryScopeLabel(e.Scope)
+		if label == "" {
+			label = "项目"
+		}
+		line := "- [" + label + "]"
+		if e.Tag != "" {
+			line += "[" + e.Tag + "]"
+		}
+		line += " " + e.Text
+		lr := len([]rune(line))
+		if len(lines) >= 4 || (len(lines) > 0 && used+lr > 650) {
+			break
+		}
+		lines = append(lines, line)
+		used += lr
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "## 可能相关的长期记忆\n以下条目按当前问题关键词从长期记忆中召回；可能过时，先验证再采信，与现状冲突时以代码和命令结果为准：\n" + strings.Join(lines, "\n")
+}

@@ -134,3 +134,35 @@ func TestSlashRememberAndMemoryCommand(t *testing.T) {
 		t.Fatalf("slashList missing memory commands")
 	}
 }
+
+func TestMemoryAutoSummaryConfig(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	oldCfg := core.Get()
+	defer core.PublishConfig(oldCfg)
+	cfg := core.DefaultConfig()
+	cfg.WorkDir = t.TempDir()
+	cfg.MemoryAutoSummary = false
+	b := &Backend{cfg: cfg, workDir: cfg.WorkDir}
+
+	view, err := b.memoryList()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view["auto_summary"] != false {
+		t.Fatalf("default auto_summary = %v", view["auto_summary"])
+	}
+	next, err := b.memorySetConfig(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next["auto_summary"] != true || !cfg.MemoryAutoSummary || !core.Get().MemoryAutoSummary {
+		t.Fatalf("auto_summary not enabled: view=%v cfg=%v published=%v", next["auto_summary"], cfg.MemoryAutoSummary, core.Get().MemoryAutoSummary)
+	}
+	next, err = b.memorySetConfig(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next["auto_summary"] != false || cfg.MemoryAutoSummary || core.Get().MemoryAutoSummary {
+		t.Fatalf("auto_summary not disabled: view=%v cfg=%v published=%v", next["auto_summary"], cfg.MemoryAutoSummary, core.Get().MemoryAutoSummary)
+	}
+}
