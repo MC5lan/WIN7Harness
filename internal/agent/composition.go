@@ -131,6 +131,8 @@ func classifyToolIO(out *MessageAnalytics, name, rawArgs string) {
 	case "read_image":
 		out.FileReads++
 		out.Images++
+	case "desktop_screenshot":
+		out.Images++
 	case "write_file", "edit_file", "apply_patch", "delete_path":
 		out.FileWrites++
 	case "grep", "glob", "code_search", "calls", "repo_map", "web_search", "web_fetch":

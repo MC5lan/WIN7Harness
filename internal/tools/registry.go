@@ -132,6 +132,11 @@ var defaultToolMeta = map[string]Tool{
 	"run_tests":            {Category: "exec", Effects: EffectWrite | EffectExec, Trust: "system", Core: true},
 	"window_list":          {Category: "exec", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "system"},
 	"send_keys":            {Category: "exec", Effects: EffectWrite | EffectExec, Trust: "system"},
+	"desktop_screenshot":   {Category: "desktop", Effects: EffectRead, ReadOnly: true, Trust: "system"},
+	"desktop_mouse":        {Category: "desktop", Effects: EffectExec, Trust: "system"},
+	"desktop_window":       {Category: "desktop", Effects: EffectExec, Trust: "system"},
+	"desktop_clipboard":    {Category: "desktop", Effects: EffectRead, Trust: "external"},
+	"desktop_uia":          {Category: "desktop", Effects: EffectRead | EffectExec, Trust: "external"},
 	"diagnostics":          {Category: "analysis", Effects: EffectRead | EffectExec, Trust: "project"},
 	"lsp":                  {Category: "analysis", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project"},
 	"code_search":          {Category: "analysis", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project", Core: true},
@@ -432,6 +437,7 @@ func HasEffect(name string, mask Effect) bool { return EffectsOf(name)&mask != 0
 
 // NeedsApproval 判断一次具体调用是否需要走权限审批。
 // 大多数工具看静态 Effects；read_image 只有显式 save_compressed 时才写盘。
+// 桌面工具按 action 区分读写：截图/读控件树/读剪贴板只读，鼠标、窗口、控件动作与写剪贴板需要授权。
 func NeedsApproval(name string, args map[string]interface{}) bool {
 	if name == "read_image" && strings.TrimSpace(Get(args, "save_compressed")) != "" {
 		return true
@@ -440,6 +446,18 @@ func NeedsApproval(name string, args map[string]interface{}) bool {
 	// 不标 EffectWrite 是为了避免 memory_save 触发一次无意义的构建/测试验证。
 	if name == "memory_save" {
 		return true
+	}
+	// browser_act 会提交/修改网页状态，虽然影响面不标 Write/Exec，仍按写类处理。
+	if name == "browser_act" {
+		return true
+	}
+	if name == "desktop_clipboard" {
+		a := strings.ToLower(strings.TrimSpace(Get(args, "action")))
+		return a != "" && a != "get"
+	}
+	if name == "desktop_uia" {
+		a := strings.ToLower(strings.TrimSpace(Get(args, "action")))
+		return a != "" && a != "tree" && a != "get"
 	}
 	return HasEffect(name, EffectWrite|EffectExec)
 }

@@ -40,6 +40,19 @@ func permTarget(name string, args map[string]interface{}, workDir string) string
 			return fmt.Sprintf("%s:#%d", act, id)
 		}
 		return act
+	case "desktop_mouse", "desktop_clipboard", "desktop_uia":
+		return strings.TrimSpace(tools.Get(args, "action"))
+	case "desktop_window":
+		act := strings.TrimSpace(tools.Get(args, "action"))
+		if w := strings.TrimSpace(tools.Get(args, "window")); w != "" {
+			return act + " " + w
+		}
+		return act
+	case "desktop_screenshot":
+		if w := strings.TrimSpace(tools.Get(args, "window")); w != "" {
+			return w
+		}
+		return "screen"
 	default:
 		p := tools.Get(args, "path")
 		if p == "" {
@@ -109,6 +122,63 @@ func permDetail(name string, args map[string]interface{}) string {
 		}
 		if txt := tools.Get(args, "text"); txt != "" {
 			b.WriteString("\n输入/选择：" + txt)
+		}
+	case "desktop_mouse":
+		b.WriteString("鼠标动作：" + tools.Get(args, "action"))
+		if w := strings.TrimSpace(tools.Get(args, "window")); w != "" {
+			b.WriteString("\n目标窗口：" + w)
+		}
+		if _, ok := args["x"]; ok {
+			fmt.Fprintf(&b, "\n坐标：(%d,%d)", tools.GetInt(args, "x", 0), tools.GetInt(args, "y", 0))
+		}
+		if _, ok := args["to_x"]; ok {
+			fmt.Fprintf(&b, " → (%d,%d)", tools.GetInt(args, "to_x", 0), tools.GetInt(args, "to_y", 0))
+		}
+		if _, ok := args["dx"]; ok {
+			fmt.Fprintf(&b, "\n滚轮：dx=%d dy=%d", tools.GetInt(args, "dx", 0), tools.GetInt(args, "dy", 0))
+		} else if _, ok := args["dy"]; ok {
+			fmt.Fprintf(&b, "\n滚轮：dx=%d dy=%d", tools.GetInt(args, "dx", 0), tools.GetInt(args, "dy", 0))
+		}
+	case "desktop_window":
+		b.WriteString("窗口动作：" + tools.Get(args, "action"))
+		if w := strings.TrimSpace(tools.Get(args, "window")); w != "" {
+			b.WriteString("\n目标窗口：" + w)
+		} else {
+			b.WriteString("\n目标窗口：当前前台窗口")
+		}
+		for _, k := range []string{"x", "y", "width", "height"} {
+			if _, ok := args[k]; ok {
+				fmt.Fprintf(&b, " %s=%d", k, tools.GetInt(args, k, 0))
+			}
+		}
+	case "desktop_clipboard":
+		b.WriteString("剪贴板动作：" + tools.Get(args, "action"))
+		if strings.EqualFold(strings.TrimSpace(tools.Get(args, "action")), "set") {
+			if txt := tools.Get(args, "text"); txt != "" {
+				b.WriteString("\n写入内容（前 200 字）：\n" + clipRunes(txt, 200))
+			}
+		}
+	case "desktop_uia":
+		b.WriteString("控件动作：" + tools.Get(args, "action"))
+		if w := strings.TrimSpace(tools.Get(args, "window")); w != "" {
+			b.WriteString("\n目标窗口：" + w)
+		}
+		if p := strings.TrimSpace(tools.Get(args, "path")); p != "" {
+			b.WriteString("\n控件 path：" + p)
+		}
+		if n := tools.Get(args, "name"); n != "" {
+			b.WriteString("\n控件名称：" + n)
+		}
+		if id := tools.Get(args, "automation_id"); id != "" {
+			b.WriteString("\nAutomationId：" + id)
+		}
+		if tools.GetBool(args, "focused", false) {
+			b.WriteString("\n目标：当前焦点控件")
+		}
+		if strings.EqualFold(strings.TrimSpace(tools.Get(args, "action")), "set_value") {
+			if txt := tools.Get(args, "text"); txt != "" {
+				b.WriteString("\n写入内容（前 200 字）：\n" + clipRunes(txt, 200))
+			}
 		}
 	default:
 		if p := tools.Get(args, "path"); p != "" {

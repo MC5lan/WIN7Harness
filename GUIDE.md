@@ -333,7 +333,9 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
 | :--- | :--- |
 | **每次确认** | 写操作、危险命令逐次弹确认 |
 | **自动执行** | 低风险自动放行；删除、复制、解释器等高危操作仍逐次确认 |
-| **只读计划** | 只读工具可用，写操作被拒绝 |
+| **只读计划** | 只读工具可用，写操作被拒绝；桌面控制工具（`desktop_*`）全部拒绝 |
+
+桌面控制工具（`desktop_*`，见 §9.8）按动作区分读写：`desktop_screenshot`、`desktop_uia` 的 `tree`/`get`、`desktop_clipboard` 的 `get` 视为只读观察；鼠标动作、窗口修改、控件动作与写剪贴板按写类操作走确认策略。
 
 ### 7.2 子进程沙箱
 
@@ -519,6 +521,18 @@ rounds: 8
   - SearXNG：设置 `WIN7HARNESS_SEARXNG_URL`（或 `SEARXNG_URL`），如 `http://127.0.0.1:8080`；实例需允许 `format=json`。
   - `WIN7HARNESS_SEARCH_PROVIDER=serper|searxng|html` 可强制来源（`html` 关闭 API）。
 - 配置了 API 时优先走 API，失败或为空自动回退公开 HTML 结果页；离线/纯内网模式下 `web_search` 整体禁用。
+
+### 9.8 桌面控制（Computer Use 闭环）
+
+模型可操作本机原生界面（安装器、对话框、记事本、桌面软件），按「看屏幕 → 操作 → 验证」闭环执行：
+
+- `desktop_screenshot`：截取主屏、虚拟屏幕（`all_monitors=true`）、屏幕区域（`x/y/width/height`）或指定窗口（`window`），默认压到最长边 1568 像素（`max_side` 可调，最大 2560；超过 1.5 MB 自动转 JPEG）后以多模态图片交给模型。结果附带截取区域的屏幕坐标、原始/发送尺寸与坐标换算比例、光标位置和前台窗口；`wait_ms` 可先等界面稳定再截。被其它窗口遮挡时截到的是屏幕上可见内容（先用 `desktop_window activate` 置前）；最小化窗口不能截。
+- `desktop_uia`：通过系统 UI Automation（Win7 自带 `uiautomationcore.dll`）读取控件树并按控件操作。`action=tree` 列控件树（默认深度 4、最多 100 节点，跳过离屏节点；`depth`/`max_nodes`/`include_offscreen` 可调）；`action=get` 查看单个控件属性、值和可用模式；动作支持 `invoke`（按钮/链接/菜单项）、`set_value`（输入框，配 `text`）、`toggle`（勾选框）、`select`（列表项/标签页/单选项）、`expand`/`collapse`（树/菜单/下拉）与 `focus`。定位可用 `path`（来自 tree 输出，如 `0.1.2` 或 `root`）、`name`/`automation_id`/`control_type` 精确匹配，或 `focused=true` 取当前焦点控件。优先用 UIA，控件不支持时再退回鼠标/键盘。
+- `desktop_mouse`：`action` 支持 `move`/`click`/`right_click`/`middle_click`/`double_click`/`drag`/`down`/`up`/`scroll`。不传 `window` 时 `x/y` 是屏幕绝对坐标（与截图返回一致）；传 `window` 时先把窗口置前，`x/y` 相对窗口外框左上角（省略坐标的点击/滚轮落在窗口中心）。`drag` 需 `x,y,to_x,to_y`；`scroll` 的 `dy/dx` 为滚轮刻度（正数向上/向右）。
+- `desktop_window`：`activate`（置前并恢复最小化）/`minimize`/`maximize`/`restore`/`close`（发送 `WM_CLOSE` 礼貌关闭，可能弹保存确认）/`move`（按 `x/y/width/height` 移动或调整大小，省略项保持原值）。`window` 为 hwnd 或标题子串，省略则用当前前台窗口。
+- `desktop_clipboard`：`action=get` 读取剪贴板文本；`action=set` 写入 `text`（覆盖剪贴板文本，需要授权；只支持文本，不保留图片/文件列表）。`window_list` 与 `send_keys` 继续用于窗口枚举与键盘输入。
+- 每次操作后模型会用 `desktop_screenshot` 或 `desktop_uia` 复看验证。屏幕画面、控件树与剪贴板文字来自其它程序，会作为不可信外部资料注入（`desktop_uia`/`desktop_clipboard` 标记 `external`），也会发送给模型服务，涉及密码等敏感内容时不要截图或读取剪贴板。
+- 边界：只能操作当前用户的交互桌面，UAC 提权窗口在安全桌面无法驱动；截图基于 GDI 屏幕可见内容（硬件叠加层/受保护内容可能空白）；UIA 只覆盖常用属性与模式，不解析复杂文档正文或虚拟化列表全部项；Win7 真机复验见发布门禁。
 
 ---
 

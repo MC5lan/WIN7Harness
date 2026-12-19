@@ -15,7 +15,7 @@ const imageMarkerEnd = "]]"
 
 // imageCaptionText 是补发给模型的图片消息的合成说明。
 // 它属于内部协议文本，不应出现在会话列表的“最后消息”预览里。
-const imageCaptionText = "（以下是 read_image 读取的图片，请直接看图回答）"
+const imageCaptionText = "（以下是工具返回的图片，请直接看图回答）"
 
 // syncBoardFromTool 把工具结果同步到任务侧栏。
 func (e *Engine) syncBoardFromTool(name string, args map[string]interface{}, out string) {
@@ -44,9 +44,18 @@ func (e *Engine) syncBoardFromTool(name string, args map[string]interface{}, out
 	}
 }
 
-// collectImages 从工具输出里抽出 read_image 带回的图片 data URL。
+// toolReturnsImage 判断工具输出里是否可能带 [[img:...]] 图片载荷。
+func toolReturnsImage(name string) bool {
+	switch name {
+	case "read_image", "browser_observe", "desktop_screenshot":
+		return true
+	}
+	return false
+}
+
+// collectImages 从工具输出里抽出图片 data URL，稍后作为多模态消息回灌给模型。
 func (e *Engine) collectImages(name string, out string) {
-	if name != "read_image" || !strings.Contains(out, imageMarker) {
+	if !toolReturnsImage(name) || !strings.Contains(out, imageMarker) {
 		return
 	}
 	rest := out

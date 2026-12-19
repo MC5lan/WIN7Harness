@@ -7,12 +7,11 @@ import (
 
 // Win7 原生 GUI 辅助：window_list 枚举顶层窗口，send_keys 向目标窗口发按键。
 // 真正调 Win32 的实现在 wingui_windows.go；这里放工具注册与跨平台可测的按键解析。
-
 func init() {
 	register(Tool{
 		Name: "window_list",
 		Desc: "列出当前桌面的顶层窗口（hwnd、pid、可见性、类名、位置、标题），用于定位安装器、对话框、记事本等原生界面。" +
-			"默认只列可见窗口，可按标题子串或进程过滤；拿到 hwnd 后交给 send_keys。",
+			"默认只列可见窗口，可按标题子串或进程过滤；拿到 hwnd 后交给 desktop_window（激活/缩放/关闭）、desktop_screenshot（截窗口）、desktop_uia（读控件树）或 send_keys。",
 		Schema: `{
   "type":"object",
   "properties":{
@@ -28,6 +27,7 @@ func init() {
 		Name: "send_keys",
 		Desc: "向指定窗口发送按键：先把窗口切到前台（失败就报错，绝不把按键打进别的窗口），再发文本或按键。" +
 			"text 按字面量发送（支持中文，走 Unicode 输入）；keys 是逗号分隔的按键序列，支持 ctrl/shift/alt/win 修饰，例如 \"enter\"、\"tab, ctrl+a\"。" +
+			"鼠标键盘之外可先用 desktop_uia 按控件操作；需要鼠标点击/拖拽/滚轮时用 desktop_mouse，看屏幕用 desktop_screenshot。" +
 			"UAC 提权窗口在安全桌面上，普通权限进程无法驱动；需要更底层的控件投递时改用 run_command 里的 PowerShell。",
 		Schema: `{
   "type":"object",

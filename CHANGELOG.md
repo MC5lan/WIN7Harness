@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+### 桌面控制（Computer Use）
+
+- **看屏幕与多模态回灌**：新增 `desktop_screenshot`，支持主屏、虚拟屏幕（`all_monitors`）、屏幕区域（`x/y/width/height`）与指定窗口截图，默认缩到最长边 1568 像素、超过 1.5MB 自动转 JPEG，以 `[[img:...]]` 送入模型；结果附带截取区域屏幕坐标、原始/发送尺寸与换算比例、光标位置、前台窗口与屏幕信息。图片回灌泛化到 `read_image`/`browser_observe`/`desktop_screenshot` 并在回灌前统一剥离载荷。
+- **鼠标与窗口管理**：新增 `desktop_mouse`（`move`/`click`/`right_click`/`middle_click`/`double_click`/`drag`/`down`/`up`/`scroll`，支持屏幕绝对坐标或先置前按窗口外框相对坐标，拖拽带插值与异常释放保护）与 `desktop_window`（`activate`/`minimize`/`maximize`/`restore`/`close`/`move`）；剪贴板文本读写 `desktop_clipboard`（`get`/`set`）。
+- **UI Automation 控件树与按控件操作**：新增 `desktop_uia`，经 Win7 自带的 `uiautomationcore.dll` COM 接口（`IUIAutomation` / `IUIAutomationElement` / `ControlViewWalker`）读取控件树（类型/名称/AutomationId/值/位置/焦点/离屏）与详细属性，支持按 `path`/`name`/`automation_id`/`control_type`/`focused` 定位并执行 `invoke`/`set_value`/`toggle`/`select`/`expand`/`collapse`/`focus`；密码框值始终隐藏；COM 调用在锁定 OS 线程的 STA 套间内成对初始化/释放。
+- **安全与闭环**：`desktop_uia`/`desktop_clipboard` 输出标记 `external` 不可信边界；权限判定统一走 `tools.NeedsApproval`，按 action 区分只读观察与写操作（`desktop_clipboard set`、`desktop_uia` 动作、鼠标/窗口动作需授权，plan 模式全部拒绝），并对 `browser_act` 保留原有写类语义；桌面动作不标 `EffectWrite`，避免触发无意义的代码构建验证。系统提示与工具描述加入「看屏幕/读控件树 → 操作 → 复看验证」闭环指引；新增 `SetCursorPos`/`SendInput`/`IsWindow`/`SendInput` 鼠标与 `SysAllocStringLen`/`SysFreeString`/`CoCreateInstance` 等统一进 `pcall` 自检清单。
+- **验证**：新增跨平台与 Windows 单测（工具元数据/按 action 审批/UIA 控件类型解析/INPUT 与 VARIANT 结构大小/截屏冒烟/图片回灌）；在 Windows 开发机用独立 WinForms 窗口完成真实联调（截图、UIA 树/改值/勾选/调用、鼠标点击/拖拽/滚轮、窗口移动/最小化/还原/关闭）；Win7 SP1 真机复验仍待 release gate。
+
 ### 跨会话记忆
 
 - **用户级长期记忆**：新增本机数据目录 `user-memory.md`，跨全部会话与工作区共享；项目记忆保持 `.harness/memory.md`。`memory_save` 支持 `scope=project`（默认）/`user`，`memory_search` / `memory_list` 支持 `scope=all`（默认）/`project`/`user`；系统提示同时注入用户级与项目级摘要，即使暂无记忆也会提示用法。

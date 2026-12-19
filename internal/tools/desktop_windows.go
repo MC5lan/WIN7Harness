@@ -1,0 +1,832 @@
+//go:build windows
+
+package tools
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"image/jpeg"
+	"strings"
+	"time"
+
+	xdraw "golang.org/x/image/draw"
+
+	"win7harness/internal/core"
+	"win7harness/internal/llm"
+	"win7harness/internal/win32"
+)
+
+// ---------------------- 截图 ----------------------
+
+func runDesktopScreenshot(ctx *Context, args map[string]interface{}) (Result, error) {
+	if wait := GetInt(args, "wait_ms", 0); wait > 0 {
+		if wait > 5000 {
+			wait = 5000
+		}
+		time.Sleep(time.Duration(wait) * time.Millisecond)
+	}
+	virtual := win32.VirtualScreenRect()
+	if virtual.Width() <= 0 || virtual.Height() <= 0 {
+		return Result{}, fmt.Errorf("无法获取屏幕尺寸（当前会话可能没有交互桌面）")
+	}
+	var rect win32.RECT
+	var label, clipNote string
+	windowSpec := strings.TrimSpace(Get(args, "window"))
+	_, hasX := intArg(args, "x")
+	_, hasY := intArg(args, "y")
+	wArg, hasW := intArg(args, "width")
+	hArg, hasH := intArg(args, "height")
+	switch {
+	case windowSpec != "":
+		h, err := resolveGuiWindow(windowSpec)
+		if err != nil {
+			return Result{}, err
+		}
+		hw := win32.HWND(h)
+		if win32.IsIconicWindow(hw) {
+			return Result{}, fmt.Errorf("窗口 0x%08X 已最小化，无法截取屏幕内容；请先 desktop_window action=restore 或 activate", h)
+		}
+		if !win32.IsWindowVisible(hw) {
+			return Result{}, fmt.Errorf("窗口 0x%08X 当前不可见；请先 desktop_window action=activate", h)
+		}
+		wr, ok := win32.WindowRect(hw)
+		if !ok || wr.Width() <= 0 || wr.Height() <= 0 {
+			return Result{}, fmt.Errorf("无法取得窗口 0x%08X 的位置尺寸", h)
+		}
+		rect, clipNote = clampDesktopRect(wr, virtual)
+		if rect.Width() <= 0 || rect.Height() <= 0 {
+			return Result{}, fmt.Errorf("窗口 0x%08X 完全在当前屏幕范围之外", h)
+		}
+		label = fmt.Sprintf("窗口 0x%08X %q", h, windowText(h))
+	case hasX || hasY || hasW || hasH:
+		if !hasW || !hasH || wArg <= 0 || hArg <= 0 {
+			return Result{}, fmt.Errorf("截屏幕区域需要同时提供正整数 width 和 height（x/y 可选，默认 0）")
+		}
+		xv, _ := intArg(args, "x")
+		yv, _ := intArg(args, "y")
+		want := win32.RECT{Left: int32(xv), Top: int32(yv), Right: int32(xv + wArg), Bottom: int32(yv + hArg)}
+		var clipped win32.RECT
+		clipped, clipNote = clampDesktopRect(want, virtual)
+		if clipped.Width() <= 0 || clipped.Height() <= 0 {
+			return Result{}, fmt.Errorf("截取区域 (%d,%d) %d×%d 完全在虚拟屏幕 [%d,%d]-[%d,%d) 之外",
+				xv, yv, wArg, hArg, virtual.Left, virtual.Top, virtual.Right, virtual.Bottom)
+		}
+		rect = clipped
+		label = fmt.Sprintf("屏幕区域 (%d,%d) %d×%d", xv, yv, wArg, hArg)
+	default:
+		if GetBool(args, "all_monitors", false) {
+			rect = virtual
+			label = "全部显示器（虚拟屏幕）"
+		} else {
+			rect = win32.PrimaryScreenRect()
+			if rect.Width() <= 0 || rect.Height() <= 0 {
+				rect = virtual
+			}
+			label = "主屏幕全屏"
+		}
+	}
+
+	img, err := win32.CaptureScreen(rect)
+	if err != nil {
+		return Result{}, err
+	}
+	maxSide := GetInt(args, "max_side", shrinkDefaultSide)
+	if maxSide <= 0 {
+		maxSide = shrinkDefaultSide
+	}
+	if maxSide > 2560 {
+		maxSide = 2560
+	}
+	outData, outMime, origW, origH, outW, outH, err := encodeDesktopScreenshot(img, maxSide)
+	if err != nil {
+		return Result{}, err
+	}
+	dataURL := llm.ImageDataURL(outMime, outData)
+	if dataURL == "" {
+		return Result{}, fmt.Errorf("截图编码后超过 12MB，请降低 max_side 后重试")
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "已截取桌面：%s%s\n", label, clipNote)
+	fmt.Fprintf(&b, "截取区域（屏幕坐标）：left=%d top=%d width=%d height=%d\n", rect.Left, rect.Top, rect.Width(), rect.Height())
+	fmt.Fprintf(&b, "尺寸：原始 %d×%d → 发送 %d×%d（最长边上限 %d）；格式 %s，体积 %s\n",
+		origW, origH, outW, outH, maxSide, strings.TrimPrefix(outMime, "image/"), core.HumanSize(int64(len(outData))))
+	if pt, ok := win32.GetCursorPos(); ok {
+		fmt.Fprintf(&b, "光标（屏幕坐标）：%d,%d\n", pt.X, pt.Y)
+	}
+	if fg := uintptr(win32.ForegroundWindow()); fg != 0 {
+		fmt.Fprintf(&b, "前台窗口：0x%08X %q\n", fg, windowText(fg))
+	}
+	prim := win32.PrimaryScreenRect()
+	fmt.Fprintf(&b, "主屏：%d×%d；虚拟屏：left=%d top=%d %d×%d\n",
+		prim.Width(), prim.Height(), virtual.Left, virtual.Top, virtual.Width(), virtual.Height())
+	if outW != origW || outH != origH {
+		fmt.Fprintf(&b, "坐标换算：屏幕坐标 = 截取区域左上角 + 图片像素 × (%.3f, %.3f)\n",
+			float64(origW)/float64(outW), float64(origH)/float64(outH))
+	} else {
+		b.WriteString("坐标换算：图片像素与截取区域 1:1，屏幕坐标 = 截取区域左上角 + 图片像素\n")
+	}
+	b.WriteString("（图片内容已随本次结果发送给模型）\n")
+	b.WriteString("[[img:" + dataURL + "]]")
+	return Result{Output: b.String(), Title: "桌面截图"}, nil
+}
+
+func clampDesktopRect(r, bounds win32.RECT) (win32.RECT, string) {
+	out := r
+	if out.Left < bounds.Left {
+		out.Left = bounds.Left
+	}
+	if out.Top < bounds.Top {
+		out.Top = bounds.Top
+	}
+	if out.Right > bounds.Right {
+		out.Right = bounds.Right
+	}
+	if out.Bottom > bounds.Bottom {
+		out.Bottom = bounds.Bottom
+	}
+	if out == r {
+		return out, ""
+	}
+	return out, fmt.Sprintf("（原区域 %d,%d,%d,%d 超出虚拟屏幕，已裁剪到屏幕内）", r.Left, r.Top, r.Right, r.Bottom)
+}
+
+// encodeDesktopScreenshot 缩放截帧并编码：优先 PNG（文字清晰），超过 1.5MB 时改用 JPEG。
+func encodeDesktopScreenshot(img *image.RGBA, maxSide int) (data []byte, mime string, ow, oh, nw, nh int, err error) {
+	ow, oh = img.Bounds().Dx(), img.Bounds().Dy()
+	nw, nh = ow, oh
+	if maxSide > 0 && (ow > maxSide || oh > maxSide) {
+		scale := float64(maxSide) / float64(max(ow, oh))
+		nw = max(1, int(float64(ow)*scale+0.5))
+		nh = max(1, int(float64(oh)*scale+0.5))
+		dst := image.NewRGBA(image.Rect(0, 0, nw, nh))
+		xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, img.Bounds(), xdraw.Src, nil)
+		img = dst
+	}
+	pngData, perr := core.EncodePNG(img)
+	if perr != nil {
+		return nil, "", ow, oh, nw, nh, fmt.Errorf("截图编码失败：%v", perr)
+	}
+	if len(pngData) <= core.MaxImageBytes {
+		return pngData, "image/png", ow, oh, nw, nh, nil
+	}
+	var buf bytes.Buffer
+	if jerr := jpeg.Encode(&buf, img, &jpeg.Options{Quality: shrinkQuality}); jerr == nil && buf.Len() < len(pngData) {
+		return buf.Bytes(), "image/jpeg", ow, oh, nw, nh, nil
+	}
+	return pngData, "image/png", ow, oh, nw, nh, nil
+}
+
+// ---------------------- 窗口管理 ----------------------
+
+func desktopWindowSummary(h uintptr) string {
+	hw := win32.HWND(h)
+	state := "normal"
+	if win32.IsIconicWindow(hw) {
+		state = "minimized"
+	} else if win32.IsZoomed(hw) {
+		state = "maximized"
+	}
+	vis := 0
+	if win32.IsWindowVisible(hw) {
+		vis = 1
+	}
+	fg := 0
+	if uintptr(win32.ForegroundWindow()) == h {
+		fg = 1
+	}
+	r, _ := win32.WindowRect(hw)
+	return fmt.Sprintf("hwnd=0x%08X title=%q state=%s visible=%d foreground=%d rect=%d,%d,%d,%d (%d×%d)",
+		h, windowText(h), state, vis, fg, r.Left, r.Top, r.Right, r.Bottom, r.Width(), r.Height())
+}
+
+func runDesktopWindow(ctx *Context, args map[string]interface{}) (Result, error) {
+	action := strings.ToLower(strings.TrimSpace(Get(args, "action")))
+	if action == "" {
+		return Result{}, fmt.Errorf("缺少 action（activate/minimize/maximize/restore/close/move）")
+	}
+	h, err := resolveGuiWindow(Get(args, "window"))
+	if err != nil {
+		return Result{}, err
+	}
+	if !win32.IsWindow(win32.HWND(h)) {
+		return Result{}, fmt.Errorf("窗口句柄已失效：0x%08X", h)
+	}
+	var b strings.Builder
+	switch action {
+	case "activate":
+		if err := focusWindow(h); err != nil {
+			return Result{}, err
+		}
+		fmt.Fprintf(&b, "已激活窗口。\n%s\n", desktopWindowSummary(h))
+	case "minimize":
+		win32.ShowWindow(win32.HWND(h), win32.SW_MINIMIZE)
+		time.Sleep(120 * time.Millisecond)
+		fmt.Fprintf(&b, "已最小化窗口。\n%s\n", desktopWindowSummary(h))
+	case "maximize":
+		win32.ShowWindow(win32.HWND(h), win32.SW_MAXIMIZE)
+		time.Sleep(150 * time.Millisecond)
+		fmt.Fprintf(&b, "已最大化窗口。\n%s\n", desktopWindowSummary(h))
+	case "restore":
+		win32.ShowWindow(win32.HWND(h), win32.SW_RESTORE)
+		time.Sleep(150 * time.Millisecond)
+		fmt.Fprintf(&b, "已还原窗口。\n%s\n", desktopWindowSummary(h))
+	case "close":
+		win32.PostMessage(win32.HWND(h), win32.WM_CLOSE, 0, 0)
+		time.Sleep(100 * time.Millisecond)
+		if !win32.IsWindow(win32.HWND(h)) {
+			fmt.Fprintf(&b, "已发送 WM_CLOSE，窗口 0x%08X 已关闭。\n", h)
+		} else {
+			fmt.Fprintf(&b, "已发送 WM_CLOSE（礼貌关闭）；窗口仍存在，可能弹出了保存/确认对话框，请用 desktop_screenshot 查看并用 desktop_uia/desktop_mouse 处理。\n%s\n",
+				desktopWindowSummary(h))
+		}
+	case "move":
+		xv, hasX := intArg(args, "x")
+		yv, hasY := intArg(args, "y")
+		wv, hasW := intArg(args, "width")
+		hv, hasH := intArg(args, "height")
+		if !hasX && !hasY && !hasW && !hasH {
+			return Result{}, fmt.Errorf("move 需要至少提供 x/y/width/height 之一")
+		}
+		if win32.IsIconicWindow(win32.HWND(h)) || win32.IsZoomed(win32.HWND(h)) {
+			win32.ShowWindow(win32.HWND(h), win32.SW_RESTORE)
+			time.Sleep(120 * time.Millisecond)
+		}
+		cur, ok := win32.WindowRect(win32.HWND(h))
+		if !ok {
+			return Result{}, fmt.Errorf("无法取得窗口 0x%08X 的位置尺寸", h)
+		}
+		nx, ny := cur.Left, cur.Top
+		nw, nh := cur.Width(), cur.Height()
+		if hasX {
+			nx = int32(xv)
+		}
+		if hasY {
+			ny = int32(yv)
+		}
+		if hasW {
+			nw = int32(wv)
+		}
+		if hasH {
+			nh = int32(hv)
+		}
+		if nw < 80 || nh < 40 {
+			return Result{}, fmt.Errorf("目标尺寸过小（%d×%d）；宽高至少 80×40", nw, nh)
+		}
+		if nw > 10000 || nh > 10000 {
+			return Result{}, fmt.Errorf("目标尺寸过大（%d×%d）", nw, nh)
+		}
+		if nx < -30000 || ny < -30000 || nx > 30000 || ny > 30000 {
+			return Result{}, fmt.Errorf("目标坐标超出合理范围（%d,%d）", nx, ny)
+		}
+		win32.SetWindowPos(win32.HWND(h), 0, nx, ny, nw, nh, win32.SWP_NOZORDER|win32.SWP_NOACTIVATE)
+		time.Sleep(150 * time.Millisecond)
+		fmt.Fprintf(&b, "已移动/调整窗口到 x=%d y=%d %d×%d。\n%s\n", nx, ny, nw, nh, desktopWindowSummary(h))
+	default:
+		return Result{}, fmt.Errorf("不支持的窗口动作 %q（支持 activate/minimize/maximize/restore/close/move）", action)
+	}
+	return Result{Output: b.String(), Title: "窗口控制"}, nil
+}
+
+// ---------------------- 鼠标 ----------------------
+
+func mouseButtonArg(args map[string]interface{}) (string, error) {
+	btn := strings.ToLower(strings.TrimSpace(Get(args, "button")))
+	if btn == "" {
+		btn = "left"
+	}
+	switch btn {
+	case "left", "right", "middle":
+		return btn, nil
+	}
+	return "", fmt.Errorf("不支持的鼠标按键 %q（支持 left/right/middle）", btn)
+}
+
+func checkScreenPoint(x, y int32) error {
+	v := win32.VirtualScreenRect()
+	if int(x) < int(v.Left) || int(x) >= int(v.Right) || int(y) < int(v.Top) || int(y) >= int(v.Bottom) {
+		return fmt.Errorf("坐标 (%d,%d) 超出虚拟屏幕范围 [%d,%d]-[%d,%d)；可用 desktop_screenshot 确认坐标", x, y, v.Left, v.Top, v.Right, v.Bottom)
+	}
+	return nil
+}
+
+func moveDesktopCursor(x, y int32) error {
+	if !win32.SetCursorPos(x, y) {
+		return fmt.Errorf("移动光标到 (%d,%d) 失败", x, y)
+	}
+	return nil
+}
+
+func clickDesktopMouse(button string, count int) error {
+	for i := 0; i < count; i++ {
+		if err := win32.MouseButton(button, true); err != nil {
+			return err
+		}
+		time.Sleep(25 * time.Millisecond)
+		if err := win32.MouseButton(button, false); err != nil {
+			return err
+		}
+		if i+1 < count {
+			time.Sleep(60 * time.Millisecond)
+		}
+	}
+	return nil
+}
+
+func mouseActionOutput(action string, targetWin uintptr, sx, sy int32, note string) Result {
+	var b strings.Builder
+	fmt.Fprintf(&b, "action=%s\n", action)
+	if targetWin != 0 {
+		fmt.Fprintf(&b, "window=0x%08X title=%q（坐标相对窗口外框左上角）\n", targetWin, windowText(targetWin))
+	}
+	fmt.Fprintf(&b, "screen_point=%d,%d\n", sx, sy)
+	if pt, ok := win32.GetCursorPos(); ok {
+		fmt.Fprintf(&b, "cursor=%d,%d\n", pt.X, pt.Y)
+	}
+	if note != "" {
+		b.WriteString(note + "\n")
+	}
+	return Result{Output: b.String(), Title: "鼠标操作"}
+}
+
+func runDesktopMouse(ctx *Context, args map[string]interface{}) (Result, error) {
+	action := strings.ToLower(strings.TrimSpace(Get(args, "action")))
+	switch action {
+	case "move", "click", "right_click", "middle_click", "double_click", "drag", "down", "up", "scroll":
+	default:
+		return Result{}, fmt.Errorf("不支持的鼠标动作 %q（支持 move/click/right_click/middle_click/double_click/drag/down/up/scroll）", action)
+	}
+	button, err := mouseButtonArg(args)
+	if err != nil {
+		return Result{}, err
+	}
+	windowSpec := strings.TrimSpace(Get(args, "window"))
+	var targetWin uintptr
+	var frame win32.RECT
+	if windowSpec != "" {
+		h, err := resolveGuiWindow(windowSpec)
+		if err != nil {
+			return Result{}, err
+		}
+		if !win32.IsWindow(win32.HWND(h)) {
+			return Result{}, fmt.Errorf("窗口句柄已失效：0x%08X", h)
+		}
+		if err := focusWindow(h); err != nil {
+			return Result{}, err
+		}
+		r, ok := win32.WindowRect(win32.HWND(h))
+		if !ok || r.Width() <= 0 || r.Height() <= 0 {
+			return Result{}, fmt.Errorf("无法取得窗口 0x%08X 的位置尺寸", h)
+		}
+		targetWin, frame = h, r
+	}
+	xv, hasX := intArg(args, "x")
+	yv, hasY := intArg(args, "y")
+	if hasX != hasY {
+		return Result{}, fmt.Errorf("x 和 y 需要同时提供")
+	}
+	// toScreen 把参数坐标换成屏幕坐标：给了 window 时相对窗口外框，否则是屏幕绝对坐标。
+	toScreen := func(px, py int) (int32, int32, error) {
+		sx, sy := int32(px), int32(py)
+		if targetWin != 0 {
+			sx += frame.Left
+			sy += frame.Top
+		}
+		if err := checkScreenPoint(sx, sy); err != nil {
+			return 0, 0, err
+		}
+		return sx, sy, nil
+	}
+	// resolvePoint 用于点击/滚轮/down/up：省略 x/y 时，给了 window 用窗口中心，否则用当前光标。
+	resolvePoint := func() (int32, int32, error) {
+		if hasX {
+			return toScreen(xv, yv)
+		}
+		if targetWin != 0 {
+			return toScreen(int(frame.Width()/2), int(frame.Height()/2))
+		}
+		pt, ok := win32.GetCursorPos()
+		if !ok {
+			return 0, 0, fmt.Errorf("无法读取当前光标位置")
+		}
+		return pt.X, pt.Y, nil
+	}
+
+	switch action {
+	case "move":
+		if !hasX {
+			return Result{}, fmt.Errorf("move 需要 x,y 坐标")
+		}
+		sx, sy, err := toScreen(xv, yv)
+		if err != nil {
+			return Result{}, err
+		}
+		if err := moveDesktopCursor(sx, sy); err != nil {
+			return Result{}, err
+		}
+		time.Sleep(30 * time.Millisecond)
+		return mouseActionOutput(action, targetWin, sx, sy, ""), nil
+
+	case "click", "right_click", "middle_click", "double_click":
+		sx, sy, err := resolvePoint()
+		if err != nil {
+			return Result{}, err
+		}
+		if err := moveDesktopCursor(sx, sy); err != nil {
+			return Result{}, err
+		}
+		time.Sleep(25 * time.Millisecond)
+		btn, count := "left", 1
+		switch action {
+		case "right_click":
+			btn = "right"
+		case "middle_click":
+			btn = "middle"
+		case "double_click":
+			count = 2
+		}
+		if err := clickDesktopMouse(btn, count); err != nil {
+			return Result{}, err
+		}
+		time.Sleep(30 * time.Millisecond)
+		return mouseActionOutput(action, targetWin, sx, sy, ""), nil
+
+	case "down":
+		sx, sy, err := resolvePoint()
+		if err != nil {
+			return Result{}, err
+		}
+		if err := moveDesktopCursor(sx, sy); err != nil {
+			return Result{}, err
+		}
+		time.Sleep(25 * time.Millisecond)
+		if err := win32.MouseButton(button, true); err != nil {
+			return Result{}, err
+		}
+		time.Sleep(25 * time.Millisecond)
+		return mouseActionOutput(action, targetWin, sx, sy, "按钮保持按下；完成拖拽/选择后务必调用 action=up 释放。"), nil
+
+	case "up":
+		var sx, sy int32
+		if hasX {
+			sx, sy, err = toScreen(xv, yv)
+			if err != nil {
+				return Result{}, err
+			}
+			if err := moveDesktopCursor(sx, sy); err != nil {
+				return Result{}, err
+			}
+		} else if pt, ok := win32.GetCursorPos(); ok {
+			sx, sy = pt.X, pt.Y
+		}
+		if err := win32.MouseButton(button, false); err != nil {
+			return Result{}, err
+		}
+		time.Sleep(25 * time.Millisecond)
+		return mouseActionOutput(action, targetWin, sx, sy, ""), nil
+
+	case "drag":
+		if !hasX {
+			return Result{}, fmt.Errorf("drag 需要起点 x,y 和终点 to_x,to_y")
+		}
+		tox, hasToX := intArg(args, "to_x")
+		toy, hasToY := intArg(args, "to_y")
+		if !hasToX || !hasToY {
+			return Result{}, fmt.Errorf("drag 需要终点坐标 to_x 和 to_y")
+		}
+		sx, sy, err := toScreen(xv, yv)
+		if err != nil {
+			return Result{}, err
+		}
+		ex, ey, err := toScreen(tox, toy)
+		if err != nil {
+			return Result{}, err
+		}
+		steps := GetInt(args, "steps", 12)
+		if steps < 1 {
+			steps = 1
+		}
+		if steps > 60 {
+			steps = 60
+		}
+		delay := GetInt(args, "delay_ms", 15)
+		if delay < 0 {
+			delay = 0
+		}
+		if delay > 500 {
+			delay = 500
+		}
+		if err := moveDesktopCursor(sx, sy); err != nil {
+			return Result{}, err
+		}
+		time.Sleep(25 * time.Millisecond)
+		if err := win32.MouseButton(button, true); err != nil {
+			return Result{}, err
+		}
+		released := false
+		defer func() {
+			if !released {
+				_ = win32.MouseButton(button, false)
+			}
+		}()
+		for i := 1; i <= steps; i++ {
+			t := float64(i) / float64(steps)
+			x := sx + int32(float64(ex-sx)*t+0.5)
+			y := sy + int32(float64(ey-sy)*t+0.5)
+			if err := moveDesktopCursor(x, y); err != nil {
+				return Result{}, err
+			}
+			if delay > 0 && i < steps {
+				time.Sleep(time.Duration(delay) * time.Millisecond)
+			}
+		}
+		time.Sleep(35 * time.Millisecond)
+		if err := win32.MouseButton(button, false); err != nil {
+			return Result{}, err
+		}
+		released = true
+		time.Sleep(30 * time.Millisecond)
+		return mouseActionOutput(action, targetWin, ex, ey, fmt.Sprintf("drag: (%d,%d) → (%d,%d)，button=%s，steps=%d", sx, sy, ex, ey, button, steps)), nil
+
+	case "scroll":
+		dx := GetInt(args, "dx", 0)
+		dy := GetInt(args, "dy", 0)
+		if dx == 0 && dy == 0 {
+			return Result{}, fmt.Errorf("scroll 需要非 0 的 dy（垂直）或 dx（水平）")
+		}
+		if dx < -50 {
+			dx = -50
+		}
+		if dx > 50 {
+			dx = 50
+		}
+		if dy < -50 {
+			dy = -50
+		}
+		if dy > 50 {
+			dy = 50
+		}
+		sx, sy, err := resolvePoint()
+		if err != nil {
+			return Result{}, err
+		}
+		if err := moveDesktopCursor(sx, sy); err != nil {
+			return Result{}, err
+		}
+		time.Sleep(25 * time.Millisecond)
+		if err := win32.MouseWheel(int32(dx), int32(dy)); err != nil {
+			return Result{}, err
+		}
+		time.Sleep(35 * time.Millisecond)
+		return mouseActionOutput(action, targetWin, sx, sy, fmt.Sprintf("scroll: dx=%d dy=%d（正数向上/向右）", dx, dy)), nil
+	}
+	return Result{}, fmt.Errorf("不支持的鼠标动作 %q", action)
+}
+
+// ---------------------- 剪贴板 ----------------------
+
+func clipClipboardText(s string, max int) (string, bool) {
+	r := []rune(s)
+	if len(r) <= max {
+		return s, false
+	}
+	return string(r[:max]), true
+}
+
+func runDesktopClipboard(ctx *Context, args map[string]interface{}) (Result, error) {
+	action := strings.ToLower(strings.TrimSpace(Get(args, "action")))
+	if action == "" {
+		action = "get"
+	}
+	switch action {
+	case "get":
+		if !win32.ClipboardHasText() {
+			return Result{Output: "剪贴板里没有文本内容（可能为空，或只包含图片/文件）。", Title: "读取剪贴板"}, nil
+		}
+		s := win32.GetClipboardText()
+		n := len([]rune(s))
+		if n == 0 {
+			return Result{Output: "剪贴板文本为空（0 字）。", Title: "读取剪贴板"}, nil
+		}
+		text, truncated := clipClipboardText(s, 10000)
+		var b strings.Builder
+		fmt.Fprintf(&b, "剪贴板文本（%d 字）：\n%s", n, text)
+		if truncated {
+			b.WriteString("\n…（已截断，仅显示前 10000 字）")
+		}
+		return Result{Output: b.String(), Title: "读取剪贴板"}, nil
+	case "set":
+		raw, ok := args["text"]
+		text, isStr := raw.(string)
+		if !ok || !isStr {
+			return Result{}, fmt.Errorf("action=set 需要字符串参数 text")
+		}
+		written := false
+		for i := 0; i < 5; i++ {
+			if win32.SetClipboardText(text) {
+				written = true
+				break
+			}
+			time.Sleep(40 * time.Millisecond)
+		}
+		if !written {
+			return Result{}, fmt.Errorf("写入剪贴板失败（剪贴板可能被其他程序占用，请稍后重试）")
+		}
+		return Result{Output: fmt.Sprintf("已写入剪贴板：%d 字。", len([]rune(text))), Title: "写入剪贴板"}, nil
+	default:
+		return Result{}, fmt.Errorf("不支持的剪贴板动作 %q（支持 get/set）", action)
+	}
+}
+
+// ---------------------- UI Automation ----------------------
+
+func clipUIAField(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[:max]) + "…"
+}
+
+func formatUIANodeLine(n win32.UIANode) string {
+	var b strings.Builder
+	b.WriteString(strings.Repeat("  ", n.Depth))
+	b.WriteString(uiaControlTypeName(n.ControlType))
+	path := n.Path
+	if path == "" {
+		path = "(root)"
+	}
+	fmt.Fprintf(&b, " path=%s", path)
+	if n.Name != "" {
+		fmt.Fprintf(&b, " name=%q", clipUIAField(n.Name, 80))
+	}
+	if n.AutomationID != "" {
+		fmt.Fprintf(&b, " id=%q", clipUIAField(n.AutomationID, 60))
+	}
+	if n.IsPassword {
+		b.WriteString(" password=1")
+	} else if n.HasValue && n.Value != "" {
+		fmt.Fprintf(&b, " value=%q", clipUIAField(n.Value, 100))
+	}
+	if !n.Enabled {
+		b.WriteString(" disabled=1")
+	}
+	if n.Focused {
+		b.WriteString(" focus=1")
+	}
+	if n.Offscreen {
+		b.WriteString(" offscreen=1")
+	}
+	fmt.Fprintf(&b, " rect=%d,%d,%d,%d", n.Rect.Left, n.Rect.Top, n.Rect.Right, n.Rect.Bottom)
+	return b.String()
+}
+
+func uiaTargetBrief(n win32.UIANode) string {
+	path := n.Path
+	if path == "" {
+		path = "(root)"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "[%s]", uiaControlTypeName(n.ControlType))
+	if n.Name != "" {
+		fmt.Fprintf(&b, " name=%q", clipUIAField(n.Name, 80))
+	}
+	if n.AutomationID != "" {
+		fmt.Fprintf(&b, " id=%q", clipUIAField(n.AutomationID, 60))
+	}
+	fmt.Fprintf(&b, " path=%s", path)
+	return b.String()
+}
+
+func formatUIADetail(n win32.UIANode, patterns, states []string) string {
+	var b strings.Builder
+	b.WriteString("控件信息（当前快照）：\n")
+	b.WriteString(uiaTargetBrief(n) + "\n")
+	fmt.Fprintf(&b, "type_id=%d class_name=%q\n", n.ControlType, clipUIAField(n.ClassName, 120))
+	if n.HelpText != "" {
+		fmt.Fprintf(&b, "help_text=%q\n", clipUIAField(n.HelpText, 160))
+	}
+	fmt.Fprintf(&b, "rect=%d,%d,%d,%d (%d×%d)\n", n.Rect.Left, n.Rect.Top, n.Rect.Right, n.Rect.Bottom, n.Rect.Width(), n.Rect.Height())
+	fmt.Fprintf(&b, "enabled=%d offscreen=%d focused=%d password=%d\n", boolToInt(n.Enabled), boolToInt(n.Offscreen), boolToInt(n.Focused), boolToInt(n.IsPassword))
+	if n.IsPassword {
+		b.WriteString("value=<password hidden>\n")
+	} else if n.HasValue {
+		fmt.Fprintf(&b, "value=%q\n", clipUIAField(n.Value, 1000))
+	} else {
+		b.WriteString("value=<无>\n")
+	}
+	if len(patterns) == 0 {
+		b.WriteString("patterns=<无常用模式>\n")
+	} else {
+		b.WriteString("patterns=" + strings.Join(patterns, ",") + "\n")
+	}
+	for _, s := range states {
+		b.WriteString("state: " + s + "\n")
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+func runDesktopUIA(ctx *Context, args map[string]interface{}) (Result, error) {
+	action := strings.ToLower(strings.TrimSpace(Get(args, "action")))
+	if action == "" {
+		action = "tree"
+	}
+	switch action {
+	case "tree", "get", "invoke", "set_value", "toggle", "select", "expand", "collapse", "focus":
+	default:
+		return Result{}, fmt.Errorf("不支持的 UI Automation 动作 %q（支持 tree/get/invoke/set_value/toggle/select/expand/collapse/focus）", action)
+	}
+	ct, err := parseUIAControlTypeArg(args)
+	if err != nil {
+		return Result{}, err
+	}
+	focused := GetBool(args, "focused", false)
+	var hwnd uintptr
+	if !focused {
+		h, err := resolveGuiWindow(Get(args, "window"))
+		if err != nil {
+			return Result{}, err
+		}
+		if win32.IsIconicWindow(win32.HWND(h)) {
+			return Result{}, fmt.Errorf("窗口 0x%08X 已最小化；请先 desktop_window action=restore 或 activate 再读取控件树", h)
+		}
+		hwnd = h
+	}
+	text := Get(args, "text")
+	if action == "set_value" {
+		raw, ok := args["text"]
+		if !ok {
+			return Result{}, fmt.Errorf("set_value 需要 text 参数（可为空字符串以清空输入框）")
+		}
+		s, isStr := raw.(string)
+		if !isStr {
+			return Result{}, fmt.Errorf("text 必须是字符串")
+		}
+		text = s
+	}
+	depth := GetInt(args, "depth", 4)
+	if depth < 0 {
+		depth = 0
+	}
+	if depth > 10 {
+		depth = 10
+	}
+	maxNodes := GetInt(args, "max_nodes", 100)
+	if maxNodes <= 0 {
+		maxNodes = 100
+	}
+	if maxNodes > 400 {
+		maxNodes = 400
+	}
+	waitMs := GetInt(args, "wait_ms", 0)
+	if waitMs < 0 {
+		waitMs = 0
+	}
+	if waitMs > 5000 {
+		waitMs = 5000
+	}
+	res, err := win32.UIAExecute(win32.UIARequest{
+		Hwnd:             hwnd,
+		Action:           action,
+		Path:             strings.TrimSpace(Get(args, "path")),
+		Name:             Get(args, "name"),
+		AutomationID:     Get(args, "automation_id"),
+		ControlType:      ct,
+		Focused:          focused,
+		IncludeOffscreen: GetBool(args, "include_offscreen", false),
+		Depth:            depth,
+		MaxNodes:         maxNodes,
+		Text:             text,
+	})
+	if err != nil {
+		return Result{}, err
+	}
+	if action != "tree" && action != "get" && waitMs > 0 {
+		time.Sleep(time.Duration(waitMs) * time.Millisecond)
+	}
+	switch action {
+	case "tree":
+		var b strings.Builder
+		fmt.Fprintf(&b, "UIA 控件树：窗口=0x%08X %q，节点=%d", hwnd, windowText(hwnd), len(res.Nodes))
+		if res.Truncated {
+			b.WriteString("（达到 max_nodes 上限，已截断；可增大 max_nodes 或按 path 查看子控件）")
+		}
+		b.WriteString("\n")
+		for _, n := range res.Nodes {
+			b.WriteString(formatUIANodeLine(n))
+			b.WriteByte('\n')
+		}
+		return Result{Output: strings.TrimRight(b.String(), "\n"), Title: "UIA 控件树"}, nil
+	case "get":
+		return Result{Output: formatUIADetail(res.Target, res.Patterns, res.States), Title: "控件信息"}, nil
+	default:
+		var b strings.Builder
+		fmt.Fprintf(&b, "已执行 %s：%s\n", action, uiaTargetBrief(res.Target))
+		if res.Message != "" {
+			b.WriteString(res.Message + "\n")
+		}
+		b.WriteString("（请用 desktop_uia action=tree/get 或 desktop_screenshot 验证结果）")
+		return Result{Output: b.String(), Title: "控件操作"}, nil
+	}
+}

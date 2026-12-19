@@ -470,26 +470,13 @@ func (e *Engine) execToolRaw(name, rawArgs string) (out, detail string) {
 		return "错误：当前子代理未获授权使用工具 " + name + "；可用：" + e.allowedToolList(), ""
 	}
 	// 权限策略：deny 一律拒绝，ask 走确认，allow 直接放行。
+	// 统一走 authorizeToolCall（内部用 tools.NeedsApproval，支持按 action 区分读写的工具）。
 	preApproved := false
 	if e.Policy != nil {
-		dec := e.Policy.Decide(name, permTarget(name, args, e.WorkDir),
-			!tools.IsReadOnly(name), permRisk(name, args), e.WorkDir)
-		switch dec.Kind {
-		case "allow":
-			// 策略已经批准这次调用，工具内部（如 run_command 的风险分级）
-			// 不要再弹第二次确认。auto 模式此前漏了这一步，导致 build.bat、
-			// powershell 等 RiskCaution 命令仍然逐个弹窗，看起来像“自动执行没用”。
-			preApproved = true
-		case "deny":
-			return "错误：权限策略拒绝执行 " + name + "（" + dec.Reason + "）。需要放行请让用户用 /perm 调整规则。", ""
-		case "ask":
-			if e.Confirm == nil {
-				return "错误：" + name + " 需要用户授权，但当前没有可用的确认通道，已拒绝。", ""
-			}
-			if !e.Confirm(permBanner("需要授权："+name, dec.Reason), permDetail(name, args)) {
-				return "错误：用户拒绝了 " + name + " 的这次调用。不要再重复尝试，改走别的方案或询问用户。", ""
-			}
-			preApproved = true
+		var errOut string
+		preApproved, errOut = e.authorizeToolCall(name, args)
+		if errOut != "" {
+			return errOut, ""
 		}
 	}
 	ctx := &tools.Context{
@@ -567,7 +554,7 @@ func (e *Engine) execToolRaw(name, rawArgs string) (out, detail string) {
 	// 待办清单与图片理解都靠工具结果驱动侧栏/多模态回灌。
 	e.syncBoardFromTool(name, args, res.Output)
 	e.collectImages(name, res.Output)
-	if name == "read_image" {
+	if toolReturnsImage(name) {
 		// 载荷已转存到多模态消息，工具结果只留文字，避免 base64 反复进出上下文。
 		res.Output = stripImageMarkers(res.Output)
 	}
