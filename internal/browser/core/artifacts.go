@@ -16,12 +16,14 @@ const (
 	ArtifactDownload       ArtifactKind = "download"
 	ArtifactPDF            ArtifactKind = "pdf"
 	ArtifactScreenshot     ArtifactKind = "screenshot"
+	// ArtifactHAR 是 HAR 1.2 导出产物（SPEC-051）。
+	ArtifactHAR ArtifactKind = "har"
 )
 
 // Valid 报告 kind 是否为受支持的产物种类。
 func (k ArtifactKind) Valid() bool {
 	switch k {
-	case ArtifactUploadSnapshot, ArtifactDownload, ArtifactPDF, ArtifactScreenshot:
+	case ArtifactUploadSnapshot, ArtifactDownload, ArtifactPDF, ArtifactScreenshot, ArtifactHAR:
 		return true
 	default:
 		return false
@@ -148,12 +150,14 @@ const (
 	LocalFileDownload   LocalFileAction = "download"
 	LocalFilePDF        LocalFileAction = "pdf"
 	LocalFileScreenshot LocalFileAction = "screenshot"
+	// LocalFileHAR 是 HAR 1.2 导出动作（SPEC-051）。
+	LocalFileHAR LocalFileAction = "har"
 )
 
 // Valid 报告 action 是否为受支持的本地文件动作。
 func (a LocalFileAction) Valid() bool {
 	switch a {
-	case LocalFileUpload, LocalFileDownload, LocalFilePDF, LocalFileScreenshot:
+	case LocalFileUpload, LocalFileDownload, LocalFilePDF, LocalFileScreenshot, LocalFileHAR:
 		return true
 	default:
 		return false

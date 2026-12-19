@@ -52,10 +52,14 @@ const (
 	CapabilityPDF
 	// CapabilityScreenshot：全页、元素 clip 与缩放截图（M3 增强；默认视口截图不受此位限制）。
 	CapabilityScreenshot
+	// CapabilityHAR：Network 事件采集与 HAR 1.2 生成导出（M4，SPEC-051）。
+	CapabilityHAR
 	// CapabilitiesM2 是 M2 可选能力对应的引擎能力集。
 	CapabilitiesM2 = CapabilityContextIsolation | CapabilityOOPIF | CapabilityClosedShadow
 	// CapabilitiesM3 是 M3 已声明可选能力集。
 	CapabilitiesM3 = CapabilityFileUpload | CapabilityPDF | CapabilityScreenshot
+	// CapabilitiesM4 是 M4 已声明可选能力集（当前仅 HAR；后续票按需追加）。
+	CapabilitiesM4 = CapabilityHAR
 )
 
 // Has 报告当前位集是否包含 want 中的全部能力。

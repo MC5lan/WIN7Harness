@@ -344,6 +344,7 @@ func TestPageSaveUserArtifactKindsAndAudit(t *testing.T) {
 		{core.ArtifactDownload, core.LocalFileDownload, "f0000010", filepath.Join("nested", "download.bin"), []byte("download-bytes")},
 		{core.ArtifactPDF, core.LocalFilePDF, "f0000011", filepath.Join("nested", "doc.pdf"), []byte("%PDF-1.4\nfake")},
 		{core.ArtifactScreenshot, core.LocalFileScreenshot, "f0000012", filepath.Join("shots", "page.png"), []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a}},
+		{core.ArtifactHAR, core.LocalFileHAR, "f0000013", filepath.Join("har", "trace.har"), []byte(`{"log":{"version":"1.2"}}`)},
 	}
 	for i, tc := range cases {
 		t.Run(string(tc.kind), func(t *testing.T) {
@@ -531,6 +532,7 @@ func TestPageLocalPathRejectsOutsideAndPrefixBeforeSideEffects(t *testing.T) {
 		{core.ArtifactDownload, filepath.Join(outside, "download.bin")},
 		{core.ArtifactPDF, filepath.Join(outside, "doc.pdf")},
 		{core.ArtifactScreenshot, prefixFile},
+		{core.ArtifactHAR, filepath.Join(outside, "trace.har")},
 	}
 	for _, out := range outs {
 		if _, err := p.SaveUserArtifact(out.kind, out.path, "f0000020", []byte("must-not-write")); !core.IsCode(err, core.CodePathNotAllowed) {

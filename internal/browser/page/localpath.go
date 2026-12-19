@@ -485,7 +485,7 @@ func validLocalActionAccess(action core.LocalFileAction, access core.LocalFileAc
 	switch action {
 	case core.LocalFileUpload:
 		return access == core.LocalFileRead
-	case core.LocalFileDownload, core.LocalFilePDF, core.LocalFileScreenshot:
+	case core.LocalFileDownload, core.LocalFilePDF, core.LocalFileScreenshot, core.LocalFileHAR:
 		return access == core.LocalFileWrite
 	default:
 		return false
@@ -527,7 +527,10 @@ func (e *Engine) localPathDecision(action core.LocalFileAction, access core.Loca
 	if !validLocalActionAccess(action, access) {
 		return "", core.NewPathNotAllowed(op, "本地文件动作与读写访问类型不匹配")
 	}
-	if e.localFilesReadOnly() {
+	// 只读模式拒绝本地文件动作；HAR 导出例外——SPEC-049 附录 A R2（定稿只读
+	// 决策表）明确 HAR 导出属被动产物、只读模式允许，SPEC-051 AC-6 据此验收。
+	// 例外仅限 HAR 动作：白名单、规范化、链接逃逸、ADS、防覆盖与审计仍全部生效。
+	if e.localFilesReadOnly() && action != core.LocalFileHAR {
 		return "", core.NewReadOnly(op, string(access))
 	}
 	canonical, err := e.localPathPolicy().resolve(op, rawPath)
@@ -738,6 +741,8 @@ func artifactKindAction(kind core.ArtifactKind) (core.LocalFileAction, bool) {
 		return core.LocalFilePDF, true
 	case core.ArtifactScreenshot:
 		return core.LocalFileScreenshot, true
+	case core.ArtifactHAR:
+		return core.LocalFileHAR, true
 	default:
 		return "", false
 	}
