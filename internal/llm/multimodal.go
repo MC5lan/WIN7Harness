@@ -79,10 +79,10 @@ type wireMessage struct {
 // 合并回 Content，图片段还原到 Parts，保证磁盘往返不丢消息。
 func (m *Message) UnmarshalJSON(data []byte) error {
 	type wire struct {
-		Role       string          `json:"role"`
-		Content    json.RawMessage `json:"content"`
-		Reasoning  string          `json:"reasoning_content"`
-		Name       string          `json:"name"`
+		Role        string          `json:"role"`
+		Content     json.RawMessage `json:"content"`
+		Reasoning   string          `json:"reasoning_content"`
+		Name        string          `json:"name"`
 		ToolCalls   []ToolCall      `json:"tool_calls"`
 		ToolCallID  string          `json:"tool_call_id"`
 		Interrupted bool            `json:"interrupted"`
