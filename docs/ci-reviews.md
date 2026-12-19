@@ -166,3 +166,44 @@
   - YAML/actionlint：本机 `actionlint` 未安装；workflow 自 `CI-20261217-01` 未修改且该记录已验证其 `gopkg.in/yaml.v3` 解析与结构断言通过，本次未改 workflow。
 - 未验证：未在 GitHub Actions 托管环境或 VSCode GitHub Actions 扩展中实际运行本阶段 workflow；无托管运行日志，不能宣称 GitHub CI 绿灯或验证 0 skip；Win7 SP1 真机结论仍未验证。
 - 待处理：无 workflow 或仓库设置改动待执行；用户可在 VSCode GitHub Actions 扩展运行现有 workflow 复核。阶段收口后 M3 归档完成，后续 M4 需另行拆票并由用户决定是否启动；本记录不自动调用 `implement-spec`。
+
+## CI-20261218-01 · 2026-12-18 · SPEC-050 网络脱敏引擎 / M4 当前切片 · 阶段收口
+
+- 记录 ID：CI-20261218-01
+- 结论：已更新
+- 触发依据：两份索引当前均无 `ready` / `in-progress` 票据（`docs/specs/index.md` 29 done + 1 draft（SPEC-031）；`docs/specs/browser-core-index.md` 仅剩 draft（SPEC-051..057）与 blocked（SPEC-039）），按与 `CI-20261217-02` 相同的收口口径进入阶段核查；M4 当前已完成切片为 `SPEC-049`（`CI 影响：无`）与 `SPEC-050`（`CI 影响：待评估`：新增 `internal/browser/redact` 共享包及测试，需评估 CI 覆盖）。M4 里程碑整体未完成（SPEC-051..057 仍为 draft），本次只收口已完成的当前切片。
+- 范围：M4 当前切片 `SPEC-049`、`SPEC-050`；复核 `CI-20261217-02` 已覆盖的 `SPEC-042..048` 映射。
+- 复核基线：
+  - git HEAD：`15142cf927d79dfb4df8df0829e9fe093dd42486`（工作区 dirty：含 SPEC-050 实现与票据/索引更新，未提交）
+  - 相关输入文件 SHA256（修改前；`ci.yml` 同时记工作区字节与 LF blob）：
+    - `.github/workflows/ci.yml`（LF blob，对应 `git show HEAD:.github/workflows/ci.yml`）：`f9d62cfcfd48852622f56ace459a192b85bf194983b313be8f4042c1a600aad8`；工作区 CRLF 字节：`46e87ade63483818982128b955b635599a73354e97e486bc2df90a0a0394b2c3`
+    - `docs/specs/SPEC-049-m4-capability-matrix-readonly-policy.md`：`72d7f1094aa8d10b56ed4ad4e20441e2dba741248c3d9f08b61fceb154aa22ab`
+    - `docs/specs/SPEC-050-network-redaction-engine.md`：`1b3935ae141f43ecf3edca698c4d1831ac4db692c2e714f823fccd8bc476c718`
+    - `internal/browser/redact/redact.go`：`814dcf8cb424462e144453e47a6abb2433489aabbfa0fcba172f5bc42efde29c`
+    - `internal/browser/redact/redact_test.go`：`c675c3fbee3f7ac930e58886056baf43f34127dbaf06109b278099a8d4fa4308`
+    - `internal/browser/page/artifacts.go`：`bfe3e7bba10d0b0239168988e659d0ca217c13dd0e1be73c5201f11cb865621b`
+    - `internal/browser/page/download.go`：`137a487fc5abc4059ab173b1b085e144c8d40645358e564b495bb4209c67847d`
+    - `go.mod`：`78676b5726678ac184fe4116a354d2cb6bea4efe1a801d818f97f8c05ff17b07`（未变）
+    - `go.sum`：`7bbf7d8dc9ef41d189ec71a329f7afbec0468b12bbac2b0faa499e4e20dd0af0`（未变）
+  - 修改后 `.github/workflows/ci.yml` SHA256：LF blob `6d7702bfb92afcb510d14a05cd84cf52bc1d4ca7fac02625dfc457912fc29048`；工作区 CRLF 字节 `37621a7768f1154223bc6b6a950026e608477375aedc300c19f8dbc9353e7611`
+- 已核对票据与覆盖映射：
+  - SPEC-050｜CI 影响：待评估｜结论：已覆盖（本次调整后）｜映射：`.github/workflows/ci.yml#test`（Linux `test (ubuntu-22.04)` 的 `-race` 命令已追加 `./internal/browser/redact/...`；Windows `test (windows-2022)` 的 `go test ./... -count=1 -timeout 15m` 自动运行新包全部测试）与 `.github/workflows/ci.yml#vet`（`go vet -unsafeptr=false ./...`；新增“浏览器脱敏包依赖方向（ADR-003 / SPEC-050）”门禁 step）｜命令：Linux `go test -race ./internal/core/... ./internal/llm/... ./internal/eval/... ./internal/coreutil/... ./internal/browser/core/... ./internal/browser/cdp/... ./internal/browser/locator ./internal/browser/page ./internal/browser/redact/... -count=1`；Windows `go test ./... -count=1 -timeout 15m`；门禁 `go list -deps ./internal/browser/redact | grep -E 'net/http|browser/cdp|browser/chromium|internal/tools'`（命中即 fail）｜paths：`internal/browser/redact/**`、`internal/browser/page/**`（job 无 paths 过滤）；AC-1 由新门禁与单测 `TestRedactPackageDeps` 双层覆盖；AC-3 的 `-race` 由 Linux 侧覆盖；AC-2 的 SPEC-027 回归随 `internal/browser/page` 既有 `-race`/全量档运行。
+  - SPEC-049｜CI 影响：无｜结论：不纳入（依据：`cmd/cdp_probe` 为手工诊断工具，不进 E2E 门禁；其单测由 Windows 全量档自动覆盖；无需 workflow 变更）
+  - SPEC-042..048｜结论：沿用 `CI-20261217-02` 的已覆盖映射并复核仍成立｜映射：`.github/workflows/ci.yml#test`、`#e2e-browser`、`#selftest`｜说明：`ci.yml` 相对上次记录的差异仅为已提交入库的 E2E `-run`/`$required` 扩展（`TestM3E2EScreenshot`、`TestM3E2ERegression`，即 `CI-20261217-01` 记录内容），6 个 job `name`、触发器、权限、超时、`$skipped`/`$missing` 门禁与 SPEC-042..048 的映射均未变；旧记录要求的精确命令映射仍成立。
+- 阻断处理：无
+- 变更文件：`.github/workflows/ci.yml`、`docs/ci-reviews.md`
+- 决策：
+  - SPEC-050：调整（最小增量：Linux `-race` 白名单追加 `./internal/browser/redact/...`；`vet` job 新增与 core 同型的脱敏包依赖方向门禁 step；不新增 job、不改既有 job `name`、触发器、权限、超时与分支保护设置）
+  - SPEC-049：不纳入（`CI 影响：无`）
+  - SPEC-042..048：已覆盖（沿用 `CI-20261217-02` 并复核，无需修改）
+  - 暂不纳入：SPEC-051..057 尚未开工（draft），HAR/日志/审计/Auth 四类接入点接线与 `/secure` E2E 脱敏扫描留待后续票据；无新依赖、运行时版本、服务、环境变量或密钥（`go.mod`/`go.sum` 未变）。
+- 验证：
+  - 修改后 Linux 侧 `-race` 同款命令（本机 Windows 宿主执行，含新增 `./internal/browser/redact/...`）：退出码 0；10 个有测试包全部 ok（`internal/browser/redact` 1.709s）。
+  - 新增门禁命令：`go list -deps ./internal/browser/redact | grep -E 'net/http|browser/cdp|browser/chromium|internal/tools'` 无命中（grep 退出码 1 → 门禁通过）；既有 core 门禁命令同样无命中（未受影响）。
+  - YAML 解析与结构断言：PyYAML 解析 `.github/workflows/ci.yml` 通过，输出 `YAML_OK jobs=6 vet_steps=7 redact_gate=ok linux_race_includes_redact=ok permissions=ok`；无 Tab、无 `pull_request_target`；`permissions.contents: read`；6 个 job 名称未变。
+  - 新增包本地验证（SPEC-050 实现阶段已执行，本次记录延续）：`go test ./internal/browser/redact/... -race -count=1` 退出码 0；`go test ./internal/browser/page -run 'TestArtifacts|TestFailure' -race -count=1` 退出码 0。
+  - Windows 全量档 `go test ./... -count=1 -timeout 15m`：51 个包 ok（含 `internal/browser/redact` 1.564s、`internal/browser/page` 13.332s）；仅 `internal/tools` 的 `TestSandboxLowIntegrityToken` 失败——失败原因 `low 子进程退出码 3221225794`、git-bash `whoami.exe` 在低完整性令牌下 `NtCreateDirectoryObject(\BaseNamedObjects\...) 0xC0000022`，属本机命令沙箱环境限制（既有测试依赖非沙箱宿主环境，前次 `CI-20261217-02` 记录为在非沙箱宿主下通过），与本次改动无关。
+  - `git diff --check`：退出码 0。
+  - `actionlint`：本机未安装，未执行；以 PyYAML 解析与结构断言替代。
+- 未验证：未在 GitHub Actions 实际运行，无法确认远端 required checks / branch protection 以及 Linux runner 上 0 skip；`internal/tools` 的沙箱低完整性用例未在非沙箱宿主复跑确认。
+- 待处理：由用户提交/推送到默认分支后实际运行 GitHub Actions，确认 `test (ubuntu-22.04)` 的 `-race` 档与 `vet` 新门禁绿灯；SPEC-051..057 仍为 draft，后续由用户决定拆票启动与阶段收口；本记录不自动调用 `implement-spec`。

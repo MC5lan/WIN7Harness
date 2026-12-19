@@ -1,6 +1,6 @@
 # 插件市场 Spec 索引 / Spec Index
 
-> 浏览器核心（Playwright-core 路线）票据是另一条线，见 [browser-core-index.md](browser-core-index.md)（SPEC-015…048；M2 的 SPEC-033…038 已完成，SPEC-039 blocked（M3 下载数据源依赖已解除，待原票恢复迁移），SPEC-040/041 done（M2 收尾完成）；M3 已完成 SPEC-042…048（done；SPEC-047 CI 阻断由 CI-20261217-01 解除；SPEC-048 M3 收尾完成）；SPEC-028 done（2026-12-15 重测通过）；M4 前置票 SPEC-049 done（矩阵实测+决策表+错误码），SPEC-050..057 待开工；插件市场线最新票据为 SPEC-029）。
+> 浏览器核心（Playwright-core 路线）票据是另一条线，见 [browser-core-index.md](browser-core-index.md)（SPEC-015…048；M2 的 SPEC-033…038 已完成，SPEC-039 blocked（M3 下载数据源依赖已解除，待原票恢复迁移），SPEC-040/041 done（M2 收尾完成）；M3 已完成 SPEC-042…048（done；SPEC-047 CI 阻断由 CI-20261217-01 解除；SPEC-048 M3 收尾完成）；SPEC-028 done（2026-12-15 重测通过）；M4 前置票 SPEC-049 done（矩阵实测+决策表+错误码），SPEC-050 done（网络脱敏引擎共享包，2026-12-18），SPEC-051..057 待开工；插件市场线最新票据为 SPEC-029）。
 
 状态：**M1 已落地；索引/缓存（SPEC-007）、市场浏览/安装（SPEC-008）、依赖检查（SPEC-009）、运行时检测（SPEC-010）、升级/回滚（SPEC-011）、错误模型（SPEC-012）、工具链/示例（SPEC-013）已完成；Win7 双架构实机验证（SPEC-014）已通过；官方静态签名索引已落地到 `registry/`，registry 托管服务/审核后台（SPEC-030）已交付（`cmd/registryserve` + `internal/registryservice`），官方市场已发布 7 个插件（`example-echo` 已 yank，仅作链路冒烟）；SPEC-031 WASM 插件运行时已收口 done（wazero v1.7.3 + 函数调用预算，2026-12-18）**
 需求来源：[../requirements.md](../requirements.md)
