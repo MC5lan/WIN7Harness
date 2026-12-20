@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"win7harness/internal/browser/cdp"
@@ -11,6 +12,11 @@ import (
 )
 
 // sessionConn adapts the SPEC-034 router to the Core Page transport.
+//
+// 同时实现 page.GuardInstaller 与 page.RouteClaimSetter：guard 让位仲裁见
+// InstallGuard 的 deferToRoutes 注释。
+var _ page.RouteClaimSetter = (*sessionConn)(nil)
+
 type sessionConn struct {
 	*cdp.Session
 	router    *cdp.Conn
@@ -19,6 +25,9 @@ type sessionConn struct {
 	closeOnce sync.Once
 	mu        sync.Mutex
 	handlers  []func(string, json.RawMessage)
+	// routeClaim 是路由管线的接管声明（SPEC-052 单所有者仲裁）：
+	// 未设置或返回 false 时 guard 继续处置 requestPaused。
+	routeClaim atomic.Value
 }
 
 func (s *sessionConn) Eval(ctx context.Context, expr string, out interface{}) error {
@@ -67,8 +76,22 @@ func (s *sessionConn) ChildSession(id string) page.Conn {
 	return &sessionConn{Session: child, router: s.router}
 }
 
+// SetRouteClaim 安装路由管线的接管声明（page.RouteClaimSetter，SPEC-052）。
+func (s *sessionConn) SetRouteClaim(claim func() bool) {
+	s.routeClaim.Store(claim)
+}
+
+// currentRouteClaim 读取路由接管声明；未设置时视为 guard 继续处置。
+func (s *sessionConn) currentRouteClaim() bool {
+	if fn, ok := s.routeClaim.Load().(func() bool); ok && fn != nil {
+		return fn()
+	}
+	return false
+}
+
 func (s *sessionConn) InstallGuard(policy func() (string, bool, []string), onBlocked func(string)) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return installFetchGuard(ctx, s, policy, onBlocked)
+	// deferToRoutes：路由管线活跃时 guard 让位（SPEC-052 单所有者仲裁）。
+	return installFetchGuard(ctx, s, policy, onBlocked, s.currentRouteClaim)
 }

@@ -42,6 +42,8 @@ type Page struct {
 	frames *frameRegistry
 	opener string
 	owned  bool
+	// ownerCtx 是页面所属的 Context；仅 Context.NewPage 路径设置，供 Fetch 拦截扇出（SPEC-052）。
+	ownerCtx *Context
 
 	mu          sync.Mutex
 	url         string
@@ -79,6 +81,7 @@ type Page struct {
 	downloadSubs          []*downloadSub
 	downloadNotify        chan struct{}
 	droppedDownloadEvents int64
+	har                   *harRecorder
 	fallbackRoot          string
 	fallbackDir           string
 	fallbackGen           uint64
@@ -108,6 +111,7 @@ func newPage(e *Engine, t Target, conn Conn, opener string, owned bool) *Page {
 	if _, ok := conn.(FrameSessionConn); ok {
 		p.frames = newFrameRegistry(t.ID, conn)
 	}
+	p.har = newHARRecorder(p)
 	p.touch()
 	return p
 }
@@ -180,6 +184,14 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 		p.handleFrameEvent(p.frames.root, method, raw)
 		if method == "Page.frameNavigated" {
 			return
+		}
+	} else {
+		if strings.HasPrefix(method, "Network.") {
+			// 无 frameRegistry 的旧页级直连：Network 事件只从这里经过。
+			p.harObserve(nil, method, raw)
+		} else if method == "Fetch.requestPaused" {
+			// 无 frameRegistry 的旧页级直连：Fetch 拦截事件走同一分发（SPEC-052）。
+			p.routeObservePaused(nil, raw)
 		}
 	}
 	switch method {
@@ -507,6 +519,9 @@ func (p *Page) markClosed(reason string) {
 		p.mu.Unlock()
 		p.cancelFileChooserWait()
 		p.invalidateHandles(reason, nil)
+		if p.har != nil {
+			p.har.stopOnClose()
+		}
 		close(p.done)
 		_ = p.conn.Close()
 		if onClose != nil {

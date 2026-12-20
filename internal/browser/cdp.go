@@ -429,16 +429,28 @@ func DecideFetchAction(mode string, blockPost bool, allowedHosts []string, metho
 }
 
 // InstallFetchGuard 启用 CDP Fetch 拦截器，保障只读模式与主文档白名单。
+//
+// 冻结路径：deferToRoutes 恒为 nil，行为与 SPEC-052 之前完全一致。
 func (c *CDPConn) InstallFetchGuard(ctx context.Context, getPolicy func() (mode string, blockPost bool, allowedHosts []string), onBlocked func(string)) error {
-	return installFetchGuard(ctx, c, getPolicy, onBlocked)
+	return installFetchGuard(ctx, c, getPolicy, onBlocked, nil)
 }
 
+// installFetchGuard 启用 Fetch 全量拦截并注册 requestPaused 处置器。
+//
+// deferToRoutes 是 SPEC-052 的单所有者仲裁扩展：非 nil 且返回 true 时
+// （路由管线活跃）guard 让位，事件由路由消费侧处置；nil 或 false 时
+// guard 继续按只读/白名单语义处置。旧调用点全部传 nil，行为零变更。
 func installFetchGuard(ctx context.Context, c interface {
 	Call(context.Context, string, interface{}, interface{}) error
 	OnEvent(func(string, json.RawMessage))
-}, getPolicy func() (string, bool, []string), onBlocked func(string)) error {
+}, getPolicy func() (string, bool, []string), onBlocked func(string), deferToRoutes func() bool) error {
 	c.OnEvent(func(method string, params json.RawMessage) {
 		if method != "Fetch.requestPaused" {
+			return
+		}
+		if deferToRoutes != nil && deferToRoutes() {
+			// 路由管线活跃：guard 让位，请求由路由管线接管
+			//（未命中/allow 路径会执行同等的只读/白名单语义，无保护空窗）。
 			return
 		}
 		var ev fetchPausedEvent
