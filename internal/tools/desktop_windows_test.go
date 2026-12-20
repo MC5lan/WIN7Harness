@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"win7harness/internal/ocr"
 	"win7harness/internal/win32"
 )
 
@@ -124,38 +123,5 @@ func TestAnnotateUIElements(t *testing.T) {
 	}
 	if got := annotateUIElements(img, nodes, origin, 1); len(got) != 1 || got[0].Name != "OK" {
 		t.Fatalf("maxElements 限制异常：%+v", got)
-	}
-}
-
-func TestDedupeAndAnnotateOCRLines(t *testing.T) {
-	origin := win32.RECT{Left: 100, Top: 200}
-	uia := []win32.UIANode{{
-		ControlType: 50000,
-		Rect:        win32.RECT{Left: 110, Top: 210, Right: 190, Bottom: 230},
-	}}
-	lines := []ocr.Line{
-		{X: 12, Y: 12, Width: 70, Height: 18, Text: "dup", Confidence: 0.9},      // 与 UIA 框重叠
-		{X: 30, Y: 50, Width: 60, Height: 18, Text: "custom", Confidence: 0.8},   // 保留
-		{X: 90, Y: 50, Width: 10, Height: 10, Text: "outside?", Confidence: 0.7}, // 在 100×60 内
-	}
-	kept := dedupeOCRLines(lines, uia, origin)
-	if len(kept) != 2 || kept[0].Text != "custom" || kept[1].Text != "outside?" {
-		t.Fatalf("OCR 去重异常：%+v", kept)
-	}
-	img := image.NewRGBA(image.Rect(0, 0, 100, 60))
-	for i := range img.Pix {
-		img.Pix[i] = 255
-	}
-	got := annotateOCRLines(img, append(kept, ocr.Line{X: 200, Y: 200, Width: 10, Height: 10, Text: "clip"}), 3)
-	if len(got) != 2 {
-		t.Fatalf("越界 OCR 行应被过滤，实际 %+v", got)
-	}
-	var text strings.Builder
-	writeOCRAnnotationList(&text, got, 3, origin)
-	out := text.String()
-	for _, want := range []string{"OCR 文本标注", "[4] OCR text=\"custom\"", "screen_rect=130,250,60,18", "[5] OCR text=\"outside?\""} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("OCR 标注清单缺少 %q：%s", want, out)
-		}
 	}
 }

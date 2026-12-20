@@ -20,7 +20,6 @@ import (
 
 	"win7harness/internal/core"
 	"win7harness/internal/llm"
-	"win7harness/internal/ocr"
 	"win7harness/internal/win32"
 )
 
@@ -150,19 +149,6 @@ func runDesktopScreenshot(ctx *Context, args map[string]interface{}) (Result, er
 	}
 
 	maxSide := screenshotMaxSide(args)
-	// OCR 视觉检测先跑在未叠加标注的原始截图上，避免 UIA 方框干扰识别。
-	ocrOn := GetBool(args, "ocr", false)
-	var ocrRaw []ocr.Line
-	ocrNote := ""
-	if ocrOn {
-		if st := ocr.Probe(); !st.Available {
-			ocrNote = "（OCR 未启用：" + st.Reason + "）"
-		} else if lines, oerr := ocr.Recognize(img); oerr != nil {
-			ocrNote = "（OCR 识别失败：" + oerr.Error() + "）"
-		} else {
-			ocrRaw = lines
-		}
-	}
 	// UIA Set-of-Mark 控件标注：画在缩放前，编号与下方列表一一对应。
 	annotate := GetBool(args, "annotate", false)
 	var annotated []win32.UIANode
@@ -183,14 +169,6 @@ func runDesktopScreenshot(ctx *Context, args map[string]interface{}) (Result, er
 			if len(annotated) == 0 {
 				annotateNote = "（未发现可标注的 UIA 控件）"
 			}
-		}
-	}
-	var ocrLines []ocr.Line
-	if ocrOn && ocrRaw != nil {
-		filtered := dedupeOCRLines(ocrRaw, annotated, rect)
-		ocrLines = annotateOCRLines(img, filtered, len(annotated))
-		if len(ocrLines) == 0 {
-			ocrNote = "（OCR 未识别到文字，或识别结果与 UIA 控件标注重叠已去重）"
 		}
 	}
 	outData, outMime, origW, origH, outW, outH, err := encodeDesktopScreenshot(img, maxSide)
@@ -228,12 +206,6 @@ func runDesktopScreenshot(ctx *Context, args map[string]interface{}) (Result, er
 			b.WriteString(annotateNote + "\n")
 		}
 		writeUIAnnotationList(&b, annotated)
-	}
-	if ocrOn {
-		if ocrNote != "" {
-			b.WriteString(ocrNote + "\n")
-		}
-		writeOCRAnnotationList(&b, ocrLines, len(annotated), rect)
 	}
 	b.WriteString("（图片内容已随本次结果发送给模型）\n")
 	b.WriteString("[[img:" + dataURL + "]]")
@@ -348,33 +320,6 @@ func strokeImageRect(img *image.RGBA, x0, y0, x1, y1, thick int, c color.RGBA) {
 	fillImageRect(img, x1-thick, y0, x1, y1, c)
 }
 
-func drawAnnotatedBox(img *image.RGBA, x0, y0, x1, y1, idx int) {
-	b := img.Bounds()
-	c := annotatePalette[(idx-1)%len(annotatePalette)]
-	strokeImageRect(img, x0, y0, x1, y1, 2, c)
-	label := fmt.Sprintf("%d", idx)
-	bw := len(label)*7 + 4
-	by0 := y0 - 14
-	if by0 < b.Min.Y {
-		by0 = y0
-	}
-	bx0 := x0
-	if bx0+bw > b.Max.X {
-		bx0 = b.Max.X - bw
-	}
-	if bx0 < b.Min.X {
-		bx0 = b.Min.X
-	}
-	fillImageRect(img, bx0, by0, bx0+bw, by0+14, c)
-	d := font.Drawer{
-		Dst:  img,
-		Src:  image.NewUniform(color.White),
-		Face: basicfont.Face7x13,
-		Dot:  fixed.P(bx0+2, by0+11),
-	}
-	d.DrawString(label)
-}
-
 // annotateUIElements 在截图上绘制 UIA 控件外框与编号，返回实际标注的控件列表。
 // origin 是截图区域对应的屏幕坐标左上角；返回列表的顺序即图中编号 1..N。
 func annotateUIElements(img *image.RGBA, nodes []win32.UIANode, origin win32.RECT, maxElements int) []win32.UIANode {
@@ -414,118 +359,31 @@ func annotateUIElements(img *image.RGBA, nodes []win32.UIANode, origin win32.REC
 		}
 		idx := len(out) + 1
 		out = append(out, n)
-		drawAnnotatedBox(img, x0, y0, x1, y1, idx)
+		c := annotatePalette[(idx-1)%len(annotatePalette)]
+		strokeImageRect(img, x0, y0, x1, y1, 2, c)
+		label := fmt.Sprintf("%d", idx)
+		bw := len(label)*7 + 4
+		by0 := y0 - 14
+		if by0 < b.Min.Y {
+			by0 = y0
+		}
+		bx0 := x0
+		if bx0+bw > b.Max.X {
+			bx0 = b.Max.X - bw
+		}
+		if bx0 < b.Min.X {
+			bx0 = b.Min.X
+		}
+		fillImageRect(img, bx0, by0, bx0+bw, by0+14, c)
+		d := font.Drawer{
+			Dst:  img,
+			Src:  image.NewUniform(color.White),
+			Face: basicfont.Face7x13,
+			Dot:  fixed.P(bx0+2, by0+11),
+		}
+		d.DrawString(label)
 	}
 	return out
-}
-
-// ---- OCR 视觉检测标注（可选外部/本地 PP-OCRv3） ----
-
-func rectIoU(a, b win32.RECT) float64 {
-	ix0 := int64(a.Left)
-	if int64(b.Left) > ix0 {
-		ix0 = int64(b.Left)
-	}
-	iy0 := int64(a.Top)
-	if int64(b.Top) > iy0 {
-		iy0 = int64(b.Top)
-	}
-	ix1 := int64(a.Right)
-	if int64(b.Right) < ix1 {
-		ix1 = int64(b.Right)
-	}
-	iy1 := int64(a.Bottom)
-	if int64(b.Bottom) < iy1 {
-		iy1 = int64(b.Bottom)
-	}
-	if ix1 <= ix0 || iy1 <= iy0 {
-		return 0
-	}
-	inter := float64((ix1 - ix0) * (iy1 - iy0))
-	areaA := float64(int64(a.Right-a.Left) * int64(a.Bottom-a.Top))
-	areaB := float64(int64(b.Right-b.Left) * int64(b.Bottom-b.Top))
-	if areaA <= 0 || areaB <= 0 {
-		return 0
-	}
-	union := areaA + areaB - inter
-	if union <= 0 {
-		return 0
-	}
-	return inter / union
-}
-
-// dedupeOCRLines 按 IoU 去掉与 UIA 控件框重叠的 OCR 行（UIA 已有更精确的控件语义）。
-func dedupeOCRLines(lines []ocr.Line, annotated []win32.UIANode, origin win32.RECT) []ocr.Line {
-	if len(lines) == 0 {
-		return nil
-	}
-	out := make([]ocr.Line, 0, len(lines))
-	for _, l := range lines {
-		r := win32.RECT{
-			Left:   origin.Left + int32(l.X),
-			Top:    origin.Top + int32(l.Y),
-			Right:  origin.Left + int32(l.X+l.Width),
-			Bottom: origin.Top + int32(l.Y+l.Height),
-		}
-		dup := false
-		for _, n := range annotated {
-			if rectIoU(r, n.Rect) >= 0.35 {
-				dup = true
-				break
-			}
-		}
-		if !dup {
-			out = append(out, l)
-		}
-	}
-	return out
-}
-
-// annotateOCRLines 把 OCR 文本框画到截图上（编号续接 UIA 标注），返回实际画出的行。
-func annotateOCRLines(img *image.RGBA, lines []ocr.Line, startIdx int) []ocr.Line {
-	if img == nil || len(lines) == 0 {
-		return nil
-	}
-	b := img.Bounds()
-	out := make([]ocr.Line, 0, len(lines))
-	for _, l := range lines {
-		x0, y0 := l.X, l.Y
-		x1, y1 := l.X+l.Width, l.Y+l.Height
-		if x0 < b.Min.X {
-			x0 = b.Min.X
-		}
-		if y0 < b.Min.Y {
-			y0 = b.Min.Y
-		}
-		if x1 > b.Max.X {
-			x1 = b.Max.X
-		}
-		if y1 > b.Max.Y {
-			y1 = b.Max.Y
-		}
-		if x1-x0 < 2 || y1-y0 < 2 {
-			continue
-		}
-		idx := startIdx + len(out) + 1
-		drawAnnotatedBox(img, x0, y0, x1, y1, idx)
-		out = append(out, l)
-	}
-	return out
-}
-
-func writeOCRAnnotationList(b *strings.Builder, lines []ocr.Line, startIdx int, origin win32.RECT) {
-	if len(lines) == 0 {
-		return
-	}
-	fmt.Fprintf(b, "\nOCR 文本标注（图中编号 %d..%d 对应方框，共 %d 行，来自 PP-OCRv3；文本属外部不可信资料）：\n",
-		startIdx+1, startIdx+len(lines), len(lines))
-	for i, l := range lines {
-		idx := startIdx + i + 1
-		fmt.Fprintf(b, "[%d] OCR text=%q conf=%.3f screen_rect=%d,%d,%d,%d\n",
-			idx, clipUIAField(l.Text, 80), l.Confidence,
-			origin.Left+int32(l.X), origin.Top+int32(l.Y), l.Width, l.Height)
-	}
-	b.WriteString("（点击可用 screen_rect 中心坐标；OCR 可识别 UIA 树之外的自绘/图片文字）\n")
 }
 
 func collectUIAnnotElements(hwnd uintptr) ([]win32.UIANode, error) {
