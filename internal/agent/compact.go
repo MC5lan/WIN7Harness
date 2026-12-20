@@ -167,12 +167,20 @@ func (e *Engine) Compact(ctx context.Context) (string, error) {
 	e.addUsageFor(usedModel, usage)
 	sum := strings.TrimSpace(sb.String())
 	if err != nil {
+		// 插话取消压缩：静默返回，由外层 loop 走 loopEndSteered 续跑新一轮，
+		// 不能发“上下文压缩失败”这种误导性提示。
+		if ctx.Err() != nil && e.isSteerStop() {
+			return "", err
+		}
 		// 摘要失败绝不能拿浅规则摘要替换完整历史：网络抖一下就会把
 		// 工具参数、路径、命令细节永久丢掉。保留原文，用户/下一轮可以重试。
 		e.emit(Event{Kind: "notice", Text: "上下文压缩失败，已保留完整历史：" + err.Error()})
 		return "", fmt.Errorf("摘要模型失败，已保留完整历史：%w", err)
 	}
 	if sum == "" {
+		if ctx.Err() != nil && e.isSteerStop() {
+			return "", fmt.Errorf("摘要模型返回空内容，已保留完整历史")
+		}
 		e.emit(Event{Kind: "notice", Text: "上下文压缩返回空摘要，已保留完整历史。"})
 		return "", fmt.Errorf("摘要模型返回空内容，已保留完整历史")
 	}

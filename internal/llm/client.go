@@ -745,33 +745,63 @@ func sanitize(msgs []Message) []Message {
 // 不写进会话正文（界面/导出仍显示用户原话）。
 const SteerInstruction = "[用户在你上一条回复生成途中追加了消息；上一条若未完成，已作为截断草稿保留在上文。请先阅读草稿与用户插话，按插话要求修正方向后继续回答；此前已经执行的工具改动不会回滚，不要重复已完成的写入。]"
 
+// SteerHistoryTag 是已经沉淀为历史的旧插话所保留的极简静态标签。
+// 旧插话不再重复注入整段 SteerInstruction，既符合多轮语义，也避免每轮请求
+// 都在历史中部改写长文本、破坏 Prompt Cache 前缀。
+const SteerHistoryTag = "[途中插话] "
+
 // wireMessages 返回真正发给模型的消息：清理非法结构，剥掉本地保存的
 // reasoning_content 与插话/截断标记（见 Message.MarshalJSON），并给插话消息加上说明。
 // 若插话消息前面紧邻的也是 user 消息（例如上一轮没有留下截断草稿），合并成一条，
 // 兼容要求 user/assistant 严格交替的端点。
+// 不修改入参 msgs 及其 Parts 底层数组。
 func wireMessages(msgs []Message) []Message {
 	out := sanitize(msgs)
-	drop := make([]bool, len(out))
+	// 最后一条插话：只有它（且尚未被后续 assistant 完整回复消费）需要完整指令；
+	// 其它历史插话只保留静态标签。
+	lastSteer := -1
 	for i := range out {
-		out[i].Reasoning = ""
-		out[i].Interrupted = false
-		steer := out[i].Steer
-		out[i].Steer = false
-		if !steer {
-			continue
+		if out[i].Steer {
+			lastSteer = i
 		}
-		text := SteerInstruction + "\n\n" + out[i].Content
-		if i > 0 && out[i-1].Role == "user" {
-			out[i-1].Content = strings.TrimRight(out[i-1].Content, "\n") + "\n\n" + text
-			drop[i] = true
-			continue
+	}
+	lastSteerActive := lastSteer >= 0
+	if lastSteerActive {
+		for i := lastSteer + 1; i < len(out); i++ {
+			m := out[i]
+			if m.Role == "assistant" && !m.Interrupted && len(m.ToolCalls) == 0 {
+				lastSteerActive = false
+				break
+			}
 		}
-		out[i].Content = text
 	}
 	filtered := make([]Message, 0, len(out))
-	for i, m := range out {
-		if drop[i] {
-			continue
+	for i := range out {
+		m := out[i]
+		m.Reasoning = ""
+		m.Interrupted = false
+		steer := m.Steer
+		m.Steer = false
+		if steer {
+			text := m.Content
+			if i == lastSteer && lastSteerActive {
+				text = SteerInstruction + "\n\n" + text
+			} else {
+				text = SteerHistoryTag + text
+			}
+			if len(filtered) > 0 && filtered[len(filtered)-1].Role == "user" {
+				last := &filtered[len(filtered)-1]
+				last.Content = strings.TrimRight(last.Content, "\n") + "\n\n" + text
+				if len(m.Parts) > 0 {
+					// 合并 Part 时复制到新切片，绝不 append 进入参共享的底层数组。
+					parts := make([]Part, 0, len(last.Parts)+len(m.Parts))
+					parts = append(parts, last.Parts...)
+					parts = append(parts, m.Parts...)
+					last.Parts = parts
+				}
+				continue
+			}
+			m.Content = text
 		}
 		filtered = append(filtered, m)
 	}

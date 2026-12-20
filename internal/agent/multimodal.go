@@ -91,6 +91,9 @@ func (e *Engine) trySendWithImages(userText string, images []string) bool {
 	turnID := e.turnID
 	e.stopReason = stopNone
 	e.pendingSteer = nil
+	e.pendingSoftSteer = nil
+	e.inToolPhase = false
+	e.userStopped = false
 	e.Messages = append(e.Messages, msg)
 	e.setTurnLabel(turnID)
 	e.mu.Unlock()
@@ -121,6 +124,8 @@ func (e *Engine) runAsync(ctx context.Context) {
 			e.cancel = nil
 			e.stopReason = stopNone
 			e.pendingSteer = nil
+			e.pendingSoftSteer = nil
+			e.inToolPhase = false
 			e.mu.Unlock()
 			if cb := e.OnRunDone; cb != nil {
 				cb()

@@ -91,6 +91,7 @@ let appState={}, appSettings={}, busy=false, assistantEl=null, currentTool={}, h
 // 流式插话：activeTurnId 是当前渲染的 turn（服务端下发），旧 turn 的迟到帧按它丢弃；
 // steerMode 是生成中发送消息的方式（inject=直接插话并重算 / queue=排入下一轮）。
 let activeTurnId='', steerMode=lsGet('win7h.steer.mode')==='queue'?'queue':'inject', steerPending=false;
+let steerQueueItems=[], steerQueuePaused=false;
 let settingsAutoTimer=null, settingsAutoInFlight=false, settingsAutoQueued=false, settingsAutoPromise=null, settingsAutoError='';
 let browserAutoTimer=null, browserAutoInFlight=false, browserAutoQueued=false, browserAutoPending=false, browserAutoPendingPayload=null, browserBaseline=null;
 let saveQueue=Promise.resolve();
@@ -186,7 +187,7 @@ function setBusy(v){
   sendBtn.hidden=false;sendBtn.disabled=false;
   stopBtn.hidden=!v;stopBtn.disabled=!v;input.disabled=false;
   input.placeholder=v
-    ? (steerMode==='queue'?'生成中：消息会排到本轮结束后发送（点「排队」可切换为插话）':'生成中：发送将打断当前回复并让模型参考插话重写（点「插话」可切换为排队）')
+    ? (steerMode==='queue'?'生成中：消息会排到本轮结束后发送（点「排队」可切换为插话，Alt+Enter 临时切换）':'生成中：发送将打断当前回复并让模型参考插话重写（点「插话」可切换为排队，Alt+Enter 临时切换）')
     : (appState.ready?'有什么要我做的？直接说就行（@ 引用文件 · / 调指令 · Enter 发送）':'还没配置模型——先在设置里填好端点和 API Key，就能开始');
   const chip=$('runtimeChip');if(chip)chip.disabled=!!v;
   renderSteerMode();
@@ -200,7 +201,7 @@ function renderSteerMode(){
   btn.classList.toggle('queue',steerMode==='queue');
   const lab=$('steerModeLabel');if(lab)lab.textContent=steerMode==='queue'?'排队':'插话';
   if(busy){
-    sendBtn.title=steerMode==='queue'?'排入下一轮（Enter）':'直接插话并重算（Enter）';
+    sendBtn.title=steerMode==='queue'?'排入下一轮（Enter；Alt+Enter 临时插话）':'直接插话并重算（Enter；Alt+Enter 临时排队）';
     sendBtn.setAttribute('aria-label',steerMode==='queue'?'排入下一轮':'直接插话');
   }else{
     sendBtn.title='发送';sendBtn.setAttribute('aria-label','发送');
@@ -210,31 +211,147 @@ function toggleSteerMode(){
   steerMode=steerMode==='queue'?'inject':'queue';
   lsSet('win7h.steer.mode',steerMode);
   renderSteerMode();
-  if(busy){input.placeholder=steerMode==='queue'?'生成中：消息会排到本轮结束后发送（点「排队」可切换为插话）':'生成中：发送将打断当前回复并让模型参考插话重写（点「插话」可切换为排队）'}
+  if(busy){input.placeholder=steerMode==='queue'?'生成中：消息会排到本轮结束后发送（点「排队」可切换为插话，Alt+Enter 临时切换）':'生成中：发送将打断当前回复并让模型参考插话重写（点「插话」可切换为排队，Alt+Enter 临时切换）'}
   input.focus();
 }
 function markSteerUser(el,label){if(!el||!el.root)return;el.root.classList.add('steer');const w=el.root.querySelector('.who');if(w)w.textContent=label||'你 · 插话'}
 function markInterrupted(el,label){if(!el||!el.root)return;el.root.classList.add('interrupted');const b=el.root.querySelector('.bubble');if(b&&!b.querySelector('.interrupted-label')){const lab=document.createElement('div');lab.className='interrupted-label';lab.textContent=label||'已截断的草稿';b.insertBefore(lab,b.firstChild)}}
-function addSteerDivider(){setEmpty(false);const d=document.createElement('div');d.className='steer-divider';const s=document.createElement('span');s.textContent='插话 · 已打断上一条回复';d.appendChild(s);chat.appendChild(d);scroll()}
-async function steerMsg(){
+function steerDividerEl(label){
+  const d=document.createElement('div');d.className='steer-divider';
+  const s=document.createElement('span');s.textContent=label||'插话 · 已打断上一条回复';
+  d.appendChild(s);return d
+}
+function addSteerDivider(label){setEmpty(false);chat.appendChild(steerDividerEl(label));scroll()}
+// 把仍停留在“运行中”的工具卡片静态收尾，避免插话/停止后卡片永远转圈。
+function settlePendingTools(label){
+  for(const id in currentTool){
+    const card=currentTool[id];if(!card)continue;
+    const st=card.querySelector('.tstatus');
+    if(st&&st.classList.contains('run')){
+      setToolStatus(card,'bad',label||'已打断');
+    }
+  }
+}
+// ── 排队消息条（Queue Tray）：纯静态局部更新，仅在队列事件 / applyState 时重建本条 ──
+function updateSteerQueueStatus(){
+  if(!steerQueuePaused||!steerQueueItems.length||busy)return;
+  setStatus('已停止（队列中仍有 '+steerQueueItems.length+' 条待发消息，点击可发送或清空）');
+}
+function setSteerQueueState(items,paused){
+  steerQueueItems=Array.isArray(items)?items:[];
+  steerQueuePaused=!!paused&&steerQueueItems.length>0;
+  renderSteerQueueBar();
+}
+function renderSteerQueueBar(){
+  const bar=$('steerQueueBar');if(!bar)return;
+  if(!steerQueueItems.length){
+    bar.hidden=true;bar.textContent='';steerQueuePaused=false;return
+  }
+  bar.hidden=false;bar.textContent='';
+  const head=document.createElement('span');head.className='sq-head';
+  head.textContent=steerQueuePaused?'已暂停 · 排队消息':'排队消息 '+steerQueueItems.length+' 条';
+  bar.appendChild(head);
+  const shown=steerQueueItems.slice(0,3);
+  for(const it of shown){
+    const row=document.createElement('div');row.className='sq-item';
+    const txt=document.createElement('span');txt.className='sq-text';txt.textContent=String(it.text||'');txt.title=String(it.text||'');
+    const go=document.createElement('button');go.type='button';go.className='sq-btn sq-go';go.textContent='立即插话';go.title='立即插话（工具执行中会等当前工具完成）';
+    go.onclick=()=>steerQueuePromoteItem(it.id);
+    const del=document.createElement('button');del.type='button';del.className='sq-btn sq-del';del.textContent='删除';del.title='删除这条排队消息';
+    del.onclick=()=>steerQueueRemoveItem(it.id);
+    row.appendChild(txt);row.appendChild(go);row.appendChild(del);bar.appendChild(row);
+  }
+  if(steerQueueItems.length>3){
+    const more=document.createElement('span');more.className='sq-more';more.textContent='还有 '+(steerQueueItems.length-3)+' 条…';bar.appendChild(more);
+  }
+  if(steerQueuePaused){
+    const resume=document.createElement('button');resume.type='button';resume.className='sq-btn sq-resume';resume.textContent='继续发送';resume.title='继续发送排队的消息';
+    resume.onclick=()=>steerQueueResume();
+    bar.appendChild(resume);
+  }
+  const clr=document.createElement('button');clr.type='button';clr.className='sq-btn sq-clear';clr.textContent='清空';clr.title='清空全部排队消息';
+  clr.onclick=()=>steerQueueClearAll();
+  bar.appendChild(clr);
+  updateSteerQueueStatus();
+}
+async function steerQueuePromoteItem(id){
+  const sid=appState.session_id||'';
+  try{
+    const r=await window.steerQueuePromote(sid,id)||{};
+    if(r.status==='soft_accepted'){
+      setStatus('已收到插话，当前工具完成后立即转向');
+    }else if(r.status==='accepted'){
+      setStatus('已插话，正在停止旧回复…');
+    }else if(r.status==='queued'){
+      showToast('当前无法立即插话，仍留在队列中');
+    }else if(r.status==='sent_as_new'){
+      resetAssistant();setBusy(true);setStatus('正在发送排队的插话…');
+    }else if(r.status==='session_busy'){
+      showToast('会话正忙，请稍后重试',true);
+    }
+  }catch(e){showToast('立即插话失败：'+e,true)}
+}
+async function steerQueueRemoveItem(id){
+  try{
+    const r=await window.steerQueueRemove(appState.session_id||'',id)||{};
+    if(r.items)setSteerQueueState(r.items,r.paused);
+  }catch(e){showToast('删除排队消息失败：'+e,true)}
+}
+async function steerQueueClearAll(){
+  try{
+    const r=await window.steerQueueClear(appState.session_id||'')||{};
+    setSteerQueueState(r.items||[],r.paused);
+  }catch(e){showToast('清空排队消息失败：'+e,true)}
+}
+async function steerQueueResume(){
+  try{
+    const r=await window.steerQueueDrain(appState.session_id||'')||{};
+    if(r.items)setSteerQueueState(r.items,r.paused);
+    if(r.status==='started'){resetAssistant();setBusy(true);setStatus('正在发送排队的插话…')}
+    else if(r.status==='pending'){setStatus('本轮结束后将自动发送排队消息')}
+    else setStatus('已停止');
+  }catch(e){showToast('继续发送失败：'+e,true)}
+}
+window.steerQueueChanged=data=>{
+  if(!data)return;
+  if(data.session_id&&appState.session_id&&data.session_id!==appState.session_id)return;
+  setSteerQueueState(data.items||[],!!data.paused);
+};
+async function steerMsg(overrideMode){
+  if(editingUserIdx>=0){showToast('正在编辑历史提问：请先取消编辑重发，或等本轮结束后再发送',true);setStatus('请先取消编辑重发');return}
   const text=input.value.trim();
   if(!text){showToast('生成中插话目前只支持文字消息',true);return}
   if(steerPending||!appState.ready)return;
   const sid=appState.session_id||'';
   const tid=activeTurnId||appState.turn_id||'';
-  const mode=steerMode==='queue'?'queue':'inject_now';
+  const eff=overrideMode==='queue'?'queue':(overrideMode==='inject'?'inject':steerMode);
+  const mode=eff==='queue'?'queue':'inject_now';
+  const hadAttach=attachments.length>0;
+  const mentionCount=mentions.length;
   const cid='c'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
   steerPending=true;
   setStatus(mode==='queue'?'正在排入下一轮…':'正在插话…');
   try{
-    const r=await window.steer(JSON.stringify({session_id:sid,turn_id:tid,mode:mode,message:text,client_msg_id:cid}))||{};
+    let contextText='';
+    if(mentionCount>0){contextText=await resolveMentionContext()}
+    const payload=contextText?contextText+'\n\n'+text:text;
+    const r=await window.steer(JSON.stringify({session_id:sid,turn_id:tid,mode:mode,message:payload,client_msg_id:cid}))||{};
     const st=r.status||'';
-    if(st==='accepted'||st==='queued'||st==='sent_as_new'){
-      input.value='';autoGrowInput();clearAttachments();clearMentions();closeAssist();
+    if(st==='accepted'||st==='soft_accepted'||st==='queued'||st==='sent_as_new'){
+      input.value='';autoGrowInput();clearMentions();closeAssist();
+      if(hadAttach){
+        // 生成中插话暂不支持附件：明确提示并保留在附件栏，等本条结束后可继续使用。
+        showToast('生成中插话暂不支持文件/图片附件，已为你保留在附件栏');
+      }else{
+        clearAttachments();
+      }
     }
     if(st==='accepted'){
       // 旧气泡收尾、分界线和插话气泡由 turn_interrupted 事件统一渲染（服务端权威草稿）。
       setStatus('已插话，正在停止旧回复…');
+    }else if(st==='soft_accepted'){
+      showToast('已收到插话，当前工具完成后立即转向');
+      setStatus('已收到插话，当前工具完成后立即转向');
     }else if(st==='queued'){
       if(r.reason==='needs_user_input')showToast('当前等待确认，已改为排到本轮结束后发送');
       else if(r.reason==='interrupting')showToast('上一条插话正在生效，已排入下一轮');
@@ -242,9 +359,11 @@ async function steerMsg(){
       setStatus('已排入下一轮');
       appState.steer_queue=(appState.steer_queue||0)+1;
     }else if(st==='sent_as_new'){
-      addMsg('你',text);
+      // 用户气泡由后端在启动前保序下发的 steer_sent 事件绘制，这里绝不重复 addMsg。
       if(r.turn_id)activeTurnId=r.turn_id;
       resetAssistant();setBusy(true);setStatus('原回复已结束，已作为新消息发送');
+    }else if(st==='queue_full'){
+      showToast(r.message||'排队消息已达上限',true);setStatus('排队已满');
     }else if(st==='duplicate'){
       setStatus('已提交过，忽略重复插话');
     }else if(st==='stale_turn_id'){
@@ -1349,13 +1468,19 @@ function deleteSessionFromButton(){return deleteSessionByID(this.dataset.id)}
 function restoreAllFromButton(){return restoreAllArchived()}
 async function archiveSession(id,archived){hideSessionMenu();const before=appState.session_id;try{const st=await window.sessionArchive(id,archived);applyState(st);if(st.session_id!==before){renderHistory(st.history||[]);showView('chat')}else if(currentView==='settings'){renderSettings()}}catch(e){if(currentView==='chat')addMsg('WIN7 Harness','归档失败：'+e,'error');else setMsg('归档失败：'+e,'bad')}}function applyState(st){
   const prevWD=appState&&appState.workdir;
+  const prevSID=appState&&appState.session_id;
   if(st&&st.session_id&&attachSessionID&&st.session_id!==attachSessionID)clearAttachments();
   if(st&&st.session_id)attachSessionID=st.session_id;
   appState=st||{};
   if($('sideWork')){const p=String(appState.workdir||'').replace(/[\\/]+$/,'');$('sideWork').textContent=p?p.split(/[\\/]/).pop():'未设置工作区';$('sideWork').title=appState.workdir||'点击设置工作区'}
   applyPermChip();
   if(prevWD&&appState.workdir!==prevWD){contextCache=null;closeAssist()}
-  populateRuntime();renderSessions();setBusy(!!appState.running)
+  populateRuntime();renderSessions();setBusy(!!appState.running);
+  if(st&&Object.prototype.hasOwnProperty.call(st,'steer_queue_items')){
+    setSteerQueueState(st.steer_queue_items||[],!!st.steer_queue_paused);
+  }else if(prevSID&&prevSID!==appState.session_id){
+    setSteerQueueState([],false);
+  }
 }
 function permLabel(m){return m==='auto'?'自动执行':m==='plan'?'只读计划':'每次确认'}
 function appendToolDetail(card,detail){
@@ -1386,6 +1511,12 @@ function renderHistory(hist,keepScroll){
     if(!isUser&&!hasText&&!m.reasoning&&hasTools){
       for(let ti=0;ti<m.tools.length;ti++)addHistoryTool(m.tools[ti],appState.session_id+':'+i+':'+ti);
       continue;
+    }
+    if(isUser&&m.steer){
+      // 刷新回放：与实时流一致，在插话气泡前补画静态分界线（前一条为 assistant 回复或上一次插话）。
+      const prev=i>0?list[i-1]:null;
+      const prevIsUser=!!(prev&&(prev.role==='user'||prev.role==='你'));
+      if(prev&&(!prevIsUser||prev.steer)){chat.appendChild(steerDividerEl())}
     }
     const a=addMsg(m.role||'WIN7 Harness',m.text||'');
     if(isUser&&m.steer)markSteerUser(a);
@@ -4754,9 +4885,9 @@ async function resolveMentionContext(){
   catch(e){showToast('上下文读取失败：'+e,true);return ''}
 }
 
-async function sendMsg(){
-  // 生成中发送 = 插话/排队（不进入普通发送路径）。
-  if(busy){return steerMsg()}
+async function sendMsg(overrideMode){
+  // 生成中发送 = 插话/排队（不进入普通发送路径）；overrideMode 供 Alt+Enter 临时切换模式。
+  if(busy){return steerMsg(overrideMode)}
   const text=input.value.trim();
   if((!text&&!attachments.length&&!mentions.length)||!appState.ready)return;
   if(editingUserIdx>=0){
@@ -4794,7 +4925,21 @@ async function sendMsg(){
     setBusy(false);setStatus('发送失败');
   }
 }
-async function stopGen(){try{await window.stopGeneration();activeTurnId='';setBusy(false);setStatus('已停止');if(assistantEl)settleReasoning(assistantEl);resetAssistant();refreshIdleTelemetry()}catch(e){setBusy(false);setStatus('停止失败：'+e);refreshIdleTelemetry();if(currentView==='chat')addMsg('WIN7 Harness','停止失败：'+e,'error')}}
+async function stopGen(){
+  try{
+    await window.stopGeneration();
+    activeTurnId='';
+    if(assistantEl)settleReasoning(assistantEl);
+    settlePendingTools('已停止');
+    setBusy(false);resetAssistant();refreshIdleTelemetry();
+    if(steerQueueItems.length>0){
+      steerQueuePaused=true;renderSteerQueueBar();
+      setStatus('已停止（队列中仍有 '+steerQueueItems.length+' 条待发消息，点击可发送或清空）');
+    }else{
+      setStatus('已停止');
+    }
+  }catch(e){setBusy(false);setStatus('停止失败：'+e);refreshIdleTelemetry();if(currentView==='chat')addMsg('WIN7 Harness','停止失败：'+e,'error')}
+}
 function onEvent(ev){
   if(!ev||!ev.kind)return;
   // 多会话并行：后台会话的事件只更新侧栏运行态，不写进当前正在看的会话。
@@ -4822,8 +4967,18 @@ function onEvent(ev){
       }
       break
     }
+    case 'turn_soft_steered':{
+      // 工具边界软转向：工具已安全收尾，不产生截断草稿，直接插入插话并开启下一轮。
+      if(ev.new_turn_id)activeTurnId=ev.new_turn_id;
+      settlePendingTools('已打断');
+      addSteerDivider('插话 · 工具完成后转向');
+      if(ev.steer_message){markSteerUser(addMsg('你',ev.steer_message))}
+      resetAssistant();setBusy(true);setStatus('已收到插话，正在调整方向…');
+      break
+    }
     case 'turn_interrupted':{
       // 旧 turn 被插话打断：用服务端权威草稿对当前气泡做一次收尾渲染（不整树重绘历史）。
+      settlePendingTools('已打断');
       const partial=String(ev.partial_text||'');
       const a=assistantEl;
       if(a){
@@ -4845,7 +5000,7 @@ function onEvent(ev){
       break
     }
     case 'steer_sent':{
-      // 排队消息在本轮自然结束后被后端自动发送。
+      // 排队消息在本轮自然结束后被后端自动发送（后端保证先于 turn_start 下发）。
       addMsg('你',ev.text||'');
       resetAssistant();setBusy(true);setStatus('正在发送排队的插话…');
       break
@@ -4888,9 +5043,23 @@ function onEvent(ev){
       if($('chatpane')&&$('chatpane').classList.contains('is-empty'))refreshHeroActivity(true);
       break;
     case 'notice':{const t=ev.text||'';if(t){setStatus(t);showToast(t)}refreshBell();break}
-    case 'budget':{addMsg('WIN7 Harness',ev.text||'预算已超限，已停止继续调用模型','error');setBusy(false);setStatus('预算超限');resetAssistant();activeTurnId='';refreshIdleTelemetry();break}
-    case 'error':addMsg('WIN7 Harness',ev.text||'发生错误','error');setBusy(false);setStatus('出错');resetAssistant();activeTurnId='';refreshIdleTelemetry();break;
-    case 'status':{const t=ev.text||'';setStatus(t);if(t==='已停止'||t.indexOf('已停止（')===0){if(assistantEl)settleReasoning(assistantEl);setBusy(false);resetAssistant();activeTurnId=''}break}
+    case 'budget':{addMsg('WIN7 Harness',ev.text||'预算已超限，已停止继续调用模型','error');settlePendingTools('已停止');setBusy(false);setStatus('预算超限');resetAssistant();activeTurnId='';refreshIdleTelemetry();break}
+    case 'error':addMsg('WIN7 Harness',ev.text||'发生错误','error');settlePendingTools('已停止');setBusy(false);setStatus('出错');resetAssistant();activeTurnId='';refreshIdleTelemetry();break;
+    case 'status':{
+      const t=ev.text||'';
+      if(t==='已停止'||t.indexOf('已停止（')===0){
+        if(assistantEl)settleReasoning(assistantEl);
+        settlePendingTools('已停止');
+        setBusy(false);resetAssistant();activeTurnId='';
+        if(steerQueuePaused&&steerQueueItems.length>0){
+          setStatus('已停止（队列中仍有 '+steerQueueItems.length+' 条待发消息，点击可发送或清空）');
+        }else{
+          setStatus(t);
+        }
+        break
+      }
+      setStatus(t);break
+    }
     case 'plan':{const a=ensureAssistant();appendMarkdownText(a,ev.text||'');scroll();break}
   }
 }
@@ -4909,7 +5078,13 @@ input.addEventListener('keydown',e=>{
     if(e.key==='Escape'){e.preventDefault();closeAssist();return}
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();insertAssist(assistIndex);return}
   }
-  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){if(appSettings.send_on_enter===false&&!e.ctrlKey&&!e.metaKey)return;e.preventDefault();sendMsg()}
+  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){
+    if(appSettings.send_on_enter===false&&!e.ctrlKey&&!e.metaKey&&!e.altKey)return;
+    e.preventDefault();
+    // 生成中 Alt+Enter 临时以相反模式发送（插话↔排队），无需先切全局模式。
+    if(busy&&e.altKey){sendMsg(steerMode==='queue'?'inject':'queue');return}
+    sendMsg()
+  }
 });
 input.addEventListener('input',e=>{autoGrowInput();updateAssist()});
 input.addEventListener('click',()=>{if(assistOpen())updateAssist()});

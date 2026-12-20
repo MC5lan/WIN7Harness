@@ -8,10 +8,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"win7harness/internal/llm"
+	"win7harness/internal/tools"
 )
 
 type steerEventLog struct {
@@ -472,6 +474,339 @@ func TestAutoVerifySteerCancelSkipsStoppedNotice(t *testing.T) {
 	for _, ev := range events {
 		if ev.Kind == "notice" && strings.Contains(ev.Text, "用户已停止") {
 			t.Fatalf("插话取消不应发“用户已停止”notice：%+v", events)
+		}
+	}
+}
+
+// Stop 绝对优先于插话：即使当前 turn 已被 stopSteer 接管，也必须转为 stopUser、
+// 清空 pendingSteer/pendingSoftSteer 并取消当前调用，且不自动开启新一轮。
+func TestStopOverridesPendingSteer(t *testing.T) {
+	e := New(nil, "m", t.TempDir())
+	canceled := false
+	e.mu.Lock()
+	e.running = true
+	e.turnID = "t1"
+	e.stopReason = stopSteer
+	e.pendingSteer = &steerRequest{
+		text: "插话", msg: llm.Message{Role: "user", Content: "插话", Steer: true}, newTurnID: "t2",
+	}
+	e.pendingSoftSteer = &steerRequest{
+		text: "软转向", msg: llm.Message{Role: "user", Content: "软转向", Steer: true}, newTurnID: "t3",
+	}
+	e.cancel = func() { canceled = true }
+	e.Messages = []llm.Message{{Role: "user", Content: "原问题"}}
+	e.mu.Unlock()
+
+	e.Stop()
+
+	e.mu.Lock()
+	reason := e.stopReason
+	pending := e.pendingSteer
+	soft := e.pendingSoftSteer
+	e.mu.Unlock()
+	if !canceled {
+		t.Fatal("Stop 必须调用 cancel()")
+	}
+	if reason != stopUser {
+		t.Fatalf("Stop 应强制转为 stopUser，实际 %v", reason)
+	}
+	if pending != nil || soft != nil {
+		t.Fatalf("Stop 应清空待消费插话：pending=%+v soft=%+v", pending, soft)
+	}
+	if !e.WasUserStopped() {
+		t.Fatal("Stop 后 WasUserStopped 应为 true")
+	}
+	if e.isSteerStop() {
+		t.Fatal("Stop 后不应再被识别为插话取消")
+	}
+
+	// afterLoop 收尾后仍保留用户停止标记（直到下一次 Send/Retry）。
+	nextCtx, ok := e.afterLoop(loopResult{kind: loopEndAborted})
+	if ok || nextCtx != nil {
+		t.Fatalf("用户停止后不应自动续跑：ok=%v ctx=%v", ok, nextCtx != nil)
+	}
+	if e.Running() {
+		t.Fatal("收尾后 running 应为 false")
+	}
+	if !e.WasUserStopped() {
+		t.Fatal("收尾后 WasUserStopped 应保留到下一次 Send/Retry")
+	}
+
+	// 下一次 Retry 开始时清零用户停止标记。
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"重试完成"},"finish_reason":null}]}`+"\n\n")
+		fmt.Fprint(w, `data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`+"\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+	e.Client = llm.New(srv.URL, "", "m", 5*time.Second)
+	done := make(chan struct{})
+	var once sync.Once
+	e.OnRunDone = func() { once.Do(func() { close(done) }) }
+	if !e.Retry() {
+		t.Fatal("空闲时 Retry 应成功")
+	}
+	if e.WasUserStopped() {
+		t.Fatal("Retry 开始新一轮后应清零 WasUserStopped")
+	}
+	waitDone(t, done, 5*time.Second)
+	if e.WasUserStopped() {
+		t.Fatal("自然完成后 WasUserStopped 应为 false")
+	}
+}
+
+// 工具执行阶段的插话默认走 Soft Steer：不杀当前工具、跳过后续未开始工具，
+// 当前工具结束后立刻消费插话并在下一次模型调用带上工具成果与插话。
+func TestSoftSteerDuringToolPhase(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var startedOnce sync.Once
+	var currentCanceled int32
+	var secondRan int32
+
+	if !tools.RegisterDynamic(tools.Tool{
+		Name:   "steer_test_slow_tool",
+		Desc:   "slow tool for steer test",
+		Schema: `{"type":"object","properties":{}}`,
+		Run: func(ctx *tools.Context, args map[string]interface{}) (tools.Result, error) {
+			startedOnce.Do(func() { close(started) })
+			select {
+			case <-release:
+			case <-ctx.Ctx.Done():
+				atomic.StoreInt32(&currentCanceled, 1)
+				return tools.Result{Output: "canceled"}, nil
+			}
+			if ctx.Ctx != nil && ctx.Ctx.Err() != nil {
+				atomic.StoreInt32(&currentCanceled, 1)
+			}
+			return tools.Result{Output: "slow done"}, nil
+		},
+	}) {
+		t.Fatal("注册测试工具失败")
+	}
+	defer tools.Unregister("steer_test_slow_tool")
+	if !tools.RegisterDynamic(tools.Tool{
+		Name:   "steer_test_second_tool",
+		Desc:   "second tool should be skipped",
+		Schema: `{"type":"object","properties":{}}`,
+		Run: func(ctx *tools.Context, args map[string]interface{}) (tools.Result, error) {
+			atomic.AddInt32(&secondRan, 1)
+			return tools.Result{Output: "second done"}, nil
+		},
+	}) {
+		t.Fatal("注册第二个测试工具失败")
+	}
+	defer tools.Unregister("steer_test_second_tool")
+
+	var reqMu sync.Mutex
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		reqMu.Lock()
+		bodies = append(bodies, string(body))
+		n := len(bodies)
+		reqMu.Unlock()
+		w.Header().Set("Content-Type", "text/event-stream")
+		fl, _ := w.(http.Flusher)
+		if n == 1 {
+			fmt.Fprint(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_a","type":"function","function":{"name":"steer_test_slow_tool","arguments":"{}"}}]},"finish_reason":null}]}`+"\n\n")
+			fmt.Fprint(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":1,"id":"call_b","type":"function","function":{"name":"steer_test_second_tool","arguments":"{}"}}]},"finish_reason":null}]}`+"\n\n")
+			fmt.Fprint(w, `data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}`+"\n\n")
+			fmt.Fprint(w, "data: [DONE]\n\n")
+			if fl != nil {
+				fl.Flush()
+			}
+			return
+		}
+		fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"已按插话调整"},"finish_reason":null}]}`+"\n\n")
+		fmt.Fprint(w, `data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":3,"total_tokens":8}}`+"\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+		if fl != nil {
+			fl.Flush()
+		}
+	}))
+	defer srv.Close()
+
+	e := New(llm.New(srv.URL, "", "m", 5*time.Second), "m", t.TempDir())
+	log := &steerEventLog{}
+	e.Emit = log.add
+	done := make(chan struct{})
+	var doneOnce sync.Once
+	e.OnRunDone = func() { doneOnce.Do(func() { close(done) }) }
+
+	e.Send("开始任务")
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("慢工具未启动，事件：%+v", log.snapshot())
+	}
+	res := e.Steer("改用方案 B", nil)
+	if res.Status != SteerSoftAccepted {
+		t.Fatalf("工具阶段默认应为软转向，实际 status=%v", res.Status)
+	}
+	if res.NewTurnID == "" || res.NewTurnID == res.TurnID {
+		t.Fatalf("软转向 turn_id 不符合预期：%+v", res)
+	}
+	// 当前工具仍在运行：必须等它正常收尾，而不是被 cancel。
+	select {
+	case <-done:
+		t.Fatal("慢工具未结束前本轮不应提前完成")
+	default:
+	}
+	close(release)
+	waitDone(t, done, 5*time.Second)
+
+	if atomic.LoadInt32(&currentCanceled) != 0 {
+		t.Fatal("软转向不应取消当前正在执行的工具")
+	}
+	if atomic.LoadInt32(&secondRan) != 0 {
+		t.Fatal("软转向后不应再启动后续未开始的工具")
+	}
+
+	hist := e.History()
+	var steerIdx, toolSkipIdx, toolOKIdx, assistantIdx = -1, -1, -1, -1
+	for i, m := range hist {
+		if m.Role == "user" && m.Steer && m.Content == "改用方案 B" {
+			steerIdx = i
+		}
+		if m.Role == "tool" && m.ToolCallID == "call_a" && strings.Contains(m.Content, "slow done") {
+			toolOKIdx = i
+		}
+		if m.Role == "tool" && m.ToolCallID == "call_b" && m.Content == toolSkipBySoftSteer {
+			toolSkipIdx = i
+		}
+		if m.Role == "assistant" && m.Content == "已按插话调整" {
+			assistantIdx = i
+		}
+	}
+	if toolOKIdx < 0 || toolSkipIdx < 0 || steerIdx < 0 || assistantIdx < 0 {
+		t.Fatalf("历史不符预期：%+v", hist)
+	}
+	if !(toolOKIdx < toolSkipIdx && toolSkipIdx < steerIdx && steerIdx < assistantIdx) {
+		t.Fatalf("软转向历史顺序不对：ok=%d skip=%d steer=%d assistant=%d", toolOKIdx, toolSkipIdx, steerIdx, assistantIdx)
+	}
+
+	reqMu.Lock()
+	defer reqMu.Unlock()
+	if len(bodies) != 2 {
+		t.Fatalf("应有 2 次模型请求，实际 %d", len(bodies))
+	}
+	second := bodies[1]
+	if !strings.Contains(second, "改用方案 B") || !strings.Contains(second, toolSkipBySoftSteer) || !strings.Contains(second, "slow done") {
+		t.Fatalf("第二次请求缺少软转向内容或工具结果：%s", second)
+	}
+	if strings.Contains(second, "is_steer") || strings.Contains(second, "interrupted") {
+		t.Fatalf("请求泄漏本地标记：%s", second)
+	}
+
+	evs := log.snapshot()
+	softFound := false
+	for _, ev := range evs {
+		if ev.Kind == "turn_soft_steered" {
+			softFound = true
+			if ev.NewTurnID != res.NewTurnID || ev.SteerText != "改用方案 B" || ev.Reason != "soft_steered" {
+				t.Fatalf("turn_soft_steered 载荷不对：%+v", ev)
+			}
+		}
+		if ev.Kind == "status" && ev.Text == "已停止" {
+			t.Fatalf("软转向不应发“已停止”：%+v", evs)
+		}
+	}
+	if !softFound {
+		t.Fatalf("缺少 turn_soft_steered 事件：%+v", evs)
+	}
+}
+
+// 压缩期间被插话取消：不得发出“上下文压缩失败”的误导 notice。
+func TestCompactSteerCancelNoFailureNotice(t *testing.T) {
+	e := New(llm.New("http://127.0.0.1:1", "", "m", 200*time.Millisecond), "m", t.TempDir())
+	msgs := make([]llm.Message, 0, 12)
+	for i := 0; i < 12; i++ {
+		role := "user"
+		if i%2 == 1 {
+			role = "assistant"
+		}
+		msgs = append(msgs, llm.Message{Role: role, Content: fmt.Sprintf("消息 %d", i)})
+	}
+	var events []Event
+	e.Emit = func(ev Event) { events = append(events, ev) }
+	e.mu.Lock()
+	e.Messages = msgs
+	e.running = true
+	e.turnID = "t1"
+	e.stopReason = stopSteer
+	e.pendingSteer = &steerRequest{text: "插话", msg: llm.Message{Role: "user", Content: "插话", Steer: true}, newTurnID: "t2"}
+	e.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := e.Compact(ctx); err == nil {
+		t.Fatal("取消时应返回错误")
+	}
+	for _, ev := range events {
+		if ev.Kind == "notice" && strings.Contains(ev.Text, "上下文压缩失败") {
+			t.Fatalf("插话取消不应发压缩失败 notice：%+v", events)
+		}
+	}
+}
+
+// executeToolRound 在进入批次前已取消：不发 tool_start、不发“已停止”，
+// 但必须为每个 tool_call 补齐 tool 消息（插话与用户停止文案不同）。
+func TestExecuteToolRoundCanceledNoStoppedStatus(t *testing.T) {
+	calls := []pendingCall{
+		{id: "c1", name: "read_file", args: "{}"},
+		{id: "c2", name: "grep", args: "{}"},
+	}
+	newCanceled := func() (context.Context, *Engine, *[]Event) {
+		e := New(nil, "m", t.TempDir())
+		events := []Event{}
+		e.Emit = func(ev Event) { events = append(events, ev) }
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		return ctx, e, &events
+	}
+
+	ctx, e, events := newCanceled()
+	e.mu.Lock()
+	e.running = true
+	e.turnID = "t1"
+	e.stopReason = stopSteer
+	e.pendingSteer = &steerRequest{text: "插话", msg: llm.Message{Role: "user", Content: "插话", Steer: true}, newTurnID: "t2"}
+	e.mu.Unlock()
+	e.executeToolRound(ctx, calls)
+	for _, ev := range *events {
+		if ev.Kind == "status" && ev.Text == "已停止" {
+			t.Fatalf("插话取消不应发“已停止”：%+v", *events)
+		}
+		if ev.Kind == "tool_start" || ev.Kind == "tool_end" {
+			t.Fatalf("批次开始前已取消不应发工具事件：%+v", *events)
+		}
+	}
+	hist := e.History()
+	if len(hist) != 2 {
+		t.Fatalf("应为两个 tool_call 补齐 tool 消息，实际 %d：%+v", len(hist), hist)
+	}
+	for i, m := range hist {
+		if m.Role != "tool" || m.ToolCallID != calls[i].id || m.Name != calls[i].name || m.Content != toolSkipBySteer {
+			t.Fatalf("tool 消息 %d 不对：%+v", i, m)
+		}
+	}
+
+	ctx2, e2, events2 := newCanceled()
+	e2.mu.Lock()
+	e2.running = true
+	e2.turnID = "t1"
+	e2.stopReason = stopUser
+	e2.mu.Unlock()
+	e2.executeToolRound(ctx2, calls)
+	hist2 := e2.History()
+	if len(hist2) != 2 || hist2[0].Content != toolSkipByStop || hist2[1].Content != toolSkipByStop {
+		t.Fatalf("用户停止时的跳过文案不对：%+v", hist2)
+	}
+	for _, ev := range *events2 {
+		if ev.Kind == "tool_start" {
+			t.Fatalf("批次开始前已取消不应发 tool_start：%+v", *events2)
 		}
 	}
 }

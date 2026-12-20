@@ -4358,4 +4358,32 @@
   border: 1px solid var(--border-subtle); border-radius: 8px;
   background: var(--surface-sunken); color: var(--text-tertiary); font-size: var(--fs-micro);
 }
+/* 排队消息条（Queue Tray）：纯静态边框/背景，零动画、零滤镜，vm-mode 下无额外开销 */
+.steerqueuebar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 0 0 6px; padding: 6px 8px;
+  border: 1px solid var(--border-subtle); border-radius: 10px;
+  background: var(--surface-sunken); color: var(--text-secondary);
+  font-size: var(--fs-micro);
+}
+.steerqueuebar[hidden] { display: none; }
+.sq-head { flex: none; color: var(--text-tertiary); font-weight: 600; }
+.sq-item {
+  display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%;
+  padding: 2px 4px 2px 6px; border: 1px solid var(--border-subtle);
+  border-radius: 8px; background: var(--surface-raised);
+}
+.sq-text {
+  max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--text-primary);
+}
+.sq-btn {
+  flex: none; height: 22px; padding: 0 6px; border: 1px solid var(--border-subtle);
+  border-radius: 6px; background: var(--surface); color: var(--text-secondary);
+  font-size: var(--fs-micro); cursor: pointer; white-space: nowrap;
+}
+.sq-btn:hover { border-color: var(--accent); color: var(--accent); }
+.sq-go, .sq-resume { border-color: var(--accent); color: var(--accent); }
+.sq-more { color: var(--text-tertiary); }
+.sq-clear { margin-left: auto; color: var(--text-tertiary); }
 

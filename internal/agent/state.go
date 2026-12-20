@@ -47,6 +47,13 @@ type sessionState struct {
 	// stopReason 记录当前 turn 的取消原因；stopSteer 时 pendingSteer 非空。
 	stopReason   stopReason
 	pendingSteer *steerRequest
+	// pendingSoftSteer 是工具执行阶段收到的软转向请求（不取消当前工具，
+	// 等当前工具收尾后在下一次模型调用前消费）。
+	pendingSoftSteer *steerRequest
+	// inToolPhase 表示引擎当前处于工具执行阶段（受 mu 保护）。
+	inToolPhase bool
+	// userStopped 记录最近一轮是否由用户主动停止结束；在下一次 Send/Retry 时清零。
+	userStopped bool
 }
 
 func (s *sessionState) reset() {
@@ -57,6 +64,9 @@ func (s *sessionState) reset() {
 	s.turnID = ""
 	s.stopReason = stopNone
 	s.pendingSteer = nil
+	s.pendingSoftSteer = nil
+	s.inToolPhase = false
+	s.userStopped = false
 	// turnSeq 故意不归零：避免同一引擎实例里 turn_id 复用，导致旧页面的迟到帧误匹配。
 	s.mu.Unlock()
 }

@@ -41,7 +41,7 @@ type Event struct {
 	Partial string
 	// SteerText 仅 turn_interrupted 携带：用户插话原文。
 	SteerText string
-	// Reason 仅 turn_interrupted 携带：steered。
+	// Reason 仅 turn_interrupted / turn_soft_steered 携带：steered / soft_steered。
 	Reason string
 	// Steer 仅 turn_start 携带：本轮是否由插话触发。
 	Steer bool
@@ -188,17 +188,32 @@ func (e *Engine) RefreshProxy(mode, rawURL string) {
 }
 
 // Stop 中断当前生成。
-// 如果当前 turn 已经被插话接管（stopSteer），保持插话语义不变，不降级成普通停止。
+// 用户停止拥有最高优先级：即使当前 turn 已被插话接管（stopSteer），
+// 也一律转为 stopUser 并丢弃尚未消费的插话/软转向请求，绝不自动续跑新 turn。
 func (e *Engine) Stop() {
 	e.mu.Lock()
-	if e.running && e.stopReason == stopNone {
+	if e.running {
 		e.stopReason = stopUser
+		e.pendingSteer = nil
+		e.pendingSoftSteer = nil
+		e.userStopped = true
 	}
 	c := e.cancel
 	e.mu.Unlock()
 	if c != nil {
 		c()
 	}
+}
+
+// WasUserStopped 报告最近一轮是否由用户主动停止结束。
+// 结果保留到下一次 Send/Retry 开始新一轮时清零，供上层决定是否暂停排队队列。
+func (e *Engine) WasUserStopped() bool {
+	if e == nil {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.userStopped
 }
 
 // Reset 清空会话（切换/回灌历史前调用）。
@@ -256,6 +271,9 @@ func (e *Engine) Retry() bool {
 	turnID := e.turnID
 	e.stopReason = stopNone
 	e.pendingSteer = nil
+	e.pendingSoftSteer = nil
+	e.inToolPhase = false
+	e.userStopped = false
 	e.setTurnLabel(turnID)
 	e.mu.Unlock()
 	e.beginTurnLog(user)
@@ -465,7 +483,12 @@ func (e *Engine) loop(ctx context.Context) loopResult {
 			phase = phaseThinking
 
 		case phaseTool:
+			e.setToolPhase(true)
 			e.executeToolRound(ctx, turn.calls)
+			e.setToolPhase(false)
+			if ctx.Err() == nil {
+				e.consumeSoftSteer()
+			}
 			round++
 			phase = phaseThinking
 

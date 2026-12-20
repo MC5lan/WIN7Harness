@@ -31,6 +31,9 @@ const (
 	SteerAlreadySteering
 	// SteerEmpty：插话内容为空。
 	SteerEmpty
+	// SteerSoftAccepted：当前处于工具执行阶段，已接受为软转向；不取消当前工具，
+	// 等当前工具完成后在下一次模型调用前消费。
+	SteerSoftAccepted
 )
 
 // SteerResult 是 Engine.Steer 的返回。
@@ -75,7 +78,15 @@ func clipSteerPartial(s string) string {
 //
 // 判定与状态写入在 e.mu 内一次完成，和 loop 的自然结束互斥：
 // 返回 SteerNotRunning 说明本轮已经自然结束，调用方应降级为普通新消息发送。
+// 处于工具执行阶段时默认走 Soft Steer（不取消当前工具），
+// 需要立即强杀当前工具时使用 SteerWithOptions(..., true)。
 func (e *Engine) Steer(userText string, images []string) SteerResult {
+	return e.SteerWithOptions(userText, images, false)
+}
+
+// SteerWithOptions 与 Steer 相同，但允许显式指定是否强制打断当前工具执行。
+// forceInterrupt=true 时即使在工具阶段也会立即 cancel() 当前 turn。
+func (e *Engine) SteerWithOptions(userText string, images []string, forceInterrupt bool) SteerResult {
 	text := strings.TrimSpace(userText)
 	if text == "" && len(images) == 0 {
 		return SteerResult{Status: SteerEmpty}
@@ -101,7 +112,22 @@ func (e *Engine) Steer(userText string, images []string) SteerResult {
 		e.mu.Unlock()
 		return SteerResult{Status: SteerNeedsUserInput, TurnID: oldID}
 	}
+	if e.inToolPhase && !forceInterrupt {
+		if e.pendingSoftSteer != nil {
+			e.mu.Unlock()
+			return SteerResult{Status: SteerAlreadySteering, TurnID: oldID}
+		}
+		newID := e.nextTurnIDLocked()
+		e.pendingSoftSteer = &steerRequest{text: text, msg: msg, newTurnID: newID}
+		e.mu.Unlock()
+		if imgErr != nil {
+			e.emit(Event{Kind: "notice", Text: "插话附件未能附加：" + imgErr.Error()})
+		}
+		return SteerResult{Status: SteerSoftAccepted, TurnID: oldID, NewTurnID: newID}
+	}
 	newID := e.nextTurnIDLocked()
+	// 硬打断覆盖任何尚未消费的软转向，避免旧请求残留到下一轮。
+	e.pendingSoftSteer = nil
 	e.pendingSteer = &steerRequest{text: text, msg: msg, newTurnID: newID}
 	e.stopReason = stopSteer
 	c := e.cancel
@@ -114,6 +140,47 @@ func (e *Engine) Steer(userText string, images []string) SteerResult {
 		c()
 	}
 	return SteerResult{Status: SteerAccepted, TurnID: oldID, NewTurnID: newID}
+}
+
+// setToolPhase 标记引擎是否处于工具执行阶段（受 e.mu 保护）。
+func (e *Engine) setToolPhase(on bool) {
+	e.mu.Lock()
+	e.inToolPhase = on
+	e.mu.Unlock()
+}
+
+// hasSoftSteer 报告是否有尚未消费的工具期软转向。
+func (e *Engine) hasSoftSteer() bool {
+	if e == nil {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.pendingSoftSteer != nil
+}
+
+// consumeSoftSteer 在工具阶段结束后消费软转向：把用户插话写入历史并切换 turn_id，
+// 随后由 loop 带着已完成工具的结果进入下一次 callModelTurn。
+func (e *Engine) consumeSoftSteer() bool {
+	e.mu.Lock()
+	req := e.pendingSoftSteer
+	if req == nil {
+		e.mu.Unlock()
+		return false
+	}
+	oldID := e.turnID
+	e.pendingSoftSteer = nil
+	e.Messages = append(e.Messages, req.msg)
+	e.turnID = req.newTurnID
+	e.stopReason = stopNone
+	e.setTurnLabel(req.newTurnID)
+	e.mu.Unlock()
+
+	e.logMessage(req.msg)
+	e.emit(Event{Kind: "turn_soft_steered", TurnID: oldID, NewTurnID: req.newTurnID,
+		SteerText: req.text, Reason: "soft_steered"})
+	e.emit(Event{Kind: "turn_start", TurnID: req.newTurnID, Steer: true})
+	return true
 }
 
 // isSteerStop 判断当前取消是否由插话触发且插话请求仍在等待消费。
@@ -197,6 +264,9 @@ func (e *Engine) afterLoop(res loopResult) (context.Context, bool) {
 		e.running = false
 		e.cancel = nil
 		e.stopReason = stopNone
+		e.pendingSteer = nil
+		e.pendingSoftSteer = nil
+		e.inToolPhase = false
 		e.mu.Unlock()
 		if res.kind == loopEndDone {
 			e.emit(Event{Kind: "turn_end", TurnID: oldID,
@@ -208,6 +278,9 @@ func (e *Engine) afterLoop(res loopResult) (context.Context, bool) {
 	}
 	// 有插话：切到新一轮（turn_id 在 Steer 接受时已预分配）。
 	e.pendingSteer = nil
+	e.pendingSoftSteer = nil
+	e.inToolPhase = false
+	e.userStopped = false
 	e.turnID = req.newTurnID
 	e.stopReason = stopNone
 	newCtx, newCancel := context.WithCancel(context.Background())
