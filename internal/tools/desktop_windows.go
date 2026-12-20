@@ -6,11 +6,15 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"image/color"
 	"image/jpeg"
 	"strings"
 	"time"
 
 	xdraw "golang.org/x/image/draw"
+	"golang.org/x/image/font"
+	"golang.org/x/image/font/basicfont"
+	"golang.org/x/image/math/fixed"
 
 	"win7harness/internal/core"
 	"win7harness/internal/llm"
@@ -42,6 +46,7 @@ func runDesktopScreenshot(ctx *Context, args map[string]interface{}) (Result, er
 	var rect win32.RECT
 	var label, clipNote, captureNote string
 	var img *image.RGBA
+	var captureHwnd uintptr
 	windowSpec := strings.TrimSpace(Get(args, "window"))
 	_, hasX := intArg(args, "x")
 	_, hasY := intArg(args, "y")
@@ -57,6 +62,7 @@ func runDesktopScreenshot(ctx *Context, args map[string]interface{}) (Result, er
 		if !win32.IsWindow(hw) {
 			return Result{}, fmt.Errorf("窗口句柄已失效：0x%08X", h)
 		}
+		captureHwnd = h
 		wr, ok := win32.WindowRect(hw)
 		if !ok || wr.Width() <= 0 || wr.Height() <= 0 {
 			return Result{}, fmt.Errorf("无法取得窗口 0x%08X 的位置尺寸", h)
@@ -140,12 +146,28 @@ func runDesktopScreenshot(ctx *Context, args map[string]interface{}) (Result, er
 		img = captured
 	}
 
-	maxSide := GetInt(args, "max_side", shrinkDefaultSide)
-	if maxSide <= 0 {
-		maxSide = shrinkDefaultSide
-	}
-	if maxSide > 2560 {
-		maxSide = 2560
+	maxSide := screenshotMaxSide(args)
+	// UIA Set-of-Mark 控件标注：画在缩放前，编号与下方列表一一对应。
+	annotate := GetBool(args, "annotate", false)
+	var annotated []win32.UIANode
+	annotateNote := ""
+	if annotate {
+		ahwnd := captureHwnd
+		if ahwnd == 0 {
+			if fg := win32.ForegroundWindow(); fg != 0 {
+				ahwnd = uintptr(fg)
+			}
+		}
+		if ahwnd == 0 {
+			annotateNote = "（没有可用的目标窗口/前台窗口，跳过 UIA 控件标注）"
+		} else if nodes, aerr := collectUIAnnotElements(ahwnd); aerr != nil {
+			annotateNote = "（UIA 控件标注获取失败：" + aerr.Error() + "）"
+		} else {
+			annotated = annotateUIElements(img, nodes, rect, 60)
+			if len(annotated) == 0 {
+				annotateNote = "（未发现可标注的 UIA 控件）"
+			}
+		}
 	}
 	outData, outMime, origW, origH, outW, outH, err := encodeDesktopScreenshot(img, maxSide)
 	if err != nil {
@@ -176,6 +198,12 @@ func runDesktopScreenshot(ctx *Context, args map[string]interface{}) (Result, er
 			float64(origW)/float64(outW), float64(origH)/float64(outH))
 	} else {
 		b.WriteString("坐标换算：图片像素与截取区域 1:1，屏幕坐标 = 截取区域左上角 + 图片像素\n")
+	}
+	if annotate {
+		if annotateNote != "" {
+			b.WriteString(annotateNote + "\n")
+		}
+		writeUIAnnotationList(&b, annotated)
 	}
 	b.WriteString("（图片内容已随本次结果发送给模型）\n")
 	b.WriteString("[[img:" + dataURL + "]]")
@@ -229,6 +257,242 @@ func encodeDesktopScreenshot(img image.Image, maxSide int) (data []byte, mime st
 	return pngData, "image/png", ow, oh, nw, nh, nil
 }
 
+// ---- UIA 控件标注（Set-of-Mark）与动作后验证截图 ----
+
+var annotatePalette = []color.RGBA{
+	{R: 0, G: 170, B: 0, A: 255},
+	{R: 230, G: 30, B: 30, A: 255},
+	{R: 0, G: 120, B: 255, A: 255},
+	{R: 255, G: 140, B: 0, A: 255},
+	{R: 160, G: 0, B: 220, A: 255},
+	{R: 0, G: 160, B: 160, A: 255},
+}
+
+// annotatableControlType 判断控件类型是否值得在截图上标注（可交互或常用控件）。
+func annotatableControlType(ct int32) bool {
+	switch ct {
+	case 50000, // Button
+		50002, // CheckBox
+		50003, // ComboBox
+		50004, // Edit
+		50005, // Hyperlink
+		50007, // ListItem
+		50011, // MenuItem
+		50013, // RadioButton
+		50015, // Slider
+		50016, // Spinner
+		50019, // TabItem
+		50024, // TreeItem
+		50029, // DataItem
+		50031: // SplitButton
+		return true
+	}
+	return false
+}
+
+func fillImageRect(img *image.RGBA, x0, y0, x1, y1 int, c color.RGBA) {
+	b := img.Bounds()
+	if x0 < b.Min.X {
+		x0 = b.Min.X
+	}
+	if y0 < b.Min.Y {
+		y0 = b.Min.Y
+	}
+	if x1 > b.Max.X {
+		x1 = b.Max.X
+	}
+	if y1 > b.Max.Y {
+		y1 = b.Max.Y
+	}
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			img.SetRGBA(x, y, c)
+		}
+	}
+}
+
+func strokeImageRect(img *image.RGBA, x0, y0, x1, y1, thick int, c color.RGBA) {
+	fillImageRect(img, x0, y0, x1, y0+thick, c)
+	fillImageRect(img, x0, y1-thick, x1, y1, c)
+	fillImageRect(img, x0, y0, x0+thick, y1, c)
+	fillImageRect(img, x1-thick, y0, x1, y1, c)
+}
+
+// annotateUIElements 在截图上绘制 UIA 控件外框与编号，返回实际标注的控件列表。
+// origin 是截图区域对应的屏幕坐标左上角；返回列表的顺序即图中编号 1..N。
+func annotateUIElements(img *image.RGBA, nodes []win32.UIANode, origin win32.RECT, maxElements int) []win32.UIANode {
+	if img == nil || maxElements <= 0 {
+		return nil
+	}
+	b := img.Bounds()
+	out := make([]win32.UIANode, 0, maxElements)
+	for _, n := range nodes {
+		if len(out) >= maxElements {
+			break
+		}
+		if n.Offscreen {
+			continue
+		}
+		if !annotatableControlType(n.ControlType) {
+			continue
+		}
+		x0 := int(n.Rect.Left - origin.Left)
+		y0 := int(n.Rect.Top - origin.Top)
+		x1 := int(n.Rect.Right - origin.Left)
+		y1 := int(n.Rect.Bottom - origin.Top)
+		if x0 < b.Min.X {
+			x0 = b.Min.X
+		}
+		if y0 < b.Min.Y {
+			y0 = b.Min.Y
+		}
+		if x1 > b.Max.X {
+			x1 = b.Max.X
+		}
+		if y1 > b.Max.Y {
+			y1 = b.Max.Y
+		}
+		if x1-x0 < 2 || y1-y0 < 2 {
+			continue
+		}
+		idx := len(out) + 1
+		out = append(out, n)
+		c := annotatePalette[(idx-1)%len(annotatePalette)]
+		strokeImageRect(img, x0, y0, x1, y1, 2, c)
+		label := fmt.Sprintf("%d", idx)
+		bw := len(label)*7 + 4
+		by0 := y0 - 14
+		if by0 < b.Min.Y {
+			by0 = y0
+		}
+		bx0 := x0
+		if bx0+bw > b.Max.X {
+			bx0 = b.Max.X - bw
+		}
+		if bx0 < b.Min.X {
+			bx0 = b.Min.X
+		}
+		fillImageRect(img, bx0, by0, bx0+bw, by0+14, c)
+		d := font.Drawer{
+			Dst:  img,
+			Src:  image.NewUniform(color.White),
+			Face: basicfont.Face7x13,
+			Dot:  fixed.P(bx0+2, by0+11),
+		}
+		d.DrawString(label)
+	}
+	return out
+}
+
+func collectUIAnnotElements(hwnd uintptr) ([]win32.UIANode, error) {
+	res, err := win32.UIAExecute(win32.UIARequest{
+		Hwnd:             hwnd,
+		Action:           "tree",
+		Depth:            8,
+		MaxNodes:         400,
+		IncludeOffscreen: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.Nodes, nil
+}
+
+func writeUIAnnotationList(b *strings.Builder, annotated []win32.UIANode) {
+	if len(annotated) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "\n可交互控件标注（图中编号 1..%d 对应方框，共 %d 个）：\n", len(annotated), len(annotated))
+	for i, n := range annotated {
+		fmt.Fprintf(b, "[%d] %s", i+1, uiaControlTypeName(n.ControlType))
+		if n.Name != "" {
+			fmt.Fprintf(b, " name=%q", clipUIAField(n.Name, 60))
+		}
+		if n.AutomationID != "" {
+			fmt.Fprintf(b, " id=%q", clipUIAField(n.AutomationID, 40))
+		}
+		if n.Path != "" {
+			fmt.Fprintf(b, " path=%s", n.Path)
+		}
+		fmt.Fprintf(b, " screen_rect=%d,%d,%d,%d (%d×%d)\n",
+			n.Rect.Left, n.Rect.Top, n.Rect.Width(), n.Rect.Height(), n.Rect.Width(), n.Rect.Height())
+	}
+	b.WriteString("（点击可用 screen_rect 中心坐标，或直接用 desktop_uia action=invoke path=... 操作对应控件）\n")
+}
+
+func screenshotMaxSide(args map[string]interface{}) int {
+	maxSide := GetInt(args, "max_side", shrinkDefaultSide)
+	if maxSide <= 0 {
+		maxSide = shrinkDefaultSide
+	}
+	if maxSide > 2560 {
+		maxSide = 2560
+	}
+	return maxSide
+}
+
+// appendReturnScreenshot 在动作类工具输出末尾追加一张验证截图（return_screenshot=true 时）。
+// 优先用 PrintWindow 捕获目标窗口（被遮挡也可）；失败时回退屏幕可见区域/主屏。
+func appendReturnScreenshot(b *strings.Builder, args map[string]interface{}, targetHwnd uintptr) {
+	if !GetBool(args, "return_screenshot", false) {
+		return
+	}
+	time.Sleep(120 * time.Millisecond)
+	var img *image.RGBA
+	var rect win32.RECT
+	capture := ""
+	if targetHwnd != 0 && win32.IsWindow(win32.HWND(targetHwnd)) {
+		if wr, ok := win32.WindowRect(win32.HWND(targetHwnd)); ok {
+			rect = wr
+		}
+		if printed, err := win32.CaptureWindow(win32.HWND(targetHwnd)); err == nil {
+			img = printed
+			capture = "PrintWindow 窗口离屏捕获"
+		}
+	}
+	if img == nil {
+		if targetHwnd != 0 && rect.Width() > 0 && rect.Height() > 0 {
+			rect, _ = clampDesktopRect(rect, win32.VirtualScreenRect())
+		}
+		if rect.Width() <= 0 || rect.Height() <= 0 {
+			rect = win32.PrimaryScreenRect()
+			if rect.Width() <= 0 || rect.Height() <= 0 {
+				rect = win32.VirtualScreenRect()
+			}
+			capture = "屏幕 GDI 捕获"
+		} else {
+			capture = "屏幕可见区域捕获"
+		}
+		captured, err := win32.CaptureScreen(rect)
+		if err != nil {
+			fmt.Fprintf(b, "\n（动作后自动截图失败：%v）\n", err)
+			return
+		}
+		img = captured
+	}
+	maxSide := screenshotMaxSide(args)
+	outData, outMime, origW, origH, outW, outH, err := encodeDesktopScreenshot(img, maxSide)
+	if err != nil {
+		fmt.Fprintf(b, "\n（动作后自动截图编码失败：%v）\n", err)
+		return
+	}
+	dataURL := llm.ImageDataURL(outMime, outData)
+	if dataURL == "" {
+		b.WriteString("\n（动作后自动截图超过 12MB，请降低 max_side 后重试）\n")
+		return
+	}
+	fmt.Fprintf(b, "\n动作后验证截图（%s）：left=%d top=%d width=%d height=%d；原始 %d×%d → 发送 %d×%d，格式 %s，体积 %s\n",
+		capture, rect.Left, rect.Top, rect.Width(), rect.Height(), origW, origH, outW, outH,
+		strings.TrimPrefix(outMime, "image/"), core.HumanSize(int64(len(outData))))
+	if outW != origW || outH != origH {
+		fmt.Fprintf(b, "坐标换算：屏幕坐标 = 截取区域左上角 + 图片像素 × (%.3f, %.3f)\n",
+			float64(origW)/float64(outW), float64(origH)/float64(outH))
+	} else {
+		b.WriteString("坐标换算：图片像素与截取区域 1:1，屏幕坐标 = 截取区域左上角 + 图片像素\n")
+	}
+	b.WriteString("[[img:" + dataURL + "]]")
+}
+
 // ---------------------- 窗口管理 ----------------------
 
 func desktopWindowSummary(h uintptr) string {
@@ -252,7 +516,33 @@ func desktopWindowSummary(h uintptr) string {
 		h, windowText(h), state, vis, fg, r.Left, r.Top, r.Right, r.Bottom, r.Width(), r.Height())
 }
 
+// attachVerificationShot 在动作结果末尾附加动作后验证截图（return_screenshot=true 时）。
+func attachVerificationShot(res Result, args map[string]interface{}, targetHwnd uintptr) Result {
+	if !GetBool(args, "return_screenshot", false) {
+		return res
+	}
+	var b strings.Builder
+	b.WriteString(strings.TrimRight(res.Output, "\n"))
+	appendReturnScreenshot(&b, args, targetHwnd)
+	res.Output = b.String()
+	return res
+}
+
 func runDesktopWindow(ctx *Context, args map[string]interface{}) (Result, error) {
+	target := uintptr(win32.ForegroundWindow())
+	if strings.TrimSpace(Get(args, "window")) != "" {
+		if h, err := resolveGuiWindow(Get(args, "window")); err == nil {
+			target = h
+		}
+	}
+	res, err := runDesktopWindowAction(ctx, args)
+	if err != nil {
+		return res, err
+	}
+	return attachVerificationShot(res, args, target), nil
+}
+
+func runDesktopWindowAction(ctx *Context, args map[string]interface{}) (Result, error) {
 	action := strings.ToLower(strings.TrimSpace(Get(args, "action")))
 	if action == "" {
 		return Result{}, fmt.Errorf("缺少 action（activate/minimize/maximize/restore/close/move）")
@@ -402,6 +692,20 @@ func mouseActionOutput(action string, targetWin uintptr, sx, sy int32, note stri
 }
 
 func runDesktopMouse(ctx *Context, args map[string]interface{}) (Result, error) {
+	target := uintptr(0)
+	if strings.TrimSpace(Get(args, "window")) != "" {
+		if h, err := resolveGuiWindow(Get(args, "window")); err == nil {
+			target = h
+		}
+	}
+	res, err := runDesktopMouseAction(ctx, args)
+	if err != nil {
+		return res, err
+	}
+	return attachVerificationShot(res, args, target), nil
+}
+
+func runDesktopMouseAction(ctx *Context, args map[string]interface{}) (Result, error) {
 	action := strings.ToLower(strings.TrimSpace(Get(args, "action")))
 	switch action {
 	case "move", "click", "right_click", "middle_click", "double_click", "drag", "down", "up", "scroll":
@@ -874,6 +1178,20 @@ func formatUIADetail(n win32.UIANode, patterns, states []string) string {
 }
 
 func runDesktopUIA(ctx *Context, args map[string]interface{}) (Result, error) {
+	target := uintptr(0)
+	if GetBool(args, "focused", false) {
+		target = uintptr(win32.ForegroundWindow())
+	} else if h, err := resolveGuiWindow(Get(args, "window")); err == nil {
+		target = h
+	}
+	res, err := runDesktopUIAction(ctx, args)
+	if err != nil {
+		return res, err
+	}
+	return attachVerificationShot(res, args, target), nil
+}
+
+func runDesktopUIAction(ctx *Context, args map[string]interface{}) (Result, error) {
 	action := strings.ToLower(strings.TrimSpace(Get(args, "action")))
 	if action == "" {
 		action = "tree"

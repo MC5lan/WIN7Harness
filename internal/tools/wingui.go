@@ -35,7 +35,8 @@ func init() {
     "window":{"type":"string","description":"目标窗口：hwnd（0x 十六进制或十进制）或标题子串；省略则用当前前台窗口"},
     "text":{"type":"string","description":"要输入的文本（字面量，支持中文）"},
     "keys":{"type":"string","description":"逗号分隔的按键序列，如 \"enter\" 或 \"tab, ctrl+a\"；支持 enter/tab/esc/backspace/delete/space/方向键/home/end/pgup/pgdn/f1-f12/单个字母数字"},
-    "delay_ms":{"type":"integer","description":"每个按键序列之间的等待毫秒数，默认 30，最大 2000"}
+    "delay_ms":{"type":"integer","description":"每个按键序列之间的等待毫秒数，默认 30，最大 2000"},
+    "return_screenshot":{"type":"boolean","description":"动作完成后自动附带验证截图（默认 false）"}
   }
 }`,
 		Run: runSendKeys,

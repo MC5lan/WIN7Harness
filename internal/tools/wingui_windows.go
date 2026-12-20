@@ -350,5 +350,5 @@ func runSendKeys(ctx *Context, args map[string]interface{}) (Result, error) {
 		fmt.Fprintf(&b, "sent_keys=%d\n", sent)
 	}
 	fmt.Fprintf(&b, "target=0x%08X\n", h)
-	return Result{Output: b.String(), Title: "按键发送"}, nil
+	return attachVerificationShot(Result{Output: b.String(), Title: "按键发送"}, args, h), nil
 }

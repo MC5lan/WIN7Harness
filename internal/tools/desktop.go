@@ -14,6 +14,7 @@ func init() {
 	register(Tool{
 		Name: "desktop_screenshot",
 		Desc: "截取当前桌面画面并直接交给模型查看（Computer Use 的「看」）。默认截主屏全屏；window 可截指定窗口（默认先尝试 PrintWindow 离屏捕获，被遮挡也能截；不可用时回退屏幕可见区域；method=screen 强制屏幕捕获，method=print 强制 PrintWindow）；x/y/width/height 可截屏幕区域，all_monitors=true 截整个虚拟屏幕。" +
+			"annotate=true 会用 UIA 控件树在截图上叠加编号方框（最多 60 个可交互控件）并返回编号→控件类型/名称/path/屏幕坐标清单，便于精确点击或用 desktop_uia 按 path 操作。" +
 			"结果附带屏幕坐标区域、原始/发送尺寸、光标位置与前台窗口；缩放后的图片按 原始/发送 比例换算坐标。操作后用本工具复看即可验证结果。" +
 			"窗口最小化或使用硬件加速渲染时 PrintWindow 可能得到空白，此时请先 desktop_window action=restore/activate 或改用 method=screen。",
 		Schema: `{
@@ -21,6 +22,7 @@ func init() {
   "properties":{
     "window":{"type":"string","description":"目标窗口：hwnd（0x 十六进制或十进制）或标题子串；省略则截屏幕"},
     "method":{"type":"string","enum":["auto","screen","print"],"description":"window 截图的捕获方式：auto 默认（先 PrintWindow，失败回退屏幕）、screen 强制屏幕可见区域、print 强制 PrintWindow 离屏捕获"},
+    "annotate":{"type":"boolean","description":"用 UIA 控件树在截图上叠加编号方框并输出控件清单，默认 false"},
     "x":{"type":"integer","description":"屏幕区域左上角 X（截屏幕区域时使用，需同时给 width/height）"},
     "y":{"type":"integer","description":"屏幕区域左上角 Y"},
     "width":{"type":"integer","description":"截取宽度（像素）"},
@@ -50,7 +52,8 @@ func init() {
     "dy":{"type":"integer","description":"scroll 垂直滚轮刻度（正数向上，负数向下）"},
     "button":{"type":"string","description":"drag/down/up 使用的按键：left(默认)/right/middle"},
     "steps":{"type":"integer","description":"drag 移动步数，默认 12，范围 1-60"},
-    "delay_ms":{"type":"integer","description":"drag 每步间隔毫秒，默认 15，最大 500"}
+    "delay_ms":{"type":"integer","description":"drag 每步间隔毫秒，默认 15，最大 500"},
+    "return_screenshot":{"type":"boolean","description":"动作完成后自动附带验证截图（默认 false；有 window 时优先截该窗口）"}
   },
   "required":["action"]
 }`,
@@ -68,7 +71,8 @@ func init() {
     "x":{"type":"integer","description":"move：新的窗口左边缘 X（屏幕坐标）"},
     "y":{"type":"integer","description":"move：新的窗口上边缘 Y（屏幕坐标）"},
     "width":{"type":"integer","description":"move：新的窗口宽度"},
-    "height":{"type":"integer","description":"move：新的窗口高度"}
+    "height":{"type":"integer","description":"move：新的窗口高度"},
+    "return_screenshot":{"type":"boolean","description":"动作完成后自动附带验证截图（默认 false）"}
   },
   "required":["action"]
 }`,
@@ -110,7 +114,8 @@ func init() {
     "depth":{"type":"integer","description":"tree 最大层数，默认 4，最大 10"},
     "max_nodes":{"type":"integer","description":"tree 最多返回节点数，默认 100，最大 400"},
     "include_offscreen":{"type":"boolean","description":"tree/搜索是否包含离屏控件，默认 false"},
-    "wait_ms":{"type":"integer","description":"动作执行后等待毫秒数，默认 0，最大 5000"}
+    "wait_ms":{"type":"integer","description":"动作执行后等待毫秒数，默认 0，最大 5000"},
+    "return_screenshot":{"type":"boolean","description":"动作完成后自动附带验证截图（默认 false）"}
   }
 }`,
 		Run: runDesktopUIA,

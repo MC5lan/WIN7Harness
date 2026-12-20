@@ -7,6 +7,8 @@ import (
 	"image/color"
 	"strings"
 	"testing"
+
+	"win7harness/internal/win32"
 )
 
 func TestEncodeDesktopScreenshotResize(t *testing.T) {
@@ -37,5 +39,40 @@ func TestWriteClipboardFileListTruncates(t *testing.T) {
 	}
 	if !strings.Contains(out, "还有 1 个文件未列出") {
 		t.Fatalf("缺少截断提示：%q", out)
+	}
+}
+
+func TestAnnotateUIElements(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 100, 60))
+	for i := range img.Pix {
+		img.Pix[i] = 255
+	}
+	origin := win32.RECT{Left: 100, Top: 200}
+	nodes := []win32.UIANode{
+		{ControlType: 50000, Name: "OK", Path: "0.1", Rect: win32.RECT{Left: 110, Top: 210, Right: 150, Bottom: 230}},
+		{ControlType: 50033, Name: "Pane", Path: "0.2", Rect: win32.RECT{Left: 100, Top: 200, Right: 200, Bottom: 260}}, // 容器不标注
+		{ControlType: 50004, Name: "Input", Path: "0.3", Offscreen: true, Rect: win32.RECT{Left: 120, Top: 220, Right: 180, Bottom: 240}},
+		{ControlType: 50000, Name: "Cancel", Path: "0.4", Rect: win32.RECT{Left: 160, Top: 210, Right: 190, Bottom: 230}},
+		{ControlType: 50000, Name: "Outside", Path: "0.5", Rect: win32.RECT{Left: 500, Top: 500, Right: 520, Bottom: 520}},
+	}
+	got := annotateUIElements(img, nodes, origin, 60)
+	if len(got) != 2 || got[0].Name != "OK" || got[1].Name != "Cancel" {
+		t.Fatalf("标注筛选异常：%+v", got)
+	}
+	// 区域 (10,10)-(50,30) 被画了框/编号，像素应不再是纯白。
+	changed := false
+	for y := 10; y < 34 && !changed; y++ {
+		for x := 10; x < 56; x++ {
+			if r, g, b, _ := img.At(x, y).RGBA(); r != 0xFFFF || g != 0xFFFF || b != 0xFFFF {
+				changed = true
+				break
+			}
+		}
+	}
+	if !changed {
+		t.Fatal("标注没有修改图像像素")
+	}
+	if got := annotateUIElements(img, nodes, origin, 1); len(got) != 1 || got[0].Name != "OK" {
+		t.Fatalf("maxElements 限制异常：%+v", got)
 	}
 }

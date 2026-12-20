@@ -47,7 +47,8 @@ func (e *Engine) syncBoardFromTool(name string, args map[string]interface{}, out
 // toolReturnsImage 判断工具输出里是否可能带 [[img:...]] 图片载荷。
 func toolReturnsImage(name string) bool {
 	switch name {
-	case "read_image", "browser_observe", "desktop_screenshot", "desktop_clipboard":
+	case "read_image", "browser_observe", "desktop_screenshot", "desktop_clipboard",
+		"desktop_mouse", "desktop_window", "desktop_uia", "send_keys":
 		return true
 	}
 	return false

@@ -13,7 +13,7 @@ func TestCollectImagesFromDesktopScreenshot(t *testing.T) {
 		t.Fatalf("desktop_screenshot 图片未收集：%v", e.pendingImgs)
 	}
 	// 不返回图片的工具即使带标记也不应收集。
-	e.collectImages("desktop_mouse", out)
+	e.collectImages("run_command", out)
 	if len(e.pendingImgs) != 1 {
 		t.Fatalf("非图片工具不应收集图片：%v", e.pendingImgs)
 	}
@@ -47,6 +47,14 @@ func TestCollectImagesFromDesktopClipboard(t *testing.T) {
 	e.collectImages("desktop_clipboard", "剪贴板图片\n[[img:data:image/png;base64,CCCC]]")
 	if len(e.pendingImgs) != 1 || e.pendingImgs[0] != "data:image/png;base64,CCCC" {
 		t.Fatalf("desktop_clipboard 图片未收集：%v", e.pendingImgs)
+	}
+}
+
+func TestCollectImagesFromDesktopActionScreenshot(t *testing.T) {
+	e := New(nil, "m", t.TempDir())
+	e.collectImages("desktop_mouse", "click\n动作后验证截图\n[[img:data:image/png;base64,DDDD]]")
+	if len(e.pendingImgs) != 1 {
+		t.Fatalf("desktop_mouse 动作后截图未收集：%v", e.pendingImgs)
 	}
 }
 
