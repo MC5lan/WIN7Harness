@@ -42,6 +42,24 @@ func TestWriteClipboardFileListTruncates(t *testing.T) {
 	}
 }
 
+func TestStringListArg(t *testing.T) {
+	got := stringListArg(map[string]interface{}{"paths": []interface{}{"C:\\a.txt", " C:\\b.txt ", 42}}, "paths")
+	if len(got) != 2 || got[0] != "C:\\a.txt" || got[1] != "C:\\b.txt" {
+		t.Fatalf("数组参数解析异常：%+v", got)
+	}
+	got = stringListArg(map[string]interface{}{"paths": "C:\\a.txt\n\nC:\\b.txt\r\n"}, "paths")
+	if len(got) != 2 {
+		t.Fatalf("换行字符串解析异常：%+v", got)
+	}
+	got = stringListArg(map[string]interface{}{"paths": `["C:\\a.txt","C:\\c.txt"]`}, "paths")
+	if len(got) != 2 || got[1] != "C:\\c.txt" {
+		t.Fatalf("JSON 数组字符串解析异常：%+v", got)
+	}
+	if got := stringListArg(map[string]interface{}{}, "paths"); got != nil {
+		t.Fatalf("缺省应返回 nil：%+v", got)
+	}
+}
+
 func TestAnnotateUIElements(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 100, 60))
 	for i := range img.Pix {

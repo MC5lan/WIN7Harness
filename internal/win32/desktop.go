@@ -3,9 +3,11 @@
 package win32
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
+	"strings"
 	"syscall"
 	"unsafe"
 )
@@ -200,6 +202,103 @@ func ClearClipboard() bool {
 	defer pcall(pCloseClipboard)
 	r, _, _ := pcall(pEmptyClipboard)
 	return r != 0
+}
+
+// setClipboardBytes 清空剪贴板并写入一种自定义格式（GlobalAlloc 内存由系统接管）。
+func setClipboardBytes(format uintptr, data []byte) bool {
+	if len(data) == 0 {
+		return false
+	}
+	if r, _, _ := pcall(pOpenClipboard, 0); r == 0 {
+		return false
+	}
+	defer pcall(pCloseClipboard)
+	_, _, _ = pcall(pEmptyClipboard)
+	h, _, _ := pcall(pGlobalAlloc, GMEM_MOVEABLE, uintptr(len(data)))
+	if h == 0 {
+		return false
+	}
+	lp, _, _ := pcall(pGlobalLock, h)
+	if lp == 0 {
+		pcall(pGlobalFree, h)
+		return false
+	}
+	copy(unsafe.Slice((*byte)(unsafe.Pointer(lp)), len(data)), data)
+	pcall(pGlobalUnlock, h)
+	if r, _, _ := pcall(pSetClipboardData, format, h); r == 0 {
+		pcall(pGlobalFree, h)
+		return false
+	}
+	return true
+}
+
+// SetClipboardDIB 把图片写入剪贴板（CF_DIB，32bpp 自底向上 BI_RGB）。
+func SetClipboardDIB(img image.Image) bool {
+	if img == nil {
+		return false
+	}
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w <= 0 || h <= 0 || w > 20000 || h > 20000 || int64(w)*int64(h) > maxCapturePixels {
+		return false
+	}
+	const headerSize = 40
+	data := make([]byte, headerSize+w*h*4)
+	binary.LittleEndian.PutUint32(data[0:], headerSize)
+	binary.LittleEndian.PutUint32(data[4:], uint32(int32(w)))
+	binary.LittleEndian.PutUint32(data[8:], uint32(int32(h)))
+	binary.LittleEndian.PutUint16(data[12:], 1)
+	binary.LittleEndian.PutUint16(data[14:], 32)
+	binary.LittleEndian.PutUint32(data[16:], 0) // BI_RGB
+	binary.LittleEndian.PutUint32(data[20:], uint32(w*h*4))
+	off := headerSize
+	for y := h - 1; y >= 0; y-- { // 自底向上
+		for x := 0; x < w; x++ {
+			r, g, bl, a := img.At(b.Min.X+x, b.Min.Y+y).RGBA()
+			if a != 0 && a != 0xFFFF {
+				r = r * 0xFFFF / a
+				g = g * 0xFFFF / a
+				bl = bl * 0xFFFF / a
+			}
+			if a == 0 {
+				r, g, bl = 0, 0, 0
+			}
+			data[off] = uint8(bl >> 8)
+			data[off+1] = uint8(g >> 8)
+			data[off+2] = uint8(r >> 8)
+			data[off+3] = 0xFF
+			off += 4
+		}
+	}
+	return setClipboardBytes(CF_DIB, data)
+}
+
+// SetClipboardFiles 把文件/目录路径列表写入剪贴板（CF_HDROP，资源管理器可粘贴）。
+func SetClipboardFiles(paths []string) bool {
+	if len(paths) == 0 || len(paths) > 1000 {
+		return false
+	}
+	var units []uint16
+	for _, p := range paths {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			return false
+		}
+		u, err := syscall.UTF16FromString(p)
+		if err != nil {
+			return false
+		}
+		units = append(units, u...)
+	}
+	units = append(units, 0) // 双 NUL 结尾
+	const dropFilesSize = 20
+	data := make([]byte, dropFilesSize+len(units)*2)
+	binary.LittleEndian.PutUint32(data[0:], dropFilesSize) // pFiles 偏移
+	binary.LittleEndian.PutUint32(data[16:], 1)            // fWide = TRUE
+	for i, u := range units {
+		binary.LittleEndian.PutUint16(data[dropFilesSize+i*2:], u)
+	}
+	return setClipboardBytes(cfHDrop, data)
 }
 
 // dibBitsToRGBA 把 32bpp 自上而下 DIB 像素转成不透明 RGBA。

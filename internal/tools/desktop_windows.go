@@ -4,10 +4,12 @@ package tools
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
+	"os"
 	"strings"
 	"time"
 
@@ -959,6 +961,48 @@ func clipboardRetry(fn func() bool) bool {
 	return false
 }
 
+// stringListArg 读取字符串数组参数，兼容 JSON 数组、[]string 与换行分隔字符串。
+func stringListArg(args map[string]interface{}, key string) []string {
+	v, ok := args[key]
+	if !ok {
+		return nil
+	}
+	clean := func(list []string) []string {
+		out := make([]string, 0, len(list))
+		for _, s := range list {
+			if s = strings.TrimSpace(s); s != "" {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	switch t := v.(type) {
+	case []interface{}:
+		out := make([]string, 0, len(t))
+		for _, it := range t {
+			if s, ok := it.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return clean(out)
+	case []string:
+		return clean(t)
+	case string:
+		s := strings.TrimSpace(t)
+		if s == "" {
+			return nil
+		}
+		if strings.HasPrefix(s, "[") {
+			var arr []string
+			if json.Unmarshal([]byte(s), &arr) == nil {
+				return clean(arr)
+			}
+		}
+		return clean(strings.FieldsFunc(s, func(r rune) bool { return r == '\n' || r == '\r' }))
+	}
+	return nil
+}
+
 func writeClipboardFileList(b *strings.Builder, files []string, limit int) {
 	for i, p := range files {
 		if i >= limit {
@@ -1084,8 +1128,56 @@ func runDesktopClipboard(ctx *Context, args map[string]interface{}) (Result, err
 			return Result{}, fmt.Errorf("清空剪贴板失败（剪贴板可能被其他程序占用，请稍后重试）")
 		}
 		return Result{Output: "已清空剪贴板。", Title: "清空剪贴板"}, nil
+	case "set_image":
+		path := strings.TrimSpace(Get(args, "path"))
+		if path == "" {
+			return Result{}, fmt.Errorf("action=set_image 需要 path 参数（本地图片文件路径）")
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return Result{}, fmt.Errorf("读取图片文件失败：%v", err)
+		}
+		if len(data) > 32<<20 {
+			return Result{}, fmt.Errorf("图片文件过大（%s，上限 32MB）", core.HumanSize(int64(len(data))))
+		}
+		img, err := core.DecodeImageAuto(data)
+		if err != nil {
+			return Result{}, fmt.Errorf("解码图片失败（支持 PNG/JPEG/GIF/BMP）：%v", err)
+		}
+		if !clipboardRetry(func() bool { return win32.SetClipboardDIB(img) }) {
+			return Result{}, fmt.Errorf("写入剪贴板图片失败（剪贴板可能被其他程序占用，或图片过大）")
+		}
+		b := img.Bounds()
+		return Result{Output: fmt.Sprintf("已写入剪贴板图片：%d×%d（%s）。", b.Dx(), b.Dy(), path), Title: "写入剪贴板图片"}, nil
+	case "set_files":
+		paths := stringListArg(args, "paths")
+		if len(paths) == 0 {
+			return Result{}, fmt.Errorf("action=set_files 需要 paths 参数（文件或目录路径列表）")
+		}
+		if len(paths) > 200 {
+			return Result{}, fmt.Errorf("文件数量过多（%d 个，上限 200）", len(paths))
+		}
+		missing := make([]string, 0, 2)
+		for _, p := range paths {
+			if _, err := os.Stat(p); err != nil {
+				missing = append(missing, p)
+				if len(missing) >= 3 {
+					break
+				}
+			}
+		}
+		if len(missing) > 0 {
+			return Result{}, fmt.Errorf("以下路径不存在：%s", strings.Join(missing, "；"))
+		}
+		if !clipboardRetry(func() bool { return win32.SetClipboardFiles(paths) }) {
+			return Result{}, fmt.Errorf("写入剪贴板文件列表失败（剪贴板可能被其他程序占用）")
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "已写入剪贴板文件列表（%d 个）：\n", len(paths))
+		writeClipboardFileList(&b, paths, 20)
+		return Result{Output: strings.TrimRight(b.String(), "\n"), Title: "写入剪贴板文件列表"}, nil
 	default:
-		return Result{}, fmt.Errorf("不支持的剪贴板动作 %q（支持 get/get_image/get_files/set/clear）", action)
+		return Result{}, fmt.Errorf("不支持的剪贴板动作 %q（支持 get/get_image/get_files/set/set_image/set_files/clear）", action)
 	}
 }
 
@@ -1197,9 +1289,9 @@ func runDesktopUIAction(ctx *Context, args map[string]interface{}) (Result, erro
 		action = "tree"
 	}
 	switch action {
-	case "tree", "get", "text", "scroll_into_view", "invoke", "set_value", "toggle", "select", "expand", "collapse", "focus":
+	case "tree", "get", "text", "find_text", "scroll", "scroll_into_view", "invoke", "set_value", "toggle", "select", "expand", "collapse", "focus":
 	default:
-		return Result{}, fmt.Errorf("不支持的 UI Automation 动作 %q（支持 tree/get/text/invoke/set_value/toggle/select/expand/collapse/scroll_into_view/focus）", action)
+		return Result{}, fmt.Errorf("不支持的 UI Automation 动作 %q（支持 tree/get/text/find_text/invoke/set_value/toggle/select/expand/collapse/scroll/scroll_into_view/focus）", action)
 	}
 	ct, err := parseUIAControlTypeArg(args)
 	if err != nil {
@@ -1270,6 +1362,10 @@ func runDesktopUIAction(ctx *Context, args map[string]interface{}) (Result, erro
 		MaxNodes:         maxNodes,
 		Text:             text,
 		MaxChars:         maxChars,
+		Direction:        Get(args, "direction"),
+		Amount:           Get(args, "amount"),
+		IgnoreCase:       GetBool(args, "ignore_case", false),
+		Select:           GetBool(args, "select", false),
 	})
 	if err != nil {
 		return Result{}, err
@@ -1306,6 +1402,9 @@ func runDesktopUIAction(ctx *Context, args map[string]interface{}) (Result, erro
 		fmt.Fprintf(&b, "已执行 %s：%s\n", action, uiaTargetBrief(res.Target))
 		if res.Message != "" {
 			b.WriteString(res.Message + "\n")
+		}
+		if res.Text != "" {
+			fmt.Fprintf(&b, "匹配文本：%q\n", clipUIAField(res.Text, 200))
 		}
 		b.WriteString("（请用 desktop_uia action=tree/get 或 desktop_screenshot 验证结果）")
 		return Result{Output: b.String(), Title: "控件操作"}, nil

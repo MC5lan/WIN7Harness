@@ -28,13 +28,21 @@ var (
 	iidUIATogglePattern         = guid{Data1: 0x94CF8058, Data2: 0x9B8D, Data3: 0x4AB9, Data4: [8]byte{0x8B, 0xFD, 0x4C, 0xD0, 0xA3, 0x3C, 0x8C, 0x70}}
 	iidUIATextPattern           = guid{Data1: 0x32EBA289, Data2: 0x3583, Data3: 0x42C9, Data4: [8]byte{0x9C, 0x59, 0x3B, 0x6D, 0x9A, 0x1E, 0x9B, 0x6A}}
 	iidUIAScrollItemPattern     = guid{Data1: 0xB488300F, Data2: 0xD015, Data3: 0x4F19, Data4: [8]byte{0x9C, 0x29, 0xBB, 0x59, 0x5E, 0x36, 0x45, 0xEF}}
+	iidUIARangeValuePattern     = guid{Data1: 0x59213F4F, Data2: 0x7346, Data3: 0x49E5, Data4: [8]byte{0xB1, 0x20, 0x80, 0x55, 0x59, 0x87, 0xA1, 0x48}}
+	iidUIAScrollPattern         = guid{Data1: 0x88F4D42A, Data2: 0xE881, Data3: 0x459D, Data4: [8]byte{0xA7, 0x7C, 0x73, 0xBB, 0xBB, 0x7E, 0x02, 0xDC}}
+	iidUIASelectionPattern      = guid{Data1: 0x5ED5202E, Data2: 0xB2AC, Data3: 0x47A6, Data4: [8]byte{0xB6, 0x38, 0x4B, 0x0B, 0xF1, 0x40, 0xD7, 0x8E}}
+	iidUIAWindowPattern         = guid{Data1: 0x0FAEF453, Data2: 0x9208, Data3: 0x43EF, Data4: [8]byte{0xBB, 0xB2, 0x3B, 0x48, 0x51, 0x77, 0x86, 0x4F}}
 )
 
 // UIA 模式 / 属性 ID（Windows SDK UIAutomationClient.h）。
 const (
 	uiaInvokePatternID         = 10000
+	uiaSelectionPatternID      = 10001
 	uiaValuePatternID          = 10002
+	uiaRangeValuePatternID     = 10003
+	uiaScrollPatternID         = 10004
 	uiaExpandCollapsePatternID = 10005
+	uiaWindowPatternID         = 10009
 	uiaSelectionItemPatternID  = 10010
 	uiaTextPatternID           = 10014
 	uiaTogglePatternID         = 10015
@@ -79,7 +87,23 @@ const (
 	uiaPatternSelectionIsSel  = 6
 	uiaTextPatternGetDocRange = 7
 	uiaTextRangeGetText       = 12
+	uiaTextRangeFindText      = 8
+	uiaTextRangeSelect        = 16
+	uiaTextRangeScrollView    = 19
 	uiaScrollItemIntoView     = 3
+	uiaPatternRangeValue      = 4
+	uiaPatternRangeReadOnly   = 5
+	uiaPatternRangeMax        = 6
+	uiaPatternRangeMin        = 7
+	uiaPatternScroll          = 3
+	uiaPatternScrollHPct      = 5
+	uiaPatternScrollVPct      = 6
+	uiaPatternScrollHS        = 9
+	uiaPatternScrollVS        = 10
+	uiaPatternSelMulti        = 4
+	uiaPatternSelRequired     = 5
+	uiaPatternWindowVisual    = 10
+	uiaPatternWindowInteract  = 11
 )
 
 var (
@@ -97,18 +121,22 @@ type uiaPatternDef struct {
 var (
 	uiaPatternInvokeDef        = uiaPatternDef{uiaInvokePatternID, "invoke", iidUIAInvokePattern}
 	uiaPatternValueDef         = uiaPatternDef{uiaValuePatternID, "value", iidUIAValuePattern}
+	uiaPatternRangeValueDef    = uiaPatternDef{uiaRangeValuePatternID, "rangevalue", iidUIARangeValuePattern}
+	uiaPatternScrollDef        = uiaPatternDef{uiaScrollPatternID, "scroll", iidUIAScrollPattern}
 	uiaPatternExpandDef        = uiaPatternDef{uiaExpandCollapsePatternID, "expandcollapse", iidUIAExpandCollapsePattern}
+	uiaPatternWindowDef        = uiaPatternDef{uiaWindowPatternID, "window", iidUIAWindowPattern}
+	uiaPatternSelectionDef     = uiaPatternDef{uiaSelectionPatternID, "selection", iidUIASelectionPattern}
 	uiaPatternSelectionItemDef = uiaPatternDef{uiaSelectionItemPatternID, "selectionitem", iidUIASelectionItemPattern}
 	uiaPatternToggleDef        = uiaPatternDef{uiaTogglePatternID, "toggle", iidUIATogglePattern}
 	uiaPatternTextDef          = uiaPatternDef{uiaTextPatternID, "text", iidUIATextPattern}
 	uiaPatternScrollItemDef    = uiaPatternDef{uiaScrollItemPatternID, "scrollitem", iidUIAScrollItemPattern}
-	uiaPatternList             = []uiaPatternDef{uiaPatternInvokeDef, uiaPatternValueDef, uiaPatternExpandDef, uiaPatternSelectionItemDef, uiaPatternToggleDef, uiaPatternTextDef, uiaPatternScrollItemDef}
+	uiaPatternList             = []uiaPatternDef{uiaPatternInvokeDef, uiaPatternValueDef, uiaPatternRangeValueDef, uiaPatternScrollDef, uiaPatternExpandDef, uiaPatternWindowDef, uiaPatternSelectionDef, uiaPatternSelectionItemDef, uiaPatternToggleDef, uiaPatternTextDef, uiaPatternScrollItemDef}
 )
 
 // UIARequest 是一次 UI Automation 调用参数。
 type UIARequest struct {
 	Hwnd   uintptr
-	Action string // tree / get / text / scroll_into_view / invoke / set_value / toggle / select / expand / collapse / focus
+	Action string // tree / get / text / find_text / scroll / scroll_into_view / invoke / set_value / toggle / select / expand / collapse / focus
 	// 目标选择（get 与动作使用）：Path 优先；其次 name/automation_id/control_type；
 	// Focused=true 取当前焦点控件；都不填时用窗口根元素。
 	Path             string
@@ -120,7 +148,11 @@ type UIARequest struct {
 	Depth            int // tree：最大层数（0 只含根）
 	MaxNodes         int // tree：最多节点数
 	Text             string
-	MaxChars         int // text：最多返回字符数
+	MaxChars         int    // text：最多返回字符数
+	Direction        string // scroll：up / down / left / right
+	Amount           string // scroll：small（默认）/ large
+	IgnoreCase       bool   // find_text：是否忽略大小写
+	Select           bool   // find_text：找到后选中匹配范围
 }
 
 // UIANode 是控件的当前属性快照。
@@ -367,6 +399,64 @@ func uiaDetails(el uintptr, password bool) (patterns, states []string) {
 					states = append(states, fmt.Sprintf("expand=%d", st))
 				}
 			}
+		case "rangevalue":
+			var val, minV, maxV float64
+			var ro int32
+			okVal := false
+			if hr, _ := comCall(p, uiaPatternRangeValue, uintptr(unsafe.Pointer(&val))); int32(hr) >= 0 {
+				okVal = true
+			}
+			if hr, _ := comCall(p, uiaPatternRangeMin, uintptr(unsafe.Pointer(&minV))); int32(hr) < 0 {
+				minV = 0
+			}
+			if hr, _ := comCall(p, uiaPatternRangeMax, uintptr(unsafe.Pointer(&maxV))); int32(hr) < 0 {
+				maxV = 0
+			}
+			if hr, _ := comCall(p, uiaPatternRangeReadOnly, uintptr(unsafe.Pointer(&ro))); int32(hr) >= 0 && ro != 0 {
+				states = append(states, "readonly=1")
+			}
+			if okVal {
+				states = append(states, fmt.Sprintf("range=%.4g [%.4g..%.4g]", val, minV, maxV))
+			}
+		case "scroll":
+			var hp, vp float64
+			var hs, vs int32
+			hrH, _ := comCall(p, uiaPatternScrollHPct, uintptr(unsafe.Pointer(&hp)))
+			hrV, _ := comCall(p, uiaPatternScrollVPct, uintptr(unsafe.Pointer(&vp)))
+			hrHS, _ := comCall(p, uiaPatternScrollHS, uintptr(unsafe.Pointer(&hs)))
+			hrVS, _ := comCall(p, uiaPatternScrollVS, uintptr(unsafe.Pointer(&vs)))
+			if int32(hrH) >= 0 && int32(hrV) >= 0 {
+				states = append(states, fmt.Sprintf("scroll=%.1f%%,%.1f%%", hp, vp))
+			}
+			if int32(hrHS) >= 0 && int32(hrVS) >= 0 {
+				states = append(states, fmt.Sprintf("scrollable=h=%d,v=%d", boolInt(hs != 0), boolInt(vs != 0)))
+			}
+		case "selection":
+			var multi, req int32
+			if hr, _ := comCall(p, uiaPatternSelMulti, uintptr(unsafe.Pointer(&multi))); int32(hr) >= 0 {
+				states = append(states, fmt.Sprintf("can_select_multiple=%d", boolInt(multi != 0)))
+			}
+			if hr, _ := comCall(p, uiaPatternSelRequired, uintptr(unsafe.Pointer(&req))); int32(hr) >= 0 {
+				states = append(states, fmt.Sprintf("selection_required=%d", boolInt(req != 0)))
+			}
+		case "window":
+			var vis, inter int32
+			if hr, _ := comCall(p, uiaPatternWindowVisual, uintptr(unsafe.Pointer(&vis))); int32(hr) >= 0 {
+				names := []string{"normal", "maximized", "minimized"}
+				if int(vis) >= 0 && int(vis) < len(names) {
+					states = append(states, "window_visual="+names[vis])
+				} else {
+					states = append(states, fmt.Sprintf("window_visual=%d", vis))
+				}
+			}
+			if hr, _ := comCall(p, uiaPatternWindowInteract, uintptr(unsafe.Pointer(&inter))); int32(hr) >= 0 {
+				names := []string{"running", "closing", "ready", "blocked_by_modal", "not_responding"}
+				if int(inter) >= 0 && int(inter) < len(names) {
+					states = append(states, "window_interaction="+names[inter])
+				} else {
+					states = append(states, fmt.Sprintf("window_interaction=%d", inter))
+				}
+			}
 		}
 		comRelease(p)
 	}
@@ -575,7 +665,7 @@ func UIAExecute(req UIARequest) (UIAResult, error) {
 		action = "tree"
 	}
 	switch action {
-	case "tree", "get", "text", "scroll_into_view", "invoke", "set_value", "toggle", "select", "expand", "collapse", "focus":
+	case "tree", "get", "text", "find_text", "scroll", "scroll_into_view", "invoke", "set_value", "toggle", "select", "expand", "collapse", "focus":
 	default:
 		return res, fmt.Errorf("不支持的 UI Automation 动作：%s", req.Action)
 	}
@@ -742,6 +832,91 @@ func UIAExecute(req UIARequest) (UIAResult, error) {
 			res.TextTruncated = true
 		}
 		res.Text = text
+	case "find_text":
+		needle := req.Text
+		if needle == "" {
+			return res, errors.New("find_text 需要非空 text 参数")
+		}
+		p, err := uiaRequirePattern(target, uiaPatternTextDef)
+		if err != nil {
+			return res, err
+		}
+		defer comRelease(p)
+		var rng uintptr
+		hr, _ = comCall(p, uiaTextPatternGetDocRange, uintptr(unsafe.Pointer(&rng)))
+		if int32(hr) < 0 || rng == 0 {
+			return res, hresultErr("GetDocumentRange", hr)
+		}
+		defer comRelease(rng)
+		bstr, err := allocBSTR(needle)
+		if err != nil {
+			return res, err
+		}
+		defer pcall(pSysFreeString, bstr)
+		var ignoreCase uintptr
+		if req.IgnoreCase {
+			ignoreCase = 1
+		}
+		var found uintptr
+		// FindText(text, backward, ignoreCase, &found)
+		hr, _ = comCall(rng, uiaTextRangeFindText, bstr, 0, ignoreCase, uintptr(unsafe.Pointer(&found)))
+		if int32(hr) < 0 {
+			return res, hresultErr("FindText", hr)
+		}
+		if found == 0 {
+			res.Message = "未找到文本"
+			return res, nil
+		}
+		defer comRelease(found)
+		if req.Select {
+			hr, _ = comCall(found, uiaTextRangeSelect)
+			if int32(hr) < 0 {
+				return res, hresultErr("Select", hr)
+			}
+		}
+		_, _ = comCall(found, uiaTextRangeScrollView)
+		var mb uintptr
+		if hr, _ := comCall(found, uiaTextRangeGetText, 64, uintptr(unsafe.Pointer(&mb))); int32(hr) >= 0 && mb != 0 {
+			res.Text = bstrToString(mb)
+			pcall(pSysFreeString, mb)
+		}
+		res.Message = "find_text 已找到"
+		if req.Select {
+			res.Message += "并选中"
+		}
+	case "scroll":
+		dir := strings.ToLower(strings.TrimSpace(req.Direction))
+		var horiz, vert int32 = 2, 2   // NoAmount
+		inc, dec := int32(4), int32(1) // SmallIncrement / SmallDecrement
+		if strings.EqualFold(strings.TrimSpace(req.Amount), "large") {
+			inc, dec = 3, 0 // LargeIncrement / LargeDecrement
+		}
+		switch dir {
+		case "up":
+			vert = dec
+		case "down":
+			vert = inc
+		case "left":
+			horiz = dec
+		case "right":
+			horiz = inc
+		default:
+			return res, errors.New("scroll 需要 direction=up/down/left/right")
+		}
+		p, err := uiaRequirePattern(target, uiaPatternScrollDef)
+		if err != nil {
+			return res, err
+		}
+		defer comRelease(p)
+		hr, _ = comCall(p, uiaPatternScroll, uintptr(horiz), uintptr(vert))
+		if int32(hr) < 0 {
+			return res, hresultErr("Scroll", hr)
+		}
+		amount := "small"
+		if strings.EqualFold(strings.TrimSpace(req.Amount), "large") {
+			amount = "large"
+		}
+		res.Message = fmt.Sprintf("scroll %s（%s）已执行", dir, amount)
 	case "scroll_into_view":
 		p, err := uiaRequirePattern(target, uiaPatternScrollItemDef)
 		if err != nil {
