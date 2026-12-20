@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"win7harness/internal/core"
+	"win7harness/internal/ocr"
 	"win7harness/internal/win32"
 )
 
@@ -135,6 +136,71 @@ func TestDesktopE2EScreenshotUIAAndBatch(t *testing.T) {
 	}
 	if win32.IsWindow(win32.HWND(hwnd)) == false {
 		t.Log("测试窗口已提前关闭")
+	}
+}
+
+func TestDesktopE2EOCR(t *testing.T) {
+	desktopE2EGate(t)
+	if st := ocr.Probe(); !st.Available {
+		t.Skipf("OCR 资产未就绪：%s", st.Reason)
+	}
+	title := "W7H Desktop OCR E2E"
+	script := `Add-Type -AssemblyName System.Windows.Forms
+$f = New-Object System.Windows.Forms.Form
+$f.Text = '` + title + `'
+$f.Width = 700; $f.Height = 380
+$l1 = New-Object System.Windows.Forms.Label
+$l1.Text = 'HELLO OCR 123'
+$l1.Font = New-Object System.Drawing.Font('Arial', 28, [System.Drawing.FontStyle]::Bold)
+$l1.Left = 30; $l1.Top = 30; $l1.Width = 600; $l1.Height = 70
+$l2 = New-Object System.Windows.Forms.Label
+$l2.Text = 'Save Document'
+$l2.Font = New-Object System.Drawing.Font('Arial', 20)
+$l2.Left = 30; $l2.Top = 130; $l2.Width = 500; $l2.Height = 50
+$btn = New-Object System.Windows.Forms.Button
+$btn.Text = 'OK'
+$btn.Left = 30; $btn.Top = 210; $btn.Width = 120; $btn.Height = 40
+$f.Controls.Add($l1); $f.Controls.Add($l2); $f.Controls.Add($btn)
+[System.Windows.Forms.Application]::Run($f)`
+	cmd := exec.Command("powershell.exe", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-Command", script)
+	if err := cmd.Start(); err != nil {
+		t.Skipf("无法启动 OCR 测试窗体：%v", err)
+	}
+	closed := false
+	closeProc := func() {
+		if !closed && cmd.Process != nil {
+			closed = true
+			_ = cmd.Process.Kill()
+			_, _ = cmd.Process.Wait()
+		}
+	}
+	t.Cleanup(closeProc)
+	var hwnd uintptr
+	deadline := time.Now().Add(8 * time.Second)
+	for time.Now().Before(deadline) {
+		if h, err := resolveGuiWindow(title); err == nil && h != 0 {
+			hwnd = h
+			break
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	if hwnd == 0 {
+		closeProc()
+		t.Skip("当前会话没有可用的交互桌面（OCR 测试窗体未出现）")
+	}
+	time.Sleep(500 * time.Millisecond)
+	res, err := runDesktopScreenshot(nil, map[string]interface{}{
+		"window": title, "annotate": true, "ocr": true, "max_side": float64(900),
+	})
+	if err != nil {
+		t.Fatalf("OCR screenshot: %v", err)
+	}
+	if !strings.Contains(res.Output, "可交互控件标注") || !strings.Contains(res.Output, "OCR 文本标注") || !strings.Contains(res.Output, "[[img:data:image/") {
+		t.Fatalf("标注+OCR 截图输出缺少 UIA/OCR 清单或图片：\n%s", res.Output)
+	}
+	low := strings.ToLower(res.Output)
+	if !strings.Contains(low, "hello") && !strings.Contains(low, "save") {
+		t.Fatalf("OCR 未识别出测试文本：\n%s", res.Output)
 	}
 }
 

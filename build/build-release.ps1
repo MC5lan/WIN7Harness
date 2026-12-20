@@ -167,6 +167,19 @@ if ($WebView2) {
     if ($LASTEXITCODE -ne 0) { throw "WebView2 runtime staging failed" }
 }
 
+# 可选桌面 OCR 资产（PP-OCRv3 + ONNX Runtime + Win7 兼容层）：
+# 存在 third_party\ocr\ai 时一并 stage 到 dist\ai，应用会从 exe 同级 ai/ 自动发现。
+$ocrAssetDir = Join-Path $root "third_party\ocr\ai"
+if (Test-Path (Join-Path $ocrAssetDir "ocr\keys.txt") -PathType Leaf) {
+    Write-Host "      staging optional desktop OCR assets (PP-OCRv3)"
+    $ocrDist = Join-Path $Dist "ai"
+    if (Test-Path $ocrDist) { Remove-Item -Recurse -Force $ocrDist }
+    New-Item -ItemType Directory -Force -Path $ocrDist | Out-Null
+    Copy-Item (Join-Path $ocrAssetDir "*") $ocrDist -Recurse -Force
+} else {
+    Write-Host "      optional desktop OCR assets not found (third_party\ocr\ai), skip"
+}
+
 $readmeSrc = Join-Path $root "docs\使用说明.txt"
 if (Test-Path $readmeSrc) {
     $text = [IO.File]::ReadAllText($readmeSrc, [Text.Encoding]::UTF8)

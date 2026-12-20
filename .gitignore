@@ -20,6 +20,9 @@ release/*.zip
 /evalrun
 docs/*.png
 
+# 可选桌面 OCR 资产（由 scripts/fetch_ocr_assets.ps1 从 restoria 的 ai/ 目录复制）
+/third_party/ocr/
+
 # 运行时数据（绝不提交）
 sessions/
 snapshots/

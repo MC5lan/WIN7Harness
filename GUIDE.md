@@ -541,13 +541,15 @@ rounds: 8
 
 模型可操作本机原生界面（安装器、对话框、记事本、桌面软件），按「看屏幕 → 操作 → 验证」闭环执行：
 
-- `desktop_screenshot`：截取主屏、虚拟屏幕（`all_monitors=true`）、屏幕区域（`x/y/width/height`）或指定窗口（`window`），默认压到最长边 1568 像素（`max_side` 可调，最大 2560；超过 1.5 MB 自动转 JPEG）后以多模态图片交给模型。结果附带截取区域的屏幕坐标、原始/发送尺寸与坐标换算比例、光标位置和前台窗口；`wait_ms` 可先等界面稳定再截。被其它窗口遮挡时截到的是屏幕上可见内容（先用 `desktop_window activate` 置前）；最小化窗口不能截。
-- `desktop_uia`：通过系统 UI Automation（Win7 自带 `uiautomationcore.dll`）读取控件树并按控件操作。`action=tree` 列控件树（默认深度 4、最多 100 节点，跳过离屏节点；`depth`/`max_nodes`/`include_offscreen` 可调）；`action=get` 查看单个控件属性、值和可用模式；动作支持 `invoke`（按钮/链接/菜单项）、`set_value`（输入框，配 `text`）、`toggle`（勾选框）、`select`（列表项/标签页/单选项）、`expand`/`collapse`（树/菜单/下拉）与 `focus`。定位可用 `path`（来自 tree 输出，如 `0.1.2` 或 `root`）、`name`/`automation_id`/`control_type` 精确匹配，或 `focused=true` 取当前焦点控件。优先用 UIA，控件不支持时再退回鼠标/键盘。
-- `desktop_mouse`：`action` 支持 `move`/`click`/`right_click`/`middle_click`/`double_click`/`drag`/`down`/`up`/`scroll`。不传 `window` 时 `x/y` 是屏幕绝对坐标（与截图返回一致）；传 `window` 时先把窗口置前，`x/y` 相对窗口外框左上角（省略坐标的点击/滚轮落在窗口中心）。`drag` 需 `x,y,to_x,to_y`；`scroll` 的 `dy/dx` 为滚轮刻度（正数向上/向右）。
+- `desktop_screenshot`：截取主屏、虚拟屏幕（`all_monitors=true`）、屏幕区域（`x/y/width/height`）或指定窗口（`window`），默认压到最长边 1568 像素（`max_side` 可调，最大 2560；超过 1.5 MB 自动转 JPEG）后以多模态图片交给模型。窗口目标默认走 `PrintWindow` 离屏捕获（被遮挡也能截，`method=auto/screen/print` 可切换与回退），最小化或硬件加速渲染可能空白；`annotate=true` 叠加 UIA 可交互控件编号方框并返回类型/名称/path/屏幕坐标清单；`ocr=true` 调用可选本地 PP-OCRv3（`scripts/fetch_ocr_assets.ps1` 准备 `third_party/ocr/ai`，或设置 `WIN7H_OCR_DIR`）识别非 UIA 文字并与 UIA 标注按 IoU 去重。结果附带截取区域屏幕坐标、尺寸与坐标换算比例、光标和前台窗口；`wait_ms` 可先等界面稳定再截。
+- `desktop_uia`：通过系统 UI Automation（Win7 自带 `uiautomationcore.dll`）读取控件树并按控件操作。`action=tree` 列控件树（默认深度 4、最多 100 节点，跳过离屏节点；`depth`/`max_nodes`/`include_offscreen` 可调）；`action=get` 查看属性、值和可用模式/状态（含 rangevalue/scroll/selection/window）；`action=text` 读取 TextPattern 正文（无 TextPattern 时回退 ValuePattern，`max_chars` 最大 5 万），`find_text` 查找并选中/滚入视野；动作支持 `invoke`、`set_value`、`toggle`、`select`、`expand`/`collapse`、`scroll`（`direction` + `amount=small/large`）、`scroll_into_view`、`set_window_state`（`normal/maximized/minimized`）、`close_window`、`focus`。定位可用 `path`（来自 tree 输出，如 `0.1.2` 或 `root`）、`name`/`automation_id`/`control_type` 精确匹配，或 `focused=true` 取当前焦点控件。优先用 UIA，控件不支持时再退回鼠标/键盘。
+- `desktop_mouse`：`action` 支持 `move`/`click`/`right_click`/`middle_click`/`double_click`/`drag`/`down`/`up`/`scroll`。不传 `window` 时 `x/y` 是屏幕绝对坐标（与截图返回一致）；传 `window` 时先把窗口置前并校验前台成功，`x/y` 相对窗口外框左上角（省略坐标的点击/滚轮落在窗口中心）。`drag` 需 `x,y,to_x,to_y`；`scroll` 的 `dy/dx` 为滚轮刻度（正数向上/向右）。
 - `desktop_window`：`activate`（置前并恢复最小化）/`minimize`/`maximize`/`restore`/`close`（发送 `WM_CLOSE` 礼貌关闭，可能弹保存确认）/`move`（按 `x/y/width/height` 移动或调整大小，省略项保持原值）。`window` 为 hwnd 或标题子串，省略则用当前前台窗口。
-- `desktop_clipboard`：`action=get` 读取剪贴板文本；`action=set` 写入 `text`（覆盖剪贴板文本，需要授权；只支持文本，不保留图片/文件列表）。`window_list` 与 `send_keys` 继续用于窗口枚举与键盘输入。
-- 每次操作后模型会用 `desktop_screenshot` 或 `desktop_uia` 复看验证。屏幕画面、控件树与剪贴板文字来自其它程序，会作为不可信外部资料注入（`desktop_uia`/`desktop_clipboard` 标记 `external`），也会发送给模型服务，涉及密码等敏感内容时不要截图或读取剪贴板。
-- 边界：只能操作当前用户的交互桌面，UAC 提权窗口在安全桌面无法驱动；截图基于 GDI 屏幕可见内容（硬件叠加层/受保护内容可能空白）；UIA 只覆盖常用属性与模式，不解析复杂文档正文或虚拟化列表全部项；Win7 真机复验见发布门禁。
+- `desktop_clipboard`：`get` 读取文本并概览图片/文件；`get_image` 读取剪贴板图片交给模型；`get_files` 列出复制的文件路径；`set` 写文本、`set_image` 写本地图片文件（PNG/JPEG/GIF/BMP）、`set_files` 写文件/目录路径列表（资源管理器可粘贴）、`clear` 清空；写操作需要授权并覆盖现有剪贴板。
+- `desktop_batch`：一次调用按序执行最多 20 步 `desktop_mouse`/`desktop_window`/`desktop_uia`/`send_keys`（可设 `stop_on_error`、`delay_ms`，汇总成功/失败；任一子动作需要审批则整体审批）。
+- 鼠标/窗口/UIA/按键/批量动作可传 `return_screenshot=true` 在动作后自动附带验证截图；`window_list` 与 `send_keys` 继续用于窗口枚举与键盘输入。
+- 每次操作后模型会用 `desktop_screenshot` 或 `desktop_uia` 复看验证。屏幕画面、控件树、OCR 文字与剪贴板内容来自其它程序，会作为不可信外部资料处理（`desktop_uia`/`desktop_clipboard`/`desktop_batch` 标记 `external`），也会发送给模型服务，涉及密码等敏感内容时不要截图或读取剪贴板。
+- 边界：只能操作当前用户的交互桌面，UAC 提权窗口在安全桌面无法驱动；屏幕截图基于 GDI 可见内容，PrintWindow 对最小化/硬件加速应用可能空白；UIA 只覆盖常用模式，不枚举虚拟化列表全部项；OCR 只做水平文本行检测（最多 60 行），小字/低对比/旋转文字可能漏识别，资产不随源码提交；Win7 真机复验清单见 `docs/win7-validation.md`。
 
 ---
 
