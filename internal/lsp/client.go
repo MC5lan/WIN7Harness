@@ -432,18 +432,29 @@ func renderHover(v interface{}) string {
 // 客户端会被缓存复用；这里只在缓存淘汰/应用退出时调用。
 // 先直接杀进程树，避免 gopls 退出后它拉起的 go list 变成孤儿占住临时目录。
 func (c *Client) Close() {
+	if c == nil {
+		return
+	}
 	// 先杀树再关 stdin：反过来 gopls 会先退出，它拉起的 go list 会变成孤儿。
-	killTreePlatform(c.cmd)
+	if c.cmd != nil {
+		killTreePlatform(c.cmd)
+	}
 	c.job.terminate()
 	defer c.job.close()
-	_ = c.in.Close()
-	select {
-	case <-c.done:
-	case <-time.After(2 * time.Second):
-		<-c.done
+	if c.in != nil {
+		_ = c.in.Close()
+	}
+	if c.done != nil {
+		select {
+		case <-c.done:
+		case <-time.After(2 * time.Second):
+			<-c.done
+		}
 	}
 	// Wait 释放进程句柄/管道；不调用它，Windows 上临时目录会被语言服务器占住。
-	_ = c.cmd.Wait()
+	if c.cmd != nil {
+		_ = c.cmd.Wait()
+	}
 }
 
 func languageID(path string) string {

@@ -4940,13 +4940,16 @@ async function sendMsg(overrideMode){
   const names=attachments.map(a=>a.name).join('、');
   const contextText=await resolveMentionContext();
   const payload=contextText?contextText+'\n\n'+text:text;
-  addMsg('你',(contextText?'（含 '+mentions.length+' 项上下文）\n\n':'')+(text||'（附件）')+(names?'\n\n附件：'+names:''));
+  const userBubble=addMsg('你',(contextText?'（含 '+mentions.length+' 项上下文）\n\n':'')+(text||'（附件）')+(names?'\n\n附件：'+names:''));
   resetAssistant();activeTurnId='';setBusy(true);setStatus('正在发送…');
   try{
     const sr=await window.sendWithAttachments(payload,JSON.stringify(refs));
     if(sr&&sr.turn_id)activeTurnId=sr.turn_id;
     input.value='';autoGrowInput();clearAttachments();clearMentions();closeAssist();
   }catch(e){
+    // 发送请求在进入引擎前失败：撤回乐观插入的用户气泡，避免看起来已经发送成功。
+    try{if(userBubble&&userBubble.root&&userBubble.root.parentNode)userBubble.root.remove()}catch(_){}
+    if(chat&&!chat.children.length)setEmpty(true);
     addMsg('WIN7 Harness','发送失败：'+e,'error');
     setBusy(false);setStatus('发送失败');
   }
@@ -5249,6 +5252,8 @@ function paletteCommands(){
     {label:'工作区',hint:'文件 / Git',group:'工作台',run:()=>openSettingsTab('workspace')},
     {label:'资料库',hint:'导入 / 搜索 / @ 引用文档',group:'工作台',run:()=>openSheet('knowledge')},
     {label:'深度研究',hint:'搜索 / 核对 / 生成报告',group:'工作台',run:()=>openResearchModal()},
+    {label:'会话归档与比较',hint:'恢复 / 导出 / 删除已归档会话',group:'工作台',run:()=>openSettingsTab('sessions')},
+    {label:'跨会话记忆',hint:'用户级 / 项目级记忆管理',group:'工作台',run:()=>openSettingsTab('memory')},
     {label:'用量与成本',hint:'token / 工具耗时',group:'工作台',run:()=>openToolSheet('usage')},
     {label:'远程指挥台',hint:'手机配对',group:'工作台',run:()=>openSettingsTab('remote')},
     {label:'浏览器自动化',hint:'内网抓取 / 登录态 / 白名单',group:'工作台',run:()=>openSettingsTab('browser')},

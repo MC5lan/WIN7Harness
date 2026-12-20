@@ -20,7 +20,10 @@ param(
     [string]$InnoDir = "",
     [switch]$Test,
     [switch]$SkipInstaller,
-    [switch]$WebView2
+    [switch]$WebView2,
+    [switch]$WebView2Slim,
+    [ValidateSet("conservative", "full")]
+    [string]$WebView2SlimProfile = "conservative"
 )
 
 $ErrorActionPreference = "Stop"
@@ -148,9 +151,19 @@ if (Test-Path $assetDir) {
 
 [IO.File]::WriteAllText((Join-Path $Dist "version.txt"), "$Version`r`n", [Text.Encoding]::ASCII)
 
+if ($WebView2Slim) { $WebView2 = $true }
 if ($WebView2) {
-    Write-Host "      staging WebView2 Fixed 109 runtime"
-    & (Join-Path $root "scripts\stage_webview2.ps1") -Dist $Dist
+    if ($WebView2Slim) {
+        Write-Host "      staging WebView2 Fixed 109 runtime (slim=$WebView2SlimProfile)"
+    } else {
+        Write-Host "      staging WebView2 Fixed 109 runtime"
+    }
+    $stageArgs = @{ Dist = $Dist }
+    if ($WebView2Slim) {
+        $stageArgs.Slim = $true
+        $stageArgs.SlimProfile = $WebView2SlimProfile
+    }
+    & (Join-Path $root "scripts\stage_webview2.ps1") @stageArgs
     if ($LASTEXITCODE -ne 0) { throw "WebView2 runtime staging failed" }
 }
 

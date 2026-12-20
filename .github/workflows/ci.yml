@@ -91,9 +91,9 @@ jobs:
         env:
           GOOS: windows
         run: go vet -unsafeptr=false ./...
-      - name: 配置字段消费审计（报告，不阻断）
-        # 找出“有写无读”的死开关；DEAD 列表需要人工复核后再决定接线或删除。
-        run: go run ./cmd/configaudit
+      - name: 配置字段消费审计（严格）
+        # 找出“有写无读”的死开关；DEAD 列表必须为 0 才能通过（确需保留的字段在 skipFields 里说明原因）。
+        run: go run ./cmd/configaudit -strict
       - name: 浏览器核心依赖方向（ADR-003）
         # core 包必须只依赖标准库，否则 fake 驱动单测与 Sidecar 替换都会失效。
         # AC-2 原本只有手工命令，这里变成门禁。

@@ -165,7 +165,14 @@ x86 包对应 `x86/`。宿主通过 `BrowserExecutableFolder` 显式指向该目
 Evergreen 搜索；这样不会误用用户机器上的新版 WebView2。
 运行时由 `scripts/fetch_webview2.ps1` 下载，`scripts/stage_webview2.ps1`
 把对应架构复制到 `dist/WebView2/`。Release workflow 会先 fetch 再用
-`build-release.ps1 -WebView2` 构建，安装器和 ZIP 都会带运行时。只构建 exe 只能用于 CLI/自检，不能作为可发布的 GUI。
+`build-release.ps1 -WebView2 -WebView2Slim` 构建，安装器和 ZIP 都会带运行时。只构建 exe 只能用于 CLI/自检，不能作为可发布的 GUI。
+
+`-Slim` 默认使用 `conservative` 档：只保留 `en-US`/`zh-CN` 语言包，移除
+`WidevineCdm`、`mspdf.dll`、`PdfPreview`。`-SlimProfile full` 会继续移除
+Edge 遥测/AI/服务 DLL、NaCl、100%/200% 资源包等（Win11 探针已验证可启动渲染），
+但必须先通过 Win7 SP1 真机回归（字体、原生下拉、右键菜单、输入法、剪贴板、滚动、弹窗）
+才允许在发布 workflow 中切换。`EBWebView`、`libsmartscreenn.dll`、`ffmpeg.dll`、
+`msedge_elf.dll`、`v8_context_snapshot.bin` 删除后无法启动，脚本会校验保留。
 
 `third_party/go-webview2` 是上游 MIT 项目的小型 fork，增加了
 `BrowserExecutableFolder` 选项。上游通过环境变量覆盖固定运行时在当前加载器上

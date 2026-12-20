@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 	"win7harness/internal/policy"
 
 	"win7harness/internal/codeidx"
@@ -1054,15 +1055,43 @@ func CompactSummary(msgs []llm.Message) string {
 }
 
 // clipLog 把工具参数压成一行，限制日志体积。
+// 流式扫描到第 n 个字符后即停止，不再为 240 字日志深拷贝最多 1MB 的原始参数。
 func clipLog(s string, n int) string {
-	s = strings.ReplaceAll(s, "\r", " ")
-	s = strings.ReplaceAll(s, "\n", " ")
-	s = strings.TrimSpace(s)
-	r := []rune(s)
-	if len(r) > n {
-		return string(r[:n]) + "…"
+	if n < 0 {
+		n = 0
 	}
-	return s
+	out := make([]rune, 0, n)
+	started, truncated := false, false
+	for _, r := range s {
+		if r == '\r' || r == '\n' {
+			r = ' '
+		}
+		if !started {
+			if unicode.IsSpace(r) {
+				continue
+			}
+			started = true
+		}
+		if len(out) < n {
+			out = append(out, r)
+			continue
+		}
+		if unicode.IsSpace(r) {
+			continue // 尾部空白会被 TrimSpace 去掉，不算被截断
+		}
+		truncated = true
+		break
+	}
+	if !started {
+		return ""
+	}
+	if truncated {
+		return string(out) + "…"
+	}
+	for len(out) > 0 && unicode.IsSpace(out[len(out)-1]) {
+		out = out[:len(out)-1]
+	}
+	return string(out)
 }
 
 func firstLine(s string, n int) string {

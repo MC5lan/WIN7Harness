@@ -36,6 +36,11 @@ The installer or portable zip should copy the architecture matching the
 running executable next to `WIN7Harness.exe` under `WebView2/109.0.1518.78/`
 and pass that directory as `BrowserExecutableFolder`.
 
+Release packaging uses `scripts/stage_webview2.ps1 -Slim` (default
+`conservative`: keep only `en-US`/`zh-CN` locale packs, drop Widevine/PDF;
+`-SlimProfile full` additionally drops telemetry/AI/service DLLs, NaCl and
+software-GL bits after Win7 SP1 validation).
+
 ## Sources and licenses
 
 - Runtime source: NuGet packages `WebView2.Runtime.X64` and

@@ -51,7 +51,7 @@ jobs:
         run: |
           powershell -ExecutionPolicy Bypass -File scripts\fetch_webview2.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          powershell -ExecutionPolicy Bypass -File build\build-release.ps1 -Test -WebView2
+          powershell -ExecutionPolicy Bypass -File build\build-release.ps1 -Test -WebView2 -WebView2Slim -WebView2SlimProfile conservative
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: 构建 Gitee 引导下载器
         shell: pwsh

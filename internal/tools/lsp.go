@@ -35,6 +35,23 @@ func lspPoolKey(root, cmd string, args []string) string {
 	return root + "\x00" + cmd + "\x00" + strings.Join(args, "\x00")
 }
 
+// closeLSPEntry 等待在途请求结束后再关闭 client，避免淘汰/退出时与请求并发打架。
+func closeLSPEntry(e *lspEntry) {
+	if e == nil || e.client == nil {
+		return
+	}
+	e.busy.Lock()
+	defer e.busy.Unlock()
+	e.client.Close()
+}
+
+func closeLSPEntryAsync(e *lspEntry) {
+	if e == nil || e.client == nil {
+		return
+	}
+	core.SafeGo("tools/lsp.go:close", func() { closeLSPEntry(e) })
+}
+
 // getLSPClient 按 root + 命令复用语言服务器；同一 root 的请求串行执行。
 func getLSPClient(ctx context.Context, cmd string, args []string, root, sandboxMode string) (string, *lspEntry, error) {
 	key := lspPoolKey(root, cmd, args)
@@ -45,7 +62,7 @@ func getLSPClient(ctx context.Context, cmd string, args []string, root, sandboxM
 	for k, e := range lspPool {
 		if now.Sub(e.last) > lspIdleTimeout {
 			delete(lspPool, k)
-			go e.client.Close()
+			closeLSPEntryAsync(e)
 		}
 	}
 	if e, ok := lspPool[key]; ok {
@@ -62,7 +79,7 @@ func getLSPClient(ctx context.Context, cmd string, args []string, root, sandboxM
 		}
 		if oldest != nil {
 			delete(lspPool, oldestKey)
-			go oldest.client.Close()
+			closeLSPEntryAsync(oldest)
 		}
 	}
 	client, err := lsp.Start(ctx, cmd, args, root, sandboxMode)
@@ -80,7 +97,7 @@ func dropLSPClient(key string, e *lspEntry) {
 		delete(lspPool, key)
 	}
 	lspPoolMu.Unlock()
-	go e.client.Close()
+	closeLSPEntryAsync(e)
 }
 
 func touchLSPClient(e *lspEntry) {
@@ -90,13 +107,14 @@ func touchLSPClient(e *lspEntry) {
 }
 
 // ShutdownLSP 关闭所有缓存的语言服务器；应用退出时调用。
+// 同步等待每条目的在途请求结束后再关闭，并清空池。
 func ShutdownLSP() {
 	lspPoolMu.Lock()
 	entries := lspPool
 	lspPool = map[string]*lspEntry{}
 	lspPoolMu.Unlock()
 	for _, e := range entries {
-		e.client.Close()
+		closeLSPEntry(e)
 	}
 }
 
