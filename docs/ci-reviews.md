@@ -206,4 +206,37 @@
   - `git diff --check`：退出码 0。
   - `actionlint`：本机未安装，未执行；以 PyYAML 解析与结构断言替代。
 - 未验证：未在 GitHub Actions 实际运行，无法确认远端 required checks / branch protection 以及 Linux runner 上 0 skip；`internal/tools` 的沙箱低完整性用例未在非沙箱宿主复跑确认。
-- 待处理：由用户提交/推送到默认分支后实际运行 GitHub Actions，确认 `test (ubuntu-22.04)` 的 `-race` 档与 `vet` 新门禁绿灯；SPEC-051..057 仍为 draft，后续由用户决定拆票启动与阶段收口；本记录不自动调用 `implement-spec`。
+- 待处理：由用户提交/推送到默认分支后实际运行 GitHub Actions，确认 `test (ubuntu-2022)` 的 `-race` 档与 `vet` 新门禁绿灯；SPEC-051..057 仍为 draft，后续由用户决定拆票启动与阶段收口；本记录不自动调用 `implement-spec`。
+
+## CI-20261220-01 · 2026-12-20 · M4 当前切片（SPEC-051/052）· 阶段收口
+
+- 记录 ID：CI-20261220-01
+- 结论：已更新
+- 触发依据：两份索引当前均无 `ready` / `in-progress` 票据（与 `CI-20261218-01` 同口径）：`docs/specs/browser-core-index.md` 中 SPEC-051 done（PR #2 合并，2026-12-19）、SPEC-052 done（本 worktree 未提交），SPEC-053..057 均 draft、SPEC-039 blocked；`docs/specs/index.md` 仅 SPEC-031 draft。M4 当前可执行切片（051+052）结束，下批未开工。
+- 范围：M4 当前切片 `SPEC-051`、`SPEC-052`（各留 `CI 影响：待评估`）；复核 `CI-20261218-01`/`CI-20261217-02` 既有覆盖映射。
+- 复核基线：
+  - git HEAD：`a73366d`（工作区 dirty：SPEC-052 实现的 8 新增/11 修改文件 + 本次 `ci.yml`/`docs/ci-reviews.md`，未提交）
+  - `ci.yml` 修改前 LF blob SHA256：`6d7702bfb92afcb510d14a05cd84cf52bc1d4ca7fac02625dfc457912fc29048`（与 `CI-20261218-01` 的"修改后"哈希一致，即上次记录以来 workflow 未被再改，既有映射成立）；修改后 git blob：`1c2fab0e5f4f70f3446ff813efaeccf94f21282b`、工作区字节 SHA256：`349022c9e69341f92a4f54802b3b1a0a7e789c1afcee6e71ef838c0c4c370601`
+  - `docs/specs/SPEC-051-network-har.md` SHA256：`eb5cbe99348bb08fb038399c90365b3bb901236a49dcb18b4d2afbf0e7436192`（已入库）
+  - `docs/specs/SPEC-052-fetch-route-mock.md` SHA256：`a249aef5038fdbc061f3992ac16cfd2393ec928d1ba7e97f5797c70bd867c2b0`（工作区版本，含实现记录）
+- 已核对票据与覆盖映射：
+  - SPEC-051｜CI 影响：待评估｜结论：①core/page HAR 单测与 `-race`：**已覆盖**（Linux `-race` 白名单已含 `./internal/browser/core/... ./internal/browser/page`（ci.yml `test (ubuntu-22.04)`，与 `CI-20261218-01` 记录一致）；Windows 全量档 `go test ./... -count=1 -timeout 15m` 自动运行新单测）；②`TestM4HARSmoke`：**本次调整后纳入**——`e2e-browser` 的 `-run` 正则追加 `|TestM4HARSmoke|TestM4RouteSmoke`、`$required` 清单追加 `'TestM4HARSmoke'`（零 skip 门禁 + 关键用例必须 pass 双层保证，M3 各票同口径）
+  - SPEC-052｜CI 影响：待评估｜结论：①`TestM4RouteSmoke`：**本次调整后纳入**（同上两处，追加 `'TestM4RouteSmoke'`）；②page 包 `-race` 白名单：**已覆盖**（同 SPEC-051 ①）；③`TestM4RouteFixturePair`：不依赖浏览器，Windows 全量档自动覆盖，不纳入 `e2e-browser`；④`cmd/browsersite` 与 `testdata` 改动：Windows 全量档自动覆盖
+  - CI-20261218-01 / CI-20261217-02 既有映射｜结论：**沿用并复核成立**（依据：`ci.yml` 修改前 blob SHA256 与上次记录一致；6 个 job `name`、触发器、权限、超时、`$skipped`/`$missing` 门禁结构均未变）
+  - SPEC-053..057｜结论：暂不纳入（draft 未开工；完整 M4 E2E 套件与 `/secure` 脱敏扫描归 SPEC-056，工具面归 SPEC-055）
+- 阻断处理：无
+- 变更文件：`.github/workflows/ci.yml`、`docs/ci-reviews.md`
+- 决策：
+  - SPEC-051：调整（最小增量：`e2e-browser` 单个 step 内 `-run` 与 `$required` 两处列表各追加 `TestM4HARSmoke`；不新增 job、不改既有 job `name`/触发器/权限/超时）
+  - SPEC-052：调整（同上追加 `TestM4RouteSmoke`）；`TestM4RouteFixturePair` 不纳入
+  - page 包 `-race` 白名单：已覆盖，无变更
+  - 暂不纳入：SPEC-053..057 未开工项
+- 验证：
+  - `git diff --check`：退出码 0；diff 仅含两处计划内列表追加（-run 行 + `$required` 数组尾两项）
+  - 测试名真实存在：`internal/browser/m4_har_e2e_windows_test.go:20` `func TestM4HARSmoke`、`internal/browser/m4_route_e2e_windows_test.go:171` `func TestM4RouteSmoke`，均在 `go test ./internal/browser/...` 命令覆盖范围
+  - YAML 解析与结构断言（PyYAML）：通过，`jobs=6`（build/e2e-browser/meta/selftest/test/vet 未变）、`e2e-browser` 的 E2E step `-run` 含 `TestM4HARSmoke|TestM4RouteSmoke`、`$required` 含两项、job `name` 仍为 `e2e (chromium109, windows)`
+  - `actionlint`：本机未安装，未执行；以 PyYAML 解析与结构断言替代
+- 未验证：
+  - 未在 GitHub Actions 实际运行；**两个 M4 冒烟的真机正路径首次执行将发生在 CI 上**（本机无 Chromium 109 运行时，两票实现记录均已注明本地 SKIP）。已知真机风险：CDP 对 `**` 形态 urlPattern 的服务端解析、OOPIF 补发时序（SPEC-052 实现记录设计注记）；若首跑红，按专项修复处理，回滚点为删除两行追加
+  - 远端 required checks / branch protection 状态未读取
+- 待处理：用户提交/推送后由 GitHub Actions 实跑确认；SPEC-053..057 后续开工与下次阶段收口；本记录不自动调用 `implement-spec`。

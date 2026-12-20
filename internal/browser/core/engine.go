@@ -54,12 +54,14 @@ const (
 	CapabilityScreenshot
 	// CapabilityHAR：Network 事件采集与 HAR 1.2 生成导出（M4，SPEC-051）。
 	CapabilityHAR
+	// CapabilityRoute：Fetch 路由、Mock 与请求改写（M4，SPEC-052）。
+	CapabilityRoute
 	// CapabilitiesM2 是 M2 可选能力对应的引擎能力集。
 	CapabilitiesM2 = CapabilityContextIsolation | CapabilityOOPIF | CapabilityClosedShadow
 	// CapabilitiesM3 是 M3 已声明可选能力集。
 	CapabilitiesM3 = CapabilityFileUpload | CapabilityPDF | CapabilityScreenshot
-	// CapabilitiesM4 是 M4 已声明可选能力集（当前仅 HAR；后续票按需追加）。
-	CapabilitiesM4 = CapabilityHAR
+	// CapabilitiesM4 是 M4 已声明可选能力集（HAR 与 Fetch 路由；后续票按需追加）。
+	CapabilitiesM4 = CapabilityHAR | CapabilityRoute
 )
 
 // Has 报告当前位集是否包含 want 中的全部能力。

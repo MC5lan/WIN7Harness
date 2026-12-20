@@ -31,6 +31,20 @@
     window.__childClosedClicks = (window.__childClosedClicks || 0) + 1;
   });
   window.__childClosedClicks = 0;
+
+  // SPEC-052 真机冒烟：子页加载时请求自身 origin 的 /api/echo，并把结果
+  // postMessage 给父页（跨域读不到父页变量）；任何失败都静默，
+  // 不影响既有 fixture 断言（无该端点的测试服务器上只是 404）。
+  window.__childEchoTries = (window.__childEchoTries || 0) + 1;
+  fetch('/api/echo', { method: 'POST', headers: { 'X-Child': '1' }, body: 'child' })
+    .then(function (r) {
+      return r.text().then(function (b) {
+        try {
+          window.parent.postMessage({ type: 'w7h-child-echo', status: r.status, mock: r.headers.get('X-Mock'), body: b }, '*');
+        } catch (err) { /* 父页不可写时忽略 */ }
+      });
+    })
+    .catch(function () { /* 静默：端点缺失或被路由拦截的失败不影响既有 fixture */ });
 })();
 </script>
 </body>

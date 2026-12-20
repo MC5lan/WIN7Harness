@@ -1,0 +1,693 @@
+package page
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+	"unicode/utf8"
+
+	"win7harness/internal/browser/core"
+	"win7harness/internal/browser/redact"
+)
+
+const (
+	// routeEnableTimeout 是注册/清除时对单个 session 发 Fetch.enable/disable 的超时。
+	routeEnableTimeout = 3 * time.Second
+	// routeQueueCapacity 是 requestPaused 有界队列的默认容量（SPEC-044 慢消费者隔离量级）。
+	routeQueueCapacity = 1024
+)
+
+// routeQueueCap 是有界队列容量（包级变量便于测试调小）。
+var routeQueueCap = routeQueueCapacity
+
+var _ core.Router = (*Context)(nil)
+
+// routeEntry 是注册表中的一条规则：Normalize 后的规则连同编译好的客户端 matcher。
+//
+// 服务端 Fetch.enable patterns 做第一层过滤；服务端漏掉的请求由客户端
+// matcher 兜底匹配（命中与未命中都按 requestPaused 分支处理）。
+type routeEntry struct {
+	rule core.RouteRule
+	// match 是编译好的客户端 URL matcher（** 跨 /、* 段内）。
+	match func(string) bool
+	// downgraded 标记该规则已被动态只读降级为 block；恢复交互不重置（SPEC-052 AC-4）。
+	downgraded bool
+}
+
+// routePausedEvent 是一条待处理的 Fetch.requestPaused 事件。
+type routePausedEvent struct {
+	conn Conn // 暂停发生的 session 连接
+	id   string
+	url  string
+	// method/resourceType 为空时不过滤。
+	method  string
+	resType string
+	// responseStage 表示 Response 阶段暂停（带 responseStatusCode）；本票默认放行。
+	responseStage bool
+}
+
+// routeRegistry 是 Context 级路由注册表（按注册序存储，首条命中生效）。
+type routeRegistry struct {
+	mu      sync.Mutex
+	entries []routeEntry
+
+	// 有界队列与消费循环（首个规则注册时启动，ClearRoutes/Close 排空退出）。
+	queue  chan routePausedEvent
+	stopCh chan struct{}
+	doneCh chan struct{}
+
+	// failOpened：队列满时逐出最旧事件同步放行的计数（事件不可丢弃，fail-open）。
+	// callFailed：requestPaused 处理中 CDP 调用失败的计数。
+	// downgraded：被动态只读降级为 block 的规则数。
+	failOpened int64
+	callFailed int64
+	downgraded int64
+}
+
+// RouteStats 是路由拦截的运行统计（供冒烟与工具面读取）。
+type RouteStats struct {
+	// Rules 是当前注册规则数。
+	Rules int `json:"rules"`
+	// FailOpened 是队列满时同步放行（fail-open）的事件数。
+	FailOpened int64 `json:"fail_opened"`
+	// CallFailed 是拦截执行中 CDP 调用失败的次数。
+	CallFailed int64 `json:"call_failed"`
+	// Downgraded 是被动态只读降级为 block 的规则数（每条规则最多计一次）。
+	Downgraded int64 `json:"downgraded"`
+}
+
+// RouteStats 返回路由统计快照。
+func (c *Context) RouteStats() RouteStats {
+	c.routes.mu.Lock()
+	rules := len(c.routes.entries)
+	c.routes.mu.Unlock()
+	return RouteStats{
+		Rules:      rules,
+		FailOpened: atomic.LoadInt64(&c.routes.failOpened),
+		CallFailed: atomic.LoadInt64(&c.routes.callFailed),
+		Downgraded: atomic.LoadInt64(&c.routes.downgraded),
+	}
+}
+
+// routeCount 返回当前规则数。
+func (c *Context) routeCount() int {
+	c.routes.mu.Lock()
+	defer c.routes.mu.Unlock()
+	return len(c.routes.entries)
+}
+
+// liveRoutePages 返回本 Context 仍存活页面（跳过已关闭页）。
+func (c *Context) liveRoutePages() []*Page {
+	c.mu.Lock()
+	c.pruneClosedLocked()
+	out := make([]*Page, 0, len(c.pages))
+	for _, cp := range c.pages {
+		if p, ok := cp.(*Page); ok {
+			out = append(out, p)
+		}
+	}
+	c.mu.Unlock()
+	return out
+}
+
+// pageSessionConns 枚举单个页面的 root session 与全部 OOPIF 子 session 连接。
+func pageSessionConns(p *Page) []Conn {
+	if p == nil {
+		return nil
+	}
+	var conns []Conn
+	if p.frames != nil {
+		p.frames.mu.Lock()
+		if p.frames.root != nil && p.frames.root.conn != nil {
+			conns = append(conns, p.frames.root.conn)
+		}
+		for _, s := range p.frames.sessions {
+			if s != nil && s.conn != nil {
+				conns = append(conns, s.conn)
+			}
+		}
+		p.frames.mu.Unlock()
+	} else if p.conn != nil {
+		conns = append(conns, p.conn)
+	}
+	return conns
+}
+
+// fetchEnableParams 以当前注册表快照构造 Fetch.enable 参数：
+// urlPattern 沿用规则 glob 原样（CDP 只认 * 跨任意字符，语义比本项目 glob 宽松，
+// 精确过滤由客户端 matcher 兜底）；handleAuthRequests 归 SPEC-053。
+func (c *Context) fetchEnableParams() map[string]interface{} {
+	c.routes.mu.Lock()
+	patterns := make([]map[string]interface{}, 0, len(c.routes.entries))
+	for _, e := range c.routes.entries {
+		patterns = append(patterns, map[string]interface{}{"urlPattern": e.rule.Pattern})
+	}
+	c.routes.mu.Unlock()
+	return map[string]interface{}{
+		"patterns":           patterns,
+		"handleAuthRequests": false,
+	}
+}
+
+// fetchEnableAllSessions 对全部 page 的 root + OOPIF session 逐 conn 发 Fetch.enable。
+//
+// 单个 conn 失败只记 route_failed 脱敏日志并继续，不中断其余扇出。
+func (c *Context) fetchEnableAllSessions(ctx context.Context) {
+	params := c.fetchEnableParams()
+	for _, p := range c.liveRoutePages() {
+		c.fetchEnableConns(ctx, pageSessionConns(p), params)
+	}
+}
+
+// fetchEnableConns 向一组连接发送同一份 Fetch.enable 参数。
+func (c *Context) fetchEnableConns(ctx context.Context, conns []Conn, params map[string]interface{}) {
+	for _, conn := range conns {
+		if conn == nil {
+			continue
+		}
+		callCtx, cancel := context.WithTimeout(ctx, routeEnableTimeout)
+		err := conn.Call(callCtx, "Fetch.enable", params, nil)
+		cancel()
+		if err != nil {
+			logf("browser: 路由 Fetch.enable 失败（route_failed，已忽略）: %s", redact.Text(err.Error()))
+		}
+	}
+}
+
+// fetchEnableConn 给单个新 session（新建 page 的 root 或新挂载 OOPIF）补发 Fetch 拦截。
+func (c *Context) fetchEnableConn(ctx context.Context, conn Conn) {
+	if c == nil || conn == nil || c.routeCount() == 0 {
+		return
+	}
+	c.fetchEnableConns(ctx, []Conn{conn}, c.fetchEnableParams())
+}
+
+// routeRuleMutates 判断规则是否会改写请求或应答（只读模式下 deny 的判据）。
+func routeRuleMutates(rule core.RouteRule) bool {
+	if rule.Action == core.RouteActionFulfill {
+		return true
+	}
+	return rule.Action == core.RouteActionContinue && rewriteActive(rule.Rewrite)
+}
+
+// rewriteActive 判断改写参数是否有实际内容（全零值视作纯放行）。
+func rewriteActive(r *core.RewriteOptions) bool {
+	if r == nil {
+		return false
+	}
+	return r.URL != "" || r.Method != "" || len(r.Headers) > 0 || r.PostData != ""
+}
+
+// AddRoute 注册一条路由规则（core.Router，SPEC-052 阶段 2）。
+//
+// 顺序：注册前 Normalize（非法返回 route_pattern_invalid）→ 只读 deny
+// （fulfill/改写返回 read_only，不写表、无浏览器副作用）→ 上限检查
+// （超限返回 route_failed）→ 入表 → 全 session 扇出 Fetch.enable。
+// 每次成功注册都会重发 Fetch.enable 刷新服务端 patterns 列表
+// （CDP Fetch.enable 的 patterns 是整组覆盖语义）。
+func (c *Context) AddRoute(ctx context.Context, rule core.RouteRule) error {
+	if c == nil {
+		return core.NewRouteFailed("add_route", "上下文未初始化", nil)
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	c.touch()
+	c.mu.Lock()
+	if c.closed {
+		err := c.closedErrorLocked("add_route")
+		c.mu.Unlock()
+		return err
+	}
+	c.mu.Unlock()
+
+	// 能力门禁 fail closed（仿 HAR 先例）：未声明 CapabilityRoute 直接拒绝。
+	if err := c.engine.requireCapability("add_route", "Fetch 路由与 Mock", core.CapabilityRoute); err != nil {
+		return err
+	}
+
+	norm, err := rule.Normalize()
+	if err != nil {
+		return err // route_pattern_invalid，注册前 fail fast
+	}
+	matcher, err := compileRoutePattern(norm.Pattern)
+	if err != nil {
+		return core.NewRoutePatternInvalid("add_route", err.Error())
+	}
+	// 只读判定沿用 updateGuardLocked 口径：非 interactive 一律视为只读。
+	if c.engine.localFilesReadOnly() && routeRuleMutates(norm) {
+		logf("browser.audit route op=add_route result=denied reason=read_only pattern=%s action=%s",
+			redact.Text(norm.Pattern), norm.Action)
+		return core.NewReadOnly("add_route", "注册路由规则（"+string(norm.Action)+"）")
+	}
+
+	c.routes.mu.Lock()
+	if len(c.routes.entries) >= core.DefaultMaxRoutes {
+		c.routes.mu.Unlock()
+		return core.NewRouteFailed("add_route",
+			fmt.Sprintf("路由规则数已达上限 %d", core.DefaultMaxRoutes), nil)
+	}
+	c.routes.entries = append(c.routes.entries, routeEntry{rule: norm, match: matcher})
+	c.startRouteConsumerLocked()
+	c.routes.mu.Unlock()
+
+	c.fetchEnableAllSessions(ctx)
+	return nil
+}
+
+// ClearRoutes 清空全部路由规则，并对全部 session 发 Fetch.disable（core.Router）。
+//
+// 空注册表时幂等无副作用；关闭的 Context 返回 detached。
+func (c *Context) ClearRoutes(ctx context.Context) error {
+	if c == nil {
+		return core.NewRouteFailed("clear_routes", "上下文未初始化", nil)
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	c.touch()
+	c.mu.Lock()
+	if c.closed {
+		err := c.closedErrorLocked("clear_routes")
+		c.mu.Unlock()
+		return err
+	}
+	c.mu.Unlock()
+
+	// 能力门禁 fail closed：与 AddRoute 同口径。
+	if err := c.engine.requireCapability("clear_routes", "Fetch 路由与 Mock", core.CapabilityRoute); err != nil {
+		return err
+	}
+
+	c.routes.mu.Lock()
+	had := len(c.routes.entries) > 0
+	c.routes.entries = nil
+	c.routes.mu.Unlock()
+	if !had {
+		return nil
+	}
+	// 先排空消费循环（未决事件 fail-open 放行），再禁用各 session 的 Fetch 域。
+	c.stopRouteConsumer()
+	for _, p := range c.liveRoutePages() {
+		for _, conn := range pageSessionConns(p) {
+			if conn == nil {
+				continue
+			}
+			callCtx, cancel := context.WithTimeout(ctx, routeEnableTimeout)
+			err := conn.Call(callCtx, "Fetch.disable", nil, nil)
+			cancel()
+			if err != nil {
+				logf("browser: 路由 Fetch.disable 失败（route_failed，已忽略）: %s", redact.Text(err.Error()))
+			}
+		}
+	}
+	return nil
+}
+
+// Routes 返回当前规则的注册序副本；外部修改不影响内部状态（core.Router）。
+func (c *Context) Routes() []core.RouteRule {
+	if c == nil {
+		return nil
+	}
+	c.routes.mu.Lock()
+	defer c.routes.mu.Unlock()
+	out := make([]core.RouteRule, 0, len(c.routes.entries))
+	for _, e := range c.routes.entries {
+		out = append(out, e.rule)
+	}
+	return out
+}
+
+// setOwnerContext 把页面归属到 Context（Fetch 拦截按 Context 扇出）。
+func (p *Page) setOwnerContext(c *Context) {
+	p.mu.Lock()
+	p.ownerCtx = c
+	p.mu.Unlock()
+}
+
+// ownerContext 返回页面所属 Context；非 Context owned 页面为 nil。
+func (p *Page) ownerContext() *Context {
+	if p == nil {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.ownerCtx
+}
+
+// ---- requestPaused 事件分发（SPEC-052 阶段 3）----
+
+// routeObservePaused 解析 Fetch.requestPaused 事件并投递进所属 Context 的有界队列。
+//
+// reader goroutine 内调用，绝不阻塞：队列满时逐出最旧事件同步 fail-open 放行。
+func (p *Page) routeObservePaused(s *frameSession, raw json.RawMessage) {
+	if p == nil {
+		return
+	}
+	var ev struct {
+		RequestID string `json:"requestId"`
+		Request   struct {
+			URL    string `json:"url"`
+			Method string `json:"method"`
+		} `json:"request"`
+		ResourceType       string `json:"resourceType"`
+		ResponseStatusCode int    `json:"responseStatusCode"`
+	}
+	if json.Unmarshal(raw, &ev) != nil || ev.RequestID == "" {
+		return
+	}
+	conn := p.conn
+	if s != nil && s.conn != nil {
+		conn = s.conn
+	}
+	if conn == nil {
+		return
+	}
+	paused := routePausedEvent{
+		conn: conn, id: ev.RequestID,
+		url: ev.Request.URL, method: ev.Request.Method, resType: ev.ResourceType,
+		responseStage: ev.ResponseStatusCode != 0,
+	}
+	c := p.ownerContext()
+	if c == nil {
+		// 无归属 Context（防御）：直接放行，不挂死请求。
+		routePassConn(conn, paused.id)
+		return
+	}
+	c.routeEnqueue(paused)
+}
+
+// routePassConn 在无 Context 归属时对单个连接放行请求。
+func routePassConn(conn Conn, requestID string) {
+	if conn == nil || requestID == "" {
+		return
+	}
+	callCtx, cancel := context.WithTimeout(context.Background(), routeEnableTimeout)
+	err := conn.Call(callCtx, "Fetch.continueRequest", map[string]interface{}{"requestId": requestID}, nil)
+	cancel()
+	if err != nil {
+		logf("browser: 路由放行失败（route_failed，已忽略）: %s", redact.Text(err.Error()))
+	}
+}
+
+// startRouteConsumerLocked 启动消费 goroutine（调用方持有 routes.mu）。
+func (c *Context) startRouteConsumerLocked() {
+	if c.routes.queue != nil {
+		return
+	}
+	c.routes.queue = make(chan routePausedEvent, routeQueueCap)
+	c.routes.stopCh = make(chan struct{})
+	c.routes.doneCh = make(chan struct{})
+	go c.routeConsumeLoop(c.routes.queue, c.routes.stopCh, c.routes.doneCh)
+}
+
+// stopRouteConsumer 排空队列并等待消费 goroutine 退出；未启动时幂等。
+//
+// 未决事件由消费侧 fail-open 放行，不留挂死请求。
+func (c *Context) stopRouteConsumer() {
+	c.routes.mu.Lock()
+	if c.routes.queue == nil {
+		c.routes.mu.Unlock()
+		return
+	}
+	queue, stop, done := c.routes.queue, c.routes.stopCh, c.routes.doneCh
+	c.routes.queue = nil
+	c.routes.stopCh = nil
+	c.routes.doneCh = nil
+	close(stop)
+	c.routes.mu.Unlock()
+	<-done
+	_ = queue
+}
+
+// routeEnqueue 把 requestPaused 事件投递进有界队列。
+//
+// 事件不可丢弃：队列满时逐出最旧未处理事件同步 fail-open 放行并计数告警。
+func (c *Context) routeEnqueue(ev routePausedEvent) {
+	c.routes.mu.Lock()
+	queue, stop := c.routes.queue, c.routes.stopCh
+	c.routes.mu.Unlock()
+	if queue == nil || stop == nil {
+		c.routePass(ev)
+		return
+	}
+	for {
+		select {
+		case queue <- ev:
+			return
+		default:
+		}
+		// 队列满：同步放行最旧事件，再重试投递。
+		select {
+		case <-stop:
+			c.routePass(ev)
+			return
+		case oldest := <-queue:
+			atomic.AddInt64(&c.routes.failOpened, 1)
+			c.routePass(oldest)
+		default:
+			// 消费者刚好清空队列：回到投递重试。
+		}
+	}
+}
+
+// routeConsumeLoop 是每个 Context 一个的事件消费 goroutine。
+func (c *Context) routeConsumeLoop(queue <-chan routePausedEvent, stop chan struct{}, done chan struct{}) {
+	defer close(done)
+	for {
+		select {
+		case ev := <-queue:
+			c.routeHandlePaused(ev)
+		case <-stop:
+			// 排空剩余事件：fail-open 放行，不留挂死请求。
+			for {
+				select {
+				case ev := <-queue:
+					c.routePass(ev)
+					continue
+				default:
+				}
+				return
+			}
+		}
+	}
+}
+
+// routePass 空参放行单个暂停请求（未命中/allow/防御路径共用）。
+func (c *Context) routePass(ev routePausedEvent) {
+	if ev.conn == nil || ev.id == "" {
+		return
+	}
+	callCtx, cancel := context.WithTimeout(context.Background(), routeEnableTimeout)
+	err := ev.conn.Call(callCtx, "Fetch.continueRequest", map[string]interface{}{"requestId": ev.id}, nil)
+	cancel()
+	if err != nil {
+		atomic.AddInt64(&c.routes.callFailed, 1)
+		logf("browser: %s", redact.Text(core.NewRouteFailed("route", "放行请求失败", err).Error()))
+	}
+}
+
+// routeBlock 以 BlockedByClient 中断单个暂停请求。
+func (c *Context) routeBlock(ev routePausedEvent) {
+	if ev.conn == nil || ev.id == "" {
+		return
+	}
+	callCtx, cancel := context.WithTimeout(context.Background(), routeEnableTimeout)
+	err := ev.conn.Call(callCtx, "Fetch.failRequest", map[string]interface{}{
+		"requestId":   ev.id,
+		"errorReason": "BlockedByClient",
+	}, nil)
+	cancel()
+	if err != nil {
+		atomic.AddInt64(&c.routes.callFailed, 1)
+		logf("browser: %s", redact.Text(core.NewRouteFailed("route", "中断请求失败", err).Error()))
+	}
+}
+
+// routeHandlePaused 按注册序匹配并执行命中的 action。
+func (c *Context) routeHandlePaused(ev routePausedEvent) {
+	if ev.conn == nil || ev.id == "" {
+		return
+	}
+	// Response 阶段暂停本票默认放行（只处理请求阶段）。
+	if ev.responseStage {
+		c.routePass(ev)
+		return
+	}
+	c.routes.mu.Lock()
+	snapshot := append([]routeEntry(nil), c.routes.entries...)
+	stop := c.routes.stopCh
+	c.routes.mu.Unlock()
+	if len(snapshot) == 0 {
+		// 防御：注册表已空（如 Clear 后残留事件）→ 放行。
+		c.routePass(ev)
+		return
+	}
+	matched := -1
+	for i := range snapshot {
+		e := snapshot[i]
+		if e.match == nil || !e.match(ev.url) {
+			continue
+		}
+		if e.rule.Method != "" && !strings.EqualFold(e.rule.Method, ev.method) {
+			continue
+		}
+		if e.rule.ResourceType != "" && !strings.EqualFold(e.rule.ResourceType, ev.resType) {
+			continue
+		}
+		matched = i
+		break
+	}
+	if matched < 0 {
+		c.routePass(ev)
+		return
+	}
+	rule := snapshot[matched].rule
+	switch rule.Action {
+	case core.RouteActionAllow:
+		c.routePass(ev)
+	case core.RouteActionBlock:
+		c.routeBlock(ev)
+	case core.RouteActionFulfill:
+		if snapshot[matched].downgraded {
+			// 已降级的规则维持 block（恢复交互不自动还原）。
+			c.routeBlock(ev)
+			return
+		}
+		if c.engine.localFilesReadOnly() {
+			c.routeDowngrade(matched, rule, ev)
+			return
+		}
+		c.routeFulfill(ev, rule.Fulfill, stop)
+	case core.RouteActionContinue:
+		if !rewriteActive(rule.Rewrite) {
+			c.routePass(ev)
+			return
+		}
+		if snapshot[matched].downgraded {
+			c.routeBlock(ev)
+			return
+		}
+		if c.engine.localFilesReadOnly() {
+			c.routeDowngrade(matched, rule, ev)
+			return
+		}
+		c.routeContinueRewrite(ev, rule.Rewrite)
+	default:
+		c.routePass(ev)
+	}
+}
+
+// routeDowngrade 把 fulfill/改写规则降级为 block 执行，并按规则写一次性审计。
+//
+// 降级标记持久（恢复交互不重置、不自动还原）；Clear 后重新注册的规则是全新条目。
+func (c *Context) routeDowngrade(idx int, rule core.RouteRule, ev routePausedEvent) {
+	c.routes.mu.Lock()
+	fresh := false
+	if idx < len(c.routes.entries) && !c.routes.entries[idx].downgraded {
+		c.routes.entries[idx].downgraded = true
+		fresh = true
+	}
+	c.routes.mu.Unlock()
+	if fresh {
+		atomic.AddInt64(&c.routes.downgraded, 1)
+		logf("browser.audit route op=fetch_paused result=downgraded reason=read_only pattern=%s action=%s",
+			redact.Text(rule.Pattern), rule.Action)
+	}
+	c.routeBlock(ev)
+}
+
+// routeFulfill 在 Delay 到期后以自定义应答 fulfill 请求。
+func (c *Context) routeFulfill(ev routePausedEvent, opt *core.FulfillOptions, stop chan struct{}) {
+	if opt == nil {
+		c.routePass(ev)
+		return
+	}
+	if opt.Delay > 0 {
+		timer := time.NewTimer(opt.Delay)
+		select {
+		case <-timer.C:
+		case <-stop:
+			timer.Stop()
+			// 关停时提前退出并放行未决事件。
+			c.routePass(ev)
+			return
+		}
+	}
+	contentType := opt.ContentType
+	if contentType == "" {
+		contentType = inferRouteContentType(opt.Body)
+	}
+	headers := make([]map[string]interface{}, 0, len(opt.Headers)+1)
+	seenType := false
+	for _, h := range opt.Headers {
+		if strings.EqualFold(h.Name, "Content-Type") {
+			seenType = true
+		}
+		headers = append(headers, map[string]interface{}{"name": h.Name, "value": h.Value})
+	}
+	if !seenType {
+		headers = append(headers, map[string]interface{}{"name": "Content-Type", "value": contentType})
+	}
+	callCtx, cancel := context.WithTimeout(context.Background(), routeEnableTimeout)
+	err := ev.conn.Call(callCtx, "Fetch.fulfillRequest", map[string]interface{}{
+		"requestId":    ev.id,
+		"responseCode": opt.ResponseCode,
+		"headers":      headers,
+		"body":         base64.StdEncoding.EncodeToString(opt.Body),
+	}, nil)
+	cancel()
+	if err != nil {
+		atomic.AddInt64(&c.routes.callFailed, 1)
+		logf("browser: %s", redact.Text(core.NewRouteFailed("route", "Mock 应答失败", err).Error()))
+	}
+}
+
+// routeContinueRewrite 改写请求后放行；缺省字段不传（表示不改）。
+func (c *Context) routeContinueRewrite(ev routePausedEvent, r *core.RewriteOptions) {
+	if r == nil {
+		c.routePass(ev)
+		return
+	}
+	params := map[string]interface{}{"requestId": ev.id}
+	if r.URL != "" {
+		params["url"] = r.URL
+	}
+	if r.Method != "" {
+		params["method"] = r.Method
+	}
+	if len(r.Headers) > 0 {
+		headers := make([]map[string]interface{}, 0, len(r.Headers))
+		for _, h := range r.Headers {
+			headers = append(headers, map[string]interface{}{"name": h.Name, "value": h.Value})
+		}
+		params["headers"] = headers
+	}
+	if r.PostData != "" {
+		params["postData"] = r.PostData
+	}
+	callCtx, cancel := context.WithTimeout(context.Background(), routeEnableTimeout)
+	err := ev.conn.Call(callCtx, "Fetch.continueRequest", params, nil)
+	cancel()
+	if err != nil {
+		atomic.AddInt64(&c.routes.callFailed, 1)
+		logf("browser: %s", redact.Text(core.NewRouteFailed("route", "改写请求失败", err).Error()))
+	}
+}
+
+// inferRouteContentType 按 body 推断媒体类型：
+// 合法 UTF-8 文本先试 JSON，否则 text/plain；非 UTF-8 一律 octet-stream。
+func inferRouteContentType(body []byte) string {
+	if !utf8.Valid(body) {
+		return "application/octet-stream"
+	}
+	if json.Valid(body) {
+		return "application/json"
+	}
+	return "text/plain; charset=utf-8"
+}
