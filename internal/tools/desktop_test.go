@@ -17,6 +17,7 @@ func TestDesktopToolsRegisteredAndMetadata(t *testing.T) {
 		{"desktop_window", false, "system", nil},
 		{"desktop_clipboard", false, "external", nil},
 		{"desktop_uia", false, "external", nil},
+		{"desktop_batch", false, "external", nil},
 	}
 	for _, tc := range cases {
 		tool, ok := Find(tc.name)
@@ -77,6 +78,17 @@ func TestDesktopToolsApprovalByAction(t *testing.T) {
 		{"desktop_uia", map[string]interface{}{"action": "scroll_into_view"}, true},
 		{"desktop_uia", map[string]interface{}{"action": "scroll", "direction": "down"}, true},
 		{"desktop_uia", map[string]interface{}{"action": "find_text", "text": "x"}, true},
+		{"desktop_batch", map[string]interface{}{"actions": []interface{}{
+			map[string]interface{}{"tool": "desktop_uia", "args": map[string]interface{}{"action": "tree"}},
+		}}, false},
+		{"desktop_batch", map[string]interface{}{"actions": []interface{}{
+			map[string]interface{}{"tool": "desktop_uia", "args": map[string]interface{}{"action": "text"}},
+			map[string]interface{}{"tool": "desktop_window", "args": map[string]interface{}{"action": "activate"}},
+		}}, true},
+		{"desktop_batch", map[string]interface{}{"actions": []interface{}{
+			map[string]interface{}{"tool": "desktop_clipboard", "args": map[string]interface{}{"action": "get"}},
+		}}, true},
+		{"desktop_batch", map[string]interface{}{"actions": "[]"}, true},
 		{"desktop_uia", map[string]interface{}{"action": "set_value", "text": "x"}, true},
 		{"desktop_uia", map[string]interface{}{"action": "focus"}, true},
 		{"browser_act", map[string]interface{}{"action": "click"}, true},

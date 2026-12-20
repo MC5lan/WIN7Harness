@@ -42,6 +42,8 @@ func permTarget(name string, args map[string]interface{}, workDir string) string
 		return act
 	case "desktop_mouse", "desktop_clipboard", "desktop_uia":
 		return strings.TrimSpace(tools.Get(args, "action"))
+	case "desktop_batch":
+		return "batch"
 	case "desktop_window":
 		act := strings.TrimSpace(tools.Get(args, "action"))
 		if w := strings.TrimSpace(tools.Get(args, "window")); w != "" {
@@ -178,6 +180,26 @@ func permDetail(name string, args map[string]interface{}) string {
 		if strings.EqualFold(strings.TrimSpace(tools.Get(args, "action")), "set_value") {
 			if txt := tools.Get(args, "text"); txt != "" {
 				b.WriteString("\n写入内容（前 200 字）：\n" + clipRunes(txt, 200))
+			}
+		}
+	case "desktop_batch":
+		b.WriteString("批量桌面动作")
+		if arr, ok := args["actions"].([]interface{}); ok {
+			for i, it := range arr {
+				if i >= 12 {
+					fmt.Fprintf(&b, "\n…（共 %d 步）", len(arr))
+					break
+				}
+				m, ok := it.(map[string]interface{})
+				if !ok {
+					continue
+				}
+				subTool := tools.Get(m, "tool")
+				act := ""
+				if subArgs, ok := m["args"].(map[string]interface{}); ok {
+					act = tools.Get(subArgs, "action")
+				}
+				fmt.Fprintf(&b, "\n%d. %s %s", i+1, subTool, act)
 			}
 		}
 	default:

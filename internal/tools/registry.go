@@ -137,6 +137,7 @@ var defaultToolMeta = map[string]Tool{
 	"desktop_window":       {Category: "desktop", Effects: EffectExec, Trust: "system"},
 	"desktop_clipboard":    {Category: "desktop", Effects: EffectRead, Trust: "external"},
 	"desktop_uia":          {Category: "desktop", Effects: EffectRead | EffectExec, Trust: "external"},
+	"desktop_batch":        {Category: "desktop", Effects: EffectExec, Trust: "external"},
 	"diagnostics":          {Category: "analysis", Effects: EffectRead | EffectExec, Trust: "project"},
 	"lsp":                  {Category: "analysis", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project"},
 	"code_search":          {Category: "analysis", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project", Core: true},
@@ -459,7 +460,47 @@ func NeedsApproval(name string, args map[string]interface{}) bool {
 		a := strings.ToLower(strings.TrimSpace(Get(args, "action")))
 		return a != "" && a != "tree" && a != "get" && a != "text"
 	}
+	if name == "desktop_batch" {
+		return desktopBatchNeedsApproval(args)
+	}
 	return HasEffect(name, EffectWrite|EffectExec)
+}
+
+// desktopBatchNeedsApproval 汇总批量桌面动作的审批需求：任一步需要审批（或参数无法解析）即要求审批。
+func desktopBatchNeedsApproval(args map[string]interface{}) bool {
+	raw, ok := args["actions"]
+	if !ok || raw == nil {
+		return true
+	}
+	var steps []struct {
+		Tool string                 `json:"tool"`
+		Args map[string]interface{} `json:"args"`
+	}
+	switch v := raw.(type) {
+	case string:
+		if json.Unmarshal([]byte(v), &steps) != nil {
+			return true
+		}
+	default:
+		data, err := json.Marshal(raw)
+		if err != nil || json.Unmarshal(data, &steps) != nil {
+			return true
+		}
+	}
+	if len(steps) == 0 || len(steps) > 20 {
+		return true
+	}
+	for _, st := range steps {
+		switch st.Tool {
+		case "desktop_mouse", "desktop_window", "desktop_uia", "send_keys":
+		default:
+			return true
+		}
+		if NeedsApproval(st.Tool, st.Args) {
+			return true
+		}
+	}
+	return false
 }
 
 // IsReadOnly 判断工具是否为只读（不会改变工作区状态）。

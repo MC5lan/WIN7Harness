@@ -23,3 +23,7 @@ func runDesktopClipboard(ctx *Context, args map[string]interface{}) (Result, err
 func runDesktopUIA(ctx *Context, args map[string]interface{}) (Result, error) {
 	return Result{}, fmt.Errorf("desktop_uia 仅支持 Windows")
 }
+
+func runDesktopBatch(ctx *Context, args map[string]interface{}) (Result, error) {
+	return Result{}, fmt.Errorf("desktop_batch 仅支持 Windows")
+}

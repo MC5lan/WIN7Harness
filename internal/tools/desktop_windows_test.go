@@ -60,6 +60,37 @@ func TestStringListArg(t *testing.T) {
 	}
 }
 
+func TestParseDesktopBatchSteps(t *testing.T) {
+	raw := []interface{}{
+		map[string]interface{}{"tool": "desktop_uia", "args": map[string]interface{}{"action": "tree", "return_screenshot": true}},
+		map[string]interface{}{"tool": "send_keys", "args": map[string]interface{}{"text": "hi"}},
+	}
+	steps, err := parseDesktopBatchSteps(raw)
+	if err != nil || len(steps) != 2 || steps[0].Tool != "desktop_uia" || steps[1].Tool != "send_keys" {
+		t.Fatalf("解析异常：%+v err=%v", steps, err)
+	}
+	if _, ok := steps[0].Args["return_screenshot"]; ok {
+		t.Fatal("子动作 return_screenshot 应被移除")
+	}
+	fromJSON, err := parseDesktopBatchSteps(`[{"tool":"desktop_mouse","args":{"action":"click"}}]`)
+	if err != nil || len(fromJSON) != 1 || fromJSON[0].Tool != "desktop_mouse" {
+		t.Fatalf("JSON 字符串解析异常：%+v err=%v", fromJSON, err)
+	}
+	if _, err := parseDesktopBatchSteps(nil); err == nil {
+		t.Fatal("空 actions 应报错")
+	}
+	if _, err := parseDesktopBatchSteps([]interface{}{map[string]interface{}{"tool": "desktop_clipboard"}}); err == nil {
+		t.Fatal("不允许的批量工具应报错")
+	}
+	many := make([]interface{}, 21)
+	for i := range many {
+		many[i] = map[string]interface{}{"tool": "send_keys", "args": map[string]interface{}{}}
+	}
+	if _, err := parseDesktopBatchSteps(many); err == nil {
+		t.Fatal("超过 20 步应报错")
+	}
+}
+
 func TestAnnotateUIElements(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 100, 60))
 	for i := range img.Pix {

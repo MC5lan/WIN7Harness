@@ -1289,9 +1289,9 @@ func runDesktopUIAction(ctx *Context, args map[string]interface{}) (Result, erro
 		action = "tree"
 	}
 	switch action {
-	case "tree", "get", "text", "find_text", "scroll", "scroll_into_view", "invoke", "set_value", "toggle", "select", "expand", "collapse", "focus":
+	case "tree", "get", "text", "find_text", "scroll", "scroll_into_view", "invoke", "set_value", "toggle", "select", "expand", "collapse", "set_window_state", "close_window", "focus":
 	default:
-		return Result{}, fmt.Errorf("不支持的 UI Automation 动作 %q（支持 tree/get/text/find_text/invoke/set_value/toggle/select/expand/collapse/scroll/scroll_into_view/focus）", action)
+		return Result{}, fmt.Errorf("不支持的 UI Automation 动作 %q（支持 tree/get/text/find_text/invoke/set_value/toggle/select/expand/collapse/scroll/scroll_into_view/set_window_state/close_window/focus）", action)
 	}
 	ct, err := parseUIAControlTypeArg(args)
 	if err != nil {
@@ -1366,6 +1366,7 @@ func runDesktopUIAction(ctx *Context, args map[string]interface{}) (Result, erro
 		Amount:           Get(args, "amount"),
 		IgnoreCase:       GetBool(args, "ignore_case", false),
 		Select:           GetBool(args, "select", false),
+		State:            Get(args, "state"),
 	})
 	if err != nil {
 		return Result{}, err
@@ -1409,4 +1410,123 @@ func runDesktopUIAction(ctx *Context, args map[string]interface{}) (Result, erro
 		b.WriteString("（请用 desktop_uia action=tree/get 或 desktop_screenshot 验证结果）")
 		return Result{Output: b.String(), Title: "控件操作"}, nil
 	}
+}
+
+// ---- 批量桌面动作 ----
+
+type desktopBatchStep struct {
+	Tool string                 `json:"tool"`
+	Args map[string]interface{} `json:"args"`
+}
+
+var desktopBatchAllowed = map[string]bool{
+	"desktop_mouse":  true,
+	"desktop_window": true,
+	"desktop_uia":    true,
+	"send_keys":      true,
+}
+
+func parseDesktopBatchSteps(raw interface{}) ([]desktopBatchStep, error) {
+	if raw == nil {
+		return nil, fmt.Errorf("actions 不能为空")
+	}
+	var steps []desktopBatchStep
+	switch v := raw.(type) {
+	case string:
+		s := strings.TrimSpace(v)
+		if s == "" {
+			return nil, fmt.Errorf("actions 不能为空")
+		}
+		if err := json.Unmarshal([]byte(s), &steps); err != nil {
+			return nil, fmt.Errorf("actions JSON 无效：%v", err)
+		}
+	default:
+		data, err := json.Marshal(raw)
+		if err != nil {
+			return nil, fmt.Errorf("actions 参数无效：%v", err)
+		}
+		if err := json.Unmarshal(data, &steps); err != nil {
+			return nil, fmt.Errorf("actions 参数无效：%v", err)
+		}
+	}
+	if len(steps) == 0 {
+		return nil, fmt.Errorf("actions 至少需要 1 步")
+	}
+	if len(steps) > 20 {
+		return nil, fmt.Errorf("actions 最多 20 步（当前 %d 步）", len(steps))
+	}
+	for i := range steps {
+		steps[i].Tool = strings.TrimSpace(steps[i].Tool)
+		if !desktopBatchAllowed[steps[i].Tool] {
+			return nil, fmt.Errorf("第 %d 步工具 %q 不支持（支持 desktop_mouse/desktop_window/desktop_uia/send_keys）", i+1, steps[i].Tool)
+		}
+		if steps[i].Args == nil {
+			steps[i].Args = map[string]interface{}{}
+		}
+		delete(steps[i].Args, "return_screenshot")
+	}
+	return steps, nil
+}
+
+func runDesktopBatch(ctx *Context, args map[string]interface{}) (Result, error) {
+	steps, err := parseDesktopBatchSteps(args["actions"])
+	if err != nil {
+		return Result{}, err
+	}
+	delay := GetInt(args, "delay_ms", 60)
+	if delay < 0 {
+		delay = 0
+	}
+	if delay > 2000 {
+		delay = 2000
+	}
+	stopOnErr := true
+	if _, ok := args["stop_on_error"]; ok {
+		stopOnErr = GetBool(args, "stop_on_error", true)
+	}
+	target := uintptr(win32.ForegroundWindow())
+	if w := strings.TrimSpace(Get(args, "window")); w != "" {
+		if h, herr := resolveGuiWindow(w); herr == nil {
+			target = h
+		}
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "批量桌面动作：共 %d 步（stop_on_error=%v，delay_ms=%d）\n", len(steps), stopOnErr, delay)
+	okCount, failCount := 0, 0
+	stopped := false
+	for i, step := range steps {
+		tool, ok := Find(step.Tool)
+		if !ok {
+			return Result{}, fmt.Errorf("第 %d 步工具 %q 未注册", i+1, step.Tool)
+		}
+		res, rerr := tool.Run(ctx, step.Args)
+		fmt.Fprintf(&b, "\n[%d/%d] %s", i+1, len(steps), step.Tool)
+		if act := Get(step.Args, "action"); act != "" {
+			fmt.Fprintf(&b, " action=%s", act)
+		}
+		b.WriteString("\n")
+		if rerr != nil {
+			failCount++
+			fmt.Fprintf(&b, "失败：%v\n", rerr)
+			if stopOnErr {
+				stopped = true
+				break
+			}
+		} else {
+			okCount++
+			if out := strings.TrimSpace(res.Output); out != "" {
+				b.WriteString(out)
+				b.WriteString("\n")
+			}
+		}
+		if i+1 < len(steps) && delay > 0 {
+			time.Sleep(time.Duration(delay) * time.Millisecond)
+		}
+	}
+	fmt.Fprintf(&b, "\n汇总：成功 %d，失败 %d，共 %d 步", okCount, failCount, len(steps))
+	if stopped {
+		b.WriteString("（stop_on_error 已提前停止）")
+	}
+	res := Result{Output: strings.TrimRight(b.String(), "\n"), Title: "批量桌面动作"}
+	return attachVerificationShot(res, args, target), nil
 }

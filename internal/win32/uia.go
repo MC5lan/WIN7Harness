@@ -104,6 +104,8 @@ const (
 	uiaPatternSelRequired     = 5
 	uiaPatternWindowVisual    = 10
 	uiaPatternWindowInteract  = 11
+	uiaPatternWindowClose     = 3
+	uiaPatternWindowSetState  = 5
 )
 
 var (
@@ -136,7 +138,7 @@ var (
 // UIARequest 是一次 UI Automation 调用参数。
 type UIARequest struct {
 	Hwnd   uintptr
-	Action string // tree / get / text / find_text / scroll / scroll_into_view / invoke / set_value / toggle / select / expand / collapse / focus
+	Action string // tree / get / text / find_text / scroll / scroll_into_view / invoke / set_value / toggle / select / expand / collapse / set_window_state / close_window / focus
 	// 目标选择（get 与动作使用）：Path 优先；其次 name/automation_id/control_type；
 	// Focused=true 取当前焦点控件；都不填时用窗口根元素。
 	Path             string
@@ -153,6 +155,7 @@ type UIARequest struct {
 	Amount           string // scroll：small（默认）/ large
 	IgnoreCase       bool   // find_text：是否忽略大小写
 	Select           bool   // find_text：找到后选中匹配范围
+	State            string // set_window_state：normal / maximized / minimized
 }
 
 // UIANode 是控件的当前属性快照。
@@ -665,7 +668,7 @@ func UIAExecute(req UIARequest) (UIAResult, error) {
 		action = "tree"
 	}
 	switch action {
-	case "tree", "get", "text", "find_text", "scroll", "scroll_into_view", "invoke", "set_value", "toggle", "select", "expand", "collapse", "focus":
+	case "tree", "get", "text", "find_text", "scroll", "scroll_into_view", "invoke", "set_value", "toggle", "select", "expand", "collapse", "set_window_state", "close_window", "focus":
 	default:
 		return res, fmt.Errorf("不支持的 UI Automation 动作：%s", req.Action)
 	}
@@ -998,6 +1001,40 @@ func UIAExecute(req UIARequest) (UIAResult, error) {
 			return res, hresultErr(op, hr)
 		}
 		res.Message = action + " 已执行"
+	case "set_window_state":
+		stateName := strings.ToLower(strings.TrimSpace(req.State))
+		var st int32
+		switch stateName {
+		case "normal":
+			st = 0
+		case "maximized":
+			st = 1
+		case "minimized":
+			st = 2
+		default:
+			return res, errors.New("set_window_state 需要 state=normal/maximized/minimized")
+		}
+		p, err := uiaRequirePattern(target, uiaPatternWindowDef)
+		if err != nil {
+			return res, err
+		}
+		defer comRelease(p)
+		hr, _ = comCall(p, uiaPatternWindowSetState, uintptr(st))
+		if int32(hr) < 0 {
+			return res, hresultErr("SetWindowVisualState", hr)
+		}
+		res.Message = "set_window_state 已执行：" + stateName
+	case "close_window":
+		p, err := uiaRequirePattern(target, uiaPatternWindowDef)
+		if err != nil {
+			return res, err
+		}
+		defer comRelease(p)
+		hr, _ = comCall(p, uiaPatternWindowClose)
+		if int32(hr) < 0 {
+			return res, hresultErr("Window.Close", hr)
+		}
+		res.Message = "close_window 已执行"
 	case "focus":
 		hr, _ = comCall(target, uiaElemSetFocus)
 		if int32(hr) < 0 {

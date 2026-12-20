@@ -208,6 +208,11 @@ jobs:
         env:
           GOARCH: "386"
         run: go test ./internal/core/... ./internal/tools/... ./internal/agent/... ./internal/webchat/... ./internal/selftest/... ./internal/win32/... -count=1 -timeout 15m
+      - name: 桌面控制 E2E 冒烟（无交互桌面自动 skip）
+        if: runner.os == 'Windows'
+        env:
+          W7H_DESKTOP_E2E: "1"
+        run: go test ./internal/tools -run '^TestDesktopE2E' -count=1 -v -timeout 5m
 
   e2e-browser:
     name: e2e (chromium109, windows)

@@ -242,7 +242,7 @@ x86 机器/VM 用 `WIN7Harness-386.exe` 和 `GOARCH=386` 构建的 `selftest_run
 桌面控制在 Windows 11 开发机已完成真实窗口联调（PrintWindow、UIA TextPattern、剪贴板 DIB/CF_HDROP），Win7 SP1 需按下表人工/半自动复验并归档结果：
 
 1. **截图**：`desktop_screenshot` 全屏/区域/多屏；用其他窗口遮挡记事本后 `window=` 仍能通过 PrintWindow 截到内容；最小化窗口给出明确错误或 `method=print` 成功；`method=screen` 回退正常；`annotate=true` 能叠加控件编号并输出清单。
-2. **UIA**：在记事本/控制面板/文件对话框执行 `tree`、`get`、`text`、`find_text`、`invoke`/`toggle`/`select`/`expand`/`collapse`/`scroll`/`scroll_into_view`、`focus`；确认无 COM 崩溃、密码框不回显正文、`get` 展示 rangevalue/scroll/selection/window 状态。
+2. **UIA**：在记事本/控制面板/文件对话框执行 `tree`、`get`、`text`、`find_text`、`invoke`/`toggle`/`select`/`expand`/`collapse`/`scroll`/`scroll_into_view`/`set_window_state`/`close_window`、`focus`；确认无 COM 崩溃、密码框不回显正文、`get` 展示 rangevalue/scroll/selection/window 状态；`desktop_batch` 串行执行多步动作并汇总成功/失败。
 3. **剪贴板**：`set/get/clear` 文本；资源管理器复制多个文件后 `get_files` 路径完整；`set_files` 后在资源管理器可粘贴；截图工具图片 `get_image` 能显示且 `set_image` 后可在画图/Word 粘贴。
 4. **鼠标/键盘**：click/right_click/double_click/drag/scroll、`send_keys` 中文与组合键；`return_screenshot=true` 自动返回验证截图；目标窗口无法切到前台时拒绝发送而不是打到别的窗口。
 5. **DPI/多屏**：100%/125%（Win7 自定义 DPI）与双屏负坐标下，截图返回的坐标换算与鼠标实际落点一致。
