@@ -165,6 +165,7 @@
       <button type="button" class="scroll-bottom-btn" id="scrollBottomBtn" data-onclick="scrollChatToBottom()" hidden>回到底部</button>
 
       <div class="composer">
+        <div class="steerqueuebar" id="steerQueueBar" hidden></div>
         <div class="composerbox" id="composerBox">
           <div class="edit-resend-bar" id="editResendBar" hidden><span id="editResendLabel">正在编辑历史提问并重发</span><button type="button" class="ghost" data-onclick="cancelEditResend()">取消</button></div>
           <div class="attachbar" id="attachBar" hidden></div>
@@ -219,6 +220,7 @@
             <div class="composerright">
               <button type="button" id="ctxPill" class="ctxpill" title="上下文占用：点击查看用量与成本" data-onclick="openToolSheet('usage')" hidden></button>
               <button class="runtimechip" id="runtimeChip" type="button" title="切换模型与思考强度" data-onclick="toggleRuntimeMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-bot"/></svg><span id="runtimeChipLabel">未配置模型</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+              <button type="button" id="steerMode" class="steermode" title="生成中发送消息的方式：点击切换（直接插话并重算 / 排入下一轮）" aria-label="生成中发送方式" data-onclick="toggleSteerMode()" hidden><span id="steerModeLabel">插话</span></button>
               <button id="stop" class="stopcircle" title="停止" aria-label="停止" data-onclick="stopGen()" hidden><svg class="ico" aria-hidden="true"><use href="#i-stop"/></svg></button>
               <button id="send" class="sendcircle" title="发送" aria-label="发送" data-onclick="sendMsg()"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg></button>
             </div>

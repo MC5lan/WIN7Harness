@@ -83,7 +83,7 @@ func (e *Engine) runVerify(ctx context.Context) tools.VerifyResult {
 		},
 	}
 	if e.Confirm != nil {
-		tctx.Confirm = e.Confirm
+		tctx.Confirm = e.confirmGate
 	}
 	// 用户点了停止时不要继续跑构建，否则"停止"要等几分钟才生效。
 	// 能定位到改动文件时只跑受影响包；run_command 等不可定位的改动退回全量。
@@ -114,7 +114,7 @@ func (e *Engine) autoVerifyApproved() bool {
 		e.emit(Event{Kind: "notice", Text: "自动验证已跳过：当前没有确认通道，无法授权执行构建/测试。"})
 		return false
 	}
-	ok := e.Confirm("自动验证（构建/测试）",
+	ok := e.confirmGate("自动验证（构建/测试）",
 		"本轮改动了代码。是否授权在工作区执行项目构建/测试？\n\n"+
 			"构建/测试命令来自项目文件（go.mod / package.json / Cargo.toml 等），"+
 			"会以当前用户权限运行；授权后本会话不再重复询问。")
@@ -151,6 +151,10 @@ func (e *Engine) autoVerify(ctx context.Context, tries *int) (report string, ran
 		e.emit(Event{Kind: "status", Text: "自动验证中（构建 + 全量测试）…"})
 	}
 	res := e.runVerify(ctx)
+	if ctx.Err() != nil && e.isSteerStop() {
+		// 插话取消自动验证：不发“用户已停止”这类误导性 notice，直接交给续跑逻辑。
+		return "", false
+	}
 	if res.Skipped != "" {
 		e.emit(Event{Kind: "notice", Text: res.VerifySummary()})
 		return "", false

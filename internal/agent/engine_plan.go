@@ -23,7 +23,7 @@ func (e *Engine) planApproval(content string) bool {
 		return false
 	}
 
-	decision, modified := e.PlanApprove(title, txt, steps)
+	decision, modified := e.planApproveGate(title, txt, steps)
 	var feedback string
 	switch decision {
 	case "approve":

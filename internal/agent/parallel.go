@@ -324,6 +324,7 @@ func (e *Engine) SpawnBatch(tasks []tools.BatchTask) (string, error) {
 				sub.Temp = e.Temp
 				sub.MaxTok = e.MaxTok
 				sub.UserInstructions = e.UserInstructions
+				sub.userGate = e.userGate
 				sub.Confirm = e.Confirm
 				sub.ConfirmDiff = e.ConfirmDiff
 				sub.PlanMode = e.PlanMode

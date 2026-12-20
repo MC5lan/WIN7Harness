@@ -28,7 +28,10 @@ func (e *Engine) enforceRoundLimit(round int) bool {
 func (e *Engine) preflightTurn(ctx context.Context, round int) bool {
 	e.turnState.setRound(round + 1)
 	if ctx.Err() != nil {
-		e.emit(Event{Kind: "status", Text: "已停止"})
+		// 插话取消由 runAsync 发 turn_interrupted/turn_start，不发“已停止”。
+		if !e.isSteerStop() {
+			e.emit(Event{Kind: "status", Text: "已停止"})
+		}
 		return false
 	}
 	// 预算护栏：每轮调用模型前检查，超限即停，不再产生费用。

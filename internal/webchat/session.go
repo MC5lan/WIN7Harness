@@ -969,10 +969,17 @@ func historyView(msgs []llm.Message) []map[string]interface{} {
 		switch m.Role {
 		case "user":
 			if strings.TrimSpace(m.Content) != "" {
-				out = append(out, map[string]interface{}{"role": "你", "text": m.Content})
+				item := map[string]interface{}{"role": "你", "text": m.Content}
+				if m.Steer {
+					item["steer"] = true
+				}
+				out = append(out, item)
 			}
 		case "assistant":
 			item := map[string]interface{}{"role": "WIN7 Harness", "text": m.Content}
+			if m.Interrupted {
+				item["interrupted"] = true
+			}
 			if strings.TrimSpace(m.Reasoning) != "" {
 				item["reasoning"] = m.Reasoning
 			}

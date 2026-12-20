@@ -4335,3 +4335,55 @@
 .help.txt-bad, #pluginMarketMsg { overflow-wrap: anywhere; word-break: break-word; }
 .usage-table td .help.txt-bad { max-height: 7.5em; overflow-y: auto; max-width: 420px; }
 
+/* 流式插话：均为静态边框/色块，无动画、无滤镜，vm-mode 下无额外开销 */
+.steermode {
+  height: 32px; padding: 0 10px; border: 1px solid var(--accent);
+  border-radius: 16px; background: var(--accent-soft); color: var(--accent);
+  font-size: var(--fs-micro); line-height: 30px; cursor: pointer; white-space: nowrap;
+}
+.steermode.queue { border-color: var(--border-subtle); background: var(--surface-sunken); color: var(--text-tertiary); }
+.steer-divider {
+  display: flex; align-items: center; justify-content: center;
+  margin: 8px 0; color: var(--text-tertiary); font-size: var(--fs-micro);
+}
+.steer-divider span {
+  padding: 2px 10px; border: 1px dashed var(--accent); border-radius: 10px; background: var(--accent-soft);
+  color: var(--accent);
+}
+.msg.steer .bubble { border-left: 3px solid var(--accent); }
+.msg.steer .who { color: var(--accent); }
+.msg.interrupted .bubble { border-left: 3px solid var(--text-tertiary); }
+.interrupted-label {
+  display: inline-block; margin-bottom: 4px; padding: 1px 8px;
+  border: 1px solid var(--border-subtle); border-radius: 8px;
+  background: var(--surface-sunken); color: var(--text-tertiary); font-size: var(--fs-micro);
+}
+/* 排队消息条（Queue Tray）：纯静态边框/背景，零动画、零滤镜，vm-mode 下无额外开销 */
+.steerqueuebar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 0 0 6px; padding: 6px 8px;
+  border: 1px solid var(--border-subtle); border-radius: 10px;
+  background: var(--surface-sunken); color: var(--text-secondary);
+  font-size: var(--fs-micro);
+}
+.steerqueuebar[hidden] { display: none; }
+.sq-head { flex: none; color: var(--text-tertiary); font-weight: 600; }
+.sq-item {
+  display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%;
+  padding: 2px 4px 2px 6px; border: 1px solid var(--border-subtle);
+  border-radius: 8px; background: var(--surface-raised);
+}
+.sq-text {
+  max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--text-primary);
+}
+.sq-btn {
+  flex: none; height: 22px; padding: 0 6px; border: 1px solid var(--border-subtle);
+  border-radius: 6px; background: var(--surface); color: var(--text-secondary);
+  font-size: var(--fs-micro); cursor: pointer; white-space: nowrap;
+}
+.sq-btn:hover { border-color: var(--accent); color: var(--accent); }
+.sq-go, .sq-resume { border-color: var(--accent); color: var(--accent); }
+.sq-more { color: var(--text-tertiary); }
+.sq-clear { margin-left: auto; color: var(--text-tertiary); }
+

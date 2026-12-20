@@ -69,7 +69,7 @@ Useful commands: `/help`, `/doctor`, `/status`, `/context`, `/model`, `/dir`, `/
 | **Office documents** | Word / Excel / PowerPoint / Visio generation and reading; pure-Go fallback without Office, optional local Office/WPS for templates and PDF export. |
 | **Plugins** | Local ZIP / signed-index install, permission consent, enable/disable/upgrade/rollback, MCP tool injection; plugins are not a sandbox. |
 | **Browser automation** | Dedicated WebView2 host, intranet allowlist, isolated login state, same-origin iframes, table export, controlled downloads. |
-| **UI** | Bundled WebView2 Fixed 109; 52px icon rail + session drawer, drag/drop/paste attachments, Studio Light / Studio Dark themes, safe Markdown, collapsible tool cards, full-window settings. |
+| **UI** | Bundled WebView2 Fixed 109; 52px icon rail + session drawer, drag/drop/paste attachments, mid-stream steer/queue (truncated draft, soft steer at tool boundaries, queue tray, steer divider), Studio Light / Studio Dark themes, safe Markdown, collapsible tool cards, full-window settings. |
 | **Safety** | Permission modes, ask-by-default, high-risk confirmations, per-hunk diff review, DPAPI/password-encrypted API keys, SHA256 + Ed25519 update verification. |
 | **Deployment** | Per-user/all-users install, portable USB mode, USB password, tray, single-instance activation. |
 | **Operations** | 81-item selftest, `/doctor`, crash dumps, one-click redacted diagnostics, usage/cost tracking, budget limits, auto verification, LSP/MCP isolation. |

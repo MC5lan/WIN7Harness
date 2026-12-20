@@ -367,6 +367,13 @@ func (b *Backend) buildMessageWithAttachments(text string, refs []attachmentRef)
 }
 
 func (b *Backend) sendWithAttachments(text, refsJSON string) (map[string]interface{}, error) {
+	return b.sendWithAttachmentsEx(text, refsJSON, nil)
+}
+
+// sendWithAttachmentsEx 与 sendWithAttachments 相同，但允许在确认引擎空闲后、
+// 真正启动 SendWithImages（会同步发出 turn_start）之前执行 beforeStart 回调，
+// 供排队的插话在 turn_start 之前保序下发 steer_sent 事件。
+func (b *Backend) sendWithAttachmentsEx(text, refsJSON string, beforeStart func()) (map[string]interface{}, error) {
 	text = strings.TrimSpace(text)
 	var refs []attachmentRef
 	if strings.TrimSpace(refsJSON) != "" && strings.TrimSpace(refsJSON) != "[]" {
@@ -409,9 +416,12 @@ func (b *Backend) sendWithAttachments(text, refsJSON string) (map[string]interfa
 	if rec := b.activeSession(); rec != nil {
 		b.runtimeFor(rec.ID).resetLive(true)
 	}
+	if beforeStart != nil {
+		beforeStart()
+	}
 	b.eng.SendWithImages(sendText, images)
 	if err := b.saveCurrent(); err == nil {
 		b.dispatch("sessionsChanged", b.sessionsView())
 	}
-	return map[string]interface{}{"ok": true}, nil
+	return map[string]interface{}{"ok": true, "turn_id": b.eng.CurrentTurnID()}, nil
 }
