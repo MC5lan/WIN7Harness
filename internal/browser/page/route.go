@@ -581,7 +581,9 @@ func (c *Context) routeHandlePaused(ev routePausedEvent) {
 		c.routeFulfill(ev, rule.Fulfill, stop)
 	case core.RouteActionContinue:
 		if !rewriteActive(rule.Rewrite) {
-			c.routePass(ev)
+			// 纯放行与 allow 等价：必须继续执行 guard 语义（只读方法/主文档白名单），
+			// 否则只读模式下的 PUT/DELETE/PATCH 会借 continue 规则绕过拦截。
+			c.routeGuardDispatch(ev)
 			return
 		}
 		if snapshot[matched].downgraded {

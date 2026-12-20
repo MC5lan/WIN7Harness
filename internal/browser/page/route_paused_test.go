@@ -699,6 +699,17 @@ func TestRouteGuardDefersToRoutesAndRestores(t *testing.T) {
 	emit("g5", "https://t.test/pass/x", "GET", "XHR")
 	routeWaitCall(t, conn.protoConn, "Fetch.continueRequest", "g5")
 	routeAssertNoCall(t, conn.protoConn, "Fetch.failRequest", "g5")
+
+	// 只读 + 纯放行 continue 规则：与 allow 同口径过 guard，写请求仍被拦截。
+	if err := c.AddRoute(ctx, core.RouteRule{Pattern: "**/soft/**", Action: core.RouteActionContinue}); err != nil {
+		t.Fatalf("只读下纯放行 continue 规则应可注册: %v", err)
+	}
+	emit("g6", "https://t.test/soft/x", "PUT", "XHR")
+	routeWaitCall(t, conn.protoConn, "Fetch.failRequest", "g6")
+	routeAssertNoCall(t, conn.protoConn, "Fetch.continueRequest", "g6")
+	emit("g7", "https://t.test/soft/x", "GET", "XHR")
+	routeWaitCall(t, conn.protoConn, "Fetch.continueRequest", "g7")
+	routeAssertNoCall(t, conn.protoConn, "Fetch.failRequest", "g7")
 }
 
 // routeGuardAllows 表驱动：镜像 cdp.DecideFetchAction 的三个维度
