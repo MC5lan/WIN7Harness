@@ -373,7 +373,11 @@ func SetClipboardText(s string) bool {
 	copy(dst, utf)
 	pcall(pGlobalUnlock, h)
 	r, _, _ := pcall(pSetClipboardData, CF_UNICODETEXT, h)
-	return r != 0
+	if r == 0 {
+		pcall(pGlobalFree, h)
+		return false
+	}
+	return true
 }
 
 // GetClipboardText 读取剪贴板文本。

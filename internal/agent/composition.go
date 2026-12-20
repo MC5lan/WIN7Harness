@@ -131,7 +131,7 @@ func classifyToolIO(out *MessageAnalytics, name, rawArgs string) {
 	case "read_image":
 		out.FileReads++
 		out.Images++
-	case "desktop_screenshot":
+	case "desktop_screenshot", "desktop_clipboard":
 		out.Images++
 	case "write_file", "edit_file", "apply_patch", "delete_path":
 		out.FileWrites++

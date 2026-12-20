@@ -171,6 +171,7 @@ var allProcs = []*syscall.LazyProc{
 	pProcessIdToSessionId,
 	pPostMessageW,
 	pPostQuitMessage,
+	pPrintWindow,
 	pRectangle,
 	pRegCloseKey,
 	pRegOpenKeyExW,

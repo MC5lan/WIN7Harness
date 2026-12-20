@@ -26,6 +26,8 @@ var (
 	iidUIAExpandCollapsePattern = guid{Data1: 0x619BE086, Data2: 0x1F4E, Data3: 0x4EE4, Data4: [8]byte{0xBA, 0xFA, 0x21, 0x01, 0x28, 0x73, 0x87, 0x30}}
 	iidUIASelectionItemPattern  = guid{Data1: 0xA8EFA66A, Data2: 0x0FDA, Data3: 0x421A, Data4: [8]byte{0x91, 0x94, 0x38, 0x02, 0x1F, 0x35, 0x78, 0xEA}}
 	iidUIATogglePattern         = guid{Data1: 0x94CF8058, Data2: 0x9B8D, Data3: 0x4AB9, Data4: [8]byte{0x8B, 0xFD, 0x4C, 0xD0, 0xA3, 0x3C, 0x8C, 0x70}}
+	iidUIATextPattern           = guid{Data1: 0x32EBA289, Data2: 0x3583, Data3: 0x42C9, Data4: [8]byte{0x9C, 0x59, 0x3B, 0x6D, 0x9A, 0x1E, 0x9B, 0x6A}}
+	iidUIAScrollItemPattern     = guid{Data1: 0xB488300F, Data2: 0xD015, Data3: 0x4F19, Data4: [8]byte{0x9C, 0x29, 0xBB, 0x59, 0x5E, 0x36, 0x45, 0xEF}}
 )
 
 // UIA 模式 / 属性 ID（Windows SDK UIAutomationClient.h）。
@@ -34,7 +36,9 @@ const (
 	uiaValuePatternID          = 10002
 	uiaExpandCollapsePatternID = 10005
 	uiaSelectionItemPatternID  = 10010
+	uiaTextPatternID           = 10014
 	uiaTogglePatternID         = 10015
+	uiaScrollItemPatternID     = 10017
 
 	uiaValueValuePropertyID = 30045
 )
@@ -44,35 +48,38 @@ const (
 const (
 	comSlotQueryInterface = 0
 
-	uiaAutoElementFromHandle = 6
-	uiaAutoGetFocusedElement = 8
-	uiaAutoControlViewWalker = 14
-	uiaElemSetFocus          = 3
-	uiaElemGetPropValue      = 10
-	uiaElemGetCurrentPattern = 16
-	uiaElemControlType       = 21
-	uiaElemName              = 23
-	uiaElemHasKeyboardFocus  = 26
-	uiaElemIsEnabled         = 28
-	uiaElemAutomationID      = 29
-	uiaElemClassName         = 30
-	uiaElemHelpText          = 31
-	uiaElemIsPassword        = 35
-	uiaElemIsOffscreen       = 38
-	uiaElemBoundingRectangle = 43
-	uiaWalkerFirstChild      = 4
-	uiaWalkerNextSibling     = 6
-	uiaPatternInvoke         = 3
-	uiaPatternValueSet       = 3
-	uiaPatternValueGet       = 4
-	uiaPatternValueReadOnly  = 5
-	uiaPatternToggle         = 3
-	uiaPatternToggleState    = 4
-	uiaPatternExpand         = 3
-	uiaPatternCollapse       = 4
-	uiaPatternExpandState    = 5
-	uiaPatternSelect         = 3
-	uiaPatternSelectionIsSel = 6
+	uiaAutoElementFromHandle  = 6
+	uiaAutoGetFocusedElement  = 8
+	uiaAutoControlViewWalker  = 14
+	uiaElemSetFocus           = 3
+	uiaElemGetPropValue       = 10
+	uiaElemGetCurrentPattern  = 16
+	uiaElemControlType        = 21
+	uiaElemName               = 23
+	uiaElemHasKeyboardFocus   = 26
+	uiaElemIsEnabled          = 28
+	uiaElemAutomationID       = 29
+	uiaElemClassName          = 30
+	uiaElemHelpText           = 31
+	uiaElemIsPassword         = 35
+	uiaElemIsOffscreen        = 38
+	uiaElemBoundingRectangle  = 43
+	uiaWalkerFirstChild       = 4
+	uiaWalkerNextSibling      = 6
+	uiaPatternInvoke          = 3
+	uiaPatternValueSet        = 3
+	uiaPatternValueGet        = 4
+	uiaPatternValueReadOnly   = 5
+	uiaPatternToggle          = 3
+	uiaPatternToggleState     = 4
+	uiaPatternExpand          = 3
+	uiaPatternCollapse        = 4
+	uiaPatternExpandState     = 5
+	uiaPatternSelect          = 3
+	uiaPatternSelectionIsSel  = 6
+	uiaTextPatternGetDocRange = 7
+	uiaTextRangeGetText       = 12
+	uiaScrollItemIntoView     = 3
 )
 
 var (
@@ -93,13 +100,15 @@ var (
 	uiaPatternExpandDef        = uiaPatternDef{uiaExpandCollapsePatternID, "expandcollapse", iidUIAExpandCollapsePattern}
 	uiaPatternSelectionItemDef = uiaPatternDef{uiaSelectionItemPatternID, "selectionitem", iidUIASelectionItemPattern}
 	uiaPatternToggleDef        = uiaPatternDef{uiaTogglePatternID, "toggle", iidUIATogglePattern}
-	uiaPatternList             = []uiaPatternDef{uiaPatternInvokeDef, uiaPatternValueDef, uiaPatternExpandDef, uiaPatternSelectionItemDef, uiaPatternToggleDef}
+	uiaPatternTextDef          = uiaPatternDef{uiaTextPatternID, "text", iidUIATextPattern}
+	uiaPatternScrollItemDef    = uiaPatternDef{uiaScrollItemPatternID, "scrollitem", iidUIAScrollItemPattern}
+	uiaPatternList             = []uiaPatternDef{uiaPatternInvokeDef, uiaPatternValueDef, uiaPatternExpandDef, uiaPatternSelectionItemDef, uiaPatternToggleDef, uiaPatternTextDef, uiaPatternScrollItemDef}
 )
 
 // UIARequest 是一次 UI Automation 调用参数。
 type UIARequest struct {
 	Hwnd   uintptr
-	Action string // tree / get / invoke / set_value / toggle / select / expand / collapse / focus
+	Action string // tree / get / text / scroll_into_view / invoke / set_value / toggle / select / expand / collapse / focus
 	// 目标选择（get 与动作使用）：Path 优先；其次 name/automation_id/control_type；
 	// Focused=true 取当前焦点控件；都不填时用窗口根元素。
 	Path             string
@@ -111,6 +120,7 @@ type UIARequest struct {
 	Depth            int // tree：最大层数（0 只含根）
 	MaxNodes         int // tree：最多节点数
 	Text             string
+	MaxChars         int // text：最多返回字符数
 }
 
 // UIANode 是控件的当前属性快照。
@@ -133,13 +143,15 @@ type UIANode struct {
 
 // UIAResult 是 UIAExecute 的输出。
 type UIAResult struct {
-	Nodes     []UIANode
-	Truncated bool
-	Target    UIANode
-	HasTarget bool
-	Patterns  []string
-	States    []string
-	Message   string
+	Nodes         []UIANode
+	Truncated     bool
+	Target        UIANode
+	HasTarget     bool
+	Patterns      []string
+	States        []string
+	Message       string
+	Text          string
+	TextTruncated bool
 }
 
 // uiaVariant 对应 Win32 VARIANT：x86 16 字节、x64 24 字节，联合体从偏移 8 开始。
@@ -563,7 +575,7 @@ func UIAExecute(req UIARequest) (UIAResult, error) {
 		action = "tree"
 	}
 	switch action {
-	case "tree", "get", "invoke", "set_value", "toggle", "select", "expand", "collapse", "focus":
+	case "tree", "get", "text", "scroll_into_view", "invoke", "set_value", "toggle", "select", "expand", "collapse", "focus":
 	default:
 		return res, fmt.Errorf("不支持的 UI Automation 动作：%s", req.Action)
 	}
@@ -682,6 +694,65 @@ func UIAExecute(req UIARequest) (UIAResult, error) {
 	switch action {
 	case "get":
 		res.Patterns, res.States = uiaDetails(target, node.IsPassword)
+	case "text":
+		if node.IsPassword {
+			return res, errors.New("密码控件不读取正文")
+		}
+		maxChars := req.MaxChars
+		if maxChars <= 0 {
+			maxChars = 10000
+		}
+		if maxChars > 50000 {
+			maxChars = 50000
+		}
+		var text string
+		p, perr := uiaRequirePattern(target, uiaPatternTextDef)
+		if perr != nil {
+			// 很多 Edit 控件（WinForms/Win32 单行或多行文本框）只暴露 ValuePattern，
+			// 没有 TextPattern；此时用 Value 作为正文回退，而不是让模型只能逐节点 get。
+			if !node.HasValue {
+				return res, perr
+			}
+			text = node.Value
+			res.Message = "text 已读取（ValuePattern 回退）"
+		} else {
+			defer comRelease(p)
+			var rng uintptr
+			hr, _ = comCall(p, uiaTextPatternGetDocRange, uintptr(unsafe.Pointer(&rng)))
+			if int32(hr) < 0 || rng == 0 {
+				return res, hresultErr("GetDocumentRange", hr)
+			}
+			defer comRelease(rng)
+			var b uintptr
+			hr, _ = comCall(rng, uiaTextRangeGetText, uintptr(maxChars+1), uintptr(unsafe.Pointer(&b)))
+			if int32(hr) < 0 {
+				if b != 0 {
+					pcall(pSysFreeString, b)
+				}
+				return res, hresultErr("GetText", hr)
+			}
+			text = bstrToString(b)
+			if b != 0 {
+				pcall(pSysFreeString, b)
+			}
+			res.Message = "text 已读取"
+		}
+		if runes := []rune(text); len(runes) > maxChars {
+			text = string(runes[:maxChars])
+			res.TextTruncated = true
+		}
+		res.Text = text
+	case "scroll_into_view":
+		p, err := uiaRequirePattern(target, uiaPatternScrollItemDef)
+		if err != nil {
+			return res, err
+		}
+		defer comRelease(p)
+		hr, _ = comCall(p, uiaScrollItemIntoView)
+		if int32(hr) < 0 {
+			return res, hresultErr("ScrollIntoView", hr)
+		}
+		res.Message = "scroll_into_view 已执行"
 	case "invoke":
 		p, err := uiaRequirePattern(target, uiaPatternInvokeDef)
 		if err != nil {

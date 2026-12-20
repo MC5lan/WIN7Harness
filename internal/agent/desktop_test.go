@@ -42,6 +42,14 @@ func TestCollectImagesFromBrowserObserve(t *testing.T) {
 	}
 }
 
+func TestCollectImagesFromDesktopClipboard(t *testing.T) {
+	e := New(nil, "m", t.TempDir())
+	e.collectImages("desktop_clipboard", "剪贴板图片\n[[img:data:image/png;base64,CCCC]]")
+	if len(e.pendingImgs) != 1 || e.pendingImgs[0] != "data:image/png;base64,CCCC" {
+		t.Fatalf("desktop_clipboard 图片未收集：%v", e.pendingImgs)
+	}
+}
+
 func TestPermDetailDesktopTools(t *testing.T) {
 	detail := permDetail("desktop_mouse", map[string]interface{}{
 		"action": "click", "x": float64(10), "y": float64(20),

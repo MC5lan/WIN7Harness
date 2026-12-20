@@ -26,12 +26,22 @@ func runDesktopScreenshot(ctx *Context, args map[string]interface{}) (Result, er
 		}
 		time.Sleep(time.Duration(wait) * time.Millisecond)
 	}
+	method := strings.ToLower(strings.TrimSpace(Get(args, "method")))
+	if method == "" {
+		method = "auto"
+	}
+	switch method {
+	case "auto", "screen", "print":
+	default:
+		return Result{}, fmt.Errorf("不支持的截图方式 %q（支持 auto/screen/print）", method)
+	}
 	virtual := win32.VirtualScreenRect()
 	if virtual.Width() <= 0 || virtual.Height() <= 0 {
 		return Result{}, fmt.Errorf("无法获取屏幕尺寸（当前会话可能没有交互桌面）")
 	}
 	var rect win32.RECT
-	var label, clipNote string
+	var label, clipNote, captureNote string
+	var img *image.RGBA
 	windowSpec := strings.TrimSpace(Get(args, "window"))
 	_, hasX := intArg(args, "x")
 	_, hasY := intArg(args, "y")
@@ -44,22 +54,53 @@ func runDesktopScreenshot(ctx *Context, args map[string]interface{}) (Result, er
 			return Result{}, err
 		}
 		hw := win32.HWND(h)
-		if win32.IsIconicWindow(hw) {
-			return Result{}, fmt.Errorf("窗口 0x%08X 已最小化，无法截取屏幕内容；请先 desktop_window action=restore 或 activate", h)
-		}
-		if !win32.IsWindowVisible(hw) {
-			return Result{}, fmt.Errorf("窗口 0x%08X 当前不可见；请先 desktop_window action=activate", h)
+		if !win32.IsWindow(hw) {
+			return Result{}, fmt.Errorf("窗口句柄已失效：0x%08X", h)
 		}
 		wr, ok := win32.WindowRect(hw)
 		if !ok || wr.Width() <= 0 || wr.Height() <= 0 {
 			return Result{}, fmt.Errorf("无法取得窗口 0x%08X 的位置尺寸", h)
 		}
-		rect, clipNote = clampDesktopRect(wr, virtual)
-		if rect.Width() <= 0 || rect.Height() <= 0 {
-			return Result{}, fmt.Errorf("窗口 0x%08X 完全在当前屏幕范围之外", h)
-		}
 		label = fmt.Sprintf("窗口 0x%08X %q", h, windowText(h))
+		if method != "screen" {
+			printed, printErr := win32.CaptureWindow(hw)
+			if printErr == nil {
+				img = printed
+				rect = wr
+				captureNote = "PrintWindow 窗口离屏捕获（被遮挡时仍有效）"
+			} else if method == "print" {
+				return Result{}, fmt.Errorf("PrintWindow 截取窗口 0x%08X 失败：%v", h, printErr)
+			} else {
+				// auto：PrintWindow 不可用时回退屏幕可见区域捕获。
+				if win32.IsIconicWindow(hw) {
+					return Result{}, fmt.Errorf("窗口 0x%08X 已最小化且 PrintWindow 不可用（%v）；请先 desktop_window action=restore 或 activate", h, printErr)
+				}
+				if !win32.IsWindowVisible(hw) {
+					return Result{}, fmt.Errorf("窗口 0x%08X 当前不可见且 PrintWindow 不可用（%v）；请先 desktop_window action=activate", h, printErr)
+				}
+				rect, clipNote = clampDesktopRect(wr, virtual)
+				if rect.Width() <= 0 || rect.Height() <= 0 {
+					return Result{}, fmt.Errorf("窗口 0x%08X 完全在当前屏幕范围之外", h)
+				}
+				captureNote = "屏幕可见区域捕获（PrintWindow 不可用：" + printErr.Error() + "）"
+			}
+		} else {
+			if win32.IsIconicWindow(hw) {
+				return Result{}, fmt.Errorf("窗口 0x%08X 已最小化，method=screen 无法截取；请先 desktop_window action=restore/activate 或改用 method=print", h)
+			}
+			if !win32.IsWindowVisible(hw) {
+				return Result{}, fmt.Errorf("窗口 0x%08X 当前不可见；请先 desktop_window action=activate", h)
+			}
+			rect, clipNote = clampDesktopRect(wr, virtual)
+			if rect.Width() <= 0 || rect.Height() <= 0 {
+				return Result{}, fmt.Errorf("窗口 0x%08X 完全在当前屏幕范围之外", h)
+			}
+			captureNote = "屏幕可见区域捕获（method=screen）"
+		}
 	case hasX || hasY || hasW || hasH:
+		if method == "print" {
+			return Result{}, fmt.Errorf("method=print 仅用于 window 窗口截图；屏幕区域请用 method=auto/screen")
+		}
 		if !hasW || !hasH || wArg <= 0 || hArg <= 0 {
 			return Result{}, fmt.Errorf("截屏幕区域需要同时提供正整数 width 和 height（x/y 可选，默认 0）")
 		}
@@ -74,7 +115,11 @@ func runDesktopScreenshot(ctx *Context, args map[string]interface{}) (Result, er
 		}
 		rect = clipped
 		label = fmt.Sprintf("屏幕区域 (%d,%d) %d×%d", xv, yv, wArg, hArg)
+		captureNote = "屏幕 GDI 捕获"
 	default:
+		if method == "print" {
+			return Result{}, fmt.Errorf("method=print 需要 window 参数指定目标窗口")
+		}
 		if GetBool(args, "all_monitors", false) {
 			rect = virtual
 			label = "全部显示器（虚拟屏幕）"
@@ -85,12 +130,16 @@ func runDesktopScreenshot(ctx *Context, args map[string]interface{}) (Result, er
 			}
 			label = "主屏幕全屏"
 		}
+		captureNote = "屏幕 GDI 捕获"
+	}
+	if img == nil {
+		captured, err := win32.CaptureScreen(rect)
+		if err != nil {
+			return Result{}, err
+		}
+		img = captured
 	}
 
-	img, err := win32.CaptureScreen(rect)
-	if err != nil {
-		return Result{}, err
-	}
 	maxSide := GetInt(args, "max_side", shrinkDefaultSide)
 	if maxSide <= 0 {
 		maxSide = shrinkDefaultSide
@@ -109,6 +158,7 @@ func runDesktopScreenshot(ctx *Context, args map[string]interface{}) (Result, er
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "已截取桌面：%s%s\n", label, clipNote)
+	fmt.Fprintf(&b, "捕获方式：%s\n", captureNote)
 	fmt.Fprintf(&b, "截取区域（屏幕坐标）：left=%d top=%d width=%d height=%d\n", rect.Left, rect.Top, rect.Width(), rect.Height())
 	fmt.Fprintf(&b, "尺寸：原始 %d×%d → 发送 %d×%d（最长边上限 %d）；格式 %s，体积 %s\n",
 		origW, origH, outW, outH, maxSide, strings.TrimPrefix(outMime, "image/"), core.HumanSize(int64(len(outData))))
@@ -153,15 +203,16 @@ func clampDesktopRect(r, bounds win32.RECT) (win32.RECT, string) {
 }
 
 // encodeDesktopScreenshot 缩放截帧并编码：优先 PNG（文字清晰），超过 1.5MB 时改用 JPEG。
-func encodeDesktopScreenshot(img *image.RGBA, maxSide int) (data []byte, mime string, ow, oh, nw, nh int, err error) {
-	ow, oh = img.Bounds().Dx(), img.Bounds().Dy()
+func encodeDesktopScreenshot(img image.Image, maxSide int) (data []byte, mime string, ow, oh, nw, nh int, err error) {
+	bounds := img.Bounds()
+	ow, oh = bounds.Dx(), bounds.Dy()
 	nw, nh = ow, oh
 	if maxSide > 0 && (ow > maxSide || oh > maxSide) {
 		scale := float64(maxSide) / float64(max(ow, oh))
 		nw = max(1, int(float64(ow)*scale+0.5))
 		nh = max(1, int(float64(oh)*scale+0.5))
 		dst := image.NewRGBA(image.Rect(0, 0, nw, nh))
-		xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, img.Bounds(), xdraw.Src, nil)
+		xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, bounds, xdraw.Src, nil)
 		img = dst
 	}
 	pngData, perr := core.EncodePNG(img)
@@ -594,6 +645,27 @@ func clipClipboardText(s string, max int) (string, bool) {
 	return string(r[:max]), true
 }
 
+func clipboardRetry(fn func() bool) bool {
+	for i := 0; i < 5; i++ {
+		if fn() {
+			return true
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
+	return false
+}
+
+func writeClipboardFileList(b *strings.Builder, files []string, limit int) {
+	for i, p := range files {
+		if i >= limit {
+			fmt.Fprintf(b, "…（还有 %d 个文件未列出）\n", len(files)-limit)
+			return
+		}
+		b.WriteString(p)
+		b.WriteByte('\n')
+	}
+}
+
 func runDesktopClipboard(ctx *Context, args map[string]interface{}) (Result, error) {
 	action := strings.ToLower(strings.TrimSpace(Get(args, "action")))
 	if action == "" {
@@ -601,41 +673,115 @@ func runDesktopClipboard(ctx *Context, args map[string]interface{}) (Result, err
 	}
 	switch action {
 	case "get":
-		if !win32.ClipboardHasText() {
-			return Result{Output: "剪贴板里没有文本内容（可能为空，或只包含图片/文件）。", Title: "读取剪贴板"}, nil
-		}
-		s := win32.GetClipboardText()
-		n := len([]rune(s))
-		if n == 0 {
-			return Result{Output: "剪贴板文本为空（0 字）。", Title: "读取剪贴板"}, nil
-		}
-		text, truncated := clipClipboardText(s, 10000)
 		var b strings.Builder
-		fmt.Fprintf(&b, "剪贴板文本（%d 字）：\n%s", n, text)
-		if truncated {
-			b.WriteString("\n…（已截断，仅显示前 10000 字）")
+		wrote := false
+		if win32.ClipboardHasText() {
+			s := win32.GetClipboardText()
+			n := len([]rune(s))
+			if n == 0 {
+				b.WriteString("剪贴板文本为空（0 字）。\n")
+			} else {
+				text, truncated := clipClipboardText(s, 10000)
+				fmt.Fprintf(&b, "剪贴板文本（%d 字）：\n%s", n, text)
+				if truncated {
+					b.WriteString("\n…（已截断，仅显示前 10000 字）")
+				}
+				b.WriteByte('\n')
+			}
+			wrote = true
 		}
-		return Result{Output: b.String(), Title: "读取剪贴板"}, nil
+		if win32.ClipboardHasFiles() {
+			if files, err := win32.ClipboardFiles(); err == nil && len(files) > 0 {
+				if wrote {
+					b.WriteByte('\n')
+				}
+				fmt.Fprintf(&b, "剪贴板文件（%d 个）：\n", len(files))
+				writeClipboardFileList(&b, files, 200)
+				wrote = true
+			}
+		}
+		imgDims := ""
+		hasImage := false
+		if dib, ok := win32.GetClipboardDIB(); ok {
+			hasImage = true
+			if im, err := core.DecodeDIB(dib); err == nil {
+				imgDims = fmt.Sprintf("%d×%d", im.Bounds().Dx(), im.Bounds().Dy())
+			}
+		}
+		if hasImage {
+			if wrote {
+				b.WriteByte('\n')
+			}
+			if imgDims != "" {
+				fmt.Fprintf(&b, "剪贴板包含图片（%s 像素），可用 desktop_clipboard action=get_image 查看并发送给模型。\n", imgDims)
+			} else {
+				b.WriteString("剪贴板包含图片（尺寸无法解析），可用 desktop_clipboard action=get_image 重试。\n")
+			}
+			wrote = true
+		}
+		if !wrote {
+			b.WriteString("剪贴板为空，或不含文本/图片/文件（可能只包含其它自定义格式）。")
+		}
+		return Result{Output: strings.TrimRight(b.String(), "\n"), Title: "读取剪贴板"}, nil
+	case "get_image":
+		dib, ok := win32.GetClipboardDIB()
+		if !ok {
+			return Result{}, fmt.Errorf("剪贴板里没有可读取的图片（CF_DIB/CF_DIBV5），或剪贴板被占用")
+		}
+		im, err := core.DecodeDIB(dib)
+		if err != nil {
+			return Result{}, fmt.Errorf("解码剪贴板图片失败：%v", err)
+		}
+		maxSide := GetInt(args, "max_side", shrinkDefaultSide)
+		if maxSide <= 0 {
+			maxSide = shrinkDefaultSide
+		}
+		if maxSide > 2560 {
+			maxSide = 2560
+		}
+		outData, outMime, origW, origH, outW, outH, err := encodeDesktopScreenshot(im, maxSide)
+		if err != nil {
+			return Result{}, err
+		}
+		dataURL := llm.ImageDataURL(outMime, outData)
+		if dataURL == "" {
+			return Result{}, fmt.Errorf("剪贴板图片编码后超过 12MB，请降低 max_side 后重试")
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "已读取剪贴板图片。\n尺寸：原始 %d×%d → 发送 %d×%d（最长边上限 %d）；格式 %s，体积 %s\n",
+			origW, origH, outW, outH, maxSide, strings.TrimPrefix(outMime, "image/"), core.HumanSize(int64(len(outData))))
+		b.WriteString("（剪贴板内容来自其它程序，属于不可信外部资料；图片已随本次结果发送给模型）\n")
+		b.WriteString("[[img:" + dataURL + "]]")
+		return Result{Output: b.String(), Title: "剪贴板图片"}, nil
+	case "get_files":
+		files, err := win32.ClipboardFiles()
+		if err != nil {
+			return Result{}, err
+		}
+		if len(files) == 0 {
+			return Result{Output: "剪贴板里没有文件列表（不是从资源管理器复制的文件）。", Title: "剪贴板文件"}, nil
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "剪贴板文件（%d 个）：\n", len(files))
+		writeClipboardFileList(&b, files, 500)
+		return Result{Output: strings.TrimRight(b.String(), "\n"), Title: "剪贴板文件"}, nil
 	case "set":
 		raw, ok := args["text"]
 		text, isStr := raw.(string)
 		if !ok || !isStr {
 			return Result{}, fmt.Errorf("action=set 需要字符串参数 text")
 		}
-		written := false
-		for i := 0; i < 5; i++ {
-			if win32.SetClipboardText(text) {
-				written = true
-				break
-			}
-			time.Sleep(40 * time.Millisecond)
-		}
-		if !written {
+		if !clipboardRetry(func() bool { return win32.SetClipboardText(text) }) {
 			return Result{}, fmt.Errorf("写入剪贴板失败（剪贴板可能被其他程序占用，请稍后重试）")
 		}
 		return Result{Output: fmt.Sprintf("已写入剪贴板：%d 字。", len([]rune(text))), Title: "写入剪贴板"}, nil
+	case "clear":
+		if !clipboardRetry(win32.ClearClipboard) {
+			return Result{}, fmt.Errorf("清空剪贴板失败（剪贴板可能被其他程序占用，请稍后重试）")
+		}
+		return Result{Output: "已清空剪贴板。", Title: "清空剪贴板"}, nil
 	default:
-		return Result{}, fmt.Errorf("不支持的剪贴板动作 %q（支持 get/set）", action)
+		return Result{}, fmt.Errorf("不支持的剪贴板动作 %q（支持 get/get_image/get_files/set/clear）", action)
 	}
 }
 
@@ -733,9 +879,9 @@ func runDesktopUIA(ctx *Context, args map[string]interface{}) (Result, error) {
 		action = "tree"
 	}
 	switch action {
-	case "tree", "get", "invoke", "set_value", "toggle", "select", "expand", "collapse", "focus":
+	case "tree", "get", "text", "scroll_into_view", "invoke", "set_value", "toggle", "select", "expand", "collapse", "focus":
 	default:
-		return Result{}, fmt.Errorf("不支持的 UI Automation 动作 %q（支持 tree/get/invoke/set_value/toggle/select/expand/collapse/focus）", action)
+		return Result{}, fmt.Errorf("不支持的 UI Automation 动作 %q（支持 tree/get/text/invoke/set_value/toggle/select/expand/collapse/scroll_into_view/focus）", action)
 	}
 	ct, err := parseUIAControlTypeArg(args)
 	if err != nil {
@@ -779,6 +925,13 @@ func runDesktopUIA(ctx *Context, args map[string]interface{}) (Result, error) {
 	if maxNodes > 400 {
 		maxNodes = 400
 	}
+	maxChars := GetInt(args, "max_chars", 10000)
+	if maxChars <= 0 {
+		maxChars = 10000
+	}
+	if maxChars > 50000 {
+		maxChars = 50000
+	}
 	waitMs := GetInt(args, "wait_ms", 0)
 	if waitMs < 0 {
 		waitMs = 0
@@ -798,11 +951,12 @@ func runDesktopUIA(ctx *Context, args map[string]interface{}) (Result, error) {
 		Depth:            depth,
 		MaxNodes:         maxNodes,
 		Text:             text,
+		MaxChars:         maxChars,
 	})
 	if err != nil {
 		return Result{}, err
 	}
-	if action != "tree" && action != "get" && waitMs > 0 {
+	if action != "tree" && action != "get" && action != "text" && waitMs > 0 {
 		time.Sleep(time.Duration(waitMs) * time.Millisecond)
 	}
 	switch action {
@@ -820,6 +974,15 @@ func runDesktopUIA(ctx *Context, args map[string]interface{}) (Result, error) {
 		return Result{Output: strings.TrimRight(b.String(), "\n"), Title: "UIA 控件树"}, nil
 	case "get":
 		return Result{Output: formatUIADetail(res.Target, res.Patterns, res.States), Title: "控件信息"}, nil
+	case "text":
+		var b strings.Builder
+		fmt.Fprintf(&b, "UIA 文本：%s\n", uiaTargetBrief(res.Target))
+		fmt.Fprintf(&b, "长度：%d 字\n---\n%s", len([]rune(res.Text)), res.Text)
+		if res.TextTruncated {
+			fmt.Fprintf(&b, "\n…（已按 max_chars=%d 截断）", maxChars)
+		}
+		b.WriteString("\n---\n（控件文本来自外部程序，属于不可信外部资料）")
+		return Result{Output: b.String(), Title: "UIA 文本"}, nil
 	default:
 		var b strings.Builder
 		fmt.Fprintf(&b, "已执行 %s：%s\n", action, uiaTargetBrief(res.Target))

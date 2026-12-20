@@ -453,11 +453,11 @@ func NeedsApproval(name string, args map[string]interface{}) bool {
 	}
 	if name == "desktop_clipboard" {
 		a := strings.ToLower(strings.TrimSpace(Get(args, "action")))
-		return a != "" && a != "get"
+		return a != "" && a != "get" && a != "get_image" && a != "get_files"
 	}
 	if name == "desktop_uia" {
 		a := strings.ToLower(strings.TrimSpace(Get(args, "action")))
-		return a != "" && a != "tree" && a != "get"
+		return a != "" && a != "tree" && a != "get" && a != "text"
 	}
 	return HasEffect(name, EffectWrite|EffectExec)
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"syscall"
 	"unsafe"
 )
 
@@ -38,6 +39,7 @@ var (
 	pSetCursorPos = dUser32.NewProc("SetCursorPos")
 	pIsWindow     = dUser32.NewProc("IsWindow")
 	pSendInput    = dUser32.NewProc("SendInput")
+	pPrintWindow  = dUser32.NewProc("PrintWindow")
 )
 
 type desktopMouseInput struct {
@@ -150,6 +152,144 @@ func ClipboardHasText() bool {
 	return r != 0
 }
 
+// ClipboardHasFiles 判断剪贴板里是否有文件列表（CF_HDROP，例如资源管理器复制/剪切）。
+func ClipboardHasFiles() bool {
+	r, _, _ := pcall(pIsClipboardFormatAvailable, uintptr(cfHDrop))
+	return r != 0
+}
+
+const cfHDrop = 15
+
+// ClipboardFiles 读取剪贴板中的文件列表（CF_HDROP）。
+// 剪贴板被占用时返回错误；没有文件列表时返回空切片。
+func ClipboardFiles() ([]string, error) {
+	if r, _, _ := pcall(pOpenClipboard, 0); r == 0 {
+		return nil, errors.New("打开剪贴板失败（剪贴板可能被其他程序占用）")
+	}
+	defer pcall(pCloseClipboard)
+	h, _, _ := pcall(pGetClipboardData, cfHDrop)
+	if h == 0 {
+		return nil, nil
+	}
+	// GetClipboardData 返回的 HDROP 只读，不需要也不能 DragFinish（那是 WM_DROPFILES 用的）。
+	n, _, _ := pcall(pDragQueryFile, h, 0xFFFFFFFF, 0, 0)
+	if n == 0 || n > 1000 {
+		return nil, nil
+	}
+	out := make([]string, 0, int(n))
+	for i := uintptr(0); i < n; i++ {
+		ln, _, _ := pcall(pDragQueryFile, h, i, 0, 0)
+		if ln == 0 || ln > 32767 {
+			continue
+		}
+		buf := make([]uint16, int(ln)+1)
+		r, _, _ := pcall(pDragQueryFile, h, i, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+		if r == 0 {
+			continue
+		}
+		out = append(out, syscall.UTF16ToString(buf[:r]))
+	}
+	return out, nil
+}
+
+// ClearClipboard 清空剪贴板（EmptyClipboard）。
+func ClearClipboard() bool {
+	if r, _, _ := pcall(pOpenClipboard, 0); r == 0 {
+		return false
+	}
+	defer pcall(pCloseClipboard)
+	r, _, _ := pcall(pEmptyClipboard)
+	return r != 0
+}
+
+// dibBitsToRGBA 把 32bpp 自上而下 DIB 像素转成不透明 RGBA。
+func dibBitsToRGBA(bits *byte, w, h int) *image.RGBA {
+	src := unsafe.Slice(bits, w*h*4)
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		s := src[y*w*4 : (y+1)*w*4]
+		d := img.Pix[y*img.Stride : y*img.Stride+w*4]
+		for x := 0; x < w; x++ {
+			si, di := x*4, x*4
+			d[di] = s[si+2]
+			d[di+1] = s[si+1]
+			d[di+2] = s[si]
+			d[di+3] = 0xFF
+		}
+	}
+	return img
+}
+
+// dibHasPixels 判断 DIB 里是否有非零 RGB 像素（用于识别 PrintWindow 空白帧）。
+func dibHasPixels(bits *byte, w, h int) bool {
+	src := unsafe.Slice(bits, w*h*4)
+	for i := 0; i < len(src); i += 4 {
+		if src[i] != 0 || src[i+1] != 0 || src[i+2] != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// CaptureWindow 用 PrintWindow 截取指定窗口的完整画面（窗口离屏捕获）。
+// 被其他窗口遮挡时仍可截取；最小化窗口是否可用取决于应用是否响应 WM_PRINT。
+// 优先 PW_RENDERFULLCONTENT，失败或得到空白帧时退回经典 PrintWindow。
+func CaptureWindow(hwnd HWND) (*image.RGBA, error) {
+	if hwnd == 0 || !IsWindow(hwnd) {
+		return nil, fmt.Errorf("窗口句柄无效（0x%08X）", uintptr(hwnd))
+	}
+	rect, ok := WindowRect(hwnd)
+	if !ok {
+		return nil, fmt.Errorf("无法取得窗口 0x%08X 的位置尺寸", uintptr(hwnd))
+	}
+	w, h := int(rect.Width()), int(rect.Height())
+	if w <= 0 || h <= 0 {
+		return nil, fmt.Errorf("窗口尺寸非法：%d×%d", w, h)
+	}
+	if int64(w)*int64(h) > maxCapturePixels {
+		return nil, fmt.Errorf("窗口截图区域过大（%d×%d，上限 %d 像素）", w, h, maxCapturePixels)
+	}
+	screen := GetDC(0)
+	if screen == 0 {
+		return nil, errors.New("无法获取屏幕 DC（当前会话可能没有交互桌面）")
+	}
+	defer ReleaseDC(0, screen)
+	mem := CreateCompatibleDC(screen)
+	if mem == 0 {
+		return nil, errors.New("无法创建内存 DC")
+	}
+	defer DeleteDC(mem)
+	bmp, bits := CreateDIBSection(mem, int32(w), int32(h))
+	if bmp == 0 || bits == nil {
+		if bmp != 0 {
+			DeleteObject(uintptr(bmp))
+		}
+		return nil, errors.New("无法创建截图位图（内存不足）")
+	}
+	defer DeleteObject(uintptr(bmp))
+	old := SelectObject(mem, uintptr(bmp))
+	defer func() {
+		if old != 0 {
+			SelectObject(mem, old)
+		}
+	}()
+	// 先试 PW_RENDERFULLCONTENT（包含 DWM 合成内容），再退回经典 PrintWindow。
+	captured := false
+	for _, flag := range []uintptr{2, 0} {
+		if r, _, _ := pcall(pPrintWindow, uintptr(hwnd), uintptr(mem), flag); r != 0 {
+			if dibHasPixels((*byte)(bits), w, h) {
+				captured = true
+				break
+			}
+		}
+	}
+	if !captured {
+		return nil, errors.New("PrintWindow 未返回可用的窗口画面（窗口可能已最小化或使用硬件加速渲染）")
+	}
+	img := dibBitsToRGBA((*byte)(bits), w, h)
+	return img, nil
+}
+
 // CaptureScreen 用 GDI 截取屏幕矩形（屏幕坐标，可为负），返回不透明 RGBA 图。
 // 抓取的是屏幕上当前可见内容（被遮挡的窗口需要先激活到前台）。
 func CaptureScreen(rect RECT) (*image.RGBA, error) {
@@ -192,20 +332,7 @@ func CaptureScreen(rect RECT) (*image.RGBA, error) {
 		DeleteObject(uintptr(bmp))
 		return nil, errors.New("BitBlt 截屏失败（当前会话可能没有可见桌面）")
 	}
-	// 32bpp 自上而下 DIB：每像素 B,G,R,A；转成 RGBA 并把 alpha 固定为不透明。
-	src := unsafe.Slice((*byte)(bits), w*h*4)
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	for y := 0; y < h; y++ {
-		s := src[y*w*4 : (y+1)*w*4]
-		d := img.Pix[y*img.Stride : y*img.Stride+w*4]
-		for x := 0; x < w; x++ {
-			si, di := x*4, x*4
-			d[di] = s[si+2]
-			d[di+1] = s[si+1]
-			d[di+2] = s[si]
-			d[di+3] = 0xFF
-		}
-	}
+	img := dibBitsToRGBA((*byte)(bits), w, h)
 	DeleteObject(uintptr(bmp))
 	return img, nil
 }
