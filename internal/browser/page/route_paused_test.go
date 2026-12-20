@@ -3,6 +3,8 @@ package page
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -70,9 +72,14 @@ func routeAssertNoCall(t *testing.T, conn *protoConn, method, requestID string) 
 
 func routeHeaderValue(t *testing.T, call protoCall, name string) string {
 	t.Helper()
-	hs, ok := call.Params["headers"].([]map[string]interface{})
-	if !ok {
-		t.Fatalf("headers 参数类型异常：%T", call.Params["headers"])
+	// fulfillRequest 的响应头参数名是 responseHeaders；continueRequest 的是 headers。
+	var hs []map[string]interface{}
+	if v, ok := call.Params["responseHeaders"].([]map[string]interface{}); ok {
+		hs = v
+	} else if v, ok := call.Params["headers"].([]map[string]interface{}); ok {
+		hs = v
+	} else {
+		t.Fatalf("headers/responseHeaders 参数类型异常：%T / %T", call.Params["responseHeaders"], call.Params["headers"])
 	}
 	for _, h := range hs {
 		if h["name"] == name {
@@ -262,7 +269,7 @@ func TestRoutePausedContinueRewriteParams(t *testing.T) {
 	routeEmitPaused(conn, "w1", "https://t.test/old/x", "GET", "XHR")
 	w1 := routeWaitCall(t, conn, "Fetch.continueRequest", "w1")
 	if w1.Params["url"] != "https://new.test/api" || w1.Params["method"] != "PUT" ||
-		w1.Params["postData"] != "a=1" || routeHeaderValue(t, w1, "X-Test") != "1" {
+		w1.Params["postData"] != base64.StdEncoding.EncodeToString([]byte("a=1")) || routeHeaderValue(t, w1, "X-Test") != "1" {
 		t.Fatalf("改写参数异常：%+v", w1.Params)
 	}
 	// 只设置 URL 的改写：其余字段不出现在参数里。
@@ -540,5 +547,194 @@ func TestRouteCloseStopsConsumer(t *testing.T) {
 			t.Fatal("Close 后消费 goroutine 未退出")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// ---- guard 与路由的单所有者仲裁（SPEC-052 CI 修复）----
+
+// routeGuardConn 模拟真实 sessionConn 的完整 guard 链（cdp.installFetchGuard 语义）：
+// 事件多播（Page 与 guard 各自的 OnEvent 处理器都收到）、requestPaused 自动放行、
+// 并实现 RouteClaimSetter 供路由管线声明接管。
+type routeGuardConn struct {
+	*protoConn
+	mu       sync.Mutex
+	handlers []func(string, json.RawMessage)
+	claim    func() bool
+	claims   int
+}
+
+func (c *routeGuardConn) OnEvent(fn func(string, json.RawMessage)) {
+	c.mu.Lock()
+	c.handlers = append(c.handlers, fn)
+	c.mu.Unlock()
+}
+
+func (c *routeGuardConn) emitToAll(method string, payload interface{}) {
+	c.mu.Lock()
+	handlers := append([]func(string, json.RawMessage){}, c.handlers...)
+	c.mu.Unlock()
+	b, _ := json.Marshal(payload)
+	for _, fn := range handlers {
+		fn(method, json.RawMessage(b))
+	}
+}
+
+func (c *routeGuardConn) currentClaim() bool {
+	c.mu.Lock()
+	fn := c.claim
+	c.mu.Unlock()
+	return fn != nil && fn()
+}
+
+func (c *routeGuardConn) SetRouteClaim(claim func() bool) {
+	c.mu.Lock()
+	c.claim = claim
+	c.claims++
+	c.mu.Unlock()
+}
+
+func (c *routeGuardConn) claimCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.claims
+}
+
+// InstallGuard 仿 cdp.installFetchGuard（cdp.go）：注册 requestPaused 自动放行处理器，
+// 路由管线声明接管时让位（deferToRoutes 语义）。
+func (c *routeGuardConn) InstallGuard(policy func() (string, bool, []string), _ func(string)) error {
+	_ = policy
+	c.OnEvent(func(method string, raw json.RawMessage) {
+		if method != "Fetch.requestPaused" {
+			return
+		}
+		if c.currentClaim() {
+			return // 路由管线活跃：guard 让位，事件由路由消费侧处置
+		}
+		var ev struct {
+			RequestID string `json:"requestId"`
+		}
+		if json.Unmarshal(raw, &ev) != nil || ev.RequestID == "" {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = c.Call(ctx, "Fetch.continueRequest", map[string]interface{}{"requestId": ev.RequestID}, nil)
+	})
+	return nil
+}
+
+func TestRouteGuardDefersToRoutesAndRestores(t *testing.T) {
+	conn := &routeGuardConn{protoConn: newProtoConn()}
+	eng := newProtoEngine(core.EngineOptions{}, core.CapabilitiesM2|core.CapabilitiesM3|core.CapabilitiesM4)
+	p := newPage(eng, Target{ID: "guard-route", Type: "page", URL: "http://example.test/"}, conn, "", false)
+	p.start()
+	t.Cleanup(func() { p.markClosed("测试结束") })
+	c := newContext(eng, core.ContextOptions{}, "")
+	p.setOwnerContext(c)
+	c.mu.Lock()
+	c.pages = append(c.pages, p)
+	c.mu.Unlock()
+	ctx := context.Background()
+	emit := func(id, rawURL, method, resType string) {
+		conn.emitToAll("Fetch.requestPaused", map[string]interface{}{
+			"requestId": id,
+			"request": map[string]interface{}{
+				"url":     rawURL,
+				"method":  method,
+				"headers": map[string]string{},
+			},
+			"resourceType": resType,
+			"frameId":      "F1",
+		})
+	}
+
+	// 无规则：guard 自动放行（旧行为保留，无保护空窗）。
+	emit("g0", "https://t.test/x", "GET", "XHR")
+	routeWaitCall(t, conn.protoConn, "Fetch.continueRequest", "g0")
+	routeAssertNoCall(t, conn.protoConn, "Fetch.failRequest", "g0")
+
+	// AddRoute：guard 让位，路由 action 胜出（不再被抢先 continueRequest）。
+	if err := c.AddRoute(ctx, core.RouteRule{Pattern: "**/api/**", Action: core.RouteActionBlock}); err != nil {
+		t.Fatalf("AddRoute: %v", err)
+	}
+	if got := conn.claimCount(); got == 0 {
+		t.Fatal("fetchEnableConns 应通过 SetRouteClaim 安装路由接管声明")
+	}
+	emit("g1", "https://t.test/api/x", "GET", "XHR")
+	routeWaitCall(t, conn.protoConn, "Fetch.failRequest", "g1")
+	routeAssertNoCall(t, conn.protoConn, "Fetch.continueRequest", "g1")
+
+	// ClearRoutes：不发 Fetch.disable，改发 guard 的原始全量 enable("*)；
+	// claim 闭包已回 false，guard 恢复自动放行。
+	if err := c.ClearRoutes(ctx); err != nil {
+		t.Fatalf("ClearRoutes: %v", err)
+	}
+	if got := len(conn.protoConn.callsBy("Fetch.disable")); got != 0 {
+		t.Fatalf("ClearRoutes 不应再发 Fetch.disable，实际 %d 次", got)
+	}
+	enable := conn.protoConn.callsBy("Fetch.enable")
+	if len(enable) < 2 {
+		t.Fatalf("ClearRoutes 应重发 guard 全量 Fetch.enable，实际 enable 共 %d 次", len(enable))
+	}
+	last := enable[len(enable)-1]
+	raw, _ := json.Marshal(last.Params["patterns"])
+	if !strings.Contains(string(raw), `"urlPattern":"*"`) {
+		t.Fatalf("恢复形态应为 guard 原始全量 patterns:{urlPattern:*}，实际 %s", raw)
+	}
+	emit("g2", "https://t.test/y", "GET", "XHR")
+	routeWaitCall(t, conn.protoConn, "Fetch.continueRequest", "g2")
+	routeAssertNoCall(t, conn.protoConn, "Fetch.failRequest", "g2")
+
+	// 只读 + allow 规则：未命中与 allow 命中的写请求由路由管线按 guard 语义接管拦截。
+	eng.SetGuardPolicy(func() (string, bool, []string) { return "readonly", true, nil })
+	if err := c.AddRoute(ctx, core.RouteRule{Pattern: "**/pass/**", Action: core.RouteActionAllow}); err != nil {
+		t.Fatalf("只读下 allow 规则应可注册: %v", err)
+	}
+	emit("g3", "https://t.test/other", "PUT", "XHR")
+	routeWaitCall(t, conn.protoConn, "Fetch.failRequest", "g3")
+	routeAssertNoCall(t, conn.protoConn, "Fetch.continueRequest", "g3")
+	emit("g4", "https://t.test/pass/x", "PUT", "XHR")
+	routeWaitCall(t, conn.protoConn, "Fetch.failRequest", "g4")
+	routeAssertNoCall(t, conn.protoConn, "Fetch.continueRequest", "g4")
+	emit("g5", "https://t.test/pass/x", "GET", "XHR")
+	routeWaitCall(t, conn.protoConn, "Fetch.continueRequest", "g5")
+	routeAssertNoCall(t, conn.protoConn, "Fetch.failRequest", "g5")
+}
+
+// routeGuardAllows 表驱动：镜像 cdp.DecideFetchAction 的三个维度
+// （Document 白名单、只读方法拦截、blockPost）。
+func TestRouteGuardAllows(t *testing.T) {
+	allowURL := func(string) error { return nil }
+	denyURL := func(rawURL string) error { return errors.New("地址不在白名单: " + rawURL) }
+	cases := []struct {
+		name      string
+		mode      string
+		blockPost bool
+		check     func(string) error
+		method    string
+		reqURL    string
+		resType   string
+		allow     bool
+	}{
+		{"interactive GET 放行", "interactive", false, allowURL, "GET", "http://a.test/x", "XHR", true},
+		{"Document 白名单命中", "interactive", false, allowURL, "GET", "http://a.test/x", "Document", true},
+		{"Document 白名单拒绝", "interactive", false, denyURL, "GET", "http://b.test/x", "Document", false},
+		{"about:blank 豁免白名单", "interactive", false, denyURL, "GET", "about:blank", "Document", true},
+		{"data: 豁免白名单", "interactive", false, denyURL, "GET", "data:text/plain,x", "Document", true},
+		{"非 Document 不查白名单", "interactive", false, denyURL, "GET", "http://b.test/x", "XHR", true},
+		{"readonly 拦 PUT", "readonly", false, allowURL, "PUT", "http://a.test/x", "XHR", false},
+		{"readonly 拦 DELETE（大小写不敏感）", "readonly", false, allowURL, "delete", "http://a.test/x", "XHR", false},
+		{"readonly 拦 PATCH", "readonly", false, allowURL, "PATCH", "http://a.test/x", "XHR", false},
+		{"readonly blockPost 拦 POST", "readonly", true, allowURL, "POST", "http://a.test/x", "XHR", false},
+		{"readonly 默认放行 POST", "readonly", false, allowURL, "POST", "http://a.test/x", "XHR", true},
+		{"readonly 放行 GET", "readonly", false, allowURL, "GET", "http://a.test/x", "XHR", true},
+		{"interactive 放行 POST", "interactive", true, allowURL, "POST", "http://a.test/x", "XHR", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := routeGuardAllows(tc.mode, tc.blockPost, tc.check, tc.method, tc.reqURL, tc.resType); got != tc.allow {
+				t.Fatalf("routeGuardAllows 期望 %v，实际 %v", tc.allow, got)
+			}
+		})
 	}
 }

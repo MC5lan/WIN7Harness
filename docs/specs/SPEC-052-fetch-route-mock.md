@@ -100,4 +100,19 @@ $env:GOARCH="386"; go build ./...; Remove-Item Env:GOARCH
   1. **matcher 对完整 URL 锚定匹配**：`compileRoutePattern` 对传入字符串（CDP `request.url`，含 query string）全串锚定；路径式 pattern（如 `/api/**`）不会命中 `https://host/api/x`，调用方应写 `**/api/**` 或完整 URL 形式。工具面（SPEC-055 `browser_network`）文档必须写明此约定，CDP `urlPattern` 原样传参同样受此影响。
   2. **每次成功注册重发全量 `Fetch.enable` patterns**：CDP `Fetch.enable` 的 patterns 是整组覆盖语义，仅 0→1 时启用会让第二条规则的服务端 pattern 永不生效，因此每次 AddRoute 都携带全量 patterns 重发（0↔1 边界语义保留：无规则零调用、Clear 后 disable、空表 Clear 幂等，均有测试锁定）。
 - CI 影响：**无 workflow 改动**。理由：本票只新增测试面与 fixture 端点，不触碰构建/部署脚本；CI 现行 `go test ./... -count=1` 自动覆盖新单测；`TestM4RouteSmoke` 沿 `TestM4HARSmoke` 同口径门控（无运行时 skip、`W7H_REQUIRE_BROWSER=1` fail），是否纳入 `e2e-browser` 的 `-run` 清单与 `-race` 白名单由 `stage-ci` 统一收口（与 SPEC-051 同口径）。
-- 未覆盖项：真机 `TestM4RouteSmoke` 因本机无 Chromium 109 运行时按门控 SKIP（仅验证编译、skip 行为与 `W7H_REQUIRE_BROWSER=1` fail 行为，fixture 服务器逻辑由 `TestM4RouteFixturePair` 实测）；完整 M4 端到端回归（api fixture 套件、`Fetch`+`Network` 并存时序、慢事件真机压测）归 SPEC-056；Win7 真机归 release gate（SPEC-019）。
+- 未覆盖项：~~真机 `TestM4RouteSmoke` 因本机无 Chromium 109 运行时按门控 SKIP~~（2026-12-20 已下载运行时补跑并修复真机缺陷，见下方追加记录）；完整 M4 端到端回归（api fixture 套件、`Fetch`+`Network` 并存时序、慢事件真机压测）归 SPEC-056；Win7 真机归 release gate（SPEC-019）。
+
+## 实现记录 · 追加：真机冒烟缺陷修复（2026-12-20，PR #3 CI 首跑）
+
+- 背景：`TestM4RouteSmoke` 纳入 `e2e-browser`（阶段记录 `CI-20261220-01`）后，CI 首跑五子测试全部失败。本地下载 Chromium 109 运行时复现（`scripts/fetch_chromium109.ps1`），分级调试日志定位根因。
+- **根因**：既有只读 Fetch guard（`page.start()` → `installGuard` → `core_session.go` → `cdp.go installFetchGuard`，SPEC-044 之前的全量拦截器）与路由管线在**同一 session** 上都注册了 `requestPaused` 处理：guard 收到事件即在 goroutine 里 `continueRequest` 放行（interactive 下 allow 一切），抢先消费暂停态，路由的 `failRequest`/`fulfillRequest`/改写全部收到 `CDP -32000 Invalid state for continueInterceptedRequest`。假 transport 测试未模拟 sessionConn 的 guard 链路，故单测全绿、真机必挂。
+- **修复（单所有者仲裁）**：
+  1. `cdp.go installFetchGuard` 新增可选 `deferToRoutes func() bool`（nil=旧行为零变化，冻结的 `CDPConn.InstallFetchGuard` 与 manager 两个旧调用点均传 nil）；处理器开头 guard 让位。
+  2. `core_session.go sessionConn` 实现 `page.RouteClaimSetter`（新增可选接口，不动 `GuardInstaller`）：`SetRouteClaim` 存 live 闭包；`page/route.go fetchEnableConns` 扇出时对每个 conn 设置 `routeCount()>0`——路由活跃时 guard 让位，清零后自动恢复管辖。
+  3. 路由消费循环的**未命中与 allow 路径接管 guard 同等语义**：`routeGuardAllows`（镜像 `DecideFetchAction`：Document 白名单、只读拦 PUT/DELETE/PATCH、POST 看 blockPost；纯函数表驱动 12 例），让位期间只读保护无空窗（SPEC-049 决策表 R3/R4/R5 运行时路径）。
+  4. `ClearRoutes` 改为重发 guard 原始全量 `Fetch.enable{urlPattern:"*"}`（原 `Fetch.disable` 会让只读保护静默消失，guard 的 OnEvent 仍注册着）。
+  5. 顺带修复两个真机才暴露的协议字段错误：`Fetch.fulfillRequest` 响应头参数名为 `responseHeaders`（`headers` 被浏览器忽略，Mock 头丢失）；`Fetch.continueRequest.postData` 为 binary 字段必须 base64（原文触发协议错误并使请求挂死）。
+  6. `m4_route_e2e_windows_test.go` helpers 改传子测试 `t`，修复子测试内对父测试 Fatalf 的 panic 隐患。
+- 测试：`route_paused_test.go` 新增 `routeGuardConn`（模拟完整 guard 链）与 `TestRouteGuardDefersToRoutesAndRestores`（guard 让位/恢复/只读接管）+ `TestRouteGuardAllows`；`route_fetch_test.go` ClearRoutes 断言同步。
+- 真机验证（Windows 开发机 + Chromium 109.0.5414.0，`-race -count=1`）：`TestM4RouteSmoke` 六子测试全 PASS、`TestM4HARSmoke` PASS 不回归、`go test ./internal/browser -count=1` 全绿、`go build`/`GOARCH=386` 通过。
+- 设计注记补充：路由与只读 guard 的共存按本记录"单所有者仲裁"实现；`installFetchGuard` 的签名扩展为可选参数且旧行为零变化，未突破 ADR-003 冻结口径（M4 判定逻辑仍在 page 层）。

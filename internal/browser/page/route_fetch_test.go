@@ -189,16 +189,22 @@ func TestRouteFetchEnableDisableLifecycle(t *testing.T) {
 		}
 	}
 
-	// 清空：两个 page 都收到 disable，且 enable 不再增加。
+	// 清空：两个 page 都收到 guard 恢复全量 enable（不发 Fetch.disable——
+	// disable 会让 guard 的只读保护静默消失），且规则 enable 不再增加。
 	if err := c.ClearRoutes(ctx); err != nil {
 		t.Fatalf("ClearRoutes: %v", err)
 	}
 	for _, conn := range []*protoConn{conn1, conn2} {
-		if got := len(conn.callsBy("Fetch.enable")); got != 1 {
-			t.Fatalf("ClearRoutes 不应新增 Fetch.enable，实际 %d 次", got)
+		if got := len(conn.callsBy("Fetch.enable")); got != 2 {
+			t.Fatalf("ClearRoutes 应重发 1 次 guard 全量 Fetch.enable，实际共 %d 次", got)
 		}
-		if got := len(conn.callsBy("Fetch.disable")); got != 1 {
-			t.Fatalf("ClearRoutes 应触发 1 次 Fetch.disable，实际 %d 次", got)
+		restore := conn.callsBy("Fetch.enable")[1]
+		raw, _ := json.Marshal(restore.Params["patterns"])
+		if !strings.Contains(string(raw), `"urlPattern":"*"`) {
+			t.Fatalf("恢复形态应为 guard 全量 patterns，实际 %s", raw)
+		}
+		if got := len(conn.callsBy("Fetch.disable")); got != 0 {
+			t.Fatalf("ClearRoutes 不应再发 Fetch.disable，实际 %d 次", got)
 		}
 	}
 
@@ -207,17 +213,17 @@ func TestRouteFetchEnableDisableLifecycle(t *testing.T) {
 		t.Fatalf("重复 ClearRoutes: %v", err)
 	}
 	for _, conn := range []*protoConn{conn1, conn2} {
-		if got := len(conn.callsBy("Fetch.disable")); got != 1 {
-			t.Fatalf("空注册表 Clear 不应重复 disable，实际 %d 次", got)
+		if got := len(conn.callsBy("Fetch.enable")); got != 2 {
+			t.Fatalf("空注册表 Clear 不应重复 enable，实际 %d 次", got)
 		}
 	}
 
-	// 清空后再注册（0→1）：重新启用。
+	// 清空后再注册（0→1）：重新启用（规则 patterns 覆盖 guard 全量）。
 	if err := c.AddRoute(ctx, rule); err != nil {
 		t.Fatalf("重新 AddRoute: %v", err)
 	}
 	for _, conn := range []*protoConn{conn1, conn2} {
-		if got := len(conn.callsBy("Fetch.enable")); got != 2 {
+		if got := len(conn.callsBy("Fetch.enable")); got != 3 {
 			t.Fatalf("清空后再注册应重新 Fetch.enable，实际 %d 次", got)
 		}
 	}

@@ -240,3 +240,35 @@
   - 未在 GitHub Actions 实际运行；**两个 M4 冒烟的真机正路径首次执行将发生在 CI 上**（本机无 Chromium 109 运行时，两票实现记录均已注明本地 SKIP）。已知真机风险：CDP 对 `**` 形态 urlPattern 的服务端解析、OOPIF 补发时序（SPEC-052 实现记录设计注记）；若首跑红，按专项修复处理，回滚点为删除两行追加
   - 远端 required checks / branch protection 状态未读取
 - 待处理：用户提交/推送后由 GitHub Actions 实跑确认；SPEC-053..057 后续开工与下次阶段收口；本记录不自动调用 `implement-spec`。
+
+## CI-20261220-02 · 2026-12-20 · PR #3 e2e 假红与真红 · 专项修复
+
+- 记录 ID：CI-20261220-02
+- 结论：已更新（两处故障修复：一为 main 存量假红，一为 SPEC-052 首跑真红）
+- 触发依据：PR #3（SPEC-052）CI 首跑 `e2e (chromium109, windows)` 失败；排查发现两项独立故障——① `TestM3E2EScreenshot/DPR1` 在 main 分支 12-18 起连续同签名失败（存量假红，阻断一切 PR 的 e2e 变绿）；② `TestM4RouteSmoke` 为本票真机首跑暴露的实现缺陷（既有只读 Fetch guard 与路由管线竞争 requestPaused）。
+- 范围：故障相关证据与修复；`CI-20261220-01` 的映射复核。
+- 复核基线：
+  - git HEAD：`e1ab44f`（SPEC-052 主体已提交）；修复在工作区未提交，随本记录一并提交
+  - main 存量失败证据：main 分支 CI run `50476780576`（2026-12-19）与 `50273301286`（2026-12-18）均因 `TestM3E2EScreenshot/DPR1` 失败，错误签名与本 PR run `50591051684` 一致（产物记录长路径 `runneradmin` vs 期望 8.3 短名 `RUNNER~1`，截图 SHA256 跨 run 相同 `55dae027…`，确定性假红非环境抖动）
+- 故障一（DPR1 存量假红）：
+  - 根因：产品侧白名单根经 `filepath.EvalSymlinks` 归一为真实长路径（`localpath.go resolveExistingRoot`，注释明示 8.3 短名归一，行为已由 `TestLocalPathPolicyWindowsShortLongAliases` 单测锁定）；e2e 测试直接用原始 `AllowedLocalPaths[0]`（CI runner 上为 8.3 短名）拼期望路径比较——本机用户名 ≤8 字符无别名故从未暴露
+  - 修复：`internal/browser/m3_screenshot_e2e_windows_test.go` 期望路径做同款 EvalSymlinks 归一（纯测试侧修改，产品行为零变更）
+- 故障二（TestM4RouteSmoke 真红）：
+  - 根因：既有只读 Fetch guard（页面 `start()` 即 `Fetch.enable{urlPattern:"*"}` + OnEvent 自动 continueRequest）与 SPEC-052 路由管线在同一 session 双重处理 `requestPaused`，guard 抢先放行，路由 action 收到 `CDP -32000 Invalid state`；假 transport 未模拟 guard 链路
+  - 修复：单所有者仲裁——`installFetchGuard` 可选 `deferToRoutes`（冻结路径传 nil 零行为变化）、`sessionConn` 实现新增可选接口 `page.RouteClaimSetter`、路由未命中/allow 路径接管 guard 同等只读/白名单语义（`routeGuardAllows` 镜像 `DecideFetchAction`）、`ClearRoutes` 后重挂 guard 全量拦截；另修复两个真机协议字段错误（`responseHeaders` 参数名、`continueRequest.postData` base64）。详见 SPEC-052 票据"实现记录 · 追加"
+- 已核对票据与覆盖映射：
+  - SPEC-052｜CI 影响：待评估 → **已覆盖（故障二修复后）**｜映射：`.github/workflows/ci.yml#e2e-browser`（`-run` 与 `$required` 含 `TestM4RouteSmoke`，CI-20261220-01 已纳入）+ `test (ubuntu-22.04)` 的 `-race` 档（含 `./internal/browser/page`）｜本地真机 `-race` 六子测试全 PASS
+  - SPEC-051｜同上映射复核成立（`TestM4HARSmoke` 真机复跑 PASS，guard 修复不回归 HAR）
+  - SPEC-046（M3 截图）｜故障一修复后 `TestM3E2EScreenshot` 真机 PASS；CI 侧绿需 GitHub 实跑确认（runner 的 8.3 环境无法本地复现，本地仅验证无回归）
+- 阻断处理：无
+- 变更文件：`internal/browser/page/route.go`、`page/transport.go`、`page/route_fetch_test.go`、`page/route_paused_test.go`、`internal/browser/cdp.go`、`internal/browser/core_session.go`、`internal/browser/m4_route_e2e_windows_test.go`、`internal/browser/m3_screenshot_e2e_windows_test.go`、`docs/specs/SPEC-052-fetch-route-mock.md`、`docs/ci-reviews.md`
+- 决策：
+  - 故障一：修复（测试侧路径归一，最小 diff，不改产品）
+  - 故障二：修复（单所有者仲裁设计，见票据追加记录；`installFetchGuard` 扩展为可选参数且旧行为零变化，未突破 ADR-003 冻结口径）
+  - CI-20261220-01 的 e2e-browser 映射维持不变（两冒烟仍纳入 `-run`/`$required`）
+- 验证：
+  - 真机（Chromium 109.0.5414.0，`scripts/fetch_chromium109.ps1` 下载，`-race -count=1`）：`TestM4RouteSmoke` 六子测试全 PASS、`TestM4HARSmoke` PASS、`TestM3E2EScreenshot` PASS（协调方独立复跑）
+  - `go test ./internal/browser/core ./internal/browser/page -race -count=1` → ok；`go test ./internal/browser -count=1` → ok（123.7s 全绿）；`go test ./internal/tools -run TestBrowser -count=1` → ok
+  - `go build ./...` / `GOARCH=386 go build ./...` → 通过；`gofmt`/`go vet` 干净；`grep route-debug` → 0（调试代码清除）
+- 未验证：修复后未在 GitHub Actions 实跑（推送到 PR 后由 CI 验证，特别关注 DPR1 是否在 runner 的 8.3 环境转绿）；Win7 真机归 release gate
+- 待处理：PR #3 推送后观察 CI 全绿；main 分支 12-18/12-19 两次失败记录的 DPR1 假红随本修复（合并进 main 后）解除

@@ -191,8 +191,7 @@ func TestM4RouteSmoke(t *testing.T) {
 		t.Fatalf("Context 未实现 core.Router：%T", cRaw)
 	}
 
-	newPage := func() *page.Page {
-		t.Helper()
+	newPage := func(t *testing.T) *page.Page {
 		cp, err := cRaw.NewPage(ctx, pwcore.PageOptions{})
 		if err != nil {
 			t.Fatalf("NewPage: %v", err)
@@ -203,12 +202,11 @@ func TestM4RouteSmoke(t *testing.T) {
 		}
 		return p
 	}
-	mainPage := newPage()
+	mainPage := newPage(t)
 
 	// routeProbe 在页面上发起 fetch 并把结果写入 window.__routeProbe；
-	// 返回轮询到的结果对象（fetch 失败记 error 字段）。
-	routeProbe := func(p *page.Page, js string) map[string]interface{} {
-		t.Helper()
+	// 返回轮询到的结果对象（fetch 失败记 error 字段）。t 必须传当前子测试。
+	routeProbe := func(t *testing.T, p *page.Page, js string) map[string]interface{} {
 		if err := p.EvalJS(ctx, js, nil); err != nil {
 			t.Fatalf("EvalJS 启动探针失败：%v", err)
 		}
@@ -243,7 +241,7 @@ func TestM4RouteSmoke(t *testing.T) {
 			t.Fatalf("AddRoute: %v", err)
 		}
 		defer func() { _ = router.ClearRoutes(ctx) }()
-		res := routeProbe(mainPage, routeFetchJS("POST"))
+		res := routeProbe(t, mainPage, routeFetchJS("POST"))
 		if res["ok"] == true {
 			t.Fatalf("block 后 fetch 应失败：%+v", res)
 		}
@@ -276,7 +274,7 @@ func TestM4RouteSmoke(t *testing.T) {
     window.__routeProbe = { ok: false, error: String(e) };
   });
 })()`
-		res := routeProbe(mainPage, probe)
+		res := routeProbe(t, mainPage, probe)
 		if res["ok"] != true || res["status"] != float64(201) || res["mock"] != "yes" || res["body"] != `{"mocked":true}` {
 			t.Fatalf("Mock 应答异常：%+v", res)
 		}
@@ -305,7 +303,7 @@ func TestM4RouteSmoke(t *testing.T) {
     return r.json().then(function (j) { window.__routeProbe = { ok: true, echo: j }; });
   }).catch(function (e) { window.__routeProbe = { ok: false, error: String(e) }; });
 })()`
-		res := routeProbe(mainPage, probe)
+		res := routeProbe(t, mainPage, probe)
 		echo, _ := res["echo"].(map[string]interface{})
 		if res["ok"] != true || echo == nil {
 			t.Fatalf("改写请求失败：%+v", res)
@@ -331,7 +329,7 @@ func TestM4RouteSmoke(t *testing.T) {
     window.__routeProbe = { ok: true, status: r.status };
   }).catch(function (e) { window.__routeProbe = { ok: false, error: String(e) }; });
 })()`
-		res := routeProbe(mainPage, probe)
+		res := routeProbe(t, mainPage, probe)
 		if res["ok"] != true || res["status"] != float64(204) {
 			t.Fatalf("未匹配请求应正常放行（204）：%+v", res)
 		}
@@ -353,8 +351,8 @@ func TestM4RouteSmoke(t *testing.T) {
 		defer func() { _ = router.ClearRoutes(ctx) }()
 
 		// 同 context 第二个 page：自动对齐 Fetch 拦截。
-		second := newPage()
-		res := routeProbe(second, routeFetchJS("GET"))
+		second := newPage(t)
+		res := routeProbe(t, second, routeFetchJS("GET"))
 		if res["ok"] != true || res["status"] != float64(201) || res["mock"] != "yes" {
 			t.Fatalf("第二 page 未命中 Mock 规则：%+v", res)
 		}
@@ -407,17 +405,17 @@ func TestM4RouteSmoke(t *testing.T) {
 		}()
 
 		// interactive 基线：Mock 生效。
-		if res := routeProbe(mainPage, routeFetchJS("GET")); res["ok"] != true || res["status"] != float64(201) {
+		if res := routeProbe(t, mainPage, routeFetchJS("GET")); res["ok"] != true || res["status"] != float64(201) {
 			t.Fatalf("interactive 下 Mock 应生效：%+v", res)
 		}
 		// 切只读：降级 block，页面观察到失败。
 		eng.SetGuardPolicy(func() (string, bool, []string) { return "readonly", true, nil })
-		if res := routeProbe(mainPage, routeFetchJS("GET")); res["ok"] == true {
+		if res := routeProbe(t, mainPage, routeFetchJS("GET")); res["ok"] == true {
 			t.Fatalf("只读下 fulfill 规则应降级为 block：%+v", res)
 		}
 		// 切回 interactive：不自动还原（仍是 block）。
 		eng.SetGuardPolicy(func() (string, bool, []string) { return "interactive", false, nil })
-		if res := routeProbe(mainPage, routeFetchJS("GET")); res["ok"] == true {
+		if res := routeProbe(t, mainPage, routeFetchJS("GET")); res["ok"] == true {
 			t.Fatalf("恢复交互后降级规则不应自动还原：%+v", res)
 		}
 	})

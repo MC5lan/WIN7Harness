@@ -165,10 +165,17 @@ func (c *Context) fetchEnableAllSessions(ctx context.Context) {
 }
 
 // fetchEnableConns 向一组连接发送同一份 Fetch.enable 参数。
+//
+// 同时对实现了 RouteClaimSetter 的连接安装"路由接管声明"（live 闭包）：
+// 规则清零后闭包自动返回 false，guard 恢复管辖，无需重置。
 func (c *Context) fetchEnableConns(ctx context.Context, conns []Conn, params map[string]interface{}) {
 	for _, conn := range conns {
 		if conn == nil {
 			continue
+		}
+		if setter, ok := conn.(RouteClaimSetter); ok {
+			// SPEC-052 单所有者仲裁：路由管线活跃时既有 Fetch guard 对该连接让位。
+			setter.SetRouteClaim(func() bool { return c.routeCount() > 0 })
 		}
 		callCtx, cancel := context.WithTimeout(ctx, routeEnableTimeout)
 		err := conn.Call(callCtx, "Fetch.enable", params, nil)
@@ -291,18 +298,24 @@ func (c *Context) ClearRoutes(ctx context.Context) error {
 	if !had {
 		return nil
 	}
-	// 先排空消费循环（未决事件 fail-open 放行），再禁用各 session 的 Fetch 域。
+	// 先排空消费循环（未决事件 fail-open 放行），再恢复 guard 的原始全量拦截。
 	c.stopRouteConsumer()
+	// 不发 Fetch.disable：guard 在页面 start 时已启用全量拦截，路由的
+	// Fetch.enable 覆盖了它的 patterns；disable 会让只读保护静默消失。
+	// 改发 guard 的原始全量形态，让 guard 的 OnEvent 重新接管
+	// （此时 claim 闭包已回 false）。
 	for _, p := range c.liveRoutePages() {
 		for _, conn := range pageSessionConns(p) {
 			if conn == nil {
 				continue
 			}
 			callCtx, cancel := context.WithTimeout(ctx, routeEnableTimeout)
-			err := conn.Call(callCtx, "Fetch.disable", nil, nil)
+			err := conn.Call(callCtx, "Fetch.enable", map[string]interface{}{
+				"patterns": []map[string]interface{}{{"urlPattern": "*"}},
+			}, nil)
 			cancel()
 			if err != nil {
-				logf("browser: 路由 Fetch.disable 失败（route_failed，已忽略）: %s", redact.Text(err.Error()))
+				logf("browser: 路由 Fetch.enable 恢复 guard 失败（route_failed，已忽略）: %s", redact.Text(err.Error()))
 			}
 		}
 	}
@@ -543,14 +556,16 @@ func (c *Context) routeHandlePaused(ev routePausedEvent) {
 		matched = i
 		break
 	}
+	// guard 让位期间由路由管线接管同等保护语义（SPEC-049 决策表 R3/R4/R5 的运行时路径）：
+	// 未命中与 allow-action 都先过 guard 语义再决定放行/拦截，不产生保护空窗。
 	if matched < 0 {
-		c.routePass(ev)
+		c.routeGuardDispatch(ev)
 		return
 	}
 	rule := snapshot[matched].rule
 	switch rule.Action {
 	case core.RouteActionAllow:
-		c.routePass(ev)
+		c.routeGuardDispatch(ev)
 	case core.RouteActionBlock:
 		c.routeBlock(ev)
 	case core.RouteActionFulfill:
@@ -635,11 +650,13 @@ func (c *Context) routeFulfill(ev routePausedEvent, opt *core.FulfillOptions, st
 		headers = append(headers, map[string]interface{}{"name": "Content-Type", "value": contentType})
 	}
 	callCtx, cancel := context.WithTimeout(context.Background(), routeEnableTimeout)
+	// CDP 字段名注意：fulfillRequest 的响应头参数是 responseHeaders（非 headers），
+	// body 是 binary 必须 base64。
 	err := ev.conn.Call(callCtx, "Fetch.fulfillRequest", map[string]interface{}{
-		"requestId":    ev.id,
-		"responseCode": opt.ResponseCode,
-		"headers":      headers,
-		"body":         base64.StdEncoding.EncodeToString(opt.Body),
+		"requestId":       ev.id,
+		"responseCode":    opt.ResponseCode,
+		"responseHeaders": headers,
+		"body":            base64.StdEncoding.EncodeToString(opt.Body),
 	}, nil)
 	cancel()
 	if err != nil {
@@ -669,7 +686,8 @@ func (c *Context) routeContinueRewrite(ev routePausedEvent, r *core.RewriteOptio
 		params["headers"] = headers
 	}
 	if r.PostData != "" {
-		params["postData"] = r.PostData
+		// CDP 的 continueRequest.postData 是 binary 类型：必须 base64 编码。
+		params["postData"] = base64.StdEncoding.EncodeToString([]byte(r.PostData))
 	}
 	callCtx, cancel := context.WithTimeout(context.Background(), routeEnableTimeout)
 	err := ev.conn.Call(callCtx, "Fetch.continueRequest", params, nil)
@@ -690,4 +708,55 @@ func inferRouteContentType(body []byte) string {
 		return "application/json"
 	}
 	return "text/plain; charset=utf-8"
+}
+
+// routeGuardAllows 镜像 cdp 侧 guard 的 DecideFetchAction 语义（page 包内实现，
+// 不得 import browser 包）：①Document 且非 about:/data: 时校验导航白名单
+// （复用 Engine.checkURL，与 Goto 的既有校验同一入口）；②只读模式拦
+// PUT/DELETE/PATCH，POST 看 blockPost；③其余放行。
+func routeGuardAllows(mode string, blockPost bool, checkURL func(string) error, method, reqURL, resourceType string) bool {
+	if strings.EqualFold(resourceType, "Document") {
+		low := strings.ToLower(strings.TrimSpace(reqURL))
+		if low != "about:blank" && !strings.HasPrefix(low, "data:") {
+			if err := checkURL(reqURL); err != nil {
+				return false
+			}
+		}
+	}
+	if strings.EqualFold(mode, "readonly") {
+		switch strings.ToUpper(strings.TrimSpace(method)) {
+		case "PUT", "DELETE", "PATCH":
+			return false
+		case "POST":
+			if blockPost {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// routeGuardVerdict 以当前 guard 策略快照判定单个暂停请求是否满足 guard 语义。
+//
+// 策略来源与 installGuard 的 fallback 一致：动态 policy 优先，
+// 无 policy 时回退 EngineOptions 的 ReadOnly/BlockPost。
+func (c *Context) routeGuardVerdict(ev routePausedEvent) bool {
+	mode, blockPost := "interactive", c.engine.opts.BlockPost
+	if current := c.engine.guardPolicy(); current != nil {
+		mode, blockPost, _ = current()
+	} else if c.engine.opts.ReadOnly {
+		mode = "readonly"
+	}
+	return routeGuardAllows(mode, blockPost, c.engine.checkURL, ev.method, ev.url, ev.resType)
+}
+
+// routeGuardDispatch 处理"未命中或 allow-action"的事件：先过 guard 语义，
+// 不满足则按 guard 同款 BlockedByClient 拦截（guard 让位期间无保护空窗）。
+func (c *Context) routeGuardDispatch(ev routePausedEvent) {
+	if c.routeGuardVerdict(ev) {
+		c.routePass(ev)
+		return
+	}
+	logf("browser: 路由接管期间 guard 拦截: %s %s", strings.ToUpper(strings.TrimSpace(ev.method)), redact.Text(ev.url))
+	c.routeBlock(ev)
 }
