@@ -305,3 +305,35 @@
   - 本机无 CGO 无法执行 `-race`；本机无 Python 解释器（仅 WindowsApps 占位别名），`python scripts/check.py` 未在本地执行
 - 未验证：未在 GitHub Actions 实际运行；本机无 Chromium 109 运行时，`TestM4E2E*` 真机路径、`TestM4 -race -count=20` 真实执行与 ST82/ST83 真机路径未验证（需在 CI/有运行时环境补跑）；Win7 SP1 真机归 release gate（SPEC-019）。
 - 待处理：用户提交/推送后由 GitHub Actions 确认既有 job 绿灯；后续 `stage-ci` 评估上述真机 E2E 与 `-race` 纳入项；本记录不自动修改 workflow。
+
+## CI-20261221-02 · 2026-12-21 · M4 E2E 纳入 e2e-browser 与真机补跑 · 阶段 CI 调整
+
+- 记录 ID：CI-20261221-02
+- 结论：已更新（`CI-20261221-01` 中 SPEC-053..057 的 `CI 影响：待评估` 项全部转为已覆盖；按用户确认「纳入并补跑」对 `.github/workflows/ci.yml` 做最小增量调整，把 5 个 `TestM4E2E*` 顶层用例纳入 `e2e-browser` 零 Skip 门禁，并在 GitHub Actions 用真实 Chromium 109.0.5414.0 补跑通过）
+- 触发依据：用户确认将 M4 E2E 纳入 CI 并补跑真机验证；`CI-20261221-01` 建议由 stage-ci 评估 `TestM4E2E*` 纳入 `e2e-browser` 的 `-run`/`$required`。
+- 范围：SPEC-053..057 的 CI 覆盖映射收口；`e2e-browser` 纳入 `TestM4E2E` 与 5 个必跑用例；真机首跑失败修复；文档索引/票据证据同步。
+- 复核基线：
+  - 修改前提交：`3366837`（M4 收尾功能与文档提交）；修改前 `.github/workflows/ci.yml` LF blob SHA256：`742c6342d4748849841a042561acfa1ea908174acce0dc9e9bd45532d3ddc75b`（工作区版本与 `CI-20261221-01` 基线一致行结构，仅 CRLF 字节差异）
+  - CI 调整提交：`7479930`（`ci: 将 M4 E2E 用例纳入 e2e-browser 零 Skip 门禁`）；修改后 `.github/workflows/ci.yml` LF blob SHA256：`8cfcf5b8e4e0a3159586ce69a13981cf074417f59e0cc482e75317c31e2cdde7`，git blob `b434f936af4b7ee3cb7958ca71d0c41715dd36ff`
+  - 首轮真机运行：run `50707888183`（head `7479930`）总体 `failure`；7 个 job 成功，仅 `e2e (chromium109, windows)` 失败——`TestM4E2EHARPipeline`/`TestM4E2EAuthBasic`/`TestM4E2EReadOnlyPolicy` 与既有 `TestM4HARSmoke`/`TestM4RouteSmoke` 通过，`TestM4E2ERouteMockAndRewrite/rewrite` 与 `TestM4E2EServiceWorkerAndEmulation` 失败（均为测试自身缺陷：前者 rule pattern `**/api/data` 未覆盖带 `?orig=1` 的完整 URL 匹配；后者 `m4WaitJSState` 被 SW 页初始 `__swState='idle'` 提前截断）
+  - 修复提交：`6abccd5`（`test(browser): 修复 M4 E2E 真机首跑失败`，仅修改 `internal/browser/m4_e2e_test.go`：`m4WaitJSState` 轮询至期望值；rewrite 用例 pattern 改 `**/api/data*`）
+  - 复跑运行：run `50708937053`（head `6abccd5`）总体 `success`，8 个 job（meta/vet/build amd64/build 386/test ubuntu/test windows/selftest/e2e）全部成功
+- 已核对票据与覆盖映射：
+  - SPEC-053｜CI 影响：待评估 → **已覆盖**｜映射：`test (windows)` 全量档与 Linux `-race`（`./internal/browser/page`）覆盖 Auth 单测；`e2e-browser` 通过 `-run ...|TestM4E2E` 与 `$required` 含 `TestM4E2EAuthBasic`，run `50708937053` 真机 **PASS**（5.34s，`correct-credentials` 2.91s / `wrong-credentials-default-401` 2.43s）
+  - SPEC-054｜CI 影响：待评估 → **已覆盖**｜映射：同上单测覆盖；`e2e-browser` `$required` 含 `TestM4E2EServiceWorkerAndEmulation`，真机 **PASS**（5.87s；SW bypass/unregister、offline、slow-3G/neutral、longpoll 离线）
+  - SPEC-055｜CI 影响：待评估 → **已覆盖**｜映射：`test (windows)` 全量档运行 `internal/tools` 的 `TestBrowser*`/`browser_m4_test.go`；`e2e-browser` 运行 `TestBrowser` 旧工具回归；`test (ubuntu-22.04)` 编译 `internal/tools` 测试；均成功；schema 冻结基线见 SPEC-055 票据
+  - SPEC-056｜CI 影响：待评估 → **已覆盖**｜映射：`.github/workflows/ci.yml#e2e-browser` 的 `-run` 正则追加 `|TestM4E2E`，`$required` 追加 5 个顶层用例名；run `50708937053` 的 `e2e (chromium109, windows)` 使用缓存恢复的 Chromium 109.0.5414.0（revision 1070054）运行，日志 `E2E 通过：158 个用例，0 skip`；5 个 `TestM4E2E*` 均 PASS（HAR 3.18s / Mock 改写 3.16s / Auth 5.34s / SW 离线 5.87s / 只读 2.76s）
+  - SPEC-057｜CI 影响：待评估 → **已覆盖**｜映射：`selftest (windows)` 运行 `selftest_run` 无 Chromium 时 `PASS=76 FAIL=0 SKIP=7 TOTAL=83`（ST78–ST83 按设计 skip 并保留原因）；`e2e-browser` 的 Win7 验证脚本步骤（staged Chromium 109）实跑 selftest `PASS=82 FAIL=0 SKIP=1 TOTAL=83`（唯一 skip 为未配置模型的 ST16，ST82/ST83 真机通过）且 `browser_smoke=pass version=109.0.5414.0`；`build (amd64)`/`build (386)` 成功（含 `python3 scripts/check.py` 代码卫生门禁）；`test (windows-2022)`/`test (ubuntu-22.04)`（含 `-race` 档）成功
+  - `CI-20261221-01` 及更早既有映射｜结论：沿用并复核成立（既有 `TestM4HARSmoke`/`TestM4RouteSmoke` 在 run `50708937053` 仍 PASS，其余既有 E2E 全部 0 skip 通过）
+- 阻断处理：无阻断遗留；首轮真机失败已在 `6abccd5` 修复并复跑全绿。
+- 变更文件：`.github/workflows/ci.yml`、`internal/browser/m4_e2e_test.go`、`docs/ci-reviews.md`，以及随本记录同步的 `docs/specs/SPEC-053..057`、`docs/specs/browser-core-index.md`、`docs/known-limitations.md`、`CHANGELOG.md` 等文档证据。
+- 决策：
+  - `e2e-browser` 最小增量：仅追加 `|TestM4E2E` 与 5 个 `$required` 名称；不新增 job、不改现有 job `name`/触发器/权限/超时（`timeout-minutes: 30`）与分支保护设置；现有零 Skip 门禁保持不变。
+  - 未纳入本轮的事项：`TestM4 -race -count=20` 20 轮稳定性压测（当前 `e2e-browser` 为单轮 `-count=1` 无 `-race`；Windows 端 `-race` 需评估 CGO 工具链，`-count=20` 会显著拉长当前约 3 分钟的 e2e job）；Win7 SP1 真机仍由 `SPEC-019` release gate 负责。
+  - 无新依赖、运行时版本、服务、环境变量或密钥；`go.mod`/`go.sum` 未修改。
+- 验证：
+  - GitHub Actions run `50708937053`（head `6abccd5`）：8/8 job `success`；`e2e (chromium109, windows)` 日志 Chromium `109.0.5414.0 @ ...\runtime\1070054\x64\chrome.exe`、`E2E 通过：158 个用例，0 skip`；`TestM4E2EHARPipeline` PASS 3.18s、`TestM4E2ERouteMockAndRewrite` PASS 3.16s（3 子测试全 PASS）、`TestM4E2EAuthBasic` PASS 5.34s（2 子测试全 PASS）、`TestM4E2EServiceWorkerAndEmulation` PASS 5.87s、`TestM4E2EReadOnlyPolicy` PASS 2.76s；`browser_smoke=pass` 且 selftest `PASS=82 FAIL=0 SKIP=1 TOTAL=83`。
+  - 本地（Windows 开发机，6abccd5 修复后）：`gofmt -l cmd internal` 无输出；`go build ./...`、`GOARCH=386 go build ./...` 通过；`go test ./cmd/browsersite -count=1` → ok；`go test ./internal/browser -run '^TestM4' -count=1` → ok（无运行时按门控 skip，编译与 skip 路径正常）。
+- 未验证：
+  - `TestM4 -race -count=20` 尚未实跑（单轮真机已通过，不宣称 20 轮 flake 基线达标）；Win7 SP1 真机未验证（deferred: release gate）。
+- 待处理：无阻断项；后续如需要 20 轮稳定性或 Win7 真机证据，按新任务/发布门禁执行。

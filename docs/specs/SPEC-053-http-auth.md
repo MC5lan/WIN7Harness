@@ -83,7 +83,8 @@ go test ./internal/browser -run 'TestM4E2EAuth' -count=1 -v
 - 验证命令与结果（Windows 开发机，实际执行）：
   - `gofmt -l cmd internal` → 无输出；`go build ./...`、`GOARCH=386 go build ./...` → 通过
   - `go test ./internal/browser/core ./internal/browser/page -count=1` → **ok**
-  - `go test ./internal/browser -run 'TestM4' -count=20` → **ok**（3.4s，本机无 Chromium 109 运行时，全部 M4 E2E 按门控 skip；`correct-credentials`/`wrong-credentials-default-401` 真机路径待有运行时环境/CI 实跑）
+  - `go test ./internal/browser -run 'TestM4' -count=20` → **ok**（3.4s，当时本机无 Chromium 109 运行时，全部 M4 E2E 按门控 skip；真机补跑见下方 CI 记录）
   - `go test ./internal/tools -run 'TestBrowser' -count=1` → **ok**；`go test ./internal/selftest -count=1` → **ok**
 - 未验证项：无 Chromium 109 运行时，`TestM4E2EAuthBasic` 真机双场景未在本地执行；Win7 真机结论归 release gate（SPEC-019）。
+- CI 真机补跑（2026-12-21，CI-20261221-02）：GitHub Actions run `50708937053` 的 `e2e (chromium109, windows)` 使用 Chromium 109.0.5414.0 执行 `TestM4E2EAuthBasic` **PASS**（5.34s；`correct-credentials` 2.91s、`wrong-credentials-default-401` 2.43s），全 job `E2E 通过：158 个用例，0 skip`；仍为单轮 `-count=1`（20 轮 `-race` 未执行）。
 - 设计注记：同一 realm 计数按 Context 统一维护（多 page 并发挑战共享预算）；每次 `SetHTTPAuth` 重置计数；认证超限后不自动重试，需重新绑定。

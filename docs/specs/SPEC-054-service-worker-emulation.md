@@ -86,7 +86,8 @@ go test ./internal/browser/core ./internal/browser/page -race -count=1
 - 验收标准证据：见上方 AC-1…AC-4 括注。
 - 验证命令与结果（Windows 开发机，实际执行）：
   - `go test ./internal/browser/core ./internal/browser/page ./cmd/browsersite -count=1` → **ok**
-  - `go test ./internal/browser -run 'TestM4' -count=20` → **ok**（本机无 Chromium 109 运行时，全部 E2E skip；真机 SW/离线/限速场景待 CI/有运行时环境实跑）
+  - `go test ./internal/browser -run 'TestM4' -count=20` → **ok**（当时本机无 Chromium 109 运行时，全部 E2E skip；真机补跑见下方 CI 记录）
   - `go build ./...`、`GOARCH=386 go build ./...` → 通过
 - 未验证项：无 Chromium 109 运行时，`TestM4E2EServiceWorkerAndEmulation` 真机场景未在本地执行；Win7 真机结论归 release gate（SPEC-019）。
+- CI 真机补跑（2026-12-21，CI-20261221-02）：GitHub Actions run `50708937053` 的 `e2e (chromium109, windows)` 使用 Chromium 109.0.5414.0 通过 `TestM4E2EServiceWorkerAndEmulation` **PASS**（5.87s，SW bypass/unregister、offline、slow-3G/neutral、longpoll 离线全场景），全 job `E2E 通过：158 个用例，0 skip`；首跑失败原因为测试等待辅助函数被 SW 初始 `idle` 截断，已在 `6abccd5` 修复。仍为单轮 `-count=1`（20 轮 `-race` 未执行）。
 - 设计注记：限速/offline 与 bypass 状态挂 Context，对现有及后续页面/OOPIF session 生效；SW unregister 只下发 root session；测试用独立隔离 Context 并在结束清理，避免 SW 缓存污染。
