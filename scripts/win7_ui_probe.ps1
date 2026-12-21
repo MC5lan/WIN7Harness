@@ -2,6 +2,7 @@
 # 使用内置 test_probe.js：启动产品 exe，等待页面把报告写到 WIN7H_WEBCHAT_TEST_REPORT。
 # 用法：
 #   powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 -Exe dist\WIN7Harness-amd64.exe -OutDir D:\win7-validation\amd64
+#   -TimeoutSec 等待报告的最长秒数（默认 600；慢速 Win7 VM 可再调大）。
 #   -AllowNonWin7 仅用于开发机 smoke，不能作为 Win7 验证证据。
 
 param(
@@ -9,6 +10,7 @@ param(
   [string]$Runtime = "",
   [string]$OutDir = "",
   [string]$Report = "",
+  [int]$TimeoutSec = 600,
   [switch]$AllowNonWin7
 )
 
@@ -49,7 +51,7 @@ $env:WIN7HARNESS_HOME = $homeDir
 $env:WIN7H_WEBVIEW2_RUNTIME = (Resolve-Path $Runtime).Path
 
 $proc = Start-Process -FilePath $exeFull -PassThru
-$deadline = (Get-Date).AddSeconds(180)
+$deadline = (Get-Date).AddSeconds($TimeoutSec)
 while ((Get-Date) -lt $deadline -and -not (Test-Path $reportFull)) {
   Start-Sleep -Milliseconds 500
 }
@@ -62,7 +64,7 @@ if (-not (Test-Path $reportFull)) {
 }
 
 $raw = [IO.File]::ReadAllText($reportFull)
-$ok = [regex]::IsMatch($raw, '"ok"\s*:\s*true')
+$ok = [regex]::IsMatch($raw, '(?m)^\s*"ok"\s*:\s*true\b')
 $failures = [regex]::Match($raw, '"failures"\s*:\s*\[([\s\S]*?)\]').Groups[1].Value
 $checkCount = [regex]::Match($raw, '"checks"\s*:\s*\[([\s\S]*?)\]\s*,\s*"failures"').Groups[1].Value
 $failCount = ([regex]::Matches($failures, '"name"\s*:')).Count

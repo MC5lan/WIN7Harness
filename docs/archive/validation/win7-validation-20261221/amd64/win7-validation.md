@@ -1,0 +1,23 @@
+# WIN7Harness Win7 validation
+
+- time: 20261221-202500
+- os: Windows 7 Ultimate 6.1.7601.65536 (build 7601, SP1, AMD64)
+- win7_sp1: true
+- app: C:\win7val\app\dist\WIN7Harness-amd64.exe
+- app_sha256: e7f7b06bc045b776c3c681cfa5911aa8720c649d85617c717e33fec336cebc97
+- app_ok: true
+- version: 1.0.0
+- selftest: ran=True exit=0 PASS=87 FAIL=0 SKIP=2 TOTAL=89
+- bench: ran=False exit=-1
+- browser_smoke: pass
+- browser_smoke_requested: true
+- browser_smoke_version: 109.0.5414.0
+- browser_smoke_version_source: file_version
+- browser_smoke_screenshot: C:\win7val\out\amd64\browser-smoke.png
+- browser_smoke_elapsed_ms: 3910
+- browser_smoke_detail: PNG 1280x800，28646 字节
+- selftest_ok: true
+- bench_ok: true
+- win7_verified: true
+- smoke_ok: true
+- report_dir: C:\win7val\out\amd64

@@ -1,6 +1,6 @@
 # SPEC-032：WIN7Harness 界面布局、功能分类与双主题商用级重构工作文档
 
-- **状态**：待执行（设计方案与交互方向已与项目负责人对齐）
+- **状态**：已完成（2026-12-21 复核；主体实现已随 1.0.0 基线落地，后续布局与导航演化以 `docs/webview2-ui.md` 为准）
 - **目标执行者**：前端 / 全栈开发 Agent
 - **核心范围**：`internal/webchat/web/`（`index.html`、`app.css`、`app.js`、`verify_ui.js`）及配套文档 `docs/webview2-ui.md`（不改 Go 后端核心业务逻辑与 Win32 API）
 - **交付原则**：按本文档逐项落地并通过全部静态审计、单元测试与 UI 探针回归；**严禁自动执行 `git commit` 或 `git push`**。
@@ -300,3 +300,18 @@ powershell -ExecutionPolicy Bypass -File scripts\webui_probe.ps1 `
 ## 8. 交付与版本控制约束
 - **严禁**自动运行 `git commit` 或 `git push`，所有变更保留在本地工作区等待项目负责人验收。
 - 在最终汇报中明确列出：修改文件清单、同步更新的文档清单、各项自动化验证命令的实际结果，以及任何遗留风险说明。
+
+---
+
+## 9. 执行记录（2026-12-21 复核）
+
+- **实现现状**：本规格主体已在 1.0.0 基线中落地（`scripts/audit_ui.js` 0 致命、`verify_ui.js` 118 通过 / 0 失败），随后又按实际使用迭代了部分导航与设置布局：设置中心为扁平 9 项、助理/专家并入扩展与插件页、图标轨增加常用入口、自动化中心 4 段（含内网浏览器）、强调色沿用品牌暖橙。当前行为以 `docs/webview2-ui.md` 为准，不回退后续优化。
+- **本次复核修复**：`internal/webchat/web/app.css` 的 `.sq-btn` 使用了未定义变量 `var(--surface)`，改为 `var(--surface-raised)`；CSS 未定义变量扫描为 0。
+- **自动化验证**：
+  - `node scripts/audit_ui.js`：致命 0、待确认 2（`Bind("send")` / `Bind("probeEndpoint")` 为历史绑定）；
+  - `node internal/webchat/web/verify_ui.js`：通过 118 · 失败 0；
+  - `go vet -unsafeptr=false ./...`：通过；
+  - `go test ./internal/webchat/... -count=1`：通过；
+  - Win11 宿主 WebView2 Fixed 109.0.1518.78 UI 探针：amd64 334 项 / 0 失败，386 334 项 / 0 失败；
+  - Win7 Ultimate SP1 x64（QEMU TCG 虚拟机，1024×768 / 32 位色、`WIN7H_DISABLE_GPU=1` 软渲染）：amd64 与 386（WOW64）UI 探针均 **334 项 / 0 失败**；`win7_validation.ps1 -BrowserSmoke` 双架构 `win7_verified=true`（amd64 自检 87/0/2，386 自检 75/0/14，Chromium 109.0.5414.0 冒烟通过），证据见 `docs/archive/validation/win7-validation-20261221.md` 与 `docs/webview2-ui.md`。
+- **慢速 Win7 兼容加固**：`test_probe.js` 的 `page-loaded`、分组/审批箭头过渡、自动化中心渲染断言改用 `waitFor` 轮询；`scripts/win7_ui_probe.ps1` 新增 `-TimeoutSec`（默认 600 秒）并修正报告顶层 `ok` 解析。

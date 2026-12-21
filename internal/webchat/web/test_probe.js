@@ -21,7 +21,8 @@
     return false;
   };
 
-  check('page-loaded', !!document.body && !!$('input') && typeof window.state === 'function');
+  const pageReady = await waitFor(() => !!document.body && !!$('input') && typeof window.state === 'function', 10000);
+  check('page-loaded', pageReady);
   const appShell = document.querySelector('.app');
   check('css-applied', !!appShell && getComputedStyle(appShell).display === 'grid',
     appShell ? getComputedStyle(appShell).display : 'missing .app');
@@ -83,7 +84,10 @@
   if (gchev) {
     const closedTf = getComputedStyle(gchev).transform;
     window.toggleGroupMenu();
-    await sleep(160);
+    // Force the first style recalc so the 120ms transition starts even while
+    // software rendering is slow, then poll instead of a fixed sleep.
+    void getComputedStyle(gchev).transform;
+    await waitFor(() => getComputedStyle(gchev).transform !== closedTf, 1500);
     const openTf = getComputedStyle(gchev).transform;
     window.closeGroupMenu();
     check('groupchip-chevron-direction', !!closedTf && closedTf !== 'none' && openTf !== closedTf, closedTf + ' -> ' + openTf);
@@ -114,7 +118,10 @@
   if (pchev) {
     const closedTf = getComputedStyle(pchev).transform;
     window.togglePermMenu();
-    await sleep(160);
+    // Force the first style recalc so the 120ms transition starts even while
+    // software rendering is slow, then poll instead of a fixed sleep.
+    void getComputedStyle(pchev).transform;
+    await waitFor(() => getComputedStyle(pchev).transform !== closedTf, 1500);
     const openTf = getComputedStyle(pchev).transform;
     window.closePermMenu();
     check('permchip-chevron-direction', !!closedTf && closedTf !== 'none' && openTf !== closedTf, closedTf + ' -> ' + openTf);
@@ -217,7 +224,8 @@
     String((($('toolSheetBody') || {}).textContent) || '').slice(0, 60));
   window.closeSheet();
   window.showView('automation');
-  await sleep(250);
+  await waitFor(() => document.querySelectorAll('#automationContent .seg-tab[data-auto-tab]').length === 4 && !!$('schedSpec'), 5000);
+  await sleep(100);
   check('automation-schedule-form', !!$('schedSpec') && !!$('schedPrompt'));
   check('automation-watch-form', !!$('watchPath') && !!$('watchPrompt') && !!$('watchPatterns'));
   check('automation-runs-card', String($('automationContent').textContent || '').indexOf('最近运行') >= 0);

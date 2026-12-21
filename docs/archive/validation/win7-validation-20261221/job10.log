@@ -1,0 +1,16 @@
+[20:22:28] === JOB10 START ===
+[20:22:28] PS=2.0 CPU=2
+[20:22:42] applying 1024x768 display mode
+[20:22:43] setres: query: 0
+[20:22:43] setres: set 1024x768: 0
+[20:22:46] amd64 size=29067776 386 size=26948608
+[20:22:46] chromium outside dist=True inside dist=False
+[20:22:48] WIN7H_DISABLE_GPU=1 (software rendering)
+[20:22:51] STAGE amd64_ui_probe start
+[20:23:41] STAGE amd64_ui_probe exit=0
+[20:23:41] STAGE i386_ui_probe start
+[20:24:56] STAGE i386_ui_probe exit=0
+[20:24:56] STAGE amd64_validation start
+[20:26:37] STAGE amd64_validation exit=0
+[20:26:37] STAGE i386_validation start
+[20:27:16] STAGE i386_validation exit=0

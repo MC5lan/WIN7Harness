@@ -4379,7 +4379,7 @@
 }
 .sq-btn {
   flex: none; height: 22px; padding: 0 6px; border: 1px solid var(--border-subtle);
-  border-radius: 6px; background: var(--surface); color: var(--text-secondary);
+  border-radius: 6px; background: var(--surface-raised); color: var(--text-secondary);
   font-size: var(--fs-micro); cursor: pointer; white-space: nowrap;
 }
 .sq-btn:hover { border-color: var(--accent); color: var(--accent); }
