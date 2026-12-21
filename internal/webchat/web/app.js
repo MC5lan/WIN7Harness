@@ -187,7 +187,7 @@ function setBusy(v){
   sendBtn.hidden=false;sendBtn.disabled=false;
   stopBtn.hidden=!v;stopBtn.disabled=!v;input.disabled=false;
   input.placeholder=v
-    ? (steerMode==='queue'?'生成中：消息会排到本轮结束后发送（点「排队」可切换为插话，Alt+Enter 临时切换）':'生成中：发送将打断当前回复并让模型参考插话重写（点「插话」可切换为排队，Alt+Enter 临时切换）')
+    ? (steerMode==='queue'?'生成中 · Enter 排队，Alt+Enter 立即插话':'生成中 · Enter 插话并重算，Alt+Enter 排队')
     : (appState.ready?'有什么要我做的？直接说就行（@ 引用文件 · / 调指令 · Enter 发送）':'还没配置模型——先在设置里填好端点和 API Key，就能开始');
   const chip=$('runtimeChip');if(chip)chip.disabled=!!v;
   renderSteerMode();
@@ -211,7 +211,7 @@ function toggleSteerMode(){
   steerMode=steerMode==='queue'?'inject':'queue';
   lsSet('win7h.steer.mode',steerMode);
   renderSteerMode();
-  if(busy){input.placeholder=steerMode==='queue'?'生成中：消息会排到本轮结束后发送（点「排队」可切换为插话，Alt+Enter 临时切换）':'生成中：发送将打断当前回复并让模型参考插话重写（点「插话」可切换为排队，Alt+Enter 临时切换）'}
+  if(busy){input.placeholder=steerMode==='queue'?'生成中 · Enter 排队，Alt+Enter 立即插话':'生成中 · Enter 插话并重算，Alt+Enter 排队'}
   input.focus();
 }
 function markSteerUser(el,label){if(!el||!el.root)return;el.root.classList.add('steer');const w=el.root.querySelector('.who');if(w)w.textContent=label||'你 · 插话'}
@@ -251,27 +251,30 @@ function renderSteerQueueBar(){
   const head=document.createElement('span');head.className='sq-head';
   head.textContent=steerQueuePaused?'已暂停 · 排队消息':'排队消息 '+steerQueueItems.length+' 条';
   bar.appendChild(head);
+  const list=document.createElement('div');list.className='sq-list';bar.appendChild(list);
   const shown=steerQueueItems.slice(0,3);
   for(const it of shown){
     const row=document.createElement('div');row.className='sq-item';
     const txt=document.createElement('span');txt.className='sq-text';txt.textContent=String(it.text||'');txt.title=String(it.text||'');
-    const go=document.createElement('button');go.type='button';go.className='sq-btn sq-go';go.textContent='立即插话';go.title='立即插话（工具执行中会等当前工具完成）';
+    const go=document.createElement('button');go.type='button';go.className='sq-btn sq-go';go.textContent='插话';go.title='立即插话（工具执行中会等当前工具完成）';
     go.onclick=()=>steerQueuePromoteItem(it.id);
     const del=document.createElement('button');del.type='button';del.className='sq-btn sq-del';del.textContent='删除';del.title='删除这条排队消息';
     del.onclick=()=>steerQueueRemoveItem(it.id);
-    row.appendChild(txt);row.appendChild(go);row.appendChild(del);bar.appendChild(row);
+    row.appendChild(txt);row.appendChild(go);row.appendChild(del);list.appendChild(row);
   }
+  const foot=document.createElement('div');foot.className='sq-foot';
   if(steerQueueItems.length>3){
-    const more=document.createElement('span');more.className='sq-more';more.textContent='还有 '+(steerQueueItems.length-3)+' 条…';bar.appendChild(more);
+    const more=document.createElement('span');more.className='sq-more';more.textContent='还有 '+(steerQueueItems.length-3)+' 条…';foot.appendChild(more);
   }
   if(steerQueuePaused){
     const resume=document.createElement('button');resume.type='button';resume.className='sq-btn sq-resume';resume.textContent='继续发送';resume.title='继续发送排队的消息';
     resume.onclick=()=>steerQueueResume();
-    bar.appendChild(resume);
+    foot.appendChild(resume);
   }
   const clr=document.createElement('button');clr.type='button';clr.className='sq-btn sq-clear';clr.textContent='清空';clr.title='清空全部排队消息';
   clr.onclick=()=>steerQueueClearAll();
-  bar.appendChild(clr);
+  foot.appendChild(clr);
+  if(foot.childNodes.length)bar.appendChild(foot);
   updateSteerQueueStatus();
 }
 async function steerQueuePromoteItem(id){
@@ -490,9 +493,9 @@ function ensureAssistant(){
   assistantEl.text=document.createElement('div');assistantEl.text.className='text';
   const b=assistantEl.root.querySelector('.bubble');
   b.appendChild(assistantEl.text);
-  // 等第一个 token 时先给三个点，避免出现「空气泡」。
-  const th=document.createElement('div');th.className='thinking';th.setAttribute('aria-hidden','true');
-  th.innerHTML='<i></i><i></i><i></i>';
+  // 等第一个 token 时显示「思考中…」占位，避免出现「空气泡」。
+  const th=document.createElement('div');th.className='thinking';th.setAttribute('role','status');
+  th.innerHTML='<span class="thinking-label">思考中…</span><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
   b.appendChild(th);assistantEl.thinking=th;
   return assistantEl
 }
@@ -1577,6 +1580,8 @@ function restoreSessionLive(st){
         a.mdRaw=st.live_content;
         renderMarkdownStreamingAndFollow(a);
       }
+    }else{
+      ensureAssistant();
     }
     setStatus(st.live_status||'思考中…');
     scroll();
@@ -2130,7 +2135,7 @@ function addUserMsgActions(a,text,userIdx){
   });
   const ebtn=document.createElement('button');ebtn.type='button';ebtn.className='msg-act-btn';ebtn.title='编辑并重发';ebtn.setAttribute('aria-label','编辑并重发');ebtn.innerHTML=ico('i-edit','ico-sm');
   ebtn.addEventListener('click',()=>startEditResend(userIdx,text||''));
-  bar.appendChild(cbtn);bar.appendChild(ebtn);b.appendChild(bar);
+  bar.appendChild(cbtn);bar.appendChild(ebtn);a.root.appendChild(bar);
 }
 async function regenerateUI(){
   if(busy)return;
@@ -3566,6 +3571,7 @@ function voiceMsg(text,kind){
  el.classList.toggle('txt-bad',bad);
  if(box){box.hidden=!msg;box.classList.toggle('is-bad',bad);box.classList.toggle('is-recording',rec)}
 }
+function dismissVoiceMsg(){voiceMsg('')}
 async function toggleVoiceInput(){
  if(voiceStream){await stopVoiceInput(true);return}
  if(!voiceSupported()){voiceMsg('当前环境不支持麦克风','bad');return}
@@ -4949,13 +4955,14 @@ async function sendMsg(overrideMode){
   const contextText=await resolveMentionContext();
   const payload=contextText?contextText+'\n\n'+text:text;
   const userBubble=addMsg('你',(contextText?'（含 '+mentions.length+' 项上下文）\n\n':'')+(text||'（附件）')+(names?'\n\n附件：'+names:''));
-  resetAssistant();activeTurnId='';setBusy(true);setStatus('正在发送…');
+  resetAssistant();activeTurnId='';setBusy(true);setStatus('思考中…');ensureAssistant();
   try{
     const sr=await window.sendWithAttachments(payload,JSON.stringify(refs));
     if(sr&&sr.turn_id)activeTurnId=sr.turn_id;
     input.value='';autoGrowInput();clearAttachments();clearMentions();closeAssist();
   }catch(e){
     // 发送请求在进入引擎前失败：撤回乐观插入的用户气泡，避免看起来已经发送成功。
+    resetAssistant();
     try{if(userBubble&&userBubble.root&&userBubble.root.parentNode)userBubble.root.remove()}catch(_){}
     if(chat&&!chat.children.length)setEmpty(true);
     addMsg('WIN7 Harness','发送失败：'+e,'error');
@@ -5002,6 +5009,7 @@ function onEvent(ev){
         if(ev.steer_message){addSteerDivider();markSteerUser(addMsg('你',ev.steer_message))}
         setBusy(true);setStatus('已插话，继续生成…')
       }
+      if(!assistantEl)ensureAssistant();
       break
     }
     case 'turn_soft_steered':{
@@ -5010,7 +5018,7 @@ function onEvent(ev){
       settlePendingTools('已打断');
       addSteerDivider('插话 · 工具完成后转向');
       if(ev.steer_message){markSteerUser(addMsg('你',ev.steer_message))}
-      resetAssistant();setBusy(true);setStatus('已收到插话，正在调整方向…');
+      resetAssistant();setBusy(true);setStatus('已收到插话，正在调整方向…');ensureAssistant();
       break
     }
     case 'turn_interrupted':{
@@ -5033,18 +5041,22 @@ function onEvent(ev){
       if(ev.steer_message){markSteerUser(addMsg('你',ev.steer_message))}
       activeTurnId=ev.new_turn_id||'';
       resetAssistant();
-      setBusy(true);setStatus('已插话，正在修正方向…');
+      setBusy(true);setStatus('已插话，正在修正方向…');ensureAssistant();
       break
     }
     case 'steer_sent':{
       // 排队消息在本轮自然结束后被后端自动发送（后端保证先于 turn_start 下发）。
       addMsg('你',ev.text||'');
-      resetAssistant();setBusy(true);setStatus('正在发送排队的插话…');
+      resetAssistant();setBusy(true);setStatus('正在发送排队的插话…');ensureAssistant();
       break
     }
     case 'content':{const a=ensureAssistant();clearThinking(a);if(a.reason)settleReasoning(a);noteStreamChunk(ev.text);appendMarkdownText(a,ev.text||'');scroll();break}
     case 'reasoning':{const a=ensureAssistant();clearThinking(a);ensureReasoning(a);noteStreamChunk(ev.text);appendText(a.reasonText,ev.text||'');a.reasonChars=(a.reasonChars||0)+String(ev.text||'').length;if(!a.reasoningActive){a.reasoningActive=true;setReasonLabel(a,'思考中…');setStatus('思考中…')}scroll();break}
-    case 'tool_start':{const id=ev.id||('t'+Math.random());startToolRound(ev,id);setStatus('正在运行 '+(ev.name||'工具'));scroll();break}
+    case 'tool_start':{
+      // 工具轮次开始前移除尚未产生内容的「思考中…」占位，工具卡之后再由正文创建回复气泡。
+      if(assistantEl&&!assistantEl.reason&&!String(assistantEl.mdRaw||'').trim())resetAssistant();
+      const id=ev.id||('t'+Math.random());startToolRound(ev,id);setStatus('正在运行 '+(ev.name||'工具'));scroll();break
+    }
     case 'tool_end':{
       const card=currentTool[ev.id];
       if(card){

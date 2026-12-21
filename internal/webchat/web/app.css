@@ -4621,3 +4621,156 @@
   line-height: var(--lh-control);
 }
 .market-empty b { color: var(--text-secondary); font-weight: 500; }
+
+/* 语音状态条关闭按钮：错误提示可手动收起 */
+.voice-status > .voice-status-close {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  margin: -2px -4px -2px 0;
+  padding: 0;
+  color: inherit;
+}
+.voice-status > .voice-status-close:hover { background: var(--surface-page); color: var(--text-primary); }
+
+/* 用户消息：轻气泡 + 气泡外悬浮操作条；不再把图标塞进灰色方盒 */
+.msg.user { position: relative; margin-bottom: 28px; }
+.msg.user .bubble {
+  justify-self: end;
+  max-width: 78%;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--surface-sunken);
+}
+.msg.user .text { line-height: 1.55; }
+.msg.user .msg-actions {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 2px;
+  margin-top: 0;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+}
+.msg.user:hover .msg-actions,
+.msg.user:focus-within .msg-actions { opacity: 1; pointer-events: auto; }
+.msg.user .msg-actions button { width: 24px; min-height: 24px; }
+.msg.user .msg-actions button:hover { border-color: transparent; background: var(--surface-sunken); color: var(--text-primary); }
+.msg.steer .bubble { border-left: 0; border-color: var(--accent-border); background: var(--accent-soft); }
+
+/* 首字响应前：思考中… + 三个轻点 */
+.thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-control);
+}
+.thinking-label { white-space: nowrap; }
+.thinking-dots { display: inline-flex; align-items: center; gap: 4px; }
+.thinking i { width: 5px; height: 5px; background: var(--text-tertiary); }
+
+/* 插话 / 排队：低噪音控件与紧凑队列卡 */
+.steermode {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  line-height: 1;
+}
+.steermode:hover { border-color: var(--border-strong); background: var(--surface-sunken); color: var(--text-primary); }
+.steermode.queue { border-color: var(--border-subtle); background: var(--surface-sunken); color: var(--text-secondary); }
+.steerqueuebar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: var(--fs-micro);
+}
+.sq-head { color: var(--text-tertiary); font-weight: 500; }
+.sq-list { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sq-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 100%;
+  padding: 5px 6px 5px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-page);
+}
+.sq-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+}
+.sq-btn {
+  flex: none;
+  height: 24px;
+  min-height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: var(--fs-micro);
+  line-height: 1;
+}
+.sq-btn:hover { border-color: transparent; background: var(--surface-sunken); color: var(--text-primary); }
+.sq-go { color: var(--accent); }
+.sq-go:hover { background: var(--accent-soft); color: var(--accent); }
+.sq-del:hover, .sq-clear:hover { background: var(--status-bad-soft); color: var(--status-bad); }
+.sq-resume { border: 1px solid var(--accent-border); background: var(--accent-soft); color: var(--accent); }
+.sq-foot { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.sq-more { margin-right: auto; color: var(--text-tertiary); }
+.steer-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+  color: var(--text-tertiary);
+  font-size: var(--fs-micro);
+}
+.steer-divider::before,
+.steer-divider::after { content: ''; flex: 1; height: 1px; background: var(--border-subtle); }
+.steer-divider span {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+.interrupted-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: var(--fs-micro);
+}
