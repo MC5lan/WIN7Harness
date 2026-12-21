@@ -29,7 +29,8 @@
       // credentials:'omit' 避免 401 触发浏览器级认证弹框（与 auth.html 的探测一致）。
       job('/auth/check', { credentials: 'omit' }),
       job('/sw.js', { cache: 'no-store' }),
-      job('/download/big.bin?size=4096', { cache: 'no-store' })
+      job('/download/big.bin?size=4096', { cache: 'no-store' }),
+      job('/api/data', { cache: 'no-store' })
     ];
     Promise.all(jobs).then(function (codes) {
       window.__apiState = 'done';

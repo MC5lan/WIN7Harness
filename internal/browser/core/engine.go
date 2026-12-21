@@ -56,12 +56,30 @@ const (
 	CapabilityHAR
 	// CapabilityRoute：Fetch 路由、Mock 与请求改写（M4，SPEC-052）。
 	CapabilityRoute
+	// CapabilityAuth：HTTP Auth 自动应答（M4，SPEC-053）。
+	CapabilityAuth
+	// CapabilityNetworkEmulation：Service Worker 控制与离线/限速仿真（M4，SPEC-054）。
+	CapabilityNetworkEmulation
+	// CapabilityStorage：Cookie/WebStorage/storageState 读写与导出（M5，SPEC-058）。
+	CapabilityStorage
+	// CapabilityEmulation：设备/UA/语言/时区/地理位置/媒体/CPU 仿真与权限授予（M5，SPEC-058）。
+	CapabilityEmulation
+	// CapabilityTrace：Trace 采集、脱敏、zip 与查看器，以及失败自动归档扩展（M6，SPEC-065）。
+	CapabilityTrace
+	// CapabilityVideo：Page.startScreencast 帧捕获与可选 WebM 编码（M6，SPEC-065）。
+	CapabilityVideo
+	// CapabilityVisual：locator clip 截图、baseline/diff/阈值与审批流程（M6，SPEC-065）。
+	CapabilityVisual
 	// CapabilitiesM2 是 M2 可选能力对应的引擎能力集。
 	CapabilitiesM2 = CapabilityContextIsolation | CapabilityOOPIF | CapabilityClosedShadow
 	// CapabilitiesM3 是 M3 已声明可选能力集。
 	CapabilitiesM3 = CapabilityFileUpload | CapabilityPDF | CapabilityScreenshot
-	// CapabilitiesM4 是 M4 已声明可选能力集（HAR 与 Fetch 路由；后续票按需追加）。
-	CapabilitiesM4 = CapabilityHAR | CapabilityRoute
+	// CapabilitiesM4 是 M4 已声明可选能力集（HAR、Fetch 路由、HTTP Auth 与网络仿真；后续票按需追加）。
+	CapabilitiesM4 = CapabilityHAR | CapabilityRoute | CapabilityAuth | CapabilityNetworkEmulation
+	// CapabilitiesM5 是 M5 已声明可选能力集（存储态与仿真；SPEC-058 定义）。
+	CapabilitiesM5 = CapabilityStorage | CapabilityEmulation
+	// CapabilitiesM6 是 M6 已声明可选能力集（Trace、录屏与视觉回归；SPEC-065 定义）。
+	CapabilitiesM6 = CapabilityTrace | CapabilityVideo | CapabilityVisual
 )
 
 // Has 报告当前位集是否包含 want 中的全部能力。

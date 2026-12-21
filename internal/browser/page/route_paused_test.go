@@ -272,10 +272,10 @@ func TestRoutePausedContinueRewriteParams(t *testing.T) {
 		w1.Params["postData"] != base64.StdEncoding.EncodeToString([]byte("a=1")) || routeHeaderValue(t, w1, "X-Test") != "1" {
 		t.Fatalf("改写参数异常：%+v", w1.Params)
 	}
-	// 只设置 URL 的改写：其余字段不出现在参数里。
+	// 只设置 URL 的改写：相对路径按原请求 URL 解析成绝对 URL，其余字段不出现在参数里。
 	routeEmitPaused(conn, "w2", "https://t.test/partial/y", "GET", "XHR")
 	w2 := routeWaitCall(t, conn, "Fetch.continueRequest", "w2")
-	if w2.Params["url"] != "/p" {
+	if w2.Params["url"] != "https://t.test/p" {
 		t.Fatalf("部分改写 url 异常：%+v", w2.Params)
 	}
 	for _, key := range []string{"method", "headers", "postData"} {
@@ -699,6 +699,17 @@ func TestRouteGuardDefersToRoutesAndRestores(t *testing.T) {
 	emit("g5", "https://t.test/pass/x", "GET", "XHR")
 	routeWaitCall(t, conn.protoConn, "Fetch.continueRequest", "g5")
 	routeAssertNoCall(t, conn.protoConn, "Fetch.failRequest", "g5")
+
+	// 只读 + 纯放行 continue 规则：与 allow 同口径过 guard，写请求仍被拦截。
+	if err := c.AddRoute(ctx, core.RouteRule{Pattern: "**/soft/**", Action: core.RouteActionContinue}); err != nil {
+		t.Fatalf("只读下纯放行 continue 规则应可注册: %v", err)
+	}
+	emit("g6", "https://t.test/soft/x", "PUT", "XHR")
+	routeWaitCall(t, conn.protoConn, "Fetch.failRequest", "g6")
+	routeAssertNoCall(t, conn.protoConn, "Fetch.continueRequest", "g6")
+	emit("g7", "https://t.test/soft/x", "GET", "XHR")
+	routeWaitCall(t, conn.protoConn, "Fetch.continueRequest", "g7")
+	routeAssertNoCall(t, conn.protoConn, "Fetch.failRequest", "g7")
 }
 
 // routeGuardAllows 表驱动：镜像 cdp.DecideFetchAction 的三个维度

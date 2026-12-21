@@ -35,13 +35,20 @@ func (l *Locator) perform(ctx context.Context, op string, act core.ActionOptions
 		Meta:     act.Meta,
 	}
 	started := false
-	err := l.doPerform(ctx, op, act, req, fn, func(route locatorRoute) {
-		ev.TargetID, ev.FrameID = route.targetID, route.frameID
+	var traceToken *traceActionToken
+	emitStart := func(hasRoute bool, route locatorRoute) {
+		if hasRoute {
+			ev.TargetID, ev.FrameID = route.targetID, route.frameID
+		}
 		obs.OnAction(ev)
+		traceToken = l.page.traceActionStart(ev)
+	}
+	err := l.doPerform(ctx, op, act, req, fn, func(route locatorRoute) {
+		emitStart(true, route)
 		started = true
 	})
 	if !started {
-		obs.OnAction(ev)
+		emitStart(false, locatorRoute{})
 	}
 	ev.Phase = core.PhaseActionEnd
 	ev.Duration = time.Since(start)
@@ -51,6 +58,7 @@ func (l *Locator) perform(ctx context.Context, op string, act core.ActionOptions
 		ev.ErrorCode = core.CodeUnknown
 	}
 	obs.OnAction(ev)
+	l.page.traceActionEnd(traceToken, ev)
 	if err != nil && !act.SkipFailureArtifacts {
 		// 只对最终失败抓一次；select 试探等中间失败必须传 SkipFailureArtifacts。
 		err = l.page.withFailureArtifacts(op, l.raw, err)
@@ -954,7 +962,9 @@ func (l *Locator) Wait(ctx context.Context, state core.WaitState, opt core.Actio
 		return err
 	}
 	obs := l.page.engine.opts.Observer
-	obs.OnAction(core.ActionEvent{Phase: core.PhaseActionStart, Action: "wait", StepName: opt.StepName, Selector: l.raw, TargetID: route.targetID, PageID: l.page.target.ID, FrameID: route.frameID, Meta: opt.Meta})
+	startEv := core.ActionEvent{Phase: core.PhaseActionStart, Action: "wait", StepName: opt.StepName, Selector: l.raw, TargetID: route.targetID, PageID: l.page.target.ID, FrameID: route.frameID, Meta: opt.Meta}
+	obs.OnAction(startEv)
+	traceToken := l.page.traceActionStart(startEv)
 
 	var lastErr error
 	for {
@@ -998,6 +1008,8 @@ func (l *Locator) Wait(ctx context.Context, state core.WaitState, opt core.Actio
 		code = pe.Code()
 	}
 	obs.OnAction(core.ActionEvent{Phase: core.PhaseActionEnd, Action: "wait", StepName: opt.StepName, Selector: l.raw, TargetID: route.targetID, PageID: l.page.target.ID, FrameID: route.frameID, Duration: time.Since(start), ErrorCode: code, Meta: opt.Meta})
+	endEv := core.ActionEvent{Phase: core.PhaseActionEnd, Action: "wait", StepName: opt.StepName, Selector: l.raw, TargetID: route.targetID, PageID: l.page.target.ID, FrameID: route.frameID, Duration: time.Since(start), ErrorCode: code, Meta: opt.Meta}
+	l.page.traceActionEnd(traceToken, endEv)
 	return lastErr
 }
 
@@ -1101,6 +1113,82 @@ func (l *Locator) Text(ctx context.Context) (string, error) {
 		return nil
 	})
 	return text, err
+}
+
+// Value 返回匹配元素的当前值（M7，SPEC-072）。只要求 attached。
+func (l *Locator) Value(ctx context.Context) (string, error) {
+	var value string
+	err := l.perform(ctx, "value", core.ActionOptions{}, locator.Requirement{AttachedOnly: true, SkipScroll: true}, func(_ context.Context, _ locatorRoute, _ locator.Spec, _ int, m locator.Match) error {
+		value = m.Value
+		return nil
+	})
+	return value, err
+}
+
+// FindAll 按选择器返回全部匹配摘要（M7，SPEC-076，供 browser_find 使用）。
+func (p *Page) FindAll(ctx context.Context, selector string, limit int) ([]core.ElementMatch, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, core.NewCanceled("find", selector, err)
+	}
+	if p == nil {
+		return nil, core.NewClosed("find", "页面")
+	}
+	if err := p.checkOpen("find"); err != nil {
+		return nil, err
+	}
+	l := &Locator{page: p, raw: selector}
+	if err := l.checkScopeSupport("find"); err != nil {
+		return nil, err
+	}
+	sel, err := l.parse()
+	if err != nil {
+		return nil, err
+	}
+	spec := locator.SpecOf(sel)
+	route, err := l.route(ctx, &spec)
+	if err != nil {
+		return nil, err
+	}
+	regular, closed, err := l.findMatches(ctx, route, spec)
+	if err != nil {
+		return nil, err
+	}
+	matches := regular
+	if len(closed) > 0 {
+		matches = closedMatchList(closed)
+	}
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	if len(matches) > limit {
+		matches = matches[:limit]
+	}
+	out := make([]core.ElementMatch, 0, len(matches))
+	for i, m := range matches {
+		out = append(out, core.ElementMatch{
+			Index:          i,
+			Tag:            m.Tag,
+			Text:           m.Text,
+			Value:          m.Value,
+			ID:             m.ID,
+			TestID:         m.TestID,
+			Name:           m.Name,
+			Type:           m.Type,
+			Placeholder:    m.Placeholder,
+			Role:           m.Role,
+			StableSelector: m.StableSel,
+			Checked:        m.Checked,
+			Visible:        m.Visible,
+			Enabled:        m.Enabled,
+		})
+	}
+	return out, nil
 }
 
 // Attribute 返回属性值（只要求 attached）。

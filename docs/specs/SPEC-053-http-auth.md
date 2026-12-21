@@ -1,7 +1,7 @@
 ---
 id: SPEC-053
 title: 支持 HTTP Auth 自动应答
-status: draft
+status: done
 priority: P1
 depends-on: [SPEC-049, SPEC-052]
 source:
@@ -32,10 +32,10 @@ owner: unassigned
 
 ## 验收标准
 
-- [ ] AC-1：注册凭据后访问 `/auth/basic`，正确凭据自动应答成功登录（`/auth/check` 可达）；凭据不出现在任何日志、审计或产物中。
-- [ ] AC-2：错误凭据场景同一 realm 挑战至多重试 3 次，之后空 response 放行 401，页面显示 `#need-auth`，流程不挂死。
-- [ ] AC-3：只读模式注册即返回 `read_only`，不产生浏览器副作用；未注册凭据时 `authRequired` 默认空应答，行为等同 M3。
-- [ ] AC-4：先写失败测试（假 transport）断言事件到 `continueWithAuth` 的调用序列、重试计数、上限放行、只读 deny，`-race` 通过。
+- [x] AC-1：注册凭据后访问 `/auth/basic`，正确凭据自动应答成功登录（`/auth/check` 可达）；凭据不出现在任何日志、审计或产物中。（`TestAuthSetAutoRespondAndClear` 断言 ProvideCredentials 参数与日志/审计零凭据泄漏；真机证据 `TestM4E2EAuthBasic/correct-credentials`，本机无 Chromium 109 时按门控 skip）
+- [x] AC-2：错误凭据场景同一 realm 挑战至多重试 3 次，之后空 response 放行 401，页面显示 `#need-auth`，流程不挂死。（`TestAuthRetryLimitPerRealm` 断言 3 次 ProvideCredentials 后第 4/5 次 Default、不同 realm 独立预算、重绑重置计数、`retry_limit` 审计；真机证据 `TestM4E2EAuthBasic/wrong-credentials-default-401`，本机无运行时按门控 skip）
+- [x] AC-3：只读模式注册即返回 `read_only`，不产生浏览器副作用；未注册凭据时 `authRequired` 默认空应答，行为等同 M3。（`TestAuthSetAutoRespondAndClear` 未绑定 Default；`TestAuthReadOnlyAndCapabilityFailClosed` 只读 `read_only` + 审计 + 零 Fetch.enable 副作用、缺 `CapabilityAuth` 返回 `unsupported_capability`、空用户名 `auth_failed`、只读 ClearHTTPAuth 允许）
+- [x] AC-4：先写失败测试（假 transport）断言事件到 `continueWithAuth` 的调用序列、重试计数、上限放行、只读 deny，`-race` 通过。（`internal/browser/page/auth_test.go` 全部假传输用例；本机 Windows 无 CGO 未执行 `-race`，CI Linux `-race` 档覆盖 `./internal/browser/page`）
 
 ## 技术说明
 
@@ -60,3 +60,31 @@ go test ./internal/browser -run 'TestM4E2EAuth' -count=1 -v
 ## 未决问题
 
 - 无阻断问题。凭据在内存中的生命周期与 context 一致；不提供跨 context 共享。
+
+## 实现记录
+
+- 日期：2026-12-21
+- 状态：**done**
+- 代码改动（`.github/workflows/` 未动）：
+  - `internal/browser/core/errors.go`：新增 `CodeAuthFailed`（`auth_failed`）与 `NewAuthFailed`（SPEC-049 附录 B 既定错误码，未新增码族）。
+  - `internal/browser/core/engine.go`：新增 `CapabilityAuth` 并入 `CapabilitiesM4`（chromium109 自动声明，WebView2/未声明引擎 fail closed）。
+  - `internal/browser/core/route.go`：新增 `AuthMaxAttempts = 3`、`AuthCredential{Username,Password}` 与可选 Context 扩展接口 `Authenticator{SetHTTPAuth,ClearHTTPAuth}`（不改冻结的 `Context` 接口签名）。
+  - `internal/browser/page/route.go`：
+    - `routeRegistry` 增加内存凭据字段（`authSet/authUser/authPass/authAttempts`），不落盘不写日志；`routeInterceptionActive()` 在路由规则或认证绑定时为 true。
+    - `fetchEnableParams`：绑定凭据时下发 `patterns:[{urlPattern:"*"}], handleAuthRequests:true`（认证挑战可到达）；否则为路由 patterns + `handleAuthRequests:false`。`ClearRoutes` 在认证仍绑定时保持消费循环并重发认证全量拦截；`ClearHTTPAuth` 在仍有路由时重发路由 patterns；全部清空后恢复 guard 全量 `Fetch.enable`。
+    - `Fetch.authRequired` 事件解析（origin/scheme/realm）入同一 Context 有界队列；消费端 `routeHandleAuth` 按 `(origin, scheme, realm)` 计数，未绑定时 `Default`，未达 3 次时 `ProvideCredentials`，超限后 `Default` 并写 `retry_limit` 审计；队列满/关停/无归属 Context 的认证事件一律 `Default` 放行，不挂死。
+    - `SetHTTPAuth`：closed/capability/只读/空用户名校验；凭据仅内存持有；`ClearHTTPAuth` 幂等且只读允许（恢复默认属清理路径）；Context 关闭清空凭据；审计日志不含凭据。
+    - `OwnerContext()` 导出，供装配层访问 Context 级 M4 能力。
+  - `internal/browser/page/engine.go`：为 `CorePage/AttachPage` 非 owned 附加页建立引擎级隐式 Context（`attachedCtx`，懒创建、随引擎关闭），把附加页纳入路由/认证/仿真扇出；新附加页自动补发当前 Fetch 拦截与网络仿真（`TestAttachPageOwnerContextFanout`）。
+  - `internal/browser/page/frame_events.go`、`page/page.go`：`Fetch.authRequired` 接入 root/OOPIF/无 frameRegistry 三条事件分发路径。
+  - `internal/browser/m4_adapter.go`：`M4SetHTTPAuth/M4ClearHTTPAuth` 适配 Manager.CorePage 活动页路径。
+  - 测试：`internal/browser/page/auth_test.go`（假 transport：自动应答与清理/no-credentials Default、3 次上限与多 realm 独立、只读与能力门禁、新页自动对齐、关闭清凭据、ClearRoutes 与认证共存、日志脱敏）、`internal/browser/m4_e2e_test.go::TestM4E2EAuthBasic`、`internal/selftest/cases_v132.go`（ST83 认证部分）。
+- 验收标准证据：见上方 AC-1…AC-4 括注。
+- 验证命令与结果（Windows 开发机，实际执行）：
+  - `gofmt -l cmd internal` → 无输出；`go build ./...`、`GOARCH=386 go build ./...` → 通过
+  - `go test ./internal/browser/core ./internal/browser/page -count=1` → **ok**
+  - `go test ./internal/browser -run 'TestM4' -count=20` → **ok**（3.4s，当时本机无 Chromium 109 运行时，全部 M4 E2E 按门控 skip；真机补跑见下方 CI 记录）
+  - `go test ./internal/tools -run 'TestBrowser' -count=1` → **ok**；`go test ./internal/selftest -count=1` → **ok**
+- 未验证项：无 Chromium 109 运行时，`TestM4E2EAuthBasic` 真机双场景未在本地执行；Win7 真机结论归 release gate（SPEC-019）。
+- CI 真机补跑（2026-12-21，CI-20261221-02）：GitHub Actions run `50708937053` 的 `e2e (chromium109, windows)` 使用 Chromium 109.0.5414.0 执行 `TestM4E2EAuthBasic` **PASS**（5.34s；`correct-credentials` 2.91s、`wrong-credentials-default-401` 2.43s），全 job `E2E 通过：158 个用例，0 skip`；仍为单轮 `-count=1`（20 轮 `-race` 未执行）。
+- 设计注记：同一 realm 计数按 Context 统一维护（多 page 并发挑战共享预算）；每次 `SetHTTPAuth` 重置计数；认证超限后不自动重试，需重新绑定。

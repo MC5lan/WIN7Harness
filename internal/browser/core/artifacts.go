@@ -18,12 +18,21 @@ const (
 	ArtifactScreenshot     ArtifactKind = "screenshot"
 	// ArtifactHAR 是 HAR 1.2 导出产物（SPEC-051）。
 	ArtifactHAR ArtifactKind = "har"
+	// ArtifactTrace 是 Trace zip 导出产物（M6，SPEC-065）。
+	ArtifactTrace ArtifactKind = "trace"
+	// ArtifactVideo 是 Screencast 帧序列 zip 或 WebM 产物（M6，SPEC-065）。
+	ArtifactVideo ArtifactKind = "video"
+	// ArtifactBaseline 是视觉回归 baseline PNG（M6，SPEC-065）。
+	ArtifactBaseline ArtifactKind = "baseline"
+	// ArtifactDiff 是视觉回归差分 PNG（M6，SPEC-065）。
+	ArtifactDiff ArtifactKind = "diff"
 )
 
 // Valid 报告 kind 是否为受支持的产物种类。
 func (k ArtifactKind) Valid() bool {
 	switch k {
-	case ArtifactUploadSnapshot, ArtifactDownload, ArtifactPDF, ArtifactScreenshot, ArtifactHAR:
+	case ArtifactUploadSnapshot, ArtifactDownload, ArtifactPDF, ArtifactScreenshot, ArtifactHAR,
+		ArtifactTrace, ArtifactVideo, ArtifactBaseline, ArtifactDiff:
 		return true
 	default:
 		return false
@@ -152,12 +161,23 @@ const (
 	LocalFileScreenshot LocalFileAction = "screenshot"
 	// LocalFileHAR 是 HAR 1.2 导出动作（SPEC-051）。
 	LocalFileHAR LocalFileAction = "har"
+	// LocalFileStorageState 是 storageState 文件保存/加载动作（SPEC-060；读写均可）。
+	LocalFileStorageState LocalFileAction = "storage_state"
+	// LocalFileTrace 是 Trace zip 导出动作（M6，SPEC-065；写）。
+	LocalFileTrace LocalFileAction = "trace"
+	// LocalFileVideo 是录屏帧序列/WebM 导出动作（M6，SPEC-065；写）。
+	LocalFileVideo LocalFileAction = "video"
+	// LocalFileVisualBaseline 是视觉回归 baseline 读/写动作（M6，SPEC-065）。
+	LocalFileVisualBaseline LocalFileAction = "visual_baseline"
+	// LocalFileVisualDiff 是视觉回归差分图写入动作（M6，SPEC-065；写）。
+	LocalFileVisualDiff LocalFileAction = "visual_diff"
 )
 
 // Valid 报告 action 是否为受支持的本地文件动作。
 func (a LocalFileAction) Valid() bool {
 	switch a {
-	case LocalFileUpload, LocalFileDownload, LocalFilePDF, LocalFileScreenshot, LocalFileHAR:
+	case LocalFileUpload, LocalFileDownload, LocalFilePDF, LocalFileScreenshot, LocalFileHAR, LocalFileStorageState,
+		LocalFileTrace, LocalFileVideo, LocalFileVisualBaseline, LocalFileVisualDiff:
 		return true
 	default:
 		return false

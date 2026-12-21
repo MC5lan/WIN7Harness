@@ -138,6 +138,9 @@ func (c *Config) Normalize() {
 		if p.Name == "" {
 			p.Name = p.ID
 		}
+		if strings.TrimSpace(p.Protocol) != "" {
+			p.Protocol = NormalizeProtocol(p.Protocol)
+		}
 		p.Model = NormalizeModelID(p.BaseURL, p.Model)
 	}
 	c.Model = NormalizeModelID(c.Providers[c.ActiveProvider].BaseURL, c.Model)

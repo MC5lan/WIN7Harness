@@ -1,0 +1,25 @@
+name: 16_wait_soft_expect
+tags: [assertions, soft]
+setup:
+  - goto: "${base_url}/slow.html"
+steps:
+  - expect: visible
+    locator: "#late-btn"
+    timeout_ms: 5000
+  - name: 等待状态元素可见
+    wait:
+      locator: "#slow-status"
+      state: visible
+      timeout_ms: 2000
+  - expect: text
+    locator: "#slow-status"
+    value: "按钮已插入"
+    soft: true
+  - action: click
+    locator: "#late-btn"
+  - expect: text
+    locator: "#slow-status"
+    value: "clicked"
+  - wait_ms: 20
+teardown:
+  - wait_ms: 10

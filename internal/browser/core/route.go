@@ -133,3 +133,25 @@ type Router interface {
 	// Routes 返回当前已注册规则（按注册序）；无规则时返回空切片或 nil。
 	Routes() []RouteRule
 }
+
+// AuthMaxAttempts 是同一 realm 的认证挑战自动应答上限（SPEC-053）。
+// 达到上限后继续挑战将回 Default 放行 401，避免错误凭据死循环。
+const AuthMaxAttempts = 3
+
+// AuthCredential 是一组 HTTP Auth 自动应答凭据（SPEC-053）。
+// 仅内存持有，不落盘、不进配置，也不会出现在日志/审计中。
+type AuthCredential struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// Authenticator 是 M4 HTTP Auth 自动应答的可选 Context 扩展接口（SPEC-053）。
+//
+// 凭据绑定到 BrowserContext 全部现有及后续 session；ClearHTTPAuth 注销凭据，
+// 关闭 Context 时凭据随上下文销毁。
+type Authenticator interface {
+	// SetHTTPAuth 绑定 HTTP Auth 凭据并开启 authRequired 自动应答。
+	SetHTTPAuth(ctx context.Context, cred AuthCredential) error
+	// ClearHTTPAuth 注销已绑定的凭据并恢复默认认证行为。
+	ClearHTTPAuth(ctx context.Context) error
+}

@@ -13,6 +13,7 @@ import (
 // pendingCall 一次待执行的工具调用。
 type pendingCall struct {
 	id, name, args string
+	signature      string // Gemini 等协议的调用签名，回放历史时原样带回
 }
 
 // 并发度上限：本机 IO 型任务，4 路足够，避免把工具输出刷屏。
@@ -36,9 +37,16 @@ func (e *Engine) execBatch(ctx context.Context, calls []pendingCall) ([]string, 
 	i := 0
 	for i < len(calls) {
 		if ctx.Err() != nil {
-			outs[i] = "错误：任务已停止，未执行"
+			outs[i] = e.toolSkipText()
 			i++
 			continue
+		}
+		// 工具边界软转向：当前工具已安全收尾，不再启动后续未开始的工具调用。
+		if e.hasSoftSteer() {
+			for ; i < len(calls); i++ {
+				outs[i] = toolSkipBySoftSteer
+			}
+			break
 		}
 		// 连续只读段：并行执行（仍按原始下标回填结果）
 		if tools.IsParallelSafe(calls[i].name) {

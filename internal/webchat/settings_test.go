@@ -20,6 +20,7 @@ func TestSaveSettingsAppliesCategories(t *testing.T) {
 	form := settingsForm{
 		ProviderID:         cfg.Providers[0].ID,
 		BaseURL:            "https://example.com/v1",
+		Protocol:           "responses",
 		Model:              "example-model",
 		WorkDir:            filepath.Join(t.TempDir(), "workspace"),
 		Temperature:        0.4,
@@ -80,6 +81,9 @@ func TestSaveSettingsAppliesCategories(t *testing.T) {
 	if cfg.ParamMode != "engineering" || cfg.ToolProfile != "core" || cfg.PromptCache != "off" {
 		t.Fatalf("param fields not applied: mode=%q profile=%q cache=%q", cfg.ParamMode, cfg.ToolProfile, cfg.PromptCache)
 	}
+	if got := cfg.Provider().Protocol; got != core.ProtocolResponses {
+		t.Fatalf("provider protocol = %q, want responses", got)
+	}
 	if cfg.PermMode != "plan" || cfg.SandboxMode != "restricted" || len(cfg.PermRules) != 2 {
 		t.Fatalf("permission fields not applied: mode=%s sandbox=%s rules=%v", cfg.PermMode, cfg.SandboxMode, cfg.PermRules)
 	}
@@ -129,13 +133,16 @@ func TestAddRemoveProviderAndNoAuth(t *testing.T) {
 	cfg.WorkDir = t.TempDir()
 	b := &Backend{cfg: cfg, workDir: cfg.WorkDir, store: &sessionStore{dir: t.TempDir()}}
 
-	view, err := b.addProvider("内网 vLLM", "10.0.0.8:8000/v1", true, "sk-test", "qwen2.5")
+	view, err := b.addProvider("内网 vLLM", "10.0.0.8:8000/v1", true, "sk-test", "qwen2.5", "anthropic")
 	if err != nil {
 		t.Fatal(err)
 	}
 	pid, _ := view["provider_id"].(string)
 	if pid == "" || view["no_auth"] != true {
 		t.Fatalf("unexpected provider view: pid=%q no_auth=%v", pid, view["no_auth"])
+	}
+	if view["protocol"] != core.ProtocolAnthropic {
+		t.Fatalf("new provider protocol = %v, want anthropic", view["protocol"])
 	}
 	if view["model"] != "qwen2.5" {
 		t.Fatalf("new provider model = %v", view["model"])

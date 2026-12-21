@@ -65,3 +65,19 @@ func TestReadFrameRejectsLongHeader(t *testing.T) {
 		t.Fatal("超长头部行应被拒绝")
 	}
 }
+
+func TestLanguageIDMapping(t *testing.T) {
+	cases := map[string]string{
+		"main.go": "go", "script.py": "python", "types.pyi": "python",
+		"a.ts": "typescript", "a.mts": "typescript", "b.tsx": "typescriptreact",
+		"a.js": "javascript", "a.mjs": "javascript", "b.jsx": "javascriptreact",
+		"lib.rs": "rust", "a.c": "c", "a.h": "c", "a.cpp": "cpp", "a.hpp": "cpp",
+		"Main.java": "java", "a.lua": "lua", "conf.yml": "yaml", "deploy.sh": "shellscript",
+		"index.php": "php", "app.rb": "ruby", "main.zig": "zig", "notes.txt": "plaintext",
+	}
+	for name, want := range cases {
+		if got := languageID(name); got != want {
+			t.Errorf("languageID(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

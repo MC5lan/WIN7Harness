@@ -177,6 +177,7 @@ func Run(cfg *core.Config, opt Options) int {
 			w.Dispatch(func() { w.Eval(testProbeJS) })
 		})
 	}
+	installNavigationGuard(w, b.openExternalURL)
 	w.SetHtml(renderIndexHTML())
 	b.initEngine()
 	// 更新替换脚本会等待这个标记；延迟到窗口/页面/引擎都初始化后再写。
@@ -215,20 +216,226 @@ type sessionRuntime struct {
 	liveReasoning strings.Builder
 	liveStatus    string
 	lastError     string
+	// endSaved 表示 error/budget 事件已即时落盘，OnRunDone 不必重复保存同一份状态。
+	endSaved bool
+
+	// 插话排队与幂等（仅内存，应用重启后不保留）：steerMu 保护以下字段。
+	steerMu     sync.Mutex
+	steerQueue  []queuedSteer
+	steerSeen   map[string]bool
+	steerOrder  []string
+	steerPaused bool
+
+	// 异步落盘单飞：同一次插话只保留一个保存 goroutine，期间再次请求只置 dirty。
+	saveMu      sync.Mutex
+	saveRunning bool
+	saveAgain   bool
 }
 
-func (rt *sessionRuntime) resetLive(clearErr bool) {
+// maxSteerQueue 是单会话排队消息上限，防止内存队列无界增长。
+const maxSteerQueue = 16
+
+// queuedSteer 是一条等待本轮结束后再消费的排队消息。
+type queuedSteer struct {
+	id   string
+	text string
+}
+
+func (rt *sessionRuntime) seenSteerID(id string) bool {
+	if rt == nil || id == "" {
+		return false
+	}
+	rt.steerMu.Lock()
+	defer rt.steerMu.Unlock()
+	return rt.steerSeen[id]
+}
+
+func (rt *sessionRuntime) rememberSteerID(id string) {
+	if rt == nil || id == "" {
+		return
+	}
+	rt.steerMu.Lock()
+	defer rt.steerMu.Unlock()
+	if rt.steerSeen == nil {
+		rt.steerSeen = map[string]bool{}
+	}
+	rt.steerSeen[id] = true
+	rt.steerOrder = append(rt.steerOrder, id)
+	// 只保留最近 64 个幂等键，避免长期运行内存增长。
+	for len(rt.steerOrder) > 64 {
+		delete(rt.steerSeen, rt.steerOrder[0])
+		rt.steerOrder = rt.steerOrder[1:]
+	}
+}
+
+// enqueueSteer 入队一条排队消息；超过上限返回 false。
+func (rt *sessionRuntime) enqueueSteer(id, text string) bool {
+	if rt == nil {
+		return false
+	}
+	rt.steerMu.Lock()
+	defer rt.steerMu.Unlock()
+	if len(rt.steerQueue) >= maxSteerQueue {
+		return false
+	}
+	if strings.TrimSpace(id) == "" {
+		id = fmt.Sprintf("q%d", time.Now().UnixNano())
+	}
+	rt.steerQueue = append(rt.steerQueue, queuedSteer{id: id, text: text})
+	return true
+}
+
+func (rt *sessionRuntime) pushFrontSteer(item queuedSteer) {
+	if rt == nil {
+		return
+	}
+	rt.steerMu.Lock()
+	rt.steerQueue = append([]queuedSteer{item}, rt.steerQueue...)
+	rt.steerMu.Unlock()
+}
+
+func (rt *sessionRuntime) popSteer() (queuedSteer, bool) {
+	if rt == nil {
+		return queuedSteer{}, false
+	}
+	rt.steerMu.Lock()
+	defer rt.steerMu.Unlock()
+	if len(rt.steerQueue) == 0 {
+		return queuedSteer{}, false
+	}
+	item := rt.steerQueue[0]
+	rt.steerQueue = rt.steerQueue[1:]
+	if len(rt.steerQueue) == 0 {
+		rt.steerPaused = false
+	}
+	return item, true
+}
+
+// popSteerByID 按 id 取出指定排队消息（供“立即插话”使用）。
+func (rt *sessionRuntime) popSteerByID(id string) (queuedSteer, bool) {
+	if rt == nil || id == "" {
+		return queuedSteer{}, false
+	}
+	rt.steerMu.Lock()
+	defer rt.steerMu.Unlock()
+	for i, item := range rt.steerQueue {
+		if item.id == id {
+			rt.steerQueue = append(rt.steerQueue[:i], rt.steerQueue[i+1:]...)
+			if len(rt.steerQueue) == 0 {
+				rt.steerPaused = false
+			}
+			return item, true
+		}
+	}
+	return queuedSteer{}, false
+}
+
+// removeSteer 删除指定排队消息，返回是否删除成功。
+func (rt *sessionRuntime) removeSteer(id string) bool {
+	if rt == nil || id == "" {
+		return false
+	}
+	rt.steerMu.Lock()
+	defer rt.steerMu.Unlock()
+	for i, item := range rt.steerQueue {
+		if item.id == id {
+			rt.steerQueue = append(rt.steerQueue[:i], rt.steerQueue[i+1:]...)
+			if len(rt.steerQueue) == 0 {
+				rt.steerPaused = false
+			}
+			return true
+		}
+	}
+	return false
+}
+
+// clearSteerQueue 清空排队消息并返回清除条数。
+func (rt *sessionRuntime) clearSteerQueue() int {
+	if rt == nil {
+		return 0
+	}
+	rt.steerMu.Lock()
+	defer rt.steerMu.Unlock()
+	n := len(rt.steerQueue)
+	rt.steerQueue = nil
+	rt.steerPaused = false
+	return n
+}
+
+// steerQueueView 返回队列快照（供前端队列条渲染）。
+func (rt *sessionRuntime) steerQueueView() []map[string]interface{} {
+	out := []map[string]interface{}{}
+	if rt == nil {
+		return out
+	}
+	rt.steerMu.Lock()
+	defer rt.steerMu.Unlock()
+	for _, item := range rt.steerQueue {
+		out = append(out, map[string]interface{}{"id": item.id, "text": item.text})
+	}
+	return out
+}
+
+func (rt *sessionRuntime) setSteerPaused(v bool) {
+	if rt == nil {
+		return
+	}
+	rt.steerMu.Lock()
+	rt.steerPaused = v
+	rt.steerMu.Unlock()
+}
+
+func (rt *sessionRuntime) isSteerPaused() bool {
+	if rt == nil {
+		return false
+	}
+	rt.steerMu.Lock()
+	defer rt.steerMu.Unlock()
+	return rt.steerPaused
+}
+
+func (rt *sessionRuntime) queuedSteerCount() int {
+	if rt == nil {
+		return 0
+	}
+	rt.steerMu.Lock()
+	defer rt.steerMu.Unlock()
+	return len(rt.steerQueue)
+}
+
+func (e *sessionRuntime) resetLive(clearErr bool) {
+	if e == nil {
+		return
+	}
+	e.liveMu.Lock()
+	e.liveContent.Reset()
+	e.liveReasoning.Reset()
+	e.liveStatus = ""
+	e.endSaved = false
+	if clearErr {
+		e.lastError = ""
+	}
+	e.liveMu.Unlock()
+}
+
+func (rt *sessionRuntime) markEndSaved() {
 	if rt == nil {
 		return
 	}
 	rt.liveMu.Lock()
-	rt.liveContent.Reset()
-	rt.liveReasoning.Reset()
-	rt.liveStatus = ""
-	if clearErr {
-		rt.lastError = ""
-	}
+	rt.endSaved = true
 	rt.liveMu.Unlock()
+}
+
+func (rt *sessionRuntime) consumeEndSaved() bool {
+	if rt == nil {
+		return false
+	}
+	rt.liveMu.Lock()
+	v := rt.endSaved
+	rt.endSaved = false
+	rt.liveMu.Unlock()
+	return v
 }
 
 func (rt *sessionRuntime) recordEvent(ev agent.Event) {
@@ -249,6 +456,18 @@ func (rt *sessionRuntime) recordEvent(ev agent.Event) {
 		// 回归见 TestToolStartClearsLiveReasoningButHistoryKeepsIt。
 		rt.liveContent.Reset()
 		rt.liveReasoning.Reset()
+	case "turn_interrupted", "turn_soft_steered":
+		// 截断草稿与插话已写入 History，实时缓冲清空，等新一轮重新累积。
+		rt.liveContent.Reset()
+		rt.liveReasoning.Reset()
+		rt.liveStatus = ""
+	case "turn_start":
+		rt.liveContent.Reset()
+		rt.liveReasoning.Reset()
+		rt.liveStatus = ""
+		if ev.Steer {
+			rt.liveStatus = "已插话，继续生成…"
+		}
 	case "turn_end":
 		rt.liveContent.Reset()
 		rt.liveReasoning.Reset()
@@ -348,13 +567,18 @@ type Backend struct {
 	pendingSettings *settingsForm
 
 	// 流式 reasoning/content 合并缓冲：避免逐 token 往 WebView2 发 Eval 拖垮 Win7 软渲染。
+	// streamTurn 记录缓冲内容所属的 turn_id，插话时据此精确丢弃旧 turn 的残帧。
 	streamMu      sync.Mutex
 	streamSID     string
+	streamTurn    string
 	streamKind    string
 	streamBuf     strings.Builder
 	streamTimer   *time.Timer
 	streamStopped bool
 	dispatchFn    func(fn string, v interface{})
+
+	// 插话绑定方法串行化：保证幂等键检查与状态写入原子。
+	steerMu sync.Mutex
 
 	// 持久化失败提示的节流：磁盘满/权限错误时每个保存点都弹 toast 会淹没界面。
 	persistMu   sync.Mutex
@@ -365,6 +589,11 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("state", b.state)
 	_ = b.w.Bind("send", b.send)
 	_ = b.w.Bind("sendWithAttachments", b.sendWithAttachments)
+	_ = b.w.Bind("steer", b.steer)
+	_ = b.w.Bind("steerQueueRemove", b.steerQueueRemove)
+	_ = b.w.Bind("steerQueuePromote", b.steerQueuePromote)
+	_ = b.w.Bind("steerQueueClear", b.steerQueueClear)
+	_ = b.w.Bind("steerQueueDrain", b.steerQueueDrain)
 	_ = b.w.Bind("attachFiles", b.attachFiles)
 	_ = b.w.Bind("pickImageFiles", b.pickImageFiles)
 	_ = b.w.Bind("attachLocalPaths", b.attachLocalPaths)
@@ -373,6 +602,7 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("sessionNew", b.newSession)
 	_ = b.w.Bind("sessionNewInGroup", b.newSessionInGroup)
 	_ = b.w.Bind("sessionSelect", b.selectSession)
+	_ = b.w.Bind("sessionHistory", b.sessionHistory)
 	_ = b.w.Bind("sessionReorder", b.sessionReorder)
 	_ = b.w.Bind("sessionArchive", b.archiveSession)
 	_ = b.w.Bind("sessionRename", b.renameSession)
@@ -406,6 +636,12 @@ func (b *Backend) bind() {
 	_ = b.w.Bind("removeProvider", b.removeProvider)
 	_ = b.w.Bind("probeEndpoint", b.probeEndpoint)
 	_ = b.w.Bind("probeEndpointAsync", b.probeEndpointAsync)
+	_ = b.w.Bind("memoryList", b.memoryList)
+	_ = b.w.Bind("memoryAdd", b.memoryAdd)
+	_ = b.w.Bind("memoryUpdate", b.memoryUpdate)
+	_ = b.w.Bind("memoryDelete", b.memoryDelete)
+	_ = b.w.Bind("memoryClear", b.memoryClear)
+	_ = b.w.Bind("memorySetConfig", b.memorySetConfig)
 	_ = b.w.Bind("updateRuntime", b.updateRuntime)
 	_ = b.w.Bind("usage", b.usage)
 	_ = b.w.Bind("usageOverview", b.usageOverview)
@@ -608,6 +844,7 @@ func (b *Backend) startEngine(rec *sessionRecord) error {
 		Emit:        func(ev agent.Event) { b.emitFor(sid, ev) },
 		Confirm:     b.confirm,
 		ConfirmDiff: b.confirmDiff,
+		PlanMode:    strings.EqualFold(strings.TrimSpace(b.cfg.PermMode), "plan"),
 	})
 	if err != nil {
 		b.note = "模型客户端初始化失败：" + err.Error()
@@ -948,6 +1185,54 @@ func (b *Backend) clearAutoAllow() {
 	b.confirmMu.Unlock()
 }
 
+// historyMessages 返回指定会话当前可见的完整消息列表（当前会话优先用引擎实时历史）。
+func (b *Backend) historyMessages(sessionID string) ([]llm.Message, error) {
+	if rec := b.activeSession(); rec != nil && rec.ID == sessionID {
+		if b.eng != nil {
+			running := b.eng.Running()
+			if live := b.eng.History(); len(live) > 0 || running {
+				return live, nil
+			}
+		}
+		return rec.Messages, nil
+	}
+	if strings.TrimSpace(sessionID) == "" {
+		return nil, errors.New("缺少会话 ID")
+	}
+	if b.store == nil {
+		return nil, errors.New("会话存储不可用")
+	}
+	rec, err := b.store.load(sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("读取会话失败：%v", err)
+	}
+	return rec.Messages, nil
+}
+
+// sessionHistory 返回某会话在 beforeStart 之前的一页更早历史（供前端“加载更早消息”）。
+// 分页按原始消息下标对齐，不拆散 assistant(tool_calls) 与随后的 tool 结果。
+func (b *Backend) sessionHistory(sessionID string, beforeStart, limit int) (map[string]interface{}, error) {
+	sessionID = strings.TrimSpace(sessionID)
+	msgs, err := b.historyMessages(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if limit <= 0 {
+		limit = historyPageMessages
+	}
+	if limit > 300 {
+		limit = 300
+	}
+	items, start, hasMore, userOffset := historyPage(msgs, beforeStart, limit)
+	return map[string]interface{}{
+		"session_id":          sessionID,
+		"history":             items,
+		"history_start":       start,
+		"history_has_more":    hasMore,
+		"history_user_offset": userOffset,
+	}, nil
+}
+
 func (b *Backend) state() map[string]interface{} {
 	running := b.eng != nil && b.eng.Running()
 	note := b.note
@@ -955,7 +1240,11 @@ func (b *Backend) state() map[string]interface{} {
 		note = "尚未配置模型。"
 	}
 	rec := b.activeSession()
+	// state 只下发最近一页历史，完整历史由 sessionHistory 按需分段加载。
 	history := []map[string]interface{}{}
+	historyStart := 0
+	historyHasMore := false
+	historyUserOffset := 0
 	sessionID := ""
 	if rec != nil {
 		sessionID = rec.ID
@@ -965,29 +1254,48 @@ func (b *Backend) state() map[string]interface{} {
 				msgs = live
 			}
 		}
-		history = historyView(msgs)
+		history, historyStart, historyHasMore, historyUserOffset = historyPage(msgs, 0, historyPageMessages)
 	}
 	liveContent, liveReasoning, liveStatus, lastErr := b.runtimeFor(sessionID).liveSnapshot(running)
+	turnID := ""
+	steerQueued := 0
+	steerQueueItems := []map[string]interface{}{}
+	steerPaused := false
+	if rt := b.runtimeFor(sessionID); rt != nil {
+		if rt.eng != nil {
+			turnID = rt.eng.CurrentTurnID()
+		}
+		steerQueued = rt.queuedSteerCount()
+		steerQueueItems = rt.steerQueueView()
+		steerPaused = rt.isSteerPaused()
+	}
 	return map[string]interface{}{
-		"ready":            b.eng != nil,
-		"running":          running,
-		"model":            b.model,
-		"reasoning_effort": b.cfg.ReasoningEffort,
-		"workdir":          b.workDir,
-		"provider":         b.cfg.Provider().Name,
-		"note":             note,
-		"runtime":          b.runtimeDir,
-		"version":          core.Version,
-		"go":               runtime.GOOS + "/" + runtime.GOARCH,
-		"session_id":       sessionID,
-		"sessions":         b.sessionsView(),
-		"workgroups":       b.workGroupsView(),
-		"history":          history,
-		"pending_settings": b.hasPendingSettings(),
-		"live_content":     liveContent,
-		"live_reasoning":   liveReasoning,
-		"live_status":      liveStatus,
-		"last_error":       lastErr,
+		"ready":               b.eng != nil,
+		"running":             running,
+		"model":               b.model,
+		"reasoning_effort":    b.cfg.ReasoningEffort,
+		"workdir":             b.workDir,
+		"provider":            b.cfg.Provider().Name,
+		"note":                note,
+		"runtime":             b.runtimeDir,
+		"version":             core.Version,
+		"go":                  runtime.GOOS + "/" + runtime.GOARCH,
+		"session_id":          sessionID,
+		"sessions":            b.sessionsView(),
+		"workgroups":          b.workGroupsView(),
+		"history":             history,
+		"history_start":       historyStart,
+		"history_has_more":    historyHasMore,
+		"history_user_offset": historyUserOffset,
+		"pending_settings":    b.hasPendingSettings(),
+		"live_content":        liveContent,
+		"live_reasoning":      liveReasoning,
+		"live_status":         liveStatus,
+		"last_error":          lastErr,
+		"turn_id":             turnID,
+		"steer_queue":         steerQueued,
+		"steer_queue_items":   steerQueueItems,
+		"steer_queue_paused":  steerPaused,
 	}
 }
 
@@ -1000,7 +1308,7 @@ func (b *Backend) sessionsView() []map[string]interface{} {
 			"title":        rec.Title,
 			"group":        rec.Group,
 			"archived":     rec.Archived,
-			"empty":        len(rec.Messages) == 0,
+			"empty":        sessionMessageCount(&rec) == 0,
 			"running":      b.sessionRunning(rec.ID),
 			"isolated":     strings.TrimSpace(rec.IsolatedWorkDir) != "",
 			"isolated_dir": rec.IsolatedWorkDir,
@@ -1017,6 +1325,13 @@ func (b *Backend) send(text string) (map[string]interface{}, error) {
 func (b *Backend) stop() error {
 	if b.eng != nil {
 		b.eng.Stop()
+	}
+	// 用户主动停止优先于排队：保留残留队列但暂停，绝不自动续跑。
+	if rec := b.activeSession(); rec != nil {
+		if rt := b.runtimeFor(rec.ID); rt != nil {
+			rt.setSteerPaused(rt.queuedSteerCount() > 0)
+			b.dispatchSteerQueue(rec.ID, rt)
+		}
 	}
 	_ = b.saveCurrent()
 	return nil
@@ -1059,6 +1374,7 @@ func (b *Backend) regenerate() (map[string]interface{}, error) {
 	b.sessionMu.Unlock()
 	b.attachSession(b.eng, rec)
 	b.runtimeFor(rec.ID).resetLive(true)
+	b.clearSteerQueueFor(rec.ID)
 	if _, err := b.send(lastText); err != nil {
 		return nil, err
 	}
@@ -1109,6 +1425,7 @@ func (b *Backend) editResend(userIdx int, newText string) (map[string]interface{
 	b.sessionMu.Unlock()
 	b.attachSession(b.eng, rec)
 	b.runtimeFor(rec.ID).resetLive(true)
+	b.clearSteerQueueFor(rec.ID)
 	if _, err := b.send(newText); err != nil {
 		return nil, err
 	}
@@ -1121,15 +1438,11 @@ func (b *Backend) searchSessions(query string) []map[string]interface{} {
 	if q == "" || b.store == nil {
 		return []map[string]interface{}{}
 	}
-	records := b.store.list()
+	// 全文搜索需要正文，这里显式加载完整记录（list() 自身只返回摘要）。
+	records := b.store.listFull()
 	out := make([]map[string]interface{}, 0, 16)
 	for _, rec := range records {
 		msgs := rec.Messages
-		if len(msgs) == 0 {
-			if loaded, err := b.store.load(rec.ID); err == nil && loaded != nil {
-				msgs = loaded.Messages
-			}
-		}
 		hits := 0
 		snippet := ""
 		if strings.Contains(strings.ToLower(rec.Title), q) {
@@ -1416,8 +1729,23 @@ func (b *Backend) emit(ev agent.Event) {
 }
 
 func (b *Backend) onSessionRunDone(sid string) {
-	_ = b.saveSessionByID(sid)
-	b.dispatch("sessionsChanged", b.sessionsView())
+	// error/budget 分支已在 emitFor 里即时保存并广播过 sessionsChanged，这里不重复写盘。
+	if rt := b.runtimeFor(sid); rt == nil || !rt.consumeEndSaved() {
+		_ = b.saveSessionByID(sid)
+		b.dispatch("sessionsChanged", b.sessionsView())
+	}
+	// 用户主动停止：保留残留队列在暂停态，绝不自动消费；需要用户点“继续发送”。
+	if rt := b.runtimeFor(sid); rt != nil {
+		if rt.isSteerPaused() || (rt.eng != nil && rt.eng.WasUserStopped()) {
+			if rt.queuedSteerCount() > 0 {
+				rt.setSteerPaused(true)
+			}
+			b.dispatchSteerQueue(sid, rt)
+			return
+		}
+	}
+	// 先落盘/刷新侧栏，再消费排队消息（若有）。
+	b.drainSteerQueue(sid)
 }
 
 const (
@@ -1425,19 +1753,21 @@ const (
 	streamCoalesceMaxBytes = 4096
 )
 
-func (b *Backend) enqueueStreamDelta(sid, kind, text string) {
+func (b *Backend) enqueueStreamDelta(sid, turn, kind, text string) {
 	if text == "" {
 		return
 	}
-	var flushSID, flushKind, flushText string
+	var flushSID, flushTurn, flushKind, flushText string
 	b.streamMu.Lock()
-	if (b.streamSID != "" && (b.streamSID != sid || b.streamKind != kind)) && b.streamBuf.Len() > 0 {
+	if (b.streamSID != "" && (b.streamSID != sid || b.streamTurn != turn || b.streamKind != kind)) && b.streamBuf.Len() > 0 {
 		flushSID = b.streamSID
+		flushTurn = b.streamTurn
 		flushKind = b.streamKind
 		flushText = b.streamBuf.String()
 		b.streamBuf.Reset()
 	}
 	b.streamSID = sid
+	b.streamTurn = turn
 	b.streamKind = kind
 	b.streamBuf.WriteString(text)
 	if b.streamBuf.Len() >= streamCoalesceMaxBytes {
@@ -1446,16 +1776,18 @@ func (b *Backend) enqueueStreamDelta(sid, kind, text string) {
 			b.streamTimer = nil
 		}
 		curSID := b.streamSID
+		curTurn := b.streamTurn
 		curKind := b.streamKind
 		curText := b.streamBuf.String()
 		b.streamBuf.Reset()
 		b.streamSID = ""
+		b.streamTurn = ""
 		b.streamKind = ""
 		b.streamMu.Unlock()
 		if flushText != "" {
-			b.dispatchStreamDelta(flushSID, flushKind, flushText)
+			b.dispatchStreamDelta(flushSID, flushTurn, flushKind, flushText)
 		}
-		b.dispatchStreamDelta(curSID, curKind, curText)
+		b.dispatchStreamDelta(curSID, curTurn, curKind, curText)
 		return
 	}
 	if !b.streamStopped && b.streamTimer == nil {
@@ -1464,7 +1796,7 @@ func (b *Backend) enqueueStreamDelta(sid, kind, text string) {
 	b.streamMu.Unlock()
 
 	if flushText != "" {
-		b.dispatchStreamDelta(flushSID, flushKind, flushText)
+		b.dispatchStreamDelta(flushSID, flushTurn, flushKind, flushText)
 	}
 }
 
@@ -1475,15 +1807,35 @@ func (b *Backend) flushStreamDelta() {
 		b.streamTimer = nil
 	}
 	sid := b.streamSID
+	turn := b.streamTurn
 	kind := b.streamKind
 	text := b.streamBuf.String()
 	b.streamBuf.Reset()
 	b.streamSID = ""
+	b.streamTurn = ""
 	b.streamKind = ""
 	b.streamMu.Unlock()
 
 	if text != "" {
-		b.dispatchStreamDelta(sid, kind, text)
+		b.dispatchStreamDelta(sid, turn, kind, text)
+	}
+}
+
+// dropStreamDelta 丢弃指定会话/turn 还在合并缓冲里的残帧。
+// 插话时旧 turn 的权威全文由 turn_interrupted.partial_text 携带，残帧不能再发，
+// 否则会混进新一轮的气泡里造成双流串字。turn 为空表示不限制。
+func (b *Backend) dropStreamDelta(sid, turn string) {
+	b.streamMu.Lock()
+	defer b.streamMu.Unlock()
+	if b.streamSID != "" && b.streamSID == sid && (turn == "" || b.streamTurn == turn) {
+		if b.streamTimer != nil {
+			b.streamTimer.Stop()
+			b.streamTimer = nil
+		}
+		b.streamBuf.Reset()
+		b.streamSID = ""
+		b.streamTurn = ""
+		b.streamKind = ""
 	}
 }
 
@@ -1495,22 +1847,25 @@ func (b *Backend) stopStreamCoalescer() {
 		b.streamTimer = nil
 	}
 	sid := b.streamSID
+	turn := b.streamTurn
 	kind := b.streamKind
 	text := b.streamBuf.String()
 	b.streamBuf.Reset()
 	b.streamSID = ""
+	b.streamTurn = ""
 	b.streamKind = ""
 	b.streamMu.Unlock()
 
 	if text != "" {
-		b.dispatchStreamDelta(sid, kind, text)
+		b.dispatchStreamDelta(sid, turn, kind, text)
 	}
 }
 
-func (b *Backend) dispatchStreamDelta(sid, kind, text string) {
+func (b *Backend) dispatchStreamDelta(sid, turn, kind, text string) {
 	b.dispatch("agentEvent", map[string]interface{}{
 		"kind":       kind,
 		"session_id": sid,
+		"turn_id":    turn,
 		"text":       text,
 		"id":         "",
 		"name":       "",
@@ -1525,14 +1880,20 @@ func (b *Backend) emitFor(sid string, ev agent.Event) {
 	rt := b.runtimeFor(sid)
 	rt.recordEvent(ev)
 	if ev.Kind == "reasoning" || ev.Kind == "content" {
-		b.enqueueStreamDelta(sid, ev.Kind, ev.Text)
+		b.enqueueStreamDelta(sid, ev.TurnID, ev.Kind, ev.Text)
 		return
 	}
-	b.flushStreamDelta()
-	core.Logf("webchat: event session=%s kind=%s", sid, ev.Kind)
+	if ev.Kind == "turn_interrupted" || ev.Kind == "turn_soft_steered" {
+		// 丢弃旧 turn 仍在合并缓冲里的残帧；权威草稿由 turn_interrupted 的 partial_text 携带。
+		b.dropStreamDelta(sid, ev.TurnID)
+	} else {
+		b.flushStreamDelta()
+	}
+	core.Logf("webchat: event session=%s kind=%s turn=%s", sid, ev.Kind, ev.TurnID)
 	msg := map[string]interface{}{
 		"kind":       ev.Kind,
 		"session_id": sid,
+		"turn_id":    ev.TurnID,
 		"text":       ev.Text,
 		"id":         ev.ID,
 		"name":       ev.Name,
@@ -1546,6 +1907,25 @@ func (b *Backend) emitFor(sid string, ev agent.Event) {
 		msg["detail"] = ev.Detail
 	}
 	switch ev.Kind {
+	case "turn_start":
+		msg["steer"] = ev.Steer
+		if ev.SteerText != "" {
+			// 仅在旧 turn 没有走 turn_interrupted（自然结束竞态/已停止）时携带，
+			// 前端据此补画插话用户气泡，避免与 turn_interrupted 重复。
+			msg["steer_message"] = ev.SteerText
+		}
+	case "turn_interrupted":
+		msg["new_turn_id"] = ev.NewTurnID
+		msg["partial_text"] = ev.Partial
+		msg["steer_message"] = ev.SteerText
+		msg["reason"] = ev.Reason
+		// 截断草稿与插话消息已写入引擎历史：异步落盘，不在引擎/UI 线程上做磁盘 I/O。
+		b.saveSessionAsync(sid)
+	case "turn_soft_steered":
+		msg["new_turn_id"] = ev.NewTurnID
+		msg["steer_message"] = ev.SteerText
+		msg["reason"] = ev.Reason
+		b.saveSessionAsync(sid)
 	case "turn_end":
 		msg["usage"] = map[string]interface{}{
 			"prompt_tokens":     ev.Usage.PromptTokens,
@@ -1568,15 +1948,56 @@ func (b *Backend) emitFor(sid string, ev agent.Event) {
 			msg["effort_fallback"] = true
 			core.Logf("webchat: reasoning effort downgraded to auto after fallback")
 		}
+		// turn_end 在引擎循环退出前即时保存一次并标记 endSaved，
+		// onSessionRunDone 看到标记后不再重复整份保存（此前同一轮会连存两次）。
 		if err := b.saveSessionByID(sid); err == nil {
+			if rt != nil {
+				rt.markEndSaved()
+			}
 			b.dispatch("sessionsChanged", b.sessionsView())
 		}
 	case "error", "budget":
 		if err := b.saveSessionByID(sid); err == nil {
+			if rt != nil {
+				rt.markEndSaved()
+			}
 			b.dispatch("sessionsChanged", b.sessionsView())
 		}
 	}
 	b.dispatch("agentEvent", msg)
+}
+
+// saveSessionAsync 异步单飞保存会话：同一次插话只保留一个保存 goroutine，
+// 期间再次触发只置 dirty，由该 goroutine 循环补写，避免在机械硬盘上堆并发写。
+func (b *Backend) saveSessionAsync(sid string) {
+	rt := b.runtimeFor(sid)
+	if rt == nil {
+		return
+	}
+	rt.saveMu.Lock()
+	if rt.saveRunning {
+		rt.saveAgain = true
+		rt.saveMu.Unlock()
+		return
+	}
+	rt.saveRunning = true
+	rt.saveMu.Unlock()
+	core.SafeGo("webchat:steer-save", func() {
+		for {
+			if err := b.saveSessionByID(sid); err == nil {
+				b.dispatch("sessionsChanged", b.sessionsView())
+			}
+			rt.saveMu.Lock()
+			if rt.saveAgain {
+				rt.saveAgain = false
+				rt.saveMu.Unlock()
+				continue
+			}
+			rt.saveRunning = false
+			rt.saveMu.Unlock()
+			return
+		}
+	})
 }
 
 func (b *Backend) dispatch(fn string, v interface{}) {

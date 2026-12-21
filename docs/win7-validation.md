@@ -15,7 +15,7 @@ Windows 7 SP1 x86/x64 是产品承诺的核心，但 GitHub Actions 的 `windows
 
 1. 读取真实 OS 版本、build、Service Pack、CPU 架构；
 2. 校验产品 exe 是否存在并计算 SHA-256；
-3. 跑 `selftest_run.exe`（默认 77 项），解析 PASS/FAIL/SKIP/TOTAL；
+3. 跑 `selftest_run.exe`（默认 89 项，含浏览器核心 M2/M3/M4/M5/M6/M7 冒烟 ST78–ST89；无 Chromium 109 时浏览器用例自动 skip 并保留原因），解析 PASS/FAIL/SKIP/TOTAL；
 4. 可选跑 `cmd/bench` 的 22 个任务，并对照 `docs/bench-baseline-v1.0.0-win7.json`；
 5. 可选带 `-BrowserSmoke` 启动 Chromium 109，headless 打开本地 fixture 页并校验截图；
 6. 输出 `win7-validation.json` / `win7-validation.md` 和完整 stdout/stderr 日志。
@@ -175,6 +175,29 @@ D:\win7-validation\amd64\
   browser-smoke-version.stderr.log
 ```
 
+### WASM 运行时复验（wazero v1.7.3 升级后必跑，2026-12-18）
+
+ADR-016 升级 wazero v1.7.3 后，Win7 SP1 x64 VM（amd64 与 WOW64 386）需重跑 WASM MCP、能力函数、函数预算与插件生命周期验证（v1.6.0 的旧结论不能替代）：
+
+```powershell
+# 在 Win7 VM 仓库/解压的源码目录，Go 1.20.14
+go build -trimpath -o dist\wasmprobe.exe ./cmd/wasmprobe
+# 1) MCP echo 往返（预期退出码 0，stdout 含 "echo:hi"）
+dist\wasmprobe.exe -wasm internal\pluginwasm\testdata\mcp-echo\mcp-echo.wasm `
+  -stdin internal\pluginwasm\testdata\mcp-echo\mcp-input.jsonl -timeout 30s
+# 2) 函数预算（预期退出码 1，stderr 含“WASM 函数调用预算超限”）
+dist\wasmprobe.exe -wasm internal\pluginwasm\testdata\mcp-echo\mcp-echo.wasm `
+  -stdin internal\pluginwasm\testdata\mcp-echo\mcp-input.jsonl -max-wasm-calls 2
+# 3) 能力函数与写前备份（workdir 下预先放 input.txt；允许读/写）
+dist\wasmprobe.exe -wasm internal\pluginwasm\testdata\capabilities\capabilities.wasm `
+  -workdir D:\win7-validation\wasm-work -allow-read -allow-write `
+  input.txt output.txt http.txt ""
+```
+
+- 386 产物（WOW64）用 `GOARCH=386 go build` 重复以上命令；在 Win7 真机上安装并启停任一 WASM 插件，确认安装/签名/索引/启停/卸载与 MCP 插件走同一流程。
+- 开发机基线（2026-12-18，Windows 11 amd64 Ryzen 5 5600H，`BenchmarkRunMCPEcho -benchtime 10x`）：关闭函数监听约 25.9 ms/op（5.78 MB/op），开启函数预算（2,000,000）约 26.7 ms/op（5.90 MB/op，约 +3%）；非 Win7 真机数字，Win7 启动时间与 RSS 需在 VM 中补测并归档。
+- 结果（PASS/FAIL、构建 SHA256、命令输出）归档到本文件「已验证」节；不要用开发机结果代替 Win7 结论。
+
 ## 定时执行
 
 Win7 自带 `schtasks.exe`，不需要新版 Task Scheduler 模块。先手工确认上面的命令能跑通，再注册每日任务：
@@ -213,6 +236,18 @@ x86 机器/VM 用 `WIN7Harness-386.exe` 和 `GOARCH=386` 构建的 `selftest_run
 2. Win7 VM 内启动完整包，人工检查空态、设置、会话和 96/120/144 DPI 布局
 3. `scripts\win7_validation.ps1 -BrowserSmoke`（selftest + 浏览器冒烟 + 可选 bench；冒烟前先起 `cmd/browsersite`）
 4. 把 `win7-validation.json/md`、`selftest` 报告、`browser-smoke.png`、截图和 `bench` 报告作为发版附件归档
+
+## 桌面控制真机复验（Win7 SP1）
+
+桌面控制在 Windows 11 开发机已完成真实窗口联调（PrintWindow、UIA TextPattern、剪贴板 DIB/CF_HDROP），Win7 SP1 需按下表人工/半自动复验并归档结果：
+
+1. **截图**：`desktop_screenshot` 全屏/区域/多屏；用其他窗口遮挡记事本后 `window=` 仍能通过 PrintWindow 截到内容；最小化窗口给出明确错误或 `method=print` 成功；`method=screen` 回退正常；`annotate=true` 能叠加控件编号并输出清单。
+2. **UIA**：在记事本/控制面板/文件对话框执行 `tree`、`get`、`text`、`find_text`、`invoke`/`toggle`/`select`/`expand`/`collapse`/`scroll`/`scroll_into_view`/`set_window_state`/`close_window`、`focus`；确认无 COM 崩溃、密码框不回显正文、`get` 展示 rangevalue/scroll/selection/window 状态；`desktop_batch` 串行执行多步动作并汇总成功/失败。
+3. **剪贴板**：`set/get/clear` 文本；资源管理器复制多个文件后 `get_files` 路径完整；`set_files` 后在资源管理器可粘贴；截图工具图片 `get_image` 能显示且 `set_image` 后可在画图/Word 粘贴。
+4. **鼠标/键盘**：click/right_click/double_click/drag/scroll、`send_keys` 中文与组合键；`return_screenshot=true` 自动返回验证截图；目标窗口无法切到前台时拒绝发送而不是打到别的窗口。
+5. **DPI/多屏**：100%/125%（Win7 自定义 DPI）与双屏负坐标下，截图返回的坐标换算与鼠标实际落点一致。
+6. **权限与限制**：plan 模式拒绝写操作、审批详情正确；UAC 提权窗口/锁屏等安全桌面按文档不支持。
+7. 归档截图/命令输出到 `win7-validation` 报告附件；Windows 10/11 结果不能替代 Win7 证据。
 
 ## 已验证
 

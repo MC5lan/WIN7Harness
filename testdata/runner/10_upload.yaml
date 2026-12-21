@@ -1,0 +1,24 @@
+name: 10_upload
+tags: [upload, m3]
+steps:
+  - goto: "${base_url}/multipart.html"
+  - action: upload
+    locator: "#one"
+    files: ["${upload_file}"]
+  - action: upload
+    locator: "#many"
+    files: ["${upload_file}", "${upload_file2}"]
+  - action: click
+    locator: "#fetch-upload"
+  - expect: text
+    locator: "#upload-result"
+    match: contains
+    value: "\"ok\":true"
+  - expect: text
+    locator: "#upload-result"
+    match: contains
+    value: "upload-one.txt"
+  - expect: text
+    locator: "#upload-result"
+    match: contains
+    value: "upload-two.txt"

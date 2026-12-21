@@ -272,3 +272,213 @@
   - `go build ./...` / `GOARCH=386 go build ./...` → 通过；`gofmt`/`go vet` 干净；`grep route-debug` → 0（调试代码清除）
 - 未验证：修复后未在 GitHub Actions 实跑（推送到 PR 后由 CI 验证，特别关注 DPR1 是否在 runner 的 8.3 环境转绿）；Win7 真机归 release gate
 - 待处理：PR #3 推送后观察 CI 全绿；main 分支 12-18/12-19 两次失败记录的 DPR1 假红随本修复（合并进 main 后）解除
+
+## CI-20261221-01 · 2026-12-21 · M4 收尾切片（SPEC-053..057）· 阶段收口
+
+- 记录 ID：CI-20261221-01
+- 结论：待评估（本记录仅登记 `CI 影响：待评估` 项与本地证据；按 SPEC-057 范围不修改 `.github/workflows/`，由后续 `stage-ci` 统一评估）
+- 触发依据：`docs/specs/browser-core-index.md` 中 SPEC-053..057 已全部 `done`、M4 剩余五票实现与文档收尾完成（无 `ready`/`in-progress` 票据）；`docs/specs/index.md` 仅 SPEC-031 draft。M4 功能票全部完成，本次只收口 CI 影响评估项，不改 workflow。
+- 范围：M4 剩余切片 `SPEC-053`、`SPEC-054`、`SPEC-055`、`SPEC-056`、`SPEC-057`（均已在票据实现记录标注 CI 影响待评估）；复核 `CI-20261220-01`/`CI-20261220-02` 已覆盖的 SPEC-051/052 映射。
+- 复核基线：
+  - git HEAD：`7b57014`（工作区 dirty：M4 SPEC-053..057 实现/文档/测试改动未提交）
+  - `.github/workflows/ci.yml` SHA256：`effcf271757e49ad3e68e293afaa6e2b41122cc42964d077542f1e2b07b2efbf`（git 状态干净、本切片未修改；6 个 job、触发器、权限、超时与既有门禁结构未变）
+  - 工作区变更：`internal/browser/core/{errors,engine,route,network}.go`、`internal/browser/page/{engine,route,har,network_emulation,frame_events,page}.go`、`internal/browser/{m4_adapter,m4_e2e_test}.go`、`internal/browser/page/{auth,network_emulation,route_fetch,route_paused}_test.go`、`internal/tools/{browser_m4,registry}.go`、`internal/tools/browser_m4_test.go`、`internal/agent/perm.go`、`cmd/browsersite/{main,main_test}.go`、`testdata/browsersite/{api.html,secure.html,README.md}`、`internal/selftest/{cases,cases_v132,cases_v132_test}.go`、`internal/selftest/suite_test.go`、`docs/specs/SPEC-053..057`、`docs/specs/browser-core-index.md`、`docs/browser-core-requirements.md`、`docs/known-limitations.md`、`docs/win7-validation.md`、`GUIDE.md`、`CHANGELOG.md`、`README.md`、`docs/ci-reviews.md`
+- 已核对票据与覆盖映射：
+  - SPEC-053｜CI 影响：待评估｜结论：单测/工具/fixture **已被现有 job 覆盖**；真机 E2E **待评估纳入**｜映射：`test (windows)` 的 `go test ./... -count=1 -timeout 15m` 自动运行 `internal/browser/core`/`internal/browser/page` 的 Auth 单测；Linux `test (ubuntu-22.04)` 的 `-race` 白名单已含 `./internal/browser/core/... ./internal/browser/page`；`cmd/browsersite` 由 Windows 全量档覆盖；`TestM4E2EAuthBasic` 尚未进入 `e2e-browser` 的 `-run`/`$required`
+  - SPEC-054｜CI 影响：待评估｜结论：同上｜映射：同上（`network_emulation_test.go`/`network_test.go` 由 Windows 全量档与 Linux `page -race` 覆盖；`TestM4E2EServiceWorkerAndEmulation` 尚未进入 `e2e-browser`）
+  - SPEC-055｜CI 影响：待评估｜结论：`internal/tools` 回归已被现有 job 覆盖｜映射：`test (windows)` 全量档运行 `go test ./...`（含 `internal/tools` 的 `TestBrowser*` 与 `browser_m4_test.go`）；Linux 侧 `go test -c ./internal/tools` 仅编译校验；`e2e-browser` 的 `-run` 已含 `TestBrowser`（覆盖旧工具回归）；无 workflow 变更需求
+  - SPEC-056｜CI 影响：待评估｜结论：`cmd/browsersite` fixture 单测与 `TestM4` 无运行时 skip 已由 Windows 全量档覆盖；真机 E2E 纳入 `e2e-browser` 待 stage-ci 评估｜映射：`test (windows)` 运行 `cmd/browsersite` 与 `internal/browser` 单测（`TestM4E2E*` 无 Chromium 109 时按门控 skip）；`e2e-browser` 当前 `-run` 仅含 `TestM4HARSmoke|TestM4RouteSmoke`，未含 `TestM4E2E*`，`$required` 亦未含五个顶层用例；如需真机 20 轮稳定性，需另评估 `-race` 白名单（当前 Windows job 未启用 `-race`）
+  - SPEC-057｜CI 影响：待评估｜结论：selftest 新增 ST82/ST83 已被 `selftest (windows)` job 自动运行（总 83；GitHub checkout 无 Chromium 109 时按设计 skip 并保留原因，job 无零 skip 门禁）；文档/索引/CHANGELOG/GUIDE/known-limitations/需求注记不参与 CI 执行；双架构构建由 `build (amd64)`/`build (386)` 覆盖｜映射：`.github/workflows/ci.yml#selftest`、`#build`、`#test`
+  - SPEC-051/052（复核）｜结论：`CI-20261220-01`/`CI-20261220-02` 映射沿用成立（`TestM4HARSmoke`/`TestM4RouteSmoke` 仍在 `e2e-browser` 的 `-run`/`$required`；`ci.yml` 未再修改）
+- 阻断处理：无
+- 变更文件：`docs/ci-reviews.md`（仅本记录）；`.github/workflows/ci.yml` **未修改**
+- 决策：
+  - SPEC-053..057 均记录为 `CI 影响：待评估`；不新增 job、不改既有 job `name`/触发器/权限/超时/分支保护。
+  - 建议 `stage-ci` 评估项：将 `TestM4E2EHARPipeline|TestM4E2ERouteMockAndRewrite|TestM4E2EAuthBasic|TestM4E2EServiceWorkerAndEmulation|TestM4E2EReadOnlyPolicy` 加入 `e2e-browser` 的 `-run` 与 `$required`（并评估限速/SW 用例在 CI 30 分钟预算与并发稳定性）；评估 `-race` 白名单是否扩展；评估 selftest 是否保持"无 Chromium 自动 skip"现状。
+  - 无新依赖、运行时版本、服务、环境变量或密钥；`go.mod`/`go.sum` 未修改。
+- 验证（本地 Windows 开发机实际执行）：
+  - `go test ./internal/browser/core ./internal/browser/page ./cmd/browsersite -count=1` → 退出码 0（core 2.9s / page 16.4s / browsersite 2.0s）
+  - `go test ./internal/tools -run 'TestBrowser' -count=1` → 退出码 0（4.0s）
+  - `go test ./internal/selftest -count=1` → 退出码 0（34.2s）；`TestRunSuite` 输出 ST82/ST83 `[跳过]` 并打印原因
+  - `go test ./internal/browser -run 'TestM4' -count=20` → 退出码 0（3.4s；无 Chromium 109 运行时，全部 M4 E2E 按门控 skip、无 fail）
+  - `go build ./...`、`GOARCH=386 go build ./...` → 退出码 0；`gofmt -l cmd internal` → 无输出
+  - 本机无 CGO 无法执行 `-race`；本机无 Python 解释器（仅 WindowsApps 占位别名），`python scripts/check.py` 未在本地执行
+- 未验证：未在 GitHub Actions 实际运行；本机无 Chromium 109 运行时，`TestM4E2E*` 真机路径、`TestM4 -race -count=20` 真实执行与 ST82/ST83 真机路径未验证（需在 CI/有运行时环境补跑）；Win7 SP1 真机归 release gate（SPEC-019）。
+- 待处理：用户提交/推送后由 GitHub Actions 确认既有 job 绿灯；后续 `stage-ci` 评估上述真机 E2E 与 `-race` 纳入项；本记录不自动修改 workflow。
+
+## CI-20261221-02 · 2026-12-21 · M4 E2E 纳入 e2e-browser 与真机补跑 · 阶段 CI 调整
+
+- 记录 ID：CI-20261221-02
+- 结论：已更新（`CI-20261221-01` 中 SPEC-053..057 的 `CI 影响：待评估` 项全部转为已覆盖；按用户确认「纳入并补跑」对 `.github/workflows/ci.yml` 做最小增量调整，把 5 个 `TestM4E2E*` 顶层用例纳入 `e2e-browser` 零 Skip 门禁，并在 GitHub Actions 用真实 Chromium 109.0.5414.0 补跑通过）
+- 触发依据：用户确认将 M4 E2E 纳入 CI 并补跑真机验证；`CI-20261221-01` 建议由 stage-ci 评估 `TestM4E2E*` 纳入 `e2e-browser` 的 `-run`/`$required`。
+- 范围：SPEC-053..057 的 CI 覆盖映射收口；`e2e-browser` 纳入 `TestM4E2E` 与 5 个必跑用例；真机首跑失败修复；文档索引/票据证据同步。
+- 复核基线：
+  - 修改前提交：`3366837`（M4 收尾功能与文档提交）；修改前 `.github/workflows/ci.yml` LF blob SHA256：`742c6342d4748849841a042561acfa1ea908174acce0dc9e9bd45532d3ddc75b`（工作区版本与 `CI-20261221-01` 基线一致行结构，仅 CRLF 字节差异）
+  - CI 调整提交：`7479930`（`ci: 将 M4 E2E 用例纳入 e2e-browser 零 Skip 门禁`）；修改后 `.github/workflows/ci.yml` LF blob SHA256：`8cfcf5b8e4e0a3159586ce69a13981cf074417f59e0cc482e75317c31e2cdde7`，git blob `b434f936af4b7ee3cb7958ca71d0c41715dd36ff`
+  - 首轮真机运行：run `50707888183`（head `7479930`）总体 `failure`；7 个 job 成功，仅 `e2e (chromium109, windows)` 失败——`TestM4E2EHARPipeline`/`TestM4E2EAuthBasic`/`TestM4E2EReadOnlyPolicy` 与既有 `TestM4HARSmoke`/`TestM4RouteSmoke` 通过，`TestM4E2ERouteMockAndRewrite/rewrite` 与 `TestM4E2EServiceWorkerAndEmulation` 失败（均为测试自身缺陷：前者 rule pattern `**/api/data` 未覆盖带 `?orig=1` 的完整 URL 匹配；后者 `m4WaitJSState` 被 SW 页初始 `__swState='idle'` 提前截断）
+  - 修复提交：`6abccd5`（`test(browser): 修复 M4 E2E 真机首跑失败`，仅修改 `internal/browser/m4_e2e_test.go`：`m4WaitJSState` 轮询至期望值；rewrite 用例 pattern 改 `**/api/data*`）
+  - 复跑运行：run `50708937053`（head `6abccd5`）总体 `success`，8 个 job（meta/vet/build amd64/build 386/test ubuntu/test windows/selftest/e2e）全部成功
+- 已核对票据与覆盖映射：
+  - SPEC-053｜CI 影响：待评估 → **已覆盖**｜映射：`test (windows)` 全量档与 Linux `-race`（`./internal/browser/page`）覆盖 Auth 单测；`e2e-browser` 通过 `-run ...|TestM4E2E` 与 `$required` 含 `TestM4E2EAuthBasic`，run `50708937053` 真机 **PASS**（5.34s，`correct-credentials` 2.91s / `wrong-credentials-default-401` 2.43s）
+  - SPEC-054｜CI 影响：待评估 → **已覆盖**｜映射：同上单测覆盖；`e2e-browser` `$required` 含 `TestM4E2EServiceWorkerAndEmulation`，真机 **PASS**（5.87s；SW bypass/unregister、offline、slow-3G/neutral、longpoll 离线）
+  - SPEC-055｜CI 影响：待评估 → **已覆盖**｜映射：`test (windows)` 全量档运行 `internal/tools` 的 `TestBrowser*`/`browser_m4_test.go`；`e2e-browser` 运行 `TestBrowser` 旧工具回归；`test (ubuntu-22.04)` 编译 `internal/tools` 测试；均成功；schema 冻结基线见 SPEC-055 票据
+  - SPEC-056｜CI 影响：待评估 → **已覆盖**｜映射：`.github/workflows/ci.yml#e2e-browser` 的 `-run` 正则追加 `|TestM4E2E`，`$required` 追加 5 个顶层用例名；run `50708937053` 的 `e2e (chromium109, windows)` 使用缓存恢复的 Chromium 109.0.5414.0（revision 1070054）运行，日志 `E2E 通过：158 个用例，0 skip`；5 个 `TestM4E2E*` 均 PASS（HAR 3.18s / Mock 改写 3.16s / Auth 5.34s / SW 离线 5.87s / 只读 2.76s）
+  - SPEC-057｜CI 影响：待评估 → **已覆盖**｜映射：`selftest (windows)` 运行 `selftest_run` 无 Chromium 时 `PASS=76 FAIL=0 SKIP=7 TOTAL=83`（ST78–ST83 按设计 skip 并保留原因）；`e2e-browser` 的 Win7 验证脚本步骤（staged Chromium 109）实跑 selftest `PASS=82 FAIL=0 SKIP=1 TOTAL=83`（唯一 skip 为未配置模型的 ST16，ST82/ST83 真机通过）且 `browser_smoke=pass version=109.0.5414.0`；`build (amd64)`/`build (386)` 成功（含 `python3 scripts/check.py` 代码卫生门禁）；`test (windows-2022)`/`test (ubuntu-22.04)`（含 `-race` 档）成功
+  - `CI-20261221-01` 及更早既有映射｜结论：沿用并复核成立（既有 `TestM4HARSmoke`/`TestM4RouteSmoke` 在 run `50708937053` 仍 PASS，其余既有 E2E 全部 0 skip 通过）
+- 阻断处理：无阻断遗留；首轮真机失败已在 `6abccd5` 修复并复跑全绿。
+- 变更文件：`.github/workflows/ci.yml`、`internal/browser/m4_e2e_test.go`、`docs/ci-reviews.md`，以及随本记录同步的 `docs/specs/SPEC-053..057`、`docs/specs/browser-core-index.md`、`docs/known-limitations.md`、`CHANGELOG.md` 等文档证据。
+- 决策：
+  - `e2e-browser` 最小增量：仅追加 `|TestM4E2E` 与 5 个 `$required` 名称；不新增 job、不改现有 job `name`/触发器/权限/超时（`timeout-minutes: 30`）与分支保护设置；现有零 Skip 门禁保持不变。
+  - 未纳入本轮的事项：`TestM4 -race -count=20` 20 轮稳定性压测（当前 `e2e-browser` 为单轮 `-count=1` 无 `-race`；Windows 端 `-race` 需评估 CGO 工具链，`-count=20` 会显著拉长当前约 3 分钟的 e2e job）；Win7 SP1 真机仍由 `SPEC-019` release gate 负责。
+  - 无新依赖、运行时版本、服务、环境变量或密钥；`go.mod`/`go.sum` 未修改。
+- 验证：
+  - GitHub Actions run `50708937053`（head `6abccd5`）：8/8 job `success`；`e2e (chromium109, windows)` 日志 Chromium `109.0.5414.0 @ ...\runtime\1070054\x64\chrome.exe`、`E2E 通过：158 个用例，0 skip`；`TestM4E2EHARPipeline` PASS 3.18s、`TestM4E2ERouteMockAndRewrite` PASS 3.16s（3 子测试全 PASS）、`TestM4E2EAuthBasic` PASS 5.34s（2 子测试全 PASS）、`TestM4E2EServiceWorkerAndEmulation` PASS 5.87s、`TestM4E2EReadOnlyPolicy` PASS 2.76s；`browser_smoke=pass` 且 selftest `PASS=82 FAIL=0 SKIP=1 TOTAL=83`。
+  - 本地（Windows 开发机，6abccd5 修复后）：`gofmt -l cmd internal` 无输出；`go build ./...`、`GOARCH=386 go build ./...` 通过；`go test ./cmd/browsersite -count=1` → ok；`go test ./internal/browser -run '^TestM4' -count=1` → ok（无运行时按门控 skip，编译与 skip 路径正常）。
+- 未验证：
+  - `TestM4 -race -count=20` 尚未实跑（单轮真机已通过，不宣称 20 轮 flake 基线达标）；Win7 SP1 真机未验证（deferred: release gate）。
+- 待处理：无阻断项；后续如需要 20 轮稳定性或 Win7 真机证据，按新任务/发布门禁执行。
+
+## CI-20261221-03 · 2026-12-21 · M5 存储态/仿真收尾与 M5 E2E 纳入 e2e-browser 真机回归 · 阶段 CI 调整
+
+- 记录 ID：CI-20261221-03
+- 结论：已更新（M5 SPEC-058..064 已全部 `done`；`.github/workflows/ci.yml` 按最小增量把 3 个 `TestM5E2E*` 顶层用例纳入 `e2e-browser` 零 Skip 门禁，并在 GitHub Actions 用真实 Chromium 109.0.5414.0 完成三轮真机迭代后全绿）
+- 触发依据：M5 实现/文档收尾（`0ea7cc7`）将 `TestM5E2E*` 纳入 `e2e-browser` 的 `-run`/`$required`，由 GitHub Actions 补跑真机回归；首轮与二轮暴露的测试/语义缺陷按票据修复并保留首跑/修复/复跑证据（SPEC-063/064）。
+- 范围：SPEC-058..064 的 M5 实现、fixture（`emulation.html` + `/m5/echo`）、三组 `TestM5E2E*`、ST84/ST85 自检（总 83→85）、文档/索引/ADR 同步与 CI 真机回归；M5 不新增模型工具，浏览器工具预算维持 9/11。
+- 复核基线：
+  - M5 功能与 CI 纳入提交：`0ea7cc7`（`feat(browser): 实现 M5 存储态与设备/权限仿真并纳入 CI 真机回归`）；修改前 `.github/workflows/ci.yml` LF blob SHA256：`8cfcf5b8e4e0a3159586ce69a13981cf074417f59e0cc482e75317c31e2cdde7`（M4 CI-20261221-02 基线）；修改后 LF blob SHA256：`7700b2b5b0e61bc75c1737f62ff22c8951b31bceadaea4f01a16224399cd5cb1`，git blob `c5b29ea70f7d97bf7a4915012afaf6fd3c22de09`；仅追加 `|TestM5E2E` 与 3 个 `$required` 名字，未改 job 名称/触发器/权限/超时（`e2e-browser` `timeout-minutes: 30`）与 8 个 job 结构
+  - 首轮真机运行：run `50715689260`（head `0ea7cc7`）总体 `failure`——`TestM5E2EStorageStateReuse`/ST84 因 `DOMStorage.clear` 在 about:blank 页面会话报 `Security origin cannot access local storage` 失败；`TestM5E2EDeviceAndLocaleEmulation`/`TestM5E2EDevicePresetsAndIsolation` 因 `emulation.html` 长行在移动仿真下触发 shrink-to-fit 使 `innerWidth/innerHeight` 放大 4 倍；ST85 因 CI 独立二进制缺 zoneinfo 导致 `time.LoadLocation("Asia/Shanghai")` 失败
+  - 首批修复提交：`a809620`（`fix(browser): 修复 M5 真机首跑失败`，localStorage 导入改 `Page.addScriptToEvaluateOnNewDocument` 初始化脚本 + 匹配页直接 JS 写入；`emulation.html` CSS 宽度/换行约束；`core/emulation.go` 内嵌 `time/tzdata`）
+  - 二轮真机运行：run `50717795687`（head `a809620`）e2e job 仍 `failure`——`TestM5E2EStorageStateReuse` PASS 3.25s、`TestM5E2EDevicePresetsAndIsolation` PASS 3.11s，`TestM5E2EDeviceAndLocaleEmulation` FAIL 2.54s（运行时 `SetLocale` 后已加载文档 `navigator.language` 缓存 `zh-CN`）；staged selftest `PASS=83 FAIL=1 SKIP=1 TOTAL=85`，ST85 因 `navigator.language="en-US"` 期望 `zh-CN` 失败
+  - 二轮修复提交：`37f5941`（`fix(browser): 修复 M5 运行时 locale 仿真语义`，`AcceptLanguage` 为空时由 `Locale` 推导 `acceptLanguage`、运行时 `SetLocale` 同步 `setUserAgentOverride` + `setLocaleOverride` 并在清空时复位覆盖、E2E 按 `Intl` 即时/重载后 `navigator.language` 语义断言、新增 `TestEmulationLocaleDerivesAcceptLanguage` 单测）
+  - 最终真机运行：run `50719940810`（run_number 441，head `37f5941`）总体 `success`，8/8 job（meta/vet/build amd64/build 386/test ubuntu/test windows/selftest/e2e）全部成功
+- 已核对票据与覆盖映射：
+  - SPEC-058｜能力契约/错误码/ContextOptions/BrowserCaller｜**已覆盖**：core/page 假传输单测与 `core_adapter_capabilities_test.go` 覆盖能力位与缺能力 fail closed；CI `test (windows-2022)` 全量档与 Linux `-race` 档通过
+  - SPEC-059｜CookieStore 与 Cookie 格式｜**已覆盖**：`core/cookies_test.go`/`page/storage_cookies_test.go` 单测；run `50719940810` 的 `TestM5E2EStorageStateReuse` PASS 3.10s 真机验证 `Storage.*` + `browserContextId`、`document.cookie`、`/m5/echo` Cookie 头与隔离 Context 不泄漏
+  - SPEC-060｜WebStoragePage/StorageState/DPAPI｜**已覆盖**：单测 + `TestM5E2EStorageStateReuse` PASS 3.10s（初始化脚本导入 localStorage、跨 Context 复用、明文/DPAPI 文件往返、白名单/防覆盖拒绝）；ST84 真机通过
+  - SPEC-061｜仿真与设备预设｜**已覆盖**：`core/emulation_test.go`/`page/emulation_test.go`（含 `TestEmulationLocaleDerivesAcceptLanguage`）；`TestM5E2EDeviceAndLocaleEmulation` PASS 2.86s、`TestM5E2EDevicePresetsAndIsolation` PASS 2.93s；ST85 真机通过
+  - SPEC-062｜权限授予与重置｜**已覆盖**：单测 + 上述 M5 E2E（geolocation granted、坐标 31.2304/121.4737 与运行时 40.7128/-74.006、`ResetPermissions` 后 prompt、默认不跨 Context 泄漏）
+  - SPEC-063｜fixture 增量与 E2E｜**已覆盖**：`cmd/browsersite` 单测（`/m5/echo`、`emulation.html`）；`.github/workflows/ci.yml#e2e-browser` 的 `-run` 追加 `|TestM5E2E`、`$required` 追加 `TestM5E2EStorageStateReuse`/`TestM5E2EDeviceAndLocaleEmulation`/`TestM5E2EDevicePresetsAndIsolation`；run `50719940810` 日志 `Chromium 109.0.5414.0 @ ...\third_party\chromium109\runtime\1070054\x64\chrome.exe`、`E2E 通过：162 个用例，0 skip`，三组 M5 E2E 全 PASS（3.10s/2.86s/2.93s），五组 M4 E2E 同时 PASS（3.09s/3.10s/5.23s/5.81s/2.71s）
+  - SPEC-064｜收尾/能力声明/自检/文档｜**已覆盖**：`selftest (windows)` job（无 Chromium）ST84/ST85 `[跳过]`、`PASS=76 FAIL=0 SKIP=9 TOTAL=85`；run `50719940810` 的 e2e job Win7 脚本步骤（staged Chromium 109）`selftest: ran=True exit=0 PASS=84 FAIL=0 SKIP=1 TOTAL=85`（唯一 skip 为未配置模型的 ST16，ST84/ST85 真机通过）、`browser_smoke=pass version=109.0.5414.0 (file_version)`、`smoke_ok=True`（PNG 1280x800，29087 字节，356ms）；`build (amd64)`/`build (386)`（含 `scripts/check.py`）、`vet`、`test (windows-2022)`、`test (ubuntu-22.04)`（含 core/page `-race`）全部 success
+  - `CI-20261221-02` 既有 M4 映射｜结论：沿用并复核成立（M4 五组 E2E 仍在 `$required` 且最终 run 全部 PASS）
+- 阻断处理：无阻断遗留；首轮/二轮真机失败已在 `a809620` 与 `37f5941` 修复并复跑全绿。
+- 变更文件：`.github/workflows/ci.yml`（`0ea7cc7`，仅 `TestM5E2E` 纳入最小增量）、M5 功能/测试文件（`0ea7cc7`/`a809620`/`37f5941`）、`docs/browser-core-m5-plan.md`、`docs/specs/SPEC-058..064-*.md`、`docs/specs/browser-core-index.md`、`docs/browser-core-decisions.md`、`docs/browser-core-requirements.md`、`docs/known-limitations.md`、`docs/win7-validation.md`、`docs/ci-reviews.md`、`GUIDE.md`、`CHANGELOG.md`、`README.md`、`internal/selftest/{cases_v133,suite_test}.go`、`internal/webchat/{diagnostics.go,web/app.js}`。
+- 决策：
+  - M5 CI 按 M4 先例最小增量：仅 `e2e-browser` 的 `-run`/`$required` 追加 M5 三个顶层用例；不新增 job、不改 job 名/触发器/权限/超时与零 Skip 门禁；不改变既有 9 个浏览器工具预算与旧工具行为。
+  - 语义修正口径：`Locale` 在 `AcceptLanguage` 为空时推导 `acceptLanguage`（显式 `AcceptLanguage` 优先）；运行时 `SetLocale` 即时更新 `Intl` 并刷新后续请求头，已加载文档 `navigator.language` 随重载/新页刷新（Chromium 109 行为，写入 SPEC-061/known-limitations/GUIDE）。
+  - 未纳入本轮：`TestM5E2E -race -count=20` 20 轮稳定性压测（当前为单轮 `-count=1` 无 `-race`；Windows 端 `-race` 需 CGO 工具链，20 轮会显著拉长 e2e job）；Win7 SP1 真机仍由 `SPEC-019` release gate 负责。
+  - 无新依赖、运行时版本、服务、环境变量或密钥；`go.mod`/`go.sum` 未修改。
+- 验证：
+  - GitHub Actions run `50719940810`（head `37f5941`）：8/8 job `success`；`e2e (chromium109, windows)` job 03:16:04Z–03:20:13Z，日志 `Chromium 109.0.5414.0 @ D:\a\WIN7Harness\WIN7Harness\third_party\chromium109\runtime\1070054\x64\chrome.exe`、`E2E 通过：162 个用例，0 skip`、`TestM5E2EStorageStateReuse` PASS 3.10s、`TestM5E2EDeviceAndLocaleEmulation` PASS 2.86s、`TestM5E2EDevicePresetsAndIsolation` PASS 2.93s；Win7 脚本步骤 `browser_smoke=pass version=109.0.5414.0 (file_version) screenshot=...\dist\win7val\browser-smoke.png smoke_ok=True`、`selftest: ran=True exit=0 PASS=84 FAIL=0 SKIP=1 TOTAL=85`；无 Chromium 的 `selftest (windows)` job `PASS=76 FAIL=0 SKIP=9 TOTAL=85`。
+  - 本地（Windows 开发机，`37f5941` 后）：`gofmt -l cmd internal` 无输出；`go build ./...`/`GOARCH=386 go build ./...` 通过；`go vet -unsafeptr=false ./internal/browser/... ./internal/selftest ./internal/tools ./cmd/browsersite` 无输出；`go test ./internal/browser/core ./internal/browser/page ./internal/browser ./internal/selftest -count=1` → 全部 ok（core 3.96s / page 22.26s / browser 3.96s / selftest 92.68s，无 Chromium 按门控 skip）；`go test ./cmd/browsersite -count=1` → ok（1.87s）；`go test ./internal/tools -run '^TestBrowser' -count=1` → ok（5.98s）；`go test ./... -count=1 -timeout 15m` 仅 `internal/tools::TestSandboxLowIntegrityToken` 失败（本机 Git Bash/MSYS `whoami.exe` 在低完整性沙箱内 `NtCreateDirectoryObject ... 0xC0000022` 的环境限制，非 M5 回归，CI `test (windows-2022)` 通过）。
+- 未验证：
+  - `go test ./internal/browser -run '^TestM5' -race -count=20` 尚未实跑（单轮真机已通过，不宣称 20 轮 flake 基线达标）；Win7 SP1 真机未验证（`deferred: release gate`，ADR-006/SPEC-019）；本地无 Python 解释器未直接执行 `python scripts/check.py`（CI 两个 build job 执行通过）。
+- 待处理：无阻断项；后续如需要 M5 20 轮稳定性或 Win7 真机证据，按新任务/发布门禁执行。
+
+## CI-20261221-04 · 2026-12-21 · M6 Trace/录屏/视觉回归收尾与 M6 E2E 纳入 e2e-browser 真机回归 · 阶段 CI 调整
+
+- 记录 ID：CI-20261221-04
+- 结论：已更新（M6 SPEC-065..071 已全部 `done`；`.github/workflows/ci.yml` 按最小增量把 3 个 `TestM6E2E*` 顶层用例纳入 `e2e-browser` 零 Skip 门禁，并在 GitHub Actions 用真实 Chromium 109.0.5414.0 完成两轮真机迭代后全绿）
+- 触发依据：用户继续施工推进 M6（Trace/录屏/视觉回归/失败自动归档）；M6 实现提交 `d0664ef` 将 `TestM6E2E*` 纳入 `e2e-browser` 的 `-run`/`$required` 并由 GitHub Actions 补跑真机回归；首轮暴露的 vet/测试路径/异步断言/测试路径预期问题按票据修复并保留首跑/修复/复跑证据（SPEC-071）。
+- 范围：SPEC-065..071 的 M6 契约、Trace 采集/脱敏/zip/离线查看器、Screencast 帧序列与可选外部 ffmpeg WebM、视觉回归 baseline/diff/审批、失败自动归档、fixture 增量（`trace.html`/`visual.html`/`screencast.html`）、三组 `TestM6E2E*`、ST86/ST87 自检（总 85→87）、文档/索引/ADR-011 同步与 CI 真机回归；M6 不新增模型工具，浏览器工具预算维持 9/11。
+- 复核基线：
+  - M6 功能与 CI 纳入提交：`d0664ef`（`feat(browser): 实现 M6 Trace、录屏、视觉回归与失败自动归档`）；修改前 `.github/workflows/ci.yml`（M5 基线 `da39af6`）LF blob SHA256：`7700b2b5b0e61bc75c1737f62ff22c8951b31bceadaea4f01a16224399cd5cb1`；修改后 LF blob SHA256：`b713da3b8ac969db508629ac953c24366df3c559fb53fa1f40eab5a8f3bc69b9`，git blob `1f4f4fb0dd56bffb05f232373d3db8679ab1629b`；仅追加 `|TestM6E2E` 与 3 个 `$required` 名字，未改 job 名称/触发器/权限/超时（`e2e-browser` `timeout-minutes: 30`）与 8 个 job 结构
+  - 首轮真机运行：run `50728137399`（run_number 443，head `d0664ef`）总体 `failure`——`vet` 失败（`internal/browser/page/trace.go:196` StartTrace 标题超时 `cancel` 路径告警）；`test (windows-2022)` 的 `internal/browser/page` 4 个 M6 单测失败（3 个为 CI 临时根规范路径与直接 `t.TempDir()` 预期不一致，1 个为 screencast ack 异步 goroutine 顺序断言）；`e2e (chromium109, windows)` 中 `TestM6E2ETraceAndViewer` PASS 2.87s、`TestM6E2EScreencastAndVideo` PASS 3.27s，`TestM6E2EVisualRegressionAndFailureArchive` FAIL 2.50s（`m6_e2e_test.go:338` 首次审批结果断言：相对 baseline 路径按主根落在 `DownloadsDir`，产品路径策略正确、测试误假定导出根）；同轮 e2e job 的 staged Chromium selftest `PASS=86 FAIL=0 SKIP=1 TOTAL=87`（ST86/ST87 真机通过，唯一 skip 为 ST16）
+  - 修复提交：`13b66f1`（`fix(browser): 修复 M6 CI 首跑 vet 与测试路径/异步时序问题`，`trace.go` 标题 ctx cancel；M6 page 测试临时根统一 `normalizeExistingPathTree`；screencast ack 集合断言；E2E visual baseline/diff 改用白名单内绝对路径）
+  - 最终真机运行：run `50729138433`（run_number 444，head `13b66f1`）总体 `success`，8/8 job（meta/vet/build amd64/build 386/test ubuntu/test windows/selftest/e2e）全部成功
+- 已核对票据与覆盖映射：
+  - SPEC-065｜M6 契约地基｜**已覆盖**：core/page M6 契约/能力位/错误码/新动作测试；CI `test (windows-2022)` 全量档与 `test (ubuntu-22.04)`（含 core/page `-race` 档）通过；`chromium109` 声明 `CapabilitiesM2..M6`，WebView2 保持 0
+  - SPEC-066｜Trace 采集/脱敏/zip/查看器｜**已覆盖**：`page/trace_test.go` 假传输全量；run `50729138433` 的 `TestM6E2ETraceAndViewer` PASS 2.84s（zip 可打开、步骤截图/DOM/时间线/网络摘要脱敏、离线 viewer、白名单外拒绝）；ST86 在 staged Chromium 下通过
+  - SPEC-067｜Screencast 帧捕获与可选 WebM｜**已覆盖**：`page/screencast_test.go`（参数/ack 集合/丢帧/CDP 失败恢复/zip/index/viewer/注入编码器 WebM 成功失败/只读/防覆盖）；`TestM6E2EScreencastAndVideo` PASS 3.27s（真实 Chromium 109.0.5414.0 产帧、zip 索引一致、WebM 缺参 `invalid_video`）；ST87 真机通过
+  - SPEC-068｜视觉回归与审批｜**已覆盖**：`core/visual_test.go`（1px/阈值/尺寸不一致/差分图/畸形 PNG/上限）+ `page/visual_test.go`（locator clip/严格模式/缺失 baseline/审批原子替换/只读/审计固定字段）；`TestM6E2EVisualRegressionAndFailureArchive` PASS 4.87s（160×100 clip、1px diff、差分 PNG、baseline 不变、审批更新后匹配）；ST86 视觉段真机通过
+  - SPEC-069｜失败自动归档｜**已覆盖**：`page/m6_failure_test.go` 与 `TestHARLiveSnapshotKeepsRecording`（旧 M2 引擎无变化、最小 trace/HAR 合法、活动 Trace/HAR/Screencast 快照不打断录制、已停止快照、单类失败只写 `*_error`、原错误不变）；`TestM6E2EVisualRegressionAndFailureArchive` 真机验证活动归档四件套与无活动最小回退；ST87 真机通过
+  - SPEC-070｜fixture 增量与 E2E｜**已覆盖**：`cmd/browsersite` 单测（三新页在 `pages` 清单、`TestM6FixturePages`）；`.github/workflows/ci.yml#e2e-browser` 的 `-run` 追加 `|TestM6E2E`、`$required` 追加三个顶层用例；run `50729138433` 日志 `Chromium 109.0.5414.0 @ ...\third_party\chromium109\runtime\1070054\x64\chrome.exe`、`E2E 通过：168 个用例，0 skip`，三组 M6 E2E 全 PASS（2.84s/3.27s/4.87s），M2–M5 E2E 与旧工具回归同时 PASS
+  - SPEC-071｜收尾/能力声明/自检/文档｜**已覆盖**：`selftest (windows)` job（无 Chromium）ST86/ST87 `[跳过]`、`PASS=76 FAIL=0 SKIP=11 TOTAL=87`；run `50729138433` 的 e2e job Win7 脚本步骤（staged Chromium 109）`selftest: ran=True exit=0 PASS=86 FAIL=0 SKIP=1 TOTAL=87`（唯一 skip 为未配置模型的 ST16，ST86/ST87 真机通过）、`browser_smoke=pass version=109.0.5414.0 (file_version)`、`smoke_ok=True`；`build (amd64)`/`build (386)`（含 `scripts/check.py`）、`vet`、`test (windows-2022)`、`test (ubuntu-22.04)`（含 core/page `-race`）全部 success
+  - `CI-20261221-03` 既有 M5 映射｜结论：沿用并复核成立（M5 三组 E2E 与 ST84/ST85 在最终 run 仍全部 PASS）
+- 阻断处理：无阻断遗留；首轮真机失败已在 `13b66f1` 修复并复跑全绿。
+- 变更文件：`.github/workflows/ci.yml`（`d0664ef`，仅 `TestM6E2E` 纳入最小增量）、M6 功能/测试/fixture 文件（`d0664ef`/`13b66f1`）、`docs/browser-core-m6-plan.md`、`docs/specs/SPEC-065..071-*.md`、`docs/specs/browser-core-index.md`、`docs/browser-core-decisions.md`、`docs/browser-core-requirements.md`、`docs/known-limitations.md`、`docs/win7-validation.md`、`docs/ci-reviews.md`、`GUIDE.md`、`CHANGELOG.md`、`README.md`、`internal/selftest/{suite_test.go,cases.go,cases_v133_test.go,cases_v134.go,cases_v134_test.go}`、`internal/webchat/{diagnostics.go,web/app.js}`。
+- 决策：
+  - M6 CI 按 M4/M5 先例最小增量：仅 `e2e-browser` 的 `-run`/`$required` 追加 M6 三个顶层用例；不新增 job、不改 job 名/触发器/权限/超时与零 Skip 门禁；不改变既有 9 个浏览器工具预算与旧工具行为。
+  - M6 口径固化于 ADR-011（ADR-007 Accepted）：默认 PNG 帧序列 zip + index.json + 离线 viewer，WebM 仅外部显式 ffmpeg；Trace 生成时脱敏、显式导出只读拒绝；视觉回归 compare 不自动改 baseline、ApproveBaseline 唯一原子审批入口；失败自动归档仅 `CapabilityTrace` 引擎启用并保持旧引擎行为。
+  - 未纳入本轮：`TestM6E2E -race -count=20` 20 轮稳定性压测（当前为单轮 `-count=1` 无 `-race`；Windows 端 `-race` 需 CGO 工具链）；Win7 SP1 真机仍由 `SPEC-019` release gate 负责；ADR-007 的 1080p/60s 帧率/磁盘占用未测。
+  - 无新依赖、运行时版本、服务、环境变量或密钥；`go.mod`/`go.sum` 未修改。
+- 验证：
+  - GitHub Actions run `50729138433`（head `13b66f1`）：8/8 job `success`；`e2e (chromium109, windows)` job 04:35:23Z–04:39:48Z，日志 `Chromium 109.0.5414.0 @ D:\a\WIN7Harness\WIN7Harness\third_party\chromium109\runtime\1070054\x64\chrome.exe`、`E2E 通过：168 个用例，0 skip`、`TestM6E2ETraceAndViewer` PASS 2.84s、`TestM6E2EScreencastAndVideo` PASS 3.27s、`TestM6E2EVisualRegressionAndFailureArchive` PASS 4.87s；Win7 脚本步骤 `selftest: ran=True exit=0 PASS=86 FAIL=0 SKIP=1 TOTAL=87`、`browser_smoke=pass version=109.0.5414.0 (file_version)`、`smoke_ok=True`；无 Chromium 的 `selftest (windows)` job `PASS=76 FAIL=0 SKIP=11 TOTAL=87`。
+  - 本地（Windows 开发机，`13b66f1` 后）：`gofmt -l cmd internal` 无输出；`go vet -unsafeptr=false ./...` 无输出；`go build ./...`/`GOARCH=386 go build ./...` 通过；`go test ./internal/browser/core ./internal/browser/page ./internal/browser ./cmd/browsersite ./internal/selftest -count=1` → 全部 ok（core 1.9s / page 18.9s / browser 4.3s / browsersite 1.7s / selftest 49.1s，无 Chromium 按门控 skip）；`go test ./... -count=1 -timeout 15m` 仅 `internal/tools::TestSandboxLowIntegrityToken` 失败（本机 Git Bash/MSYS `whoami.exe` 在低完整性沙箱内 `NtCreateDirectoryObject ... 0xC0000022` 环境限制，非 M6 回归，CI `test (windows-2022)` 通过）。
+- 未验证：
+  - `go test ./internal/browser -run '^TestM6' -race -count=20` 尚未实跑（单轮真机已通过，不宣称 20 轮 flake 基线达标）；Win7 SP1 真机未验证（`deferred: release gate`，ADR-006/SPEC-019）；ADR-007 的 1080p/60s 帧率/磁盘占用未测；本地无 Python 解释器未直接执行 `python scripts/check.py`（CI 两个 build job 执行通过）。
+- 待处理：无阻断项；后续如需要 M6 20 轮稳定性、1080p/60s 性能基线或 Win7 真机证据，按新任务/发布门禁执行。
+
+---
+
+## CI-20261221-05 · 2026-12-21 · M7 Runner/断言/报告/Agent 工具收尾与 M7 E2E 纳入 e2e-browser 真机回归 · 阶段 CI 调整
+
+- 记录 ID：CI-20261221-05
+- 结论：已更新（M7 SPEC-072..078 已全部 `done`；`.github/workflows/ci.yml` 按最小增量把 M7 五个顶层真机用例与 `./cmd/browser_run` 包纳入 `e2e-browser` 零 Skip 门禁，并在 GitHub Actions 用真实 Chromium 109.0.5414.0 完成两轮真机迭代后全绿）
+- 触发依据：用户继续施工推进 M7（Runner / 断言 / HTML+JUnit 报告 / CLI / Agent 高层工具）；M7 实现提交 `2e3554a` 将 `TestM7E2E*`/`TestM7CLI*`/`TestBrowserM7E2E` 纳入 `e2e-browser` 的 Go 测试包列表/`-run`/`$required`；首轮暴露的 3 处真机问题（旧 `browser_act` 守卫读取 legacy 连接、根元素 scroll 句柄语义、下载文件名场景预期）按票据修复并保留首跑/修复/复跑证据（SPEC-077/078）。
+- 范围：SPEC-072..078 的 `ValueReader`/`ElementFinder` 与 4 个 M7 错误码、Manager 命名隔离 Context 适配、Runner（最小 YAML/JSON 场景、worker 池/重试/超时/fail-fast、步骤执行、7 类断言与软断言、失败证据）、HTML/JUnit/JSON 报告、`browser-run` CLI、10 个新 `browser_*` 工具（旧 9 个不变，总数 9→19；ADR-012 更新旧 9/11 预估口径）、权限矩阵、20 个 YAML 场景与浏览器/工具/CLI 真机 E2E、ST88/ST89 自检（总 87→89）、文档/索引/ADR-012 同步与 CI 真机回归。
+- 复核基线：
+  - M7 功能与 CI 纳入提交：`2e3554a`（`feat(browser): 实现 M7 Runner、断言、报告与 Agent 工具`）；修改前 `.github/workflows/ci.yml`（M6 基线 `6062edf`）LF blob SHA256：`b713da3b8ac969db508629ac953c24366df3c559fb53fa1f40eab5a8f3bc69b9`（git blob `1f4f4fb0dd56bffb05f232373d3db8679ab1629b`）；修改后 LF blob SHA256：`f6edc9550e800b3cac9ce50949ca78bcb0d6198c95dc7e689e2ff5ae377ee643`（git blob `4f6b739a7d560efcfa227a0345b8594dcf7b4ba0`）；仅 `e2e-browser` job 追加 `./cmd/browser_run` 测试包、`-run` 追加 `|TestM7E2E|TestM7CLI|TestBrowserM7E2E`、`$required` 追加 5 个顶层用例名，未改 job 名称/触发器/权限/超时（`timeout-minutes: 30`）、零 Skip 门禁与 8 个 job 结构
+  - 首轮真机运行：run `50742757941`（run_number 446，head `2e3554a`）其余 7/8 job success（meta/vet/build amd64/build 386/test ubuntu/test windows/selftest），`e2e (chromium109, windows)` 失败：`TestBrowserM7E2E` FAIL 3.81s（`browser_act` 守卫在 `browser_context create` 切换后仍通过 legacy `m.conn` 读取旧目标，`#name` 报 not_visible）、`TestM7E2E20ScenariosSerialAndParallel` FAIL 33.51s（serial 18/20：`07_hover_scroll` 对 `html` 根元素执行 scroll 触发句柄语义不匹配 detached；`11_download` 场景 `file_name: small.bin` 与服务端 `Content-Disposition: big.bin` 不一致超时 10s）；同轮 `TestM7E2EFailureReportArtifacts`、`TestM7CLIEndToEnd`、`TestM7CLIFailureArtifacts` 均 PASS
+  - 修复提交：`93db637`（`fix(browser): 修复 M7 真机首跑守卫活动页与场景细节并补 ST88/ST89`：`InspectTarget`/`inspectSelector` 改用 Manager 活动 `core.Page` + `evalAdapter`；`07_hover_scroll` 改为滚动 `#far-spacer` 后点击 `#far-btn`；`11_download` 移除具体文件名仅按 size=1024 匹配；新增 ST88/ST89 自检并把 `cases_v134_test` 改为下限）
+  - 最终真机运行：run `50744187310`（run_number 447，head `93db637`，created 06:35:47Z / updated 06:40:44Z）总体 `success`，8/8 job（meta/vet/build amd64/build 386/test ubuntu/test windows/selftest/e2e）全部成功
+- 已核对票据与覆盖映射：
+  - SPEC-072｜M7 契约地基｜**已覆盖**：`core/m7_contract_test.go`（4 个 M7 错误码、fake ValueReader）、`page/locator_actions.go`（Value/FindAll 编译与真机覆盖）、`browser/m7_adapter.go`（命名 Context create/use/list/close 由 `TestBrowserM7E2E` 真机验证）；`test (ubuntu-22.04)`/`test (windows-2022)` 通过
+  - SPEC-073｜场景解析/校验/变量/过滤｜**已覆盖**：`internal/runner/scenario_test.go`（YAML 子集/JSON/反例/变量优先级/循环/未定义/标签分片）、`testdata_test.go`（20 场景全加载与步骤/断言覆盖度）均在 CI 两个 test job 通过
+  - SPEC-074｜Runner/步骤/断言/软断言/失败证据｜**已覆盖**：`internal/runner/{runner_test.go,stub_test.go}`（富步骤、并行保序与 Context 关闭、重试 attempts、场景/步骤超时、fail-fast、软断言聚合、失败证据 stub、ContextOptions/storageState、全断言类型/轮询/敏感值脱敏）；`TestM7E2EFailureReportArtifacts` PASS 3.44s（真实 Chromium 109.0.5414.0）
+  - SPEC-075｜报告与 CLI｜**已覆盖**：`internal/runner/report_test.go`（HTML 转义/无外链/产物链接/软错误、JUnit 解析、JSON 无秘密、失败 Run 报告）；`cmd/browser_run/main_test.go`（参数/退出码/假引擎 run 报告与分片/no-artifacts）；`TestM7CLIEndToEnd` PASS 1.81s、`TestM7CLIFailureArtifacts` PASS 1.63s（真实 Chromium）
+  - SPEC-076｜Agent 工具与权限｜**已覆盖**：`internal/tools/browser_m7_test.go`（10 工具注册/schema/总数 19/审批矩阵/写门禁/只读拒绝/参数解析/Cookie 解析/工作区守卫）、`internal/agent/browser_m7_test.go`（core profile 默认 7 个、tool_load、full 19、permTarget/permDetail 不泄漏秘密）；`TestBrowserM7E2E` PASS 5.96s（真实 Chromium，含旧工具共享活动页、上传/下载/PDF/storage/emulate/visual/trace/browser_run 全流程）
+  - SPEC-077｜20 场景与真机回归｜**已覆盖**：`TestM7E2E20ScenariosSerialAndParallel` PASS 30.55s（serial 20.33s 20/20，parallel workers=4 8.05s 20/20；JUnit tests=20 failures=0；PDF/下载产物落盘）；`TestM7E2EFailureReportArtifacts` PASS 3.44s；`TestBrowserM7E2E` PASS 5.96s；`TestM7CLIEndToEnd`/`TestM7CLIFailureArtifacts` PASS；run `50744187310` 日志 `E2E 通过：179 个用例，0 skip`
+  - SPEC-078｜收尾/自检/文档/CI｜**已覆盖**：`selftest (windows)` job（无 Chromium）ST88/ST89 `[跳过]`、`PASS=76 FAIL=0 SKIP=13 TOTAL=89`；run `50744187310` 的 e2e job staged Chromium 109 实跑 selftest `PASS=88 FAIL=0 SKIP=1 TOTAL=89`（唯一 skip 为未配置模型的 ST16，ST88/ST89 真机通过）、`browser_smoke=pass version=109.0.5414.0 (file_version)`、`smoke_ok=True`；`build (amd64)`/`build (386)`/`vet`/`test` 全部 success；文档/索引/ADR-012/requirements 注记/known-limitations/GUIDE §14.5.1/CHANGELOG/README/webchat/win7-validation 计数 89 同步
+  - `CI-20261221-04` 既有 M6 映射｜结论：沿用并复核成立（M2–M6 既有 E2E 与旧工具回归在 run `50744187310` 全部 PASS）
+- 阻断处理：无阻断遗留；首轮真机失败已在 `93db637` 修复并复跑全绿。
+- 变更文件：`.github/workflows/ci.yml`（`2e3554a`，仅 M7 测试纳入最小增量）、`internal/runner/*`、`cmd/browser_run/*`、`internal/browser/{m7_adapter.go,m7_e2e_test.go,manager.go,core/values.go,core/errors.go,core/fake/fake.go,page/locator_actions.go}`、`internal/tools/browser_m7*.go`、`internal/agent/{toolset.go,perm.go,browser_m7_test.go}`、`testdata/runner/*`、`internal/selftest/{cases.go,cases_v135.go,cases_v134_test.go,cases_v135_test.go,suite_test.go}`、`docs/browser-core-m7-plan.md`、`docs/specs/SPEC-072..078-*.md`、`docs/specs/browser-core-index.md`、`docs/browser-core-decisions.md`、`docs/browser-core-requirements.md`、`docs/known-limitations.md`、`docs/win7-validation.md`、`docs/ci-reviews.md`、`GUIDE.md`、`CHANGELOG.md`、`README.md`、`internal/webchat/{diagnostics.go,web/app.js}`。
+- 决策：
+  - M7 CI 按 M4–M6 先例最小增量：仅 `e2e-browser` 的测试包列表/`-run`/`$required` 追加 M7；不新增 job、不改 job 名/触发器/权限/超时与零 Skip 门禁。
+  - 工具预算按 M7-08 与 ADR-012 更新：复用旧 `browser_act`/`browser_network`，新增 10 个工具，总数 9→19；旧 9 个 schema/行为/审批语义不变；core profile 默认只加 `browser_find`/`browser_expect`，其余经 `tool_search`/`tool_load` 按需加载。
+  - M7 口径固化于 `docs/browser-core-m7-plan.md` §0 与 ADR-012：标准库最小 YAML 子集 + JSON（无第三方依赖）；Runner 每场景每次尝试独立隔离 Context/单主 Page、失败证据 best-effort、报告静态自包含且不含 vars/凭据；写动作只读拒绝+确认通道+白名单+审计；`browser_run` 使用独立隔离 profile。
+  - 未纳入本轮：`TestM7E2E -race -count=20` 20 轮稳定性压测（当前为单轮 `-count=1`，Windows `-race` 需 CGO）；Win7 SP1 真机仍由 `SPEC-019` release gate 负责；失败场景自动 video 仅在 `--video` 且抓到帧时生成。
+  - 无新依赖、运行时版本、服务、环境变量或密钥；`go.mod`/`go.sum` 未修改。
+- 验证：
+  - GitHub Actions run `50744187310`（head `93db637`）：8/8 job `success`；`e2e (chromium109, windows)` job 06:35:50Z–06:40:43Z，`E2E 通过：179 个用例，0 skip`，`TestM7E2E20ScenariosSerialAndParallel` PASS 30.55s（serial 20.33s / parallel 8.05s）、`TestM7E2EFailureReportArtifacts` PASS 3.44s、`TestBrowserM7E2E` PASS 5.96s、`TestM7CLIEndToEnd` PASS 1.81s、`TestM7CLIFailureArtifacts` PASS 1.63s；Win7 脚本步骤 `selftest: ran=True exit=0 PASS=88 FAIL=0 SKIP=1 TOTAL=89`、`browser_smoke=pass version=109.0.5414.0 (file_version)`、`smoke_ok=True`；无 Chromium 的 `selftest (windows)` job `PASS=76 FAIL=0 SKIP=13 TOTAL=89`。
+  - 本地（Windows 开发机，M7 完成时）：`gofmt -l cmd internal` 无输出；`go vet -unsafeptr=false ./...` 无输出；`go build ./...`/`GOARCH=386 go build ./...` 通过；`go test ./internal/runner ./cmd/browser_run ./internal/agent ./internal/browser/core ./internal/browser/page ./internal/selftest ./internal/webchat -count=1` 通过；`go test ./... -count=1 -timeout 20m` 仅 `internal/tools::TestSandboxLowIntegrityToken` 失败（本机 Git Bash/MSYS 低完整性沙箱环境限制，与 M7 无关，CI `test (windows-2022)` 通过）。
+- 未验证：
+  - `go test ./internal/browser -run '^TestM7' -race -count=20` 与 `TestM7CLI*` 多轮压测尚未实跑（单轮真机已通过，不宣称 20 轮 flake 基线达标）；Win7 SP1 真机未验证（`deferred: release gate`，ADR-006/SPEC-019）；本地无 Chromium 109 运行时，真机行为均由 CI 证据覆盖。
+- 待处理：无阻断项；后续如需要 M7 20 轮稳定性或 Win7 真机证据，按新任务/发布门禁执行。
+
+---
+
+## CI-20261221-06 · 2026-12-21 · M4–M7 20 轮 `-race` 稳定性与 1080p/60s 录屏基线补跑 · 阶段 CI 调整
+
+- 记录 ID：CI-20261221-06
+- 结论：已更新（新增按 `[stability]` 提交触发的稳定性补跑入口；run `50756251492` 在真实 Chromium 109.0.5414.0 上完成 1080p/60s 两档录屏基线与 M4/M5/M6/M7/M7CLI/M7Tools 六组 `-race -count=20`，全部通过、0 skip / 0 fail / 无 race 报告，8/8 job `success`）
+- 触发依据：M7 与 SPEC-039、需求开放问题收尾后，继续按清单处理“20 轮 `-race` 稳定性测试”和“1080p/60s 录屏基线”；用提交信息标记 `[stability]` 触发 e2e job 中的条件步骤，避免日常提交承担 36 分钟开销。
+- 范围：新增 `internal/browser/m6_screencast_long_windows_test.go`（`TestM6LongScreencast1080p60s`，`W7H_LONG_SCREENCAST=1` 门控）；`.github/workflows/ci.yml` 的 `e2e-browser` job 增加条件稳定性步骤与日志 artifact `stability-report`；`docs/browser-core-perf.md` §5、`docs/browser-core-decisions.md` 稳定性/1080p 实测补充证据、`docs/known-limitations.md`、`docs/specs/browser-core-index.md` 同步；不改业务代码、依赖或既有 E2E 零 Skip 门禁。
+- 复核基线：
+  - 修改前 `.github/workflows/ci.yml`（`8232079`）LF blob SHA256：`f6edc9550e800b3cac9ce50949ca78bcb0d6198c95dc7e689e2ff5ae377ee643`（git blob `4f6b739a7d560efcfa227a0345b8594dcf7b4ba0`）；修改后（`ca8e803`）LF SHA256：`9aa1099b2c4f5ecc6f467e8d2494751507fb3d1eda616ee928bfeca2f8f3fa32`（git blob `37246bbae68ec333a75043325a5687ab3fd65a71`）
+  - workflow 仅改 `e2e-browser` job：`timeout-minutes` 30→180；新增仅 `github.event_name == 'push' && contains(github.event.head_commit.message, '[stability]')` 时运行的稳定性步骤（另一上传日志步骤同样条件）；不新增 job、不改 job 名/触发器/权限与零 Skip 门禁；普通提交两个条件步骤为 skipped，不影响既有 8/8 门禁。
+  - 运行环境：GitHub Actions `windows-2022`；Chromium `109.0.5414.0`（revision `1070054`，`third_party/chromium109/runtime/1070054/x64/chrome.exe`）；Go `1.20.14`；runner 预装 `C:\mingw64\bin\gcc.exe`（未触发 choco 安装）；`CC=gcc`、`CGO_ENABLED=1`、`W7H_REQUIRE_BROWSER=1`。
+- 真机运行结果：run `50756251492`（run_number 453，head `ca8e803`，created 08:01:47Z / updated 08:42:55Z）总体 `success`，8/8 job（meta/vet/build amd64/build 386/test ubuntu/test windows/selftest/e2e）success；稳定性步骤 08:06:07Z–08:42:08Z（36m01s）；同轮既有 `E2E 通过：179 个用例，0 skip`、staged selftest `PASS=88 FAIL=0 SKIP=1 TOTAL=89`、`browser_smoke=pass version=109.0.5414.0 (file_version)`、`smoke_ok=True`。
+  - 1080p/60s 录屏（`1920×1080` DPR=1，`screencast.html` rAF 60s）：
+    - 默认上限（300 帧/64MiB）：wall=60,001.0ms、duration=60,009.8ms、frames=300、dropped=3298（约 59.96 fps 提交）、bytes=13,613,643 B（12.98 MiB）、avg=45,378.8 B、fps=5.00、zip=13,670,050 B（13.04 MiB）、Go `HeapAlloc` 差值=14,840,288 B（14.15 MiB）
+    - 最大上限（2000 帧/256MiB）：wall=60,001.0ms、duration=60,004.3ms、frames=2000、dropped=1598（约 59.96 fps 提交）、bytes=90,785,125 B（86.58 MiB）、avg=45,392.6 B、fps=33.33、zip=91,142,839 B（86.92 MiB）、Go `HeapAlloc` 差值=70,456,480 B（67.19 MiB）
+    - 两档首/末帧 PNG 均为 `1920×1080`，`index.json` 通过 `Validate`，`viewer.html` 存在；默认阈值下 60s 仅保留约 5fps，最大上限保留约 33.33fps；60fps 全量保留未达成。
+  - 20 轮 `-race -count=20`（脚本逐项校验退出码 0、skip=0、fail=0、探针 PASS=20）：
+    - M4 `./internal/browser -run '^TestM4'`（探针 `TestM4E2EHARPipeline`）：20/20，0 skip / 0 fail / 无 race，wall=634,298 ms
+    - M5 `./internal/browser -run '^TestM5'`（探针 `TestM5E2EStorageStateReuse`）：20/20，0 skip / 0 fail / 无 race，wall=189,160 ms
+    - M6 `./internal/browser -run '^TestM6E2E'`（探针 `TestM6E2ETraceAndViewer`）：20/20，0 skip / 0 fail / 无 race，wall=230,419 ms
+    - M7 `./internal/browser -run '^TestM7'`（探针 `TestM7E2E20ScenariosSerialAndParallel`）：20/20，0 skip / 0 fail / 无 race，wall=755,143 ms
+    - M7CLI `./cmd/browser_run -run '^TestM7CLI'`（探针 `TestM7CLIEndToEnd`）：20/20，0 skip / 0 fail / 无 race，wall=76,460 ms
+    - M7Tools `./internal/tools -run '^TestBrowserM7E2E$'`（探针 `TestBrowserM7E2E`）：20/20，0 skip / 0 fail / 无 race，wall=144,329 ms
+    - 六组合计 2,029,809 ms（约 33m50s）。
+- 决策：
+  - 稳定性补跑以条件步骤嵌入既有 `e2e-browser` job，复用 Chromium 109 缓存与零 Skip 环境；日常提交不运行（skipped），需要复跑时在 push 提交信息加入 `[stability]`。
+  - Windows `-race` 使用 runner 预装 MinGW gcc + `CGO_ENABLED=1`，步骤含 gcc 缺失时 choco 安装兜底；长时录屏测试用 `W7H_LONG_SCREENCAST=1` 门控且不在既有 `-run` 正则中，因此不影响普通 E2E 零 Skip 门禁。
+  - 1080p/60s 采用默认与最大两档有界上限，记录帧率/丢弃/字节/zip/Go 堆；默认上限以约 13–14MiB 换取有界但不平滑的 5fps，最大上限约 87MiB zip / 67MiB Go 堆保留 33.33fps，60fps 全量保留超出当前上限且未作为门禁。
+  - 证据边界：合成 fixture（纯色背景+移动色块）、GitHub Actions Windows runner、Go `HeapAlloc` 观察值，不含 Chromium 总 RSS/高纹理最坏占用/WebM 编码；仍是 dev gate 补测，不替代 Win7 SP1 真机 release gate（ADR-006/SPEC-019）。
+  - 无新依赖、运行时版本、服务、环境变量或密钥；`go.mod`/`go.sum` 未修改。
+- 验证：
+  - GitHub Actions run `50756251492`（head `ca8e803`）：8/8 job `success`；e2e job 稳定性步骤 08:06:07Z–08:42:08Z 全部通过并上传 `stability-report` artifact；同轮普通 E2E 仍 179 用例 0 skip。
+  - 本地（Windows 开发机，无 Chromium/CGO）：`gofmt -l cmd internal` 无输出；`go test ./internal/browser -run '^TestM6Long' -count=1 -v` 按门控 skip（编译通过）；`GOOS=windows GOARCH=386 go test -c ./internal/browser` 编译通过；`go build ./...`/`GOARCH=386 go build ./...` 通过。
+- 未验证：
+  - Win7 SP1 x64/x86 真机仍 `deferred: release gate`（ADR-006/SPEC-019）；Win7 4GB 内存目标未实测；Chrome 进程总 RSS/峰值内存未采集；高纹理/视频页面的 1080p 磁盘最坏占用与外部 ffmpeg WebM 编码基线未测；60fps 全量捕获未达成。
+- 待处理：无阻断项；后续 Win7 真机验证由 `SPEC-019` release gate 负责。

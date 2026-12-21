@@ -3,9 +3,13 @@
 package webchat
 
 import (
+	"context"
 	"strings"
+	"time"
 
 	"win7harness/internal/commands"
+	"win7harness/internal/core"
+	"win7harness/internal/session"
 )
 
 type slashResult struct {
@@ -26,6 +30,11 @@ func (b *Backend) slashList() []map[string]interface{} {
 		{"/cost", "成本"}, {"/context", "上下文设置"}, {"/perm", "权限设置"},
 		{"/remote", "远程指挥台"}, {"/browser", "浏览器自动化"}, {"/theme", "主题"}, {"/compare", "并列比较"},
 		{"/export", "导出会话"}, {"/resume", "恢复中断任务"},
+		{"/undo", "撤销当前会话最近一次文件改动"},
+		{"/compact", "压缩早期对话为摘要，释放上下文"},
+		{"/plan", "进入/退出只读计划模式（/plan off 退出）"},
+		{"/goal", "启动目标收敛循环（/goal <目标>；不带参数回看上次结果）"},
+		{"/memory", "管理跨会话长期记忆"}, {"/remember", "记住一条用户级长期记忆"},
 	}
 	out := make([]map[string]interface{}, 0, len(entries)+8)
 	for _, e := range entries {
@@ -43,6 +52,8 @@ const slashHelp = `可用命令：
 /help · /new · /settings · /model · /dir · /workspace
 /doctor · /selftest · /diagnostics · /update · /status · /usage · /cost
 /context · /perm · /remote · /browser · /theme · /compare · /export · /resume
+/undo · /compact · /plan [off] · /goal <目标>
+/memory（管理长期记忆） · /remember <内容>（记住用户级长期记忆）
 也可以直接输入 /自定义命令（来自 .harness/commands 或全局 commands 目录）。`
 
 // slash keeps the most-used local commands out of the model request and
@@ -90,6 +101,25 @@ func (b *Backend) slash(text string) slashResult {
 		return slashResult{Handled: true, Action: "settings:look"}
 	case "/compare":
 		return slashResult{Handled: true, Action: "settings:compare"}
+	case "/memory", "/memories":
+		return slashResult{Handled: true, Action: "settings:memory"}
+	case "/remember":
+		text := strings.TrimSpace(rest)
+		if text == "" {
+			return slashResult{Handled: true, Text: "用法：/remember <要长期记住的内容>"}
+		}
+		if n := len([]rune(text)); n > 400 {
+			return slashResult{Handled: true, Text: "单条记忆请控制在 400 字以内（当前 " + itoa(n) + " 字）"}
+		}
+		for _, e := range core.LoadUserMemory() {
+			if strings.TrimSpace(e.Text) == text {
+				return slashResult{Handled: true, Text: "用户级长期记忆里已有相同内容：" + text}
+			}
+		}
+		if _, err := core.AppendUserMemory("note", text); err != nil {
+			return slashResult{Handled: true, Text: "保存失败：" + err.Error()}
+		}
+		return slashResult{Handled: true, Text: "已写入用户级长期记忆（跨会话/跨工作区共享）：" + text}
 	case "/resume":
 		if b.eng == nil {
 			return slashResult{Handled: true, Text: "模型尚未配置，无法恢复任务。"}
@@ -111,6 +141,97 @@ func (b *Backend) slash(text string) slashResult {
 			return slashResult{Handled: true, Text: "导出失败：" + err.Error()}
 		}
 		return slashResult{Handled: true, Text: "已导出：" + path}
+	case "/undo":
+		rec := b.activeSession()
+		if rec == nil {
+			return slashResult{Handled: true, Text: "当前没有会话可撤销。"}
+		}
+		if b.eng != nil && b.eng.Running() {
+			return slashResult{Handled: true, Text: "正在生成，先停止当前任务再撤销文件改动。"}
+		}
+		b.runGate.Lock()
+		defer b.runGate.Unlock()
+		// 快照按会话隔离；显式绑定当前会话，避免多会话并行时撤销到别的会话。
+		session.SetCurrentConv(rec.ID)
+		res, err := session.RestoreSnapshotByID("")
+		if err != nil {
+			return slashResult{Handled: true, Text: "撤销失败：" + err.Error()}
+		}
+		if res.Existed {
+			return slashResult{Handled: true, Text: "已撤销最近一次文件改动，恢复到修改前版本：" + res.Path}
+		}
+		return slashResult{Handled: true, Text: "已撤销最近一次新建文件（已删除）：" + res.Path}
+	case "/compact":
+		if b.eng == nil {
+			return slashResult{Handled: true, Text: "模型尚未配置，无法压缩上下文。"}
+		}
+		if b.eng.Running() {
+			return slashResult{Handled: true, Text: "正在生成，先停止当前任务再压缩上下文。"}
+		}
+		b.runGate.Lock()
+		defer b.runGate.Unlock()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		msg, err := b.eng.Compact(ctx)
+		if err != nil {
+			return slashResult{Handled: true, Text: "压缩失败：" + err.Error()}
+		}
+		if !strings.Contains(msg, "无需压缩") {
+			if serr := b.saveCurrent(); serr != nil {
+				msg += "（保存失败：" + serr.Error() + "）"
+			}
+		}
+		return slashResult{Handled: true, Text: msg}
+	case "/plan":
+		if b.cfg == nil {
+			return slashResult{Handled: true, Text: "配置未加载，无法切换计划模式。"}
+		}
+		if b.eng != nil && b.eng.Running() {
+			return slashResult{Handled: true, Text: "正在生成，先停止当前任务再切换计划模式。"}
+		}
+		target := "plan"
+		switch strings.ToLower(strings.TrimSpace(rest)) {
+		case "on", "enter":
+			target = "plan"
+		case "off", "exit", "ask":
+			target = "ask"
+		default:
+			if strings.EqualFold(strings.TrimSpace(b.cfg.PermMode), "plan") {
+				target = "ask"
+			}
+		}
+		if _, err := b.setPermMode(target); err != nil {
+			return slashResult{Handled: true, Text: "切换计划模式失败：" + err.Error()}
+		}
+		if target == "plan" {
+			return slashResult{Handled: true, Action: "perm:plan",
+				Text: "已进入只读计划模式：只允许读取、检索、诊断等只读工具，写文件与执行命令会被拒绝；请先给出方案，确认后用 /plan 退出。"}
+		}
+		return slashResult{Handled: true, Action: "perm:ask",
+			Text: "已退出计划模式，当前权限模式：每次确认。"}
+	case "/goal":
+		if b.eng == nil {
+			return slashResult{Handled: true, Text: "模型尚未配置，无法执行目标收敛。"}
+		}
+		goal := strings.TrimSpace(rest)
+		if goal == "" {
+			rep := b.eng.LastGoal()
+			if rep == nil {
+				return slashResult{Handled: true, Text: "还没有目标收敛记录。用法：/goal <目标>"}
+			}
+			return slashResult{Handled: true, Text: "最近一次目标收敛：" + rep.Summary()}
+		}
+		if b.eng.Running() {
+			return slashResult{Handled: true, Text: "已有任务正在运行，先停止或等待完成再启动目标收敛。"}
+		}
+		b.runGate.Lock()
+		ok := b.eng.RunGoalAsync(goal)
+		b.runGate.Unlock()
+		if !ok {
+			return slashResult{Handled: true, Text: "目标收敛未能启动：已有任务在运行。"}
+		}
+		return slashResult{Handled: true, Action: "goal",
+			Text: "已启动目标收敛：" + goal + "\n拆解 → 逐步执行 → 整体验证在后台进行，可随时点停止；输入 /goal 可回看最近结果。"}
 	}
 
 	if c, ok := commands.Find(b.workDir, cmd); ok {

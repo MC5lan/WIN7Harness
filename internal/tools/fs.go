@@ -30,13 +30,14 @@ func snapshotFile(ctx *Context, p string) error {
 func init() {
 	register(Tool{
 		Name: "read_file",
-		Desc: "读取文本文件内容（也支持直接提取 .docx / .pptx / .vsdx / .pdf 文本，以及 .xlsx / .xls 表格数据）。返回带行号的文本，便于后续精确编辑。大文件请用 offset/limit 分页读取。",
+		Desc: "读取文本文件内容（也支持直接提取 .docx / .doc / .pptx / .vsdx / .pdf 文本，以及 .xlsx / .xls 表格数据；加密 PDF 可传 password）。返回带行号的文本，便于后续精确编辑。大文件请用 offset/limit 分页读取。",
 		Schema: `{
   "type":"object",
   "properties":{
     "path":{"type":"string","description":"文件路径，相对工作目录或绝对路径"},
     "offset":{"type":"integer","description":"起始行号（从 1 开始），默认 1"},
-    "limit":{"type":"integer","description":"最多读取行数，默认 800"}
+    "limit":{"type":"integer","description":"最多读取行数，默认 800"},
+    "password":{"type":"string","description":"可选：加密 PDF 的打开密码（用户密码或 owner 密码，仅本次调用在内存中使用，不落盘、不写日志）"}
   },
   "required":["path"]
 }`,
@@ -186,7 +187,7 @@ func runReadFile(ctx *Context, args map[string]interface{}) (Result, error) {
 		if rerr != nil {
 			return Result{}, rerr
 		}
-		text, err = coreutil.ExtractPDFText(raw)
+		text, err = coreutil.ExtractPDFTextWithPassword(raw, Get(args, "password"))
 		if err != nil {
 			return Result{}, err
 		}
@@ -194,7 +195,7 @@ func runReadFile(ctx *Context, args map[string]interface{}) (Result, error) {
 			text = "（未提取到文本：可能是扫描件或纯图片 PDF，需要 OCR）"
 		}
 		label = "PDF 文本层提取；扫描件需要 OCR"
-	case ".docx", ".pptx", ".vsdx":
+	case ".docx", ".doc", ".pptx", ".vsdx":
 		if st.Size() > 16<<20 {
 			return Result{}, fmt.Errorf("Office 文件过大（%s），超过 16 MB 上限", core.HumanSize(st.Size()))
 		}
@@ -206,6 +207,9 @@ func runReadFile(ctx *Context, args map[string]interface{}) (Result, error) {
 		case ".docx":
 			text, err = coreutil.ExtractDOCXText(raw)
 			label = "DOCX 提取正文；编辑或生成请用 word_doc 工具"
+		case ".doc":
+			text, err = coreutil.ExtractDOCText(raw)
+			label = "DOC（Word 97-2003）文本提取；编辑或生成请用 word_doc 工具"
 		case ".pptx":
 			text, err = coreutil.ExtractPPTXText(raw)
 			label = "PPTX 提取文本"

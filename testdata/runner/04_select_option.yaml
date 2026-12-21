@@ -1,0 +1,24 @@
+name: 04_select_option
+tags: [form]
+steps:
+  - goto: "${base_url}/form.html"
+  - action: select
+    locator: "#city"
+    option: "sh"
+  - expect: value
+    locator: "#city"
+    value: "sh"
+  - action: select
+    locator: "#city"
+    option: "上海"
+    select_by: label
+  - expect: value
+    locator: "#city"
+    value: "sh"
+  - action: select
+    locator: "#city"
+    option: "2"
+    select_by: index
+  - expect: value
+    locator: "#city"
+    value: "sh"

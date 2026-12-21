@@ -1,0 +1,15 @@
+name: 03_click_effect
+tags: [form]
+steps:
+  - goto: "${base_url}/form.html"
+  - action: fill
+    locator: "#name"
+    value: "Bob"
+  - action: click
+    locator: "#login-btn"
+  - expect: text
+    locator: "#event-log"
+    match: contains
+    value: "login-btn"
+  - expect: visible
+    locator: "#event-log-title"

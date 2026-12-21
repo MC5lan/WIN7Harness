@@ -76,6 +76,8 @@ func (e *Engine) spawnSubWithDef(def *core.AgentDef, prompt, desc string, readOn
 	sub.Temp = e.Temp
 	sub.MaxTok = e.MaxTok
 	sub.UserInstructions = e.UserInstructions
+	// 共享父引擎的 userGate：子代理弹确认框时父引擎插话也会转入排队。
+	sub.userGate = e.userGate
 	sub.Confirm = e.Confirm
 	sub.ConfirmDiff = e.ConfirmDiff
 	sub.PlanMode = e.PlanMode || readOnly

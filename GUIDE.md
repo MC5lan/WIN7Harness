@@ -8,7 +8,7 @@
 WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智能体：
 
 - Go 核心 + 随包分发的 **WebView2 Fixed 109** 界面，不依赖系统 WebView2、.NET 或 Electron。
-- 模型走 OpenAI Chat Completions 兼容端点；配置、会话、资料库、报告都保存在本机。
+- 模型支持 OpenAI Chat Completions 兼容端点，以及 OpenAI Responses API、Anthropic Messages（Claude）与 Google Gemini 原生协议；配置、会话、资料库、报告都保存在本机。
 - 能读写工作区文件、跑命令/测试、查代码、开子代理、定时执行任务、做资料库和深度研究。
 
 ---
@@ -88,10 +88,10 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
 
 最少需要配置三项：
 
-1. **接入方式 / Base URL**
-   - 内置 OpenAI 兼容预设，也可添加自定义端点。
-   - 示例：`https://api.example.com/v1`。
-   - 本地 Ollama / LM Studio / vLLM 也可以填本机地址。
+1. **接入协议 / Base URL**
+   - 内置 OpenAI Chat Completions 兼容预设，并支持 OpenAI Responses API、Anthropic Messages（Claude）、Google Gemini 原生协议；也可添加自定义端点。
+   - 示例：OpenAI 兼容 `https://api.example.com/v1`、Anthropic `https://api.anthropic.com`、Gemini `https://generativelanguage.googleapis.com`。
+   - 本地 Ollama / LM Studio / vLLM 也可以填本机地址（协议保持默认 OpenAI Chat Completions）。
 2. **API Key**
    - 只保存在本机；再次保存时留空表示保持原 Key，勾选“清除已保存的 Key”才会删除。
    - 内网免密网关（如 Ollama / LM Studio / 无鉴权 vLLM）可勾选 **无需 API Key**，也支持点击提供方旁的 **新增 / 删除** 管理多个自定义内网端点。
@@ -158,7 +158,7 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
 - 右键 → **归档会话**：归档后不在侧栏显示，不会删除。
 - 右键 → **导出 Markdown**：导出到本机会话导出目录，并提示路径。
 - 右键 → **删除会话**：不可撤销，会二次确认。
-- 设置 → 会话与比较（会话归档区）可搜索、恢复、导出、删除已归档会话。
+- 按 `Ctrl+K` 打开命令面板 →「会话归档与比较」（或输入 `/compare`）可搜索、恢复、导出、删除已归档会话。
 
 ### 4.3 分组 = 工作目录
 
@@ -199,6 +199,17 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
 - 默认 **Enter 发送，Shift+Enter 换行**；可在设置 → 外观与交互里改成 `Ctrl+Enter` 发送。
 - 生成中发送键变成停止键。
 - 只有附件/上下文、没有文字时也可以发送。
+
+#### 生成中插话（Interrupt & Steer）
+
+- 模型流式输出期间输入框保持可用，直接输入并按 Enter 即可按当前模式发送；输入栏右下角在生成中会多出「插话 / 排队」切换钮（`#steerMode`，状态记在 `localStorage` 的 `win7h.steer.mode`）。生成中按 **`Alt+Enter`** 可临时以相反模式发送（当前「插话」→「排队」，反之亦然），无需先切全局模式。
+  - **插话（默认）**：文本流式/思考阶段立即取消当前上游请求，把已经输出的正文作为「已截断的草稿」（`interrupted`）保留进历史，再把你的插话（`is_steer`）追加到同一会话，然后在同一引擎内开启新一轮重新生成。界面会显示「已截断的草稿」徽标与「插话 · 已打断上一条回复」分界线，刷新后仍可回溯。
+  - **工具边界软转向（Soft Steer）**：模型正在执行工具（写文件/命令/子代理）时，「插话」默认不强杀正在运行的工具，而是接受为软转向并提示「已收到插话，当前工具完成后立即转向」；当前工具安全收尾后跳过后续尚未开始的工具调用（回填「（因用户中途插话，跳过后续未执行工具）」），随即带着已完成工具的结果与你的插话进入下一轮模型调用，不破坏 `tool_calls`/`tool` 配对。工具卡住太久可直接点「停止」硬中断；绑定接口也接受 `force_interrupt: true` 强制立即取消当前 turn。
+  - **排队**：当前轮结束后自动把这条消息作为下一条用户消息发送（仅内存保存，应用退出后不保留；单会话上限 16 条，满时提示「排队消息已达上限」）。输入框上方会出现轻量「排队消息条」（`#steerQueueBar`）：最多展示前 3 条（超出显示「还有 N 条…」），每条带「立即插话」「删除」按钮，最右提供「清空」。点击「停止」后残留队列保留在暂停态，状态栏提示「已停止（队列中仍有 N 条待发消息，点击可发送或清空）」，队列条额外出现「继续发送」按钮，**不会自动续跑**。
+- **停止绝对优先**：点「停止」永远优先于插话与排队（即使本轮正处于插话打断/软转向途中，也会转为用户停止并丢弃尚未消费的插话，不再自动开启新一轮）；停止、错误或插话打断时仍在转圈的工具卡会静态收尾为「已停止」/「已打断」。
+- 不做 assistant 前缀续写：发给模型时统一采用「截断草稿 + 插话 + 重新生成」。`SteerInstruction` 只在发往模型前的本地序列化阶段注入，且仅最新一条（尚未被后续完整回复消费的）插话带完整指令，历史插话只保留 `[途中插话] ` 静态标签以保护 Prompt Cache 与多轮语义；连续的 user 消息会合并为一条并保留各自的多模态图片段，不会改写会话正文与导出内容。
+- 生成中插话支持 `@` 上下文引用（与普通发送一致，先解析 `contextResolve` 再拼进消息）；暂不支持文件/图片附件——若附件栏有内容会提示「生成中插话暂不支持文件/图片附件，已为你保留在附件栏」并**保留附件**，只清空输入框与已消费的 `@` 引用。正在编辑历史提问时需先取消编辑重发或等本轮结束；等待确认弹窗或计划审批时插话会自动转为排队；插话**不会回滚**已经执行的写文件/命令副作用。
+- 竞态保护：插话/排队到达时若本轮刚好自然结束，会自动降级为普通新消息发送（`sent_as_new`，由后端在 `turn_start` 之前保序下发 `steer_sent` 绘制用户气泡），不丢消息、不重复写入，也不会困死在队列里；队列自动消费与并发发送抢跑时同样不会重复发气泡。同一页面重复提交会按幂等键忽略。
 
 ### 5.2 附件
 
@@ -256,6 +267,10 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
 | `/compare` | 并列比较 |
 | `/export` | 导出当前会话 Markdown |
 | `/resume` | 恢复上次中断任务 |
+| `/undo` | 撤销当前会话最近一次文件改动（与工作区页“撤销到此版本”同一套快照） |
+| `/compact` | 把早期对话压缩成摘要，释放上下文并立即落盘 |
+| `/plan` | 进入/退出只读计划模式（`/plan on` / `/plan off` 显式指定） |
+| `/goal <目标>` | 启动“拆解 → 逐步执行 → 整体验证”目标收敛循环；不带参数回看上次结果 |
 
 自定义命令：
 
@@ -266,7 +281,7 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
 ### 5.5 模型与思考强度
 
 - 输入框右下角的运行时胶囊（模型短名 · 思考强度等级，如「模型 · 自动」「模型 · 高」，不显示“思考”二字）：点击弹出统一浮层，顶部可过滤模型并从端点重新拉取 `/models`（刷新小图标），中部按端点分组列出各端点的模型（组标题标注“当前端点”），底部“思考强度”分段（自动/低/中/高）；选中其他端点的模型会同时切换活动端点，选择会保存到配置，对所有会话生效（不是只影响当前会话），切换后立即重建当前会话引擎。
-- 多个 OpenAI 兼容端点可在设置 → 模型与端点里保存：每张端点卡显示名称、Base URL、Key 状态与模型数，可测试连接、拉取模型、删除或点选编辑；新增端点支持 Ollama / LM Studio / vLLM / OpenCode Go 预设，并可直接填写 Key 与默认模型。
+- 多个模型端点可在设置 → 模型与端点里保存（协议可选 OpenAI Chat Completions / OpenAI Responses / Anthropic Messages / Google Gemini）：每张端点卡显示名称、协议、Base URL、Key 状态与模型数，可测试连接、拉取模型、删除或点选编辑；新增端点支持 Ollama / LM Studio / vLLM / OpenCode Go / Anthropic Claude / Google Gemini 预设，并可直接填写 Key 与默认模型。
 - “思考”下拉：自动/低/中/高；端点不支持时会自动降级并提示。
 - 切换模型/强度会重建当前会话引擎；生成中不允许切换。
 
@@ -292,8 +307,9 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
 > 设置页已改为自动保存：文本输入约 1–1.2 秒防抖，失焦、切换设置页或离开设置页时立即落盘；保存成功后不会重建整个表单。清除 Key、启用远程/离线、沙箱切到 `low`、禁用 GPU 等敏感项会先弹确认。`Ctrl+S` 可立即触发保存。
 
 - **提供方**：切换预设/自定义接入。
+- **接入协议**：OpenAI Chat Completions（默认，`/chat/completions`）、OpenAI Responses API（`/responses`）、Anthropic Messages（`/v1/messages`，`x-api-key`）或 Google Gemini（`/v1beta/models/{模型}:streamGenerateContent`，`x-goog-api-key`）；按端点实际提供的 API 协议选择。
 - **API Key**：留空保持，填写覆盖，勾选清除。
-- **Base URL**：OpenAI 兼容端点；自动规范化 `/v1`。
+- **Base URL**：按协议自动拼接端点路径；OpenAI 兼容地址会自动规范化 `/v1`，Anthropic/Gemini 可直接填官网地址或对应 API 根路径。
 - **模型 ID**：手输或从 `/models` 选择；可过滤。
 - **默认工作目录**：新会话/Agent 默认目录；会同步当前分组。
 
@@ -310,6 +326,16 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
   - 提示缓存：`auto` / `off` / `anthropic cache_control`。
   - 工具调用轮数上限：0 表示自动（默认最多 40 轮，撞顶后会保留进度并暂停，发「继续」可接着做）。
 
+### 6.1 跨会话记忆（用户级 / 项目级）
+
+- **两种作用域**：项目级记忆保存在当前工作区的 `.harness/memory.md`，只在该工作区的会话里共享；用户级记忆保存在本机数据目录（标准模式 `%LOCALAPPDATA%\Win7Harness\user-memory.md`，便携模式在 `data\user-memory.md`），跨全部会话与工作区共享，适合回答偏好、长期约定和跨项目事实。
+- **自动注入与动态召回**：每次请求会把最近若干条用户级与项目级记忆摘要放进系统提示（小窗口/低内存模式会自动收紧）；同时按当前用户问题的关键词从旧记忆中召回最多 4 条相关条目，追加在动态提示尾部（不破坏稳定前缀缓存、不额外调用模型）。记忆是模型笔记，可能过时，与代码/命令结果冲突时以现状为准。
+- **自动沉淀（默认关闭）**：在「设置 → 跨会话记忆」可打开“每轮对话结束后静默 15 秒自动沉淀”。开启后，每轮最终回答结束 15 秒内没有新消息时，会额外调用一次模型从最近对话摘录中提取候选（开启“轻任务模型路由”时优先用快速模型）；重复/高相似候选跳过，同作用域更完整的包含候选合并更新，过时/冲突条目按模型返回的 `replace_id` 更新或迁移作用域；消耗的 token 计入当前会话用量，子代理不触发。仍可能误记，请定期核对。
+- **模型工具**：`memory_save` 默认写项目级，传 `scope=user` 写用户级；`memory_search` / `memory_list` 默认查全部（`scope=all`），也可限定 `user` / `project`。写入需要经过确认；单条建议不超过 400 字，疑似密钥/口令/令牌的内容会被拒绝保存。
+- **可视化管理**：设置 → 跨会话记忆（或输入 `/memory`）可按作用域查看、添加、编辑、删除、清空记忆，并显示用户级/项目级文件位置；清空/删除不可撤销。每个作用域最多保留 500 条，超出自动丢弃最旧条目。
+- **快捷命令**：`/remember <内容>` 直接写入一条用户级记忆（例如 `/remember 回答先给结论，代码用中文注释`）；重复内容不会重复写入。
+- **隐私边界**：用户级记忆会跨工作区进入后续会话提示词，且是明文文件、不加密。不要把密钥、客户敏感信息或只属于单个项目的内容写入用户级记忆；项目级记忆随仓库保存，公开仓库前请检查 `.harness/memory.md`。
+
 ---
 
 ## 7. 权限、安全与确认
@@ -322,7 +348,9 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
 | :--- | :--- |
 | **每次确认** | 写操作、危险命令逐次弹确认 |
 | **自动执行** | 低风险自动放行；删除、复制、解释器等高危操作仍逐次确认 |
-| **只读计划** | 只读工具可用，写操作被拒绝 |
+| **只读计划** | 只读工具可用，写操作被拒绝；桌面控制工具（`desktop_*`）全部拒绝 |
+
+桌面控制工具（`desktop_*`，见 §9.8）按动作区分读写：`desktop_screenshot`、`desktop_uia` 的 `tree`/`get`、`desktop_clipboard` 的 `get` 视为只读观察；鼠标动作、窗口修改、控件动作与写剪贴板按写类操作走确认策略。
 
 ### 7.2 子进程沙箱
 
@@ -469,8 +497,57 @@ rounds: 8
 ### 9.4 MCP 连接器
 
 - 「扩展与插件」页可安装文件系统、fetch、Git、SQLite、GitHub、memory、time 等模板，或接入远程 MCP URL。
-- 同一页显示连接状态和工具数；已连接可直接“使用”，失败/停用可重连或安装。
+- 多个启用服务在启动/重连时并行握手（总耗时取决于最慢的一个）；同一服务的多个工具调用可并发在途。单次调用超时或用户点停止只取消该请求（向服务端发送 `notifications/cancelled`），不会杀掉被其他会话共享的 MCP 进程。
 - MCP 以当前用户运行，属于任意代码执行；只连可信服务，不要把 MCP 当沙箱。
+
+### 9.5 语言服务器（`lsp` 工具）
+
+模型可调用 `lsp` 工具做 IDE 级诊断、定义跳转、引用查找与悬停提示；需要本机已安装对应语言服务器，并在 `PATH` 中可找到：
+
+| 语言 | 服务器命令 | 说明 |
+| :--- | :--- | :--- |
+| Go | `gopls` | Win7 上须使用 ≤ 0.15.3（Go 1.20 构建）；更高版本无法在 Win7 启动 |
+| Python | `pylsp`（或 `python -m pylsp`） | 支持 `.py`/`.pyi`；需自备 Python 与 python-lsp-server |
+| TypeScript/JavaScript | `typescript-language-server --stdio` | 覆盖 `.ts/.tsx/.mts/.cts/.js/.jsx/.mjs/.cjs`；需自备 Node.js |
+| Rust | `rust-analyzer` | — |
+| C/C++ | `clangd` | 项目根优先识别 `compile_commands.json` / `CMakeLists.txt` |
+| Java | `jdtls` | 项目根识别 `pom.xml` / `build.gradle` / `settings.gradle` |
+| Lua | `lua-language-server` | — |
+| YAML | `yaml-language-server --stdio` | 需自备 Node.js |
+| Shell | `bash-language-server start` | 需自备 Node.js |
+| PHP | `intelephense --stdio` | 需自备 Node.js |
+| Ruby | `solargraph stdio` | — |
+| Zig | `zls` | — |
+
+- 动作：`diagnostics`、`definition`、`references`、`hover`（后三者需提供 `line`，`column` 可选，1-based）。
+- 语言服务器以当前用户凭据运行，受会话沙箱（`restricted`/`low`）与进程限额约束；没装对应服务器时返回安装提示，可先用 `diagnostics` 工具（Go 走 `go vet`、Rust 走 `cargo check`）做编译诊断。
+
+### 9.6 读图与 OCR（`read_image`）
+
+- 模型用 `read_image` 读取工作区内图片（png/jpg/jpeg/gif/bmp/webp），默认压缩到长边 1568 像素后以多模态图片交给模型；`detail` 可选 `low`/`high`，`max_side` 可调压缩边长，`save_compressed` 可另存压缩结果。
+- 可选 OCR：传 `ocr: true` 调用本机 tesseract 识别文字（`ocr_lang` 默认 `chi_sim+eng`，可写如 `chi_sim+eng` 的组合）。tesseract 不随程序分发，需自行安装（`PATH` 或 `C:\Program Files\Tesseract-OCR` 等常见目录）；未安装时返回安装提示，图片仍可直接交给视觉模型阅读。
+- 「设置 → 诊断与关于 → 运行自检」的结果下方会显示本机 OCR 引擎是否可用。
+
+### 9.7 联网搜索（`web_search`）与可选搜索 API
+
+- 默认无需 API Key：`web_search` 按顺序尝试 DuckDuckGo（html/lite）与 Bing 公开结果页，只返回标题/链接/摘要，正文由 `web_fetch` 另抓。
+- 可选 API（只从环境变量读取，不写入配置或日志）：
+  - Serper：设置 `WIN7HARNESS_SERPER_API_KEY`（或 `SERPER_API_KEY`）。
+  - SearXNG：设置 `WIN7HARNESS_SEARXNG_URL`（或 `SEARXNG_URL`），如 `http://127.0.0.1:8080`；实例需允许 `format=json`。
+  - `WIN7HARNESS_SEARCH_PROVIDER=serper|searxng|html` 可强制来源（`html` 关闭 API）。
+- 配置了 API 时优先走 API，失败或为空自动回退公开 HTML 结果页；离线/纯内网模式下 `web_search` 整体禁用。
+
+### 9.8 桌面控制（Computer Use 闭环）
+
+模型可操作本机原生界面（安装器、对话框、记事本、桌面软件），按「看屏幕 → 操作 → 验证」闭环执行：
+
+- `desktop_screenshot`：截取主屏、虚拟屏幕（`all_monitors=true`）、屏幕区域（`x/y/width/height`）或指定窗口（`window`），默认压到最长边 1568 像素（`max_side` 可调，最大 2560；超过 1.5 MB 自动转 JPEG）后以多模态图片交给模型。结果附带截取区域的屏幕坐标、原始/发送尺寸与坐标换算比例、光标位置和前台窗口；`wait_ms` 可先等界面稳定再截。被其它窗口遮挡时截到的是屏幕上可见内容（先用 `desktop_window activate` 置前）；最小化窗口不能截。
+- `desktop_uia`：通过系统 UI Automation（Win7 自带 `uiautomationcore.dll`）读取控件树并按控件操作。`action=tree` 列控件树（默认深度 4、最多 100 节点，跳过离屏节点；`depth`/`max_nodes`/`include_offscreen` 可调）；`action=get` 查看单个控件属性、值和可用模式；动作支持 `invoke`（按钮/链接/菜单项）、`set_value`（输入框，配 `text`）、`toggle`（勾选框）、`select`（列表项/标签页/单选项）、`expand`/`collapse`（树/菜单/下拉）与 `focus`。定位可用 `path`（来自 tree 输出，如 `0.1.2` 或 `root`）、`name`/`automation_id`/`control_type` 精确匹配，或 `focused=true` 取当前焦点控件。优先用 UIA，控件不支持时再退回鼠标/键盘。
+- `desktop_mouse`：`action` 支持 `move`/`click`/`right_click`/`middle_click`/`double_click`/`drag`/`down`/`up`/`scroll`。不传 `window` 时 `x/y` 是屏幕绝对坐标（与截图返回一致）；传 `window` 时先把窗口置前，`x/y` 相对窗口外框左上角（省略坐标的点击/滚轮落在窗口中心）。`drag` 需 `x,y,to_x,to_y`；`scroll` 的 `dy/dx` 为滚轮刻度（正数向上/向右）。
+- `desktop_window`：`activate`（置前并恢复最小化）/`minimize`/`maximize`/`restore`/`close`（发送 `WM_CLOSE` 礼貌关闭，可能弹保存确认）/`move`（按 `x/y/width/height` 移动或调整大小，省略项保持原值）。`window` 为 hwnd 或标题子串，省略则用当前前台窗口。
+- `desktop_clipboard`：`action=get` 读取剪贴板文本；`action=set` 写入 `text`（覆盖剪贴板文本，需要授权；只支持文本，不保留图片/文件列表）。`window_list` 与 `send_keys` 继续用于窗口枚举与键盘输入。
+- 每次操作后模型会用 `desktop_screenshot` 或 `desktop_uia` 复看验证。屏幕画面、控件树与剪贴板文字来自其它程序，会作为不可信外部资料注入（`desktop_uia`/`desktop_clipboard` 标记 `external`），也会发送给模型服务，涉及密码等敏感内容时不要截图或读取剪贴板。
+- 边界：只能操作当前用户的交互桌面，UAC 提权窗口在安全桌面无法驱动；截图基于 GDI 屏幕可见内容（硬件叠加层/受保护内容可能空白）；UIA 只覆盖常用属性与模式，不解析复杂文档正文或虚拟化列表全部项；Win7 真机复验见发布门禁。
 
 ---
 
@@ -481,10 +558,10 @@ rounds: 8
 ### 10.1 导入
 
 - 点“导入文档”，选择多个文件；或把文件拖到输入框（不会自动进资料库，需在资料库页导入）。
-- 支持 UTF-8 / GBK 纯文本、Markdown、代码文件，以及 `.xlsx`（最多前 5 个工作表）、`.xls`（BIFF8，旧版 Excel）、`.docx`（Word 正文与表格）、`.pptx`（幻灯片文本）、`.vsdx`（Visio 页面节点与连接关系）与 `.pdf`（文本层；扫描件需 OCR）；旧版 `.doc`/`.vsd` 仍需本机 Word/Visio 工具处理。
+- 支持 UTF-8 / GBK 纯文本、Markdown、代码文件，以及 `.xlsx`（最多前 5 个工作表）、`.xls`（BIFF8，旧版 Excel）、`.docx`（Word 正文与表格）、`.doc`（Word 97-2003 正文纯文本）、`.pptx`（幻灯片文本）、`.vsdx`（Visio 页面节点与连接关系）与 `.pdf`（文本层；支持空口令加密 PDF 的 RC4/AES 解密；带打开密码的 PDF 在资料库不解析，可用 `read_file` 的 `password` 参数读取；扫描件需 OCR）；旧版 `.vsd`、Word 6.0/95 与加密 `.doc` 仍需本机 Word/Visio 工具处理。
 - 统计工具 `datatable` 支持 CSV / TSV / JSON / JSONL / `.xlsx` / `.xls`（自动识别 GBK 编码 CSV 与多工作表 `sheet` 参数）。
 - 四件套高标准办公工具（纯 Go 零依赖主写 + 本机 MS Office / WPS 轻量后处理联动，配套 `word-authoring` / `excel-authoring` / `ppt-authoring` / `visio-diagramming` 内置技能）：
-  - `word_doc`：支持 4 套主题（含 GB/T 9704 公文红头）、独立封面、自动目录、页眉页脚页码、行内富文本/Callout、横竖页混排与合并表格、本地插图、纯 Go XML Run 归并模板填充；装有 Word/WPS 时可刷新目录域、读写旧版 `.doc` 与导出 PDF。
+  - `word_doc`：支持 4 套主题（含 GB/T 9704 公文红头）、独立封面、自动目录、页眉页脚页码、行内富文本/Callout、横竖页混排与合并表格、本地插图、纯 Go XML Run 归并模板填充；纯 Go 可读取旧版 `.doc` 正文文本；装有 Word/WPS 时可刷新目录域、读写旧版 `.doc` 与导出 PDF。
   - `excel_sheet`：支持多工作表、动态公式与强类型数字、3 套商务配色、CJK 自适应列宽、冻结筛选、条件格式、原生图表、模板填充，以及 >5,000 行低内存流式写入（32 位 Win7 安全）；装有 Excel/WPS 时可重算公式缓存并导出 PDF。
   - `ppt_deck`：支持 16:9 5 套主题与 11 种专业版式（封面/章节/要点/双栏/KPI 卡片/原生表格/原生图表/时间轴/矩阵/图文/致谢）、演讲者备注、CJK 密度溢出质检与模板填充；装有 PowerPoint/WPS 时可导出 PDF 与逐页 PNG 供 `read_image` 视觉复核。
   - `visio_draw`：支持 10 类标准矢量图元、1D 正交曼哈顿连接线、跨部门泳道与分层架构布局、多页图纸，并同步生成纯 Go `.svg` 预览；装有 Visio 时可导出高清 PNG/PDF 与读写旧版 `.vsd`。
@@ -572,7 +649,7 @@ rounds: 8
 
 ### 13.4 自检
 
-设置 → 诊断与关于 → 运行自检：跑 79 项离线检查（沙箱、工具、权限、索引、后台任务、远程台、更新校验、浏览器核心），不调用模型；无 Chromium 109 时浏览器核心用例自动跳过。
+设置 → 诊断与关于 → 运行自检：跑 89 项离线检查（沙箱、工具、权限、索引、后台任务、远程台、更新校验、浏览器核心），不调用模型；无 Chromium 109 时浏览器核心用例自动跳过。
 
 命令行自检见[第 18 节](#18-命令行模式)。
 
@@ -601,11 +678,11 @@ rounds: 8
 
 ### 14.3 并列比较
 
-并列比较与归档管理页已不在设置导航中（设置导航当前为 8 页）。
+并列比较与归档管理不在设置导航中（设置导航当前为 9 页）；入口为 `Ctrl+K` 命令面板「会话归档与比较」或 `/compare`。
 
 ### 14.4 会话归档
 
-已归档会话不再在侧栏或设置页展示；归档数据仍保存在本机。
+已归档会话不在侧栏展示；可在 `Ctrl+K` →「会话归档与比较」或 `/compare` 页面搜索、恢复、导出或删除，归档数据仍保存在本机。
 
 ### 14.5 浏览器自动化（内网网页抓取与周报统计）
 
@@ -620,6 +697,12 @@ rounds: 8
 7. **M2 浏览器核心能力（仅 Chromium 109）**：支持隔离 BrowserContext（Cookie/cache/localStorage/默认权限互不影响）、跨域 iframe/OOPIF、元素句柄失效重试和 closed shadow root 定位。需要这些能力时使用 `browser.engine=chromium109`；显式定位 closed shadow 使用 `closed=` 前缀（如 `closed=#submit`），WebView2 调用 Context/OOPIF 或 `closed=` 会返回 `unsupported_capability`，不会静默降级；普通选择器零命中仍按正常无匹配/等待语义处理。`browser_observe` 对 iframe 的自动穿透仍以同源为主，跨域场景需使用 M2 的 frame/OOPIF 能力。Win7 真机结果待发布门禁复验。
 
 8. **M3 上传、下载、PDF 与截图（Go core API，仅 Chromium 109）**：M3 不新增面向模型的 `browser_*` 工具，新增能力通过 `internal/browser/core` 的可选 Page 扩展与 `internal/browser/page` 实现（`FileUploader`、`DownloadPage`、`PDFPrinter`；截图直接扩展现有 `Page.Screenshot`）。需要这些能力时使用 `browser.engine=chromium109`（x64），并把 `browser.mode` 切到 `interactive`；`readonly`（默认）会拒绝上传读取、下载/PDF/截图落盘。未声明 M3 能力的引擎（如 WebView2）调用增强接口返回 `unsupported_capability`，不会静默降级；但默认当前视口失败截图（`Screenshot(ctx, {Format:"png"})`）仍按 `SPEC-027` 可用。
+
+9. **M4 网络观测、Mock、Auth 与 SW/离线限速（Chromium 109，新增 `browser_har` / `browser_network`）**：新增两个模型工具（浏览器工具总数 7→9，旧 7 个参数与行为不变），均通过 `browser.engine=chromium109` 提供；WebView2/未声明引擎调用返回 `unsupported_capability`（fail closed）。`browser_har` 用于显式录制当前页网络请求并生成 HAR 1.2：`action=start`（默认采集响应体、单条 1 MiB 截断）→ 操作页面 → `action=stop`（返回 entries 统计）→ `action=export`（必须传白名单内相对 `path`，如 `har/oa.har`，导出前校验 HAR 1.2 且已在生成时脱敏 Authorization/Cookie/Set-Cookie/token/secret 等敏感字段）或 `action=list`（分页查询已停止录制日志，`limit` 默认 100 最大 500、`offset` 默认 0）。`browser_network` 控制当前 Context 网络行为：`route_add` 注册 Fetch 规则（`pattern` 对完整 URL glob 匹配，`**` 跨 `/`、`*` 段内，建议写 `**/api/**` 或完整 URL；`route_action=allow|block|fulfill|continue`，`fulfill` 用 `response_code/body/headers/content_type/delay_ms`，`continue` 用 `rewrite_url/rewrite_method/rewrite_headers/rewrite_post_data`，相对 `rewrite_url` 按原请求 URL 解析）、`route_clear`、`mock`、`auth`（HTTP Basic 凭据，仅内存持有不落盘，同一 realm 最多自动应答 3 次后放行 401，`clear=true` 注销）、`offline`（默认 true；false 恢复 neutral）、`throttle`（`preset=slow-3g|fast-3g|neutral` 或 `latency_ms/download_bps/upload_bps`）、`sw_bypass`（默认 true 绕过 SW；false 恢复）、`sw_unregister`（`scope_url`/`origin`，缺省取当前页 origin）。**只读决策**：`readonly`（默认）下允许被动录制/HAR 导出、`allow`/`block` 规则与恢复 neutral/bypass=false/clear；`fulfill`/Mock、请求改写、`auth`、`sw_bypass=true`、`sw_unregister`、`offline`、限速均返回 `read_only` 并写审计。审批：`browser_har` 仅 `export` 需审批，`browser_network` 所有 action 需审批；凭据与敏感字段不写入日志/审计。**调用示例**：`browser_har {"action":"start"}` → 操作页面 → `browser_har {"action":"stop"}` → `browser_har {"action":"export","path":"har/oa.har"}`；`browser_network {"action":"mock","pattern":"**/api/data","response_code":200,"body":"{\"ok\":true}"}`、`browser_network {"action":"auth","username":"user","password":"pass"}`、`browser_network {"action":"offline"}`（`{"action":"offline","offline":false}` 恢复）。限制：HAR 作用域为单 page、默认最多 5000 条、二进制响应体 base64、不做 HAR 保留期清理（归 M6）；规则/凭据/仿真状态挂在当前 Context 会话内，重启失效；SW 与离线/限速时序敏感，建议独立隔离 Context 测试并在结束恢复 neutral。Win7 真机与 4GB 内存结论仍待 `SPEC-019` 发布门禁复验。
+
+10. **M5 Cookie / Storage / 设备仿真与权限（Go core API，仅 Chromium 109）**：M5 不新增模型工具（`browser_storage`/`browser_emulate` 仍归 M7），能力通过 `internal/browser/core` 的可选扩展接口暴露：Context 级 `CookieStore`（`GetCookies/SetCookies/DeleteCookies/ClearCookies`，作用于当前 Context，支持 JSON/Netscape/Playwright storageState Cookie 格式）、`StorageStateManager`（`ExportStorageState/ImportStorageState/SaveStorageStateFile/LoadStorageStateFile`）、`EmulationController`（`SetViewport/SetUserAgent/SetGeolocation/SetTimezone/SetLocale/SetEmulatedMedia/SetCPUThrottlingRate`）、`PermissionManager`（`GrantPermissions/ResetPermissions`），以及 Page 级 `WebStoragePage`（当前 origin 的 localStorage/sessionStorage 读写删清）。`ContextOptions` 支持 `StorageState`、`Viewport`、`Permissions`、`Locale`、`TimezoneID`、`UserAgent`、`AcceptLanguage`、`Platform`、`Geolocation`、`ColorScheme`、`ReducedMotion`、`CPUThrottlingRate`，在首个页面导航前生效；设备预设 `iphone-13`/`pixel-5`/`win7-small` 可经 `core.LookupDevicePreset` 取得并 `Apply` 到选项。**安全与限制**：storageState 文件默认为明文（含 Cookie/localStorage，按敏感资料保管），`StorageStateFileOptions.Encrypt=true` 使用 Windows DPAPI 加密（仅当前 Windows 用户/机器可解，非 Windows 返回 `unsupported_capability`）；文件保存/加载受本地路径白名单、防覆盖、只读（`read_only`）与 `storage_state` 审计约束；Cookie/StorageState/仿真/权限的上下文 API 在只读模式可用，凭据/存储值/坐标/密文不进入日志与审计。仿真作用于页面 root session；网络限速继续复用 M4 `NetworkEmulator`；权限默认拒绝，仅支持 `geolocation`/`notifications`/`clipboard-read`/`clipboard-write`（CDP 映射见 SPEC-062）。`AcceptLanguage` 为空时由 `Locale` 推导 `acceptLanguage`（显式 `AcceptLanguage` 优先）；运行时 `SetLocale` 即时更新 `Intl` locale 并刷新后续请求的 `Accept-Language`，已加载页面的 `navigator.language` 随重载或新页刷新。WebView2/未声明引擎对全部 M5 能力与 `ContextOptions` 新字段返回 `unsupported_capability`。Win7 真机结论仍待 `SPEC-019` 发布门禁复验。
+
+11. **M6 Trace / 录屏 / 视觉回归 / 失败自动归档（Go core API，仅 Chromium 109）**：M6 不新增模型工具（工具预算维持 9/11），能力通过 `internal/browser/core` 的可选 Page 扩展接口暴露：`TraceRecorder`（`StartTrace/StopTrace/ExportTrace`，采集 action/navigation/load/console/pageerror/dialog 时间线、每步 PNG 截图 + 脱敏 DOM 摘要 + console 尾部 + 网络摘要，zip 含 `trace.json`/`viewer.html`/`steps/`，生成时脱敏 URL/console/DOM/网络且不可关闭）、`ScreencastRecorder`（`StartScreencast/StopScreencast/ExportScreencast`，`Page.startScreencast` 有界帧捕获 + `Page.screencastFrameAck`，默认导出 PNG 帧序列 zip 含 `frames/`/`index.json`/`viewer.html` 离线播放器；`WebMPath` + 显式 `FFmpegPath` 才调用外部 ffmpeg 编码 WebM，不内置 ffmpeg）、`VisualRegression`（`CaptureLocator/CompareVisual/ApproveBaseline`，按 locator clip 截图、纯 Go PNG 像素 diff/阈值/差分图、缺失 baseline 拒绝、`ApproveBaseline` 是唯一原子创建/更新入口且要求非空 `Approver`，compare 不自动改 baseline）。新增稳定错误码 `trace_failed`/`invalid_trace`/`video_failed`/`invalid_video`/`visual_failed`/`invalid_visual`、产物 `trace`/`video`/`baseline`/`diff` 与本地动作 `trace`/`video`/`visual_baseline`/`visual_diff`（显式导出/审批/差分图走白名单、防覆盖、只读拒绝与审计；`visual_baseline` 是唯一允许显式原子更新的例外）。声明 `CapabilityTrace` 的引擎失败时自动在失败产物目录追加 `trace.zip`（活动录制快照或最小失败 trace）、`har.har`（活动 HAR 非停止快照或最小合法 HAR 1.2）与已有帧时的 `video.zip`，`artifacts.json` 增加 `trace/trace_error/video/video_error/har/har_error` 字段，单类失败只记脱敏错误且不改变原动作错误；旧引擎行为不变。**限制与安全**：截图像素不做敏感内容打码/OCR；Trace 默认有界 `MaxEvents=2000`/`MaxSteps=200`/`MaxNetworkEntries=500`（超限丢新计数，上限 10000/2000/5000）；Screencast 默认 `MaxFrames=300`/`MaxBytes=64MiB`（上限 2000/256MiB）；视觉 diff 仅 PNG、最大维度 4096/32MiB/像素上限，阈值 `Matched = !DimensionMismatch && (DiffPixels<=MaxDiffPixels || DiffRatio<=MaxDiffRatio)`（默认全 0 精确匹配），跨环境字体抗锯齿差异建议放宽阈值或固定稳定环境；自动归档位于失败产物目录并按 `artifacts_retention_days` 清理，用户显式导出产物不自动清理。WebView2/未声明引擎对全部 M6 接口返回 `unsupported_capability`；Win7 真机结论仍待 `SPEC-019` 发布门禁复验。
 
    **配置与产物边界**：
    - 本地路径默认白名单根为 `DownloadsDir()`：`<LocalDataDir>\\browser-downloads`；`browser.allowed_local_paths` 只追加额外根目录（相对路径相对 `LocalDataDir()`，也可填绝对路径）。相对输出路径以第一项（默认 `DownloadsDir()`）为基准。所有读写路径都会规范化并拒绝 `..`、相似前缀、符号链接/目录联接逃逸；已有目标文件不会被覆盖。
@@ -669,13 +752,48 @@ rounds: 8
    **截图语义与限制**：`FullPage=true` 先读 `Page.getLayoutMetrics`（优先 `cssContentSize`，回退 `contentSize`，向上取整），以 `captureBeyondViewport=true` 覆盖完整滚动内容；元素区域通过 `Clip` 传入页面文档坐标（CSS 像素；`getBoundingClientRect()` 等视口坐标需加 `window.scrollX/window.scrollY`），`Clip.Scale` 默认 1（0 也按 1），顶层 `Scale` 仅用于全页缩放（0/1 默认 1；非全页且未设置 `Clip` 时传入其他值返回 `invalid_screenshot`）。输出像素尺寸按 `CSS 尺寸 × DPR × scale` 计（`Scale=1` 时全页高度等于 `scrollHeight × DPR`）。全页/clip/非 1 scale 需要引擎声明 `CapabilityScreenshot`；格式非法、Quality 越界、clip 负坐标/非正宽高或非有限/负 scale 会在调用 CDP 前返回 `invalid_screenshot`。DPR 校验测试使用 CDP 临时设置，不把设备仿真当成 M5 产品能力；图像差异/视觉回归属于 M6，录屏属于 M6，系统窗口截图/跨窗口拼接及 M7 工具不在 M3 范围。Win7 SP1 真机结论仍由 `SPEC-019` 发布门禁负责，当前仅在 Windows 开发机 + Chromium 109 上验证。
 
 
-### 14.6 工具插件（当前 main 已包含，尚未发版）
+### 14.5.1 M7 Runner、报告与 Agent 工具（Chromium 109）
+
+**Runner 与 CLI（`cmd/browser_run`）**：场景为 YAML/JSON（`internal/runner` 内置最小 YAML 子集：缩进块映射/序列、`- key: value`、行内 `[]`/`{}`、引号标量、注释、`|`/`>` 块标量；不支持锚点/别名/标签/多文档，复杂结构可用 JSON）。顶层字段：`name`（必填且同批唯一）、`tags`、`timeout_ms`、`retries`、`vars`、`fixture`、`url`、`context`、`setup`、`teardown`、`steps`。变量优先级 `fixture < vars < --var`，内置 `${scenario.name}`/`${scenario.dir}`/`${report.dir}`，支持 `${name}` 递归展开、`$${` 转义文字面量。每个场景每次尝试创建**独立隔离 Context + 新 Page**（不复用登录窗口持久 profile；登录态通过 `context.storage_state` Playwright 明文 JSON 文件/内联对象或 `--report` 场景外导入）。步骤类型：`goto`；`action`=`click/fill/type/press/select/check/uncheck/hover/focus/scroll/wait/upload/download/pdf`；`wait`（数字毫秒或 `{locator,state,timeout_ms}`）与 `wait_ms`；`expect`（`visible/hidden/attached/detached/text/url/count/value/attribute`，`match=exact/contains/regex`，`value/count/attribute`，`timeout_ms`，`soft: true` 仅断言步骤）；`mock`/`mock_clear`；`storage`/`expect_storage`；可选 `frame` 进入 iframe/OOPIF、`nth` 收窄多匹配。`setup`/`steps`/`teardown` 顺序执行，硬失败后跳过剩余主步骤但仍执行 teardown；软断言失败继续执行并聚合到结果/报告，场景最终判失败。
+
+```powershell
+go build -o dist/browser-run.exe ./cmd/browser_run
+dist/browser-run.exe testdata/runner/01_navigate_expect.yaml `
+  --var base_url=http://127.0.0.1:18080 `
+  --workers 2 --retries 1 --timeout 30s --step-timeout 10s `
+  --tag smoke --shard 1/2 --allow-host 127.0.0.1 --allow-path C:\temp\out `
+  --engine chromium109 --mode interactive --report out
+```
+
+常用参数：`--workers 1..16`、`--retries 0..10`、`--timeout`/`--step-timeout`（Go duration）、`--fail-fast`、`--tag`/`--exclude-tag`（可重复）、`--shard I/N`、`--var KEY=VALUE`（参数可放在场景文件前后）、`--report DIR`、`--engine`/`--mode`、`--allow-host`/`--allow-path`、`--artifact-dir`、`--video`、`--no-artifacts`、`--list`、`--validate`。退出码：`0` 全通过或 list/validate 成功；`1` 存在失败场景（报告仍写出）；`2` 参数/场景加载/启动/报告错误。`--report out` 自动把绝对报告目录加入本次运行的本地白名单以允许失败证据导出，写入 `out/report.html`（离线自包含、无外链/脚本、模板转义）、`out/junit.xml`（每场景一个 testcase）与 `out/report.json`（不含 vars/凭据值；步骤输出/截图可能含页面业务数据，按敏感资料保管）；失败场景在 `out/artifacts/<scenario>-<hash>/` 自动导出 `screenshot.png`、`trace.zip`、`har.har`，`--video` 且抓到帧时追加 `video.zip`（best-effort，导出失败只记录在证据错误里，不覆盖原失败错误）。默认不导出成功场景产物；场景/步骤超时、重试（记录 attempts）与 `--fail-fast` 跳过均写入结果。固定 20 个示例见 `testdata/runner/README.md`。
+
+**Agent 工具（M7 新增 10 个；旧 9 个 schema/行为不变；总数 19）**：
+
+| 工具 | 作用与关键参数 | 权限/审批 |
+| --- | --- | --- |
+| `browser_context` | `list`；`create`（`id`、`viewport`、`locale/timezone/user_agent/accept_language/platform/color_scheme/reduced_motion`、`permissions`、`geolocation`、`cpu_throttling_rate`、`storage_state`/`storage_state_format`/`storage_state_encrypt`）；`use`；`close`。管理命名隔离 Context/Page 并切换活动页，旧 `browser_open/observe/act/tabs` 与新工具共享当前页 | 创建/切换/关闭/列只读；带 `storage_state` 导入登录态需交互+确认 |
+| `browser_find` | `locator`（别名 `selector`）、`limit`（默认 50 最大 200）；输出 `context_id/page_id/count` 与 `ref`（选择器）、`nth`、tag/text/value/id/testid/visible/enabled/checked；password 输入值显示 `[REDACTED]` | 只读 |
+| `browser_expect` | `assertion`（别名 `expect`）、`locator`、`frame`、`nth`、`expected`（别名 `value/text`）、`count`、`attribute`、`match`、`timeout_ms`（默认 5000）；失败返回 `expectation_failed`（value/text/attribute 错误仅报长度，不回显敏感值） | 只读 |
+| `browser_upload` | `locator`、`files`、`timeout_ms`、`max_file_size`、`allowed_extensions`、`allowed_types`；触发文件选择器上传白名单文件 | 交互+确认；只读拒绝；路径白名单/大小/类型 |
+| `browser_download` | `action=download`（默认）/`list`/`configure`、`locator`、`file_name`、`size`、`directory`、`timeout_ms`（默认 30000） | download/configure 交互+确认；list 只读；路径白名单 |
+| `browser_pdf` | `path`、纸张/边距（英寸）、`print_background`、`display_header_footer`、header/footer 模板、`page_ranges`、`frame_id`、`timeout_ms` | 交互+确认；只读拒绝；白名单/防覆盖；返回路径/大小/SHA256 |
+| `browser_storage` | `get_cookies/set_cookies/delete_cookies/clear_cookies`、`get_local/set_local/remove_local/clear_local`、`get_session/set_session/remove_session/clear_session`、`export_state/import_state`、`save_state/load_state`（`path` 白名单，`format=playwright/netscape`，`encrypt` Windows DPAPI）；只读动作 `get_*/export_state`，写入/导入/文件动作需交互+确认；`get/export` 输出含敏感值勿写入日志 | 按 action 审批；存储值不显示在确认框 |
+| `browser_emulate` | `viewport`、`device`（`iphone-13/pixel-5/win7-small`）、`user_agent`、`geolocation`（缺省/空重置）、`timezone`、`locale`、`media`、`cpu`、`permissions`/`reset_permissions`、`list_devices` | 除 `list_devices` 外交互+确认；只读模式拒绝 |
+| `browser_trace` | `trace_start/trace_stop/trace_export`、`video_start/video_stop/video_export`（可选 `webm_path` 需显式 `ffmpeg_path`）、`visual_capture`、`visual_compare`（`baseline_path`、`diff_path`、阈值；mismatch 返回 `matched=false` 不报错）、`visual_approve`（`approver` 必填）、`status` | start/stop/capture/compare（无 diff_path）/status 只读；export/approve/写 diff 需交互+确认+白名单；HAR 仍用 `browser_har` |
+| `browser_run` | `action=run`（默认）/`validate`/`list`；`scenario`（内联 YAML/JSON）或 `path`（工作区内），`report_dir`（工作区内），`workers`/`retries`/`timeout_ms`/`step_timeout_ms`/`fail_fast`/`tags`/`exclude_tags`/`vars`/`video`；run 使用独立隔离 profile 启动专用运行浏览器，不干扰当前活动浏览器；失败以 `[FAIL]` 摘要返回而非工具错误 | validate/list 只读；run 交互+确认；路径不得逃逸工作区 |
+
+- **上下文与权限矩阵**：写动作统一先检查浏览器启用状态与 `mode=interactive`（只读返回中文“只读抓取模式”拒绝，不弹确认），再走上层策略审批（`PreApproved` 时不重复弹窗），无确认通道/用户拒绝均拒绝；本地路径继续走 `LocalPathPolicy`（白名单、规范化、防覆盖、只读、失败保留目录保护）与审计。`browser_find`/`browser_expect`/`browser_storage get/export` 可能输出页面业务数据/凭据，模型与日志应视作敏感外部数据；`permDetail` 不会显示 Cookie/Storage 值或内联场景正文。
+- **按需加载（工具预算更新）**：full profile 展示全部 19 个浏览器工具；core profile 在浏览器启用时默认只暴露旧 `browser_open/observe/act/tabs/close` + `browser_find` + `browser_expect`（共 7 个），其余 12 个经 `tool_search` 找到后 `tool_load` 加入下一轮。旧 ADR/计划中的“M7 预算 9/11”为 M4–M6 阶段预估，已由 ADR-012 更新为“新增 10、总数 19”，旧 9 个工具参数、schema 与行为保持不变。
+- **迁移说明**：现有 `browser_open/observe/act/tabs/close/export_table/downloads/har/network` 用法不变；需要隔离测试环境时先 `browser_context create`（返回 `context_id/page_id`），再照旧调用 `browser_open/observe/act/tabs`，它们会操作同一活动页；如需结合新工具可用 `browser_find` 的 `ref`+`nth` 或 `locator` 传给 `browser_expect`。`browser_network` 仍负责 Fetch 路由/Mock/HTTP Auth/离线限速与 SW，`browser_har` 负责 HAR；M7 的 `browser_trace` 负责 Trace/录屏/视觉，`browser_storage`/`browser_emulate` 暴露 M5 能力。
+- **M7 限制**：仅 Chromium 109 支持 Runner/新工具所需 M2–M6 能力，WebView2/未声明引擎返回 `unsupported_capability`；YAML 仅支持上述子集；场景固定隔离 Context、单一主 Page（弹窗/多标签仅能经旧 `browser_tabs` 手工查看，不参与场景步骤）；`context.storage_state` 仅支持 Playwright 明文 JSON，DPAPI 加密文件请用 `browser_storage load_state` 或 Go API；`browser_run` 工具仅在传入 `report_dir` 时写报告与失败证据（CLI 默认导出失败证据，可用 `--no-artifacts` 关闭）；HTML 报告为静态文件（无实时刷新）；截图/录屏像素不做敏感内容擦除；Win7 SP1 真机为 `deferred: release gate`；M4–M7 真机 20 轮 `-race` 稳定性与 1080p/60s 录屏基线已由 CI run `50756251492` 补测（默认上限 1080p/60s 约 5fps / zip 13.04MiB，最大上限约 33.33fps / zip 86.92MiB，详见 `docs/browser-core-perf.md` §5）；selftest 总数为 89（无 Chromium 109 时 ST78–ST89 自动 skip）。
+
+### 14.6 工具插件
 
 图标轨 → 扩展与插件 → 工具插件：
 
 1. **本地 ZIP**：填本地插件包路径 → 预览（名称、版本、作者、权限、启动命令、依赖、验签状态）→ 确认安装。安装后默认禁用。
-2. **启用**：再次确认权限和“不是沙箱”。插件以当前用户权限运行；`permissions` 是告知，不是运行时拦截。WASM 插件会在安装预览和启用确认里列出能力（读写工作区、HTTP 白名单），需要勾选或确认。
-3. **市场 / 私有源**：默认索引指向官方 `registry/index.json`（签名公钥内置），打开扩展页会自动检查一次；索引必须带 `index.sig.json` 签名，安装时还会校验整包 SHA256、作者公钥和 `min_app_version`。当前官方市场只有 `example-echo` 示例插件；私有源填地址和 `key_id=BASE64` 公钥后点“保存并检查”。GitHub raw 不通时，客户端会自动尝试 Gitee 镜像；也可手动填 `https://gitee.com/mc5lan/WIN7Harness/raw/main/registry/index.json`，官方公钥不变。
+2. **启用**：再次确认权限和“不是沙箱”。插件以当前用户权限运行；`permissions` 是告知，不是运行时拦截。WASM 插件会在安装预览和启用确认里列出能力（读写工作区、HTTP 白名单、清单 `mcp.env` 声明的环境变量键），需要勾选或确认。
+3. **市场 / 私有源**：默认索引指向官方 `registry/index.json`（签名公钥内置），打开扩展页会自动检查一次；索引必须带 `index.sig.json` 签名，安装时还会校验整包 SHA256、作者公钥和 `min_app_version`。当前官方市场已发布 `csv-tools`、`hash-verify`、`image-tools`、`json-tools`、`log-analyzer`、`pdf-tools`、`text-encode` 7 个插件（`example-echo` 已 yank，仅作市场链路冒烟）；私有源填地址和 `key_id=BASE64` 公钥后点“保存并检查”。GitHub raw 不通时，客户端会自动尝试 Gitee 镜像；也可手动填 `https://gitee.com/mc5lan/WIN7Harness/raw/main/registry/index.json`，官方公钥不变。
 4. **升级 / 回滚**：同 ID 只允许一个启用版本；升级保留上一版，失败可回滚到上一版。
 5. **依赖**：预览提示依赖不满足时，可点「安装缺失依赖」：按依赖顺序安装缺失插件并启用；失败会回滚本次新增。版本冲突、跨索引源或依赖环仍会拒绝。
 6. **运行中限制**：有会话或后台任务运行时，启停、升级、回滚、卸载会被拒绝；等任务结束后再操作。
@@ -750,6 +868,7 @@ rounds: 8
 | `F11` | 全屏/窗口切换 |
 | `Ctrl+B` | 收起/展开左侧栏（设置页不响应） |
 | `Enter` | 发送（可在设置改为 Ctrl+Enter） |
+| `Alt+Enter` | 生成中以相反的「插话/排队」模式发送 |
 | `Shift+Enter` | 换行 |
 | `Esc` | 关闭面板/对话框/候选 |
 
@@ -871,7 +990,7 @@ pluginctl rollback my-plugin
 | 工具总被拒绝 | 检查权限模式是否“只读计划”、规则是否 deny、路径是否越界、沙箱是否 `low` |
 | 定时任务不跑 | 程序需保持运行；模型已配置；任务未停用；看“最近运行”原因 |
 | 深度研究失败 | 模型可用、网络可访问搜索/抓取；先跑快速档；看报告错误 |
-| 资料库导入失败 | 只支持 UTF-8/GBK 文本；检查 4 MB/200 个限制、是否二进制 |
+| 资料库导入失败 | 支持 UTF-8/GBK 纯文本及 `.xlsx`/`.xls`/`.docx`/`.doc`/`.pptx`/`.vsdx`/`.pdf` 文本提取（空口令加密 PDF 与 `.doc` 可直接读正文）；检查 4 MB/200 个限制，需打开密码的加密文件、扫描件与旧版 `.vsd` 需先转换或 OCR |
 | 更新失败 | 程序目录是否可写；改用新版安装包；看通知页错误 |
 | 点 X 没退出 | 已收进托盘；托盘菜单退出，或 `WIN7H_CLOSE_TO_TRAY=0` |
 | 启动异常/崩溃 | 设置 → 通知 → 异常报告；导出诊断包；输入 `/crash` |
@@ -886,7 +1005,7 @@ pluginctl rollback my-plugin
 - M2 的隔离 Context、跨域 OOPIF 与 closed shadow 仅在 Chromium 109 x64 上承诺；WebView2 上调用 Context/OOPIF 或显式 `closed=` 选择器会返回 `unsupported_capability`。M2 尚未在 Win7 真机复验，发布前以 `scripts\win7_validation.ps1` 归档为准。
 - 沙箱不是 OS 级隔离；`auto` 不是安全模式；高危操作逐条确认。
 - 后台任务/定时任务需要程序运行；无人值守时写操作默认被拒绝。
-- 资料库支持纯文本、Markdown、代码，以及 `.xlsx`/`.xls`/`.docx`/`.pptx`/`.vsdx`/`.pdf` 文本提取；图片和扫描件 PDF 不解析（需要 OCR）。
+- 资料库支持纯文本、Markdown、代码，以及 `.xlsx`/`.xls`/`.docx`/`.doc`/`.pptx`/`.vsdx`/`.pdf` 文本提取；空口令加密的 PDF（RC4/AES-128/AES-256）与 `.doc`（Word 97-2003）可直接读取正文文本；带打开密码的加密 PDF 在资料库/附件不解析，但模型可对单文件用 `read_file` 的 `password` 参数（用户或 owner 密码，仅内存使用）读取；图片、扫描件 PDF 与 Word 6.0/95/加密 `.doc` 不解析（扫描件需要 OCR）。
 - 深度研究依赖外部搜索/抓取，不能保证事实正确；重要结论按引用复核。
 - 任务看板只反映主引擎；后台任务在各自页面看结果。
 - 全屏只覆盖窗口所在显示器；托盘气泡受系统通知策略影响。

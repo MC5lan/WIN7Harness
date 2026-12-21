@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: secure</title>
+</head>
+<body>
+<h1 id="secure-title">fixture 敏感字段</h1>
+<p>加载时带 <code>Authorization</code> 请求 <code>/secure</code>；服务端返回 <code>Set-Cookie</code> 与 token/secret 字段，用于 HAR 脱敏端到端断言（SPEC-056 AC-3）。</p>
+<pre id="secure-status">idle</pre>
+
+<script>
+(function () {
+  window.__secureState = 'running';
+  fetch('/secure', {
+    headers: { 'Authorization': 'Bearer SECRET-AUTH-TOKEN-12345' },
+    credentials: 'include',
+    cache: 'no-store'
+  }).then(function (r) {
+    window.__secureStatus = r.status;
+    return r.text().then(function () { return r.status; });
+  }).then(function (status) {
+    window.__secureState = 'done';
+    document.getElementById('secure-status').textContent = 'status=' + status;
+  }).catch(function (e) {
+    window.__secureState = 'error';
+    document.getElementById('secure-status').textContent = 'error: ' + e;
+  });
+})();
+</script>
+</body>
+</html>

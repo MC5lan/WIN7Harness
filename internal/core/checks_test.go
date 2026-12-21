@@ -60,7 +60,7 @@ func TestMaskSecret(t *testing.T) {
 	cases := map[string]string{
 		"":                    "",
 		"short":               "****",
-		"sk-1234567890abcdef": "sk-1****cdef",
+		"sk-1234567890abcdef": "****",
 	}
 	for in, want := range cases {
 		if got := maskSecret(in); got != want {

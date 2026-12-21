@@ -172,8 +172,10 @@ OpenCode Go / Go Plus 套餐：
               大图可按 max_side 先缩再发，ocr=true 调本机 tesseract 提文字
   后台任务    run_command 加 background=true 起任务，task_output 增量读输出、
               task_list 看清单、task_kill 连子进程一起收（Windows 走 Job Object）
-  项目记忆    memory_save / memory_search / memory_list：把项目的构建方式、产物路径、
-              踩过的坑记在 .harness\memory.md，以后每个会话自动带上
+  长期记忆    memory_save / memory_search / memory_list：项目级记忆记在 .harness\memory.md，
+              用户级记忆（scope=user）记在本机数据目录 user-memory.md，跨会话/工作区共享；
+              也可以在 设置 → 跨会话记忆 管理，或输入 /remember <内容> 记一条用户级记忆；
+              每轮会按当前问题动态召回相关旧记忆；自动沉淀记忆默认关闭，可在该设置页开启
   补丁逐段    apply_patch 加 hunks="1,3-4" 只应用选中的改动段落，其余跳过
 
 命令执行有一套隔离机制：每个子进程都挂进 Job Object，

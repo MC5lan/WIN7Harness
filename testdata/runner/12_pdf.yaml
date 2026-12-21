@@ -1,0 +1,15 @@
+name: 12_pdf
+tags: [pdf, m3]
+steps:
+  - goto: "${base_url}/pdf.html"
+  - expect: visible
+    locator: "#pdf-title"
+  - action: pdf
+    path: "${report.dir}/pdf/report.pdf"
+    paper_width: 8.27
+    paper_height: 11.69
+    print_background: true
+    page_ranges: "1-2"
+  - expect: text
+    locator: "#pdf-title"
+    value: "fixture 打印"

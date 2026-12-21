@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -42,6 +43,17 @@ type managerTransport struct {
 
 // SharedBrowserSession 表明页面通过同一条 browser 级 CDP 连接上的 session 复用。
 func (t *managerTransport) SharedBrowserSession() bool { return true }
+
+// CallBrowser 执行 browser 级 CDP 调用（页面级入口不支持的 Context/Storage/Permissions 命令）。
+func (t *managerTransport) CallBrowser(ctx context.Context, method string, params interface{}, out interface{}) error {
+	conn, err := t.browserConn(ctx)
+	if err != nil {
+		return err
+	}
+	return conn.Call(ctx, method, params, out)
+}
+
+var _ page.BrowserCaller = (*managerTransport)(nil)
 
 func (t *managerTransport) Targets(ctx context.Context) ([]page.Target, error) {
 	list, err := DiscoverTargets(ctx, t.baseURL)
@@ -393,7 +405,7 @@ func (t *managerTransport) CheckURL(rawURL string) error {
 func coreEngineOptions(cfg core.BrowserConfig) pwcore.EngineOptions {
 	caps := pwcore.Capability(0)
 	if cfg.Engine == "chromium109" {
-		caps = pwcore.CapabilitiesM2 | pwcore.CapabilitiesM3 | pwcore.CapabilitiesM4
+		caps = pwcore.CapabilitiesM2 | pwcore.CapabilitiesM3 | pwcore.CapabilitiesM4 | pwcore.CapabilitiesM5 | pwcore.CapabilitiesM6
 	}
 	localPaths := make([]string, 0, 1+len(cfg.AllowedLocalPaths))
 	localPaths = append(localPaths, DownloadsDir())
@@ -1563,33 +1575,95 @@ func writeSnapshotTablesCSV(snap *PageSnapshot, outPath string, tableIndex int, 
 	return written, headers, nil
 }
 
-// CoreListDownloads 是 browser_downloads 读路径（list）的兼容适配入口。
-// 注意：M3 的 core.Page 下载记录接口尚未实现，本函数暂时只能扫描受控下载目录；
-// 不能把它视为已迁移到 core Page 数据源（SPEC-039 的 downloads 项仍待 M3）。
-func CoreListDownloads(m *Manager, ctx context.Context, cfg core.BrowserConfig) ([]DownloadItem, error) {
-	dir := DownloadsDir()
+// downloadRecordSource 是 core.DownloadPage 的最小只读切片，便于 list 聚合与单测。
+type downloadRecordSource interface {
+	Downloads() []pwcore.DownloadRecord
+}
+
+func downloadPathKey(path string) string {
+	p := filepath.Clean(path)
+	if runtime.GOOS == "windows" {
+		p = strings.ToLower(p)
+	}
+	return p
+}
+
+// downloadItemsFromPages 聚合 core Page 的已完成下载记录（主数据源）与旧 DownloadsDir
+// 顶层文件的兼容扫描（M1–M2 遗留下载/手工放置文件）；按路径去重、按文件名+时间排序。
+func downloadItemsFromPages(dir string, pages []downloadRecordSource) ([]DownloadItem, error) {
+	if strings.TrimSpace(dir) == "" {
+		dir = DownloadsDir()
+	}
+	dir = filepath.Clean(dir)
+	items := make([]DownloadItem, 0)
+	seen := make(map[string]bool)
+	addExisting := func(name, path string) {
+		path = filepath.Clean(path)
+		key := downloadPathKey(path)
+		if seen[key] {
+			return
+		}
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			return
+		}
+		seen[key] = true
+		if strings.TrimSpace(name) == "" {
+			name = filepath.Base(path)
+		}
+		items = append(items, DownloadItem{Name: name, Size: info.Size(), ModTime: info.ModTime()})
+	}
+	for _, src := range pages {
+		if src == nil {
+			continue
+		}
+		for _, rec := range src.Downloads() {
+			name := strings.TrimSpace(rec.FileName)
+			if name == "" {
+				name = filepath.Base(rec.Path)
+			}
+			addExisting(name, rec.Path)
+		}
+	}
 	ents, err := os.ReadDir(dir)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
+		if !os.IsNotExist(err) {
+			return nil, err
 		}
-		return nil, err
+	} else {
+		for _, e := range ents {
+			if e.IsDir() {
+				continue
+			}
+			n := e.Name()
+			low := strings.ToLower(n)
+			if strings.HasSuffix(low, ".crdownload") || strings.HasSuffix(low, ".tmp") {
+				continue
+			}
+			addExisting(n, filepath.Join(dir, n))
+		}
 	}
-	var out []DownloadItem
-	for _, e := range ents {
-		if e.IsDir() {
-			continue
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].Name != items[j].Name {
+			return items[i].Name < items[j].Name
 		}
-		n := e.Name()
-		low := strings.ToLower(n)
-		if strings.HasSuffix(low, ".crdownload") || strings.HasSuffix(low, ".tmp") {
-			continue
+		return items[i].ModTime.Before(items[j].ModTime)
+	})
+	return items, nil
+}
+
+// CoreListDownloads 是 browser_downloads 读路径（list）的 core 适配入口（SPEC-039）。
+// 数据源优先聚合 Manager 已注册 core Page 的 DownloadPage.Downloads() 完成记录
+// （含 Context 隔离/自定义目录下载），并保留旧 DownloadsDir 顶层文件扫描以兼容
+// M1/M2 遗留与手工文件；不启动浏览器即可读取旧目录记录。
+func CoreListDownloads(m *Manager, ctx context.Context, cfg core.BrowserConfig) ([]DownloadItem, error) {
+	var sources []downloadRecordSource
+	if m != nil {
+		for _, p := range m.CoreEnginePages() {
+			if src, ok := any(p).(downloadRecordSource); ok {
+				sources = append(sources, src)
+			}
 		}
-		info, ierr := e.Info()
-		if ierr != nil {
-			continue
-		}
-		out = append(out, DownloadItem{Name: n, Size: info.Size(), ModTime: info.ModTime()})
 	}
-	return out, nil
+	return downloadItemsFromPages(DownloadsDir(), sources)
 }

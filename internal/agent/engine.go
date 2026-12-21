@@ -9,7 +9,9 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+	"unicode"
 	"win7harness/internal/policy"
 
 	"win7harness/internal/codeidx"
@@ -20,7 +22,7 @@ import (
 
 // Event 是 Agent 循环向上层上报的事件。
 type Event struct {
-	Kind string // reasoning | content | tool_start | tool_end | turn_end | error | plan | status | notice | budget
+	Kind string // reasoning | content | tool_start | tool_end | turn_end | error | plan | status | notice | budget | turn_start | turn_interrupted
 	Text string
 	ID   string
 	Name string
@@ -32,6 +34,18 @@ type Event struct {
 	Detail string
 	// Usage 仅 turn_end 事件携带，供界面做成本统计。
 	Usage llm.Usage
+	// TurnID 标识本轮用户请求（由 e.emit 自动补齐），界面用它隔离新旧流。
+	TurnID string
+	// NewTurnID 仅 turn_interrupted 携带：插话后新一轮的标识。
+	NewTurnID string
+	// Partial 仅 turn_interrupted 携带：被截断的 assistant 草稿（服务端权威，已按上限裁剪）。
+	Partial string
+	// SteerText 仅 turn_interrupted 携带：用户插话原文。
+	SteerText string
+	// Reason 仅 turn_interrupted / turn_soft_steered 携带：steered / soft_steered。
+	Reason string
+	// Steer 仅 turn_start 携带：本轮是否由插话触发。
+	Steer bool
 }
 
 // Engine 驱动一次对话。
@@ -120,6 +134,10 @@ type Engine struct {
 	Emit func(Event)
 	// OnRunDone 在后台 runAsync 循环彻底退出、且 e.running 置为 false 之后触发。
 	OnRunDone func()
+	// turnLabel 是当前 turn_id 的原子镜像（类型 string），只在 setTurnLabel 里写入。
+	turnLabel atomic.Value
+	// userGate 是主引擎与子代理共享的"等待用户操作"计数器（见 steer.go）。
+	userGate *userGate
 
 	// fail 记录连续失败，用于拦住"同一调用反复重试"。
 	fail failureTracker
@@ -133,17 +151,24 @@ type Engine struct {
 	// TurnLogDir 为轮次详细日志目录（通常 <data>/sessions）；空表示关闭。
 	// 由 App 注入，子代理不写日志。sessionID/turnLog 由 turnLogState 保护。
 	TurnLogDir string
+
+	// 自动沉淀记忆：每轮结束后静默一段时间触发，若期间有新消息则取消重排（见 automemory.go）。
+	autoMemoryMu    sync.Mutex
+	autoMemoryTimer *time.Timer
+	autoMemoryGen   uint64
+	autoMemoryBusy  int32
 }
 
 // New 创建引擎。
 func New(c *llm.Client, model, workDir string) *Engine {
 	return &Engine{
-		Client:  c,
-		Model:   model,
-		WorkDir: workDir,
-		Temp:    0.3,
-		MaxTok:  4096,
-		reads:   tools.NewReadTracker(),
+		Client:   c,
+		Model:    model,
+		WorkDir:  workDir,
+		Temp:     0.3,
+		MaxTok:   4096,
+		reads:    tools.NewReadTracker(),
+		userGate: &userGate{},
 	}
 }
 
@@ -164,13 +189,32 @@ func (e *Engine) RefreshProxy(mode, rawURL string) {
 }
 
 // Stop 中断当前生成。
+// 用户停止拥有最高优先级：即使当前 turn 已被插话接管（stopSteer），
+// 也一律转为 stopUser 并丢弃尚未消费的插话/软转向请求，绝不自动续跑新 turn。
 func (e *Engine) Stop() {
 	e.mu.Lock()
+	if e.running {
+		e.stopReason = stopUser
+		e.pendingSteer = nil
+		e.pendingSoftSteer = nil
+		e.userStopped = true
+	}
 	c := e.cancel
 	e.mu.Unlock()
 	if c != nil {
 		c()
 	}
+}
+
+// WasUserStopped 报告最近一轮是否由用户主动停止结束。
+// 结果保留到下一次 Send/Retry 开始新一轮时清零，供上层决定是否暂停排队队列。
+func (e *Engine) WasUserStopped() bool {
+	if e == nil {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.userStopped
 }
 
 // Reset 清空会话（切换/回灌历史前调用）。
@@ -180,6 +224,7 @@ func (e *Engine) Reset() {
 	// 组件各自负责字段与锁，Engine 不再手写 9 段清零逻辑，
 	// 避免以后新增字段时漏掉某一个状态桶。
 	e.sessionState.reset()
+	e.setTurnLabel("")
 	e.fail.reset()
 	e.progress.reset()
 	if e.reads != nil {
@@ -223,8 +268,17 @@ func (e *Engine) Retry() bool {
 	ctx, cancel := context.WithCancel(context.Background())
 	e.running = true
 	e.cancel = cancel
+	e.turnID = e.nextTurnIDLocked()
+	turnID := e.turnID
+	e.stopReason = stopNone
+	e.pendingSteer = nil
+	e.pendingSoftSteer = nil
+	e.inToolPhase = false
+	e.userStopped = false
+	e.setTurnLabel(turnID)
 	e.mu.Unlock()
 	e.beginTurnLog(user)
+	e.emit(Event{Kind: "turn_start", TurnID: turnID})
 	e.runAsync(ctx)
 	return true
 }
@@ -261,9 +315,19 @@ func (e *Engine) Send(userText string) {
 }
 
 func (e *Engine) emit(ev Event) {
+	if ev.TurnID == "" {
+		if id, ok := e.turnLabel.Load().(string); ok {
+			ev.TurnID = id
+		}
+	}
 	if e.Emit != nil {
 		e.Emit(ev)
 	}
+}
+
+// setTurnLabel 在原子槽里镜像当前 turn_id，供 emit 在任意锁状态下安全读取。
+func (e *Engine) setTurnLabel(id string) {
+	e.turnLabel.Store(id)
 }
 
 // DefaultToolRounds 是主 Agent 单次请求的默认工具轮数上限。
@@ -315,9 +379,37 @@ func (e *Engine) budgetRoundLimit() int {
 	return rounds
 }
 
+// loopResult 描述一次 loop 结束的原因，供 runAsync 决定收尾还是插话续跑。
+type loopResult struct {
+	kind loopEndKind
+	// usage 仅 loopEndDone 携带，随 turn_end 事件下发。
+	usage llm.Usage
+	// partial 仅 loopEndSteered 携带：模型流式输出到一半被插话打断时已生成的正文。
+	partial string
+}
+
+type loopEndKind int
+
+const (
+	// loopEndDone：finishTurn 正常完成，turn_end 待 runAsync 发出（在确认没有插话竞态之后）。
+	loopEndDone loopEndKind = iota
+	// loopEndAborted：用户停止 / 出错 / 预算超限，终态事件已发出。
+	loopEndAborted
+	// loopEndSteered：被插话取消，保留 partial 后续跑新一轮。
+	loopEndSteered
+)
+
+// steeredResult 根据取消原因返回 loopEndSteered 或 loopEndAborted。
+func (e *Engine) steeredResult(ctx context.Context) loopResult {
+	if ctx.Err() != nil && e.isSteerStop() {
+		return loopResult{kind: loopEndSteered}
+	}
+	return loopResult{kind: loopEndAborted}
+}
+
 // loop 是显式状态机：thinking → tool → thinking / await → done，
 // 接近上下文预算时插入 compact。每次迁移都写入 turnlog，崩溃后可恢复。
-func (e *Engine) loop(ctx context.Context) {
+func (e *Engine) loop(ctx context.Context) loopResult {
 	e.mu.Lock()
 	e.runCtx = ctx
 	e.mu.Unlock()
@@ -334,11 +426,11 @@ func (e *Engine) loop(ctx context.Context) {
 		case phaseThinking:
 			if !e.enforceRoundLimit(round) {
 				e.logPhase(phaseDone, round)
-				return
+				return loopResult{kind: loopEndAborted}
 			}
 			if !e.preflightTurn(ctx, round) {
 				e.logPhase(phaseDone, round)
-				return
+				return e.steeredResult(ctx)
 			}
 			if e.compactNeeded() {
 				phase = phaseCompact
@@ -348,9 +440,17 @@ func (e *Engine) loop(ctx context.Context) {
 			msgs := e.buildContext()
 			turn = e.callModelTurn(ctx, msgs)
 			if turn.err != nil {
+				// 插话打断：保留已生成正文，交给 runAsync 写入历史并续跑新一轮。
+				if e.isSteerStop() {
+					if turn.usage.PromptTokens > 0 || turn.usage.CompletionTokens > 0 {
+						e.addUsage(turn.usage)
+					}
+					e.logPhase(phaseDone, round)
+					return loopResult{kind: loopEndSteered, partial: turn.content}
+				}
 				e.handleModelError(ctx, turn)
 				e.logPhase(phaseDone, round)
-				return
+				return loopResult{kind: loopEndAborted}
 			}
 			// finish_reason=length 表示输出被 max_tokens 截断：工具参数可能只有半截，
 			// 继续执行 write_file/edit_file 会写入残缺内容。这里丢弃本轮工具调用，
@@ -358,7 +458,7 @@ func (e *Engine) loop(ctx context.Context) {
 			if isLengthFinishReason(turn.finishReason) {
 				e.handleLengthFinish(turn)
 				e.logPhase(phaseDone, round)
-				return
+				return loopResult{kind: loopEndAborted}
 			}
 
 			e.appendAssistant(turn.content, turn.reasoning, turn.calls)
@@ -370,31 +470,55 @@ func (e *Engine) loop(ctx context.Context) {
 			}
 
 		case phaseCompact:
+			if ctx.Err() != nil {
+				e.logPhase(phaseDone, round)
+				return e.steeredResult(ctx)
+			}
 			if e.compactIfNeeded(ctx) {
+				if ctx.Err() != nil {
+					e.logPhase(phaseDone, round)
+					return e.steeredResult(ctx)
+				}
 				e.emit(Event{Kind: "notice", Text: "上下文已自动压缩（早期对话转摘要），token 用量已重置"})
 			}
 			phase = phaseThinking
 
 		case phaseTool:
+			e.setToolPhase(true)
 			e.executeToolRound(ctx, turn.calls)
+			e.setToolPhase(false)
+			if ctx.Err() == nil {
+				e.consumeSoftSteer()
+			}
 			round++
 			phase = phaseThinking
 
 		case phaseAwait:
-			if e.finishTurn(ctx, turn, &verifyTries) {
+			cont, ended, endUsage := e.finishTurn(ctx, turn, &verifyTries)
+			if cont {
 				round++
 				phase = phaseThinking
-			} else {
-				phase = phaseDone
+				break
 			}
+			e.logPhase(phaseDone, round)
+			if ended {
+				return loopResult{kind: loopEndDone, usage: endUsage}
+			}
+			if ctx.Err() != nil {
+				if !e.isSteerStop() {
+					e.emit(Event{Kind: "status", Text: "已停止"})
+				}
+				return e.steeredResult(ctx)
+			}
+			return loopResult{kind: loopEndAborted}
 
 		case phaseDone:
 			e.logPhase(phase, round)
-			return
+			return loopResult{kind: loopEndAborted}
 
 		default:
 			e.emit(Event{Kind: "error", Err: true, Text: "内部错误：未知的 Agent 循环状态 " + phase.String()})
-			return
+			return loopResult{kind: loopEndAborted}
 		}
 		e.logPhase(phase, round)
 	}
@@ -464,26 +588,13 @@ func (e *Engine) execToolRaw(name, rawArgs string) (out, detail string) {
 		return "错误：当前子代理未获授权使用工具 " + name + "；可用：" + e.allowedToolList(), ""
 	}
 	// 权限策略：deny 一律拒绝，ask 走确认，allow 直接放行。
+	// 统一走 authorizeToolCall（内部用 tools.NeedsApproval，支持按 action 区分读写的工具）。
 	preApproved := false
 	if e.Policy != nil {
-		dec := e.Policy.Decide(name, permTarget(name, args, e.WorkDir),
-			!tools.IsReadOnly(name), permRisk(name, args), e.WorkDir)
-		switch dec.Kind {
-		case "allow":
-			// 策略已经批准这次调用，工具内部（如 run_command 的风险分级）
-			// 不要再弹第二次确认。auto 模式此前漏了这一步，导致 build.bat、
-			// powershell 等 RiskCaution 命令仍然逐个弹窗，看起来像“自动执行没用”。
-			preApproved = true
-		case "deny":
-			return "错误：权限策略拒绝执行 " + name + "（" + dec.Reason + "）。需要放行请让用户用 /perm 调整规则。", ""
-		case "ask":
-			if e.Confirm == nil {
-				return "错误：" + name + " 需要用户授权，但当前没有可用的确认通道，已拒绝。", ""
-			}
-			if !e.Confirm(permBanner("需要授权："+name, dec.Reason), permDetail(name, args)) {
-				return "错误：用户拒绝了 " + name + " 的这次调用。不要再重复尝试，改走别的方案或询问用户。", ""
-			}
-			preApproved = true
+		var errOut string
+		preApproved, errOut = e.authorizeToolCall(name, args)
+		if errOut != "" {
+			return errOut, ""
 		}
 	}
 	ctx := &tools.Context{
@@ -498,7 +609,7 @@ func (e *Engine) execToolRaw(name, rawArgs string) (out, detail string) {
 			if e.Confirm == nil {
 				return false
 			}
-			return e.Confirm(title, detail)
+			return e.confirmGate(title, detail)
 		},
 		ConfirmDiff: func(title, path string, hunks []core.DiffHunk, allowPartial bool) []int {
 			if e.ConfirmDiff == nil {
@@ -512,7 +623,7 @@ func (e *Engine) execToolRaw(name, rawArgs string) (out, detail string) {
 						body += string(l.Prefix) + l.Text + "\n"
 					}
 				}
-				if e.Confirm(title, body) {
+				if e.confirmGate(title, body) {
 					all := make([]int, len(hunks))
 					for i := range all {
 						all[i] = i
@@ -521,7 +632,7 @@ func (e *Engine) execToolRaw(name, rawArgs string) (out, detail string) {
 				}
 				return nil
 			}
-			return e.ConfirmDiff(title, path, hunks, allowPartial)
+			return e.confirmDiffGate(title, path, hunks, allowPartial)
 		},
 		Progress: func(s string) {
 			e.emit(Event{Kind: "status", Text: s})
@@ -561,7 +672,7 @@ func (e *Engine) execToolRaw(name, rawArgs string) (out, detail string) {
 	// 待办清单与图片理解都靠工具结果驱动侧栏/多模态回灌。
 	e.syncBoardFromTool(name, args, res.Output)
 	e.collectImages(name, res.Output)
-	if name == "read_image" {
+	if toolReturnsImage(name) {
 		// 载荷已转存到多模态消息，工具结果只留文字，避免 base64 反复进出上下文。
 		res.Output = stripImageMarkers(res.Output)
 	}
@@ -851,6 +962,7 @@ func (e *Engine) buildContext() []llm.Message {
 	hist := make([]llm.Message, len(e.Messages))
 	copy(hist, e.Messages)
 	e.mu.Unlock()
+	hist = trimOldToolImages(hist)
 
 	plan := e.buildPromptPlan()
 	// 先按完整资料组装；如果系统提示 + 工具定义已经超过压缩预算，
@@ -943,15 +1055,43 @@ func CompactSummary(msgs []llm.Message) string {
 }
 
 // clipLog 把工具参数压成一行，限制日志体积。
+// 流式扫描到第 n 个字符后即停止，不再为 240 字日志深拷贝最多 1MB 的原始参数。
 func clipLog(s string, n int) string {
-	s = strings.ReplaceAll(s, "\r", " ")
-	s = strings.ReplaceAll(s, "\n", " ")
-	s = strings.TrimSpace(s)
-	r := []rune(s)
-	if len(r) > n {
-		return string(r[:n]) + "…"
+	if n < 0 {
+		n = 0
 	}
-	return s
+	out := make([]rune, 0, n)
+	started, truncated := false, false
+	for _, r := range s {
+		if r == '\r' || r == '\n' {
+			r = ' '
+		}
+		if !started {
+			if unicode.IsSpace(r) {
+				continue
+			}
+			started = true
+		}
+		if len(out) < n {
+			out = append(out, r)
+			continue
+		}
+		if unicode.IsSpace(r) {
+			continue // 尾部空白会被 TrimSpace 去掉，不算被截断
+		}
+		truncated = true
+		break
+	}
+	if !started {
+		return ""
+	}
+	if truncated {
+		return string(out) + "…"
+	}
+	for len(out) > 0 && unicode.IsSpace(out[len(out)-1]) {
+		out = out[:len(out)-1]
+	}
+	return string(out)
 }
 
 func firstLine(s string, n int) string {

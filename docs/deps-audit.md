@@ -1,17 +1,17 @@
-# 依赖审计（Go 模块，2026-12-10）
+# 依赖审计（Go 模块，2026-12-18）
 
-审计时间：2026-12-10
+审计时间：2026-12-18
 工具：`go run ./cmd/depguard -json`、`go list -m all`、`go mod graph`
-结论：**6 个直接依赖全部为纯 Go/Windows 系统调用，无 CGO，Go 1.20 可构建；无需裁剪。**
+结论：**10 个直接依赖全部为纯 Go/Windows 系统调用，无 CGO，Go 1.20 可构建；无需裁剪。**
 
 ## 总览
 
 | 指标 | 数值 |
 | --- | --- |
-| `go list -m all` 模块数 | 20（含主模块与测试/工具链传递依赖） |
-| `go.mod` 直接依赖 | 7 |
-| `go.mod` 间接依赖 | 3 |
-| `go mod graph` 边数 | 31 |
+| `go list -m all` 模块数 | 26（含主模块与测试/工具链传递依赖） |
+| `go.mod` 直接依赖 | 10 |
+| `go.mod` 间接依赖 | 6 |
+| `go mod graph` 边数 | 51 |
 
 ## 直接依赖
 
@@ -20,10 +20,13 @@
 | `go.etcd.io/bbolt` | v1.3.8 | MIT | 会话/索引/任务队列的嵌入式 KV | 纯 Go，无 CGO，Win7 可用 |
 | `github.com/alexbrainman/sspi` | v0.0.0-20250919150558 | BSD-3-Clause | NTLM/Negotiate 企业代理转发桥 | 只调用 Win7 已有的 SSPI，无新 DLL |
 | `github.com/jchv/go-webview2` | local fork | MIT | WebView2 宿主（Win32/COM） | 随包 Fixed 109；无系统 Evergreen |
-| `github.com/tetratelabs/wazero` | v1.6.0 | Apache-2.0 | 纯 Go WASM 运行时（`internal/pluginwasm`） | 无 CGO；Go 1.20；amd64/386 已过 Win7 spike |
-| `golang.org/x/net` | v0.17.0 | BSD-3-Clause | HTTP/2、代理、IDNA | 纯 Go |
-| `golang.org/x/image` | v0.13.0 | BSD-3-Clause | 图片缩放、字体/栅格辅助 | 纯 Go |
-| `golang.org/x/text` | v0.13.0 | BSD-3-Clause | GBK/UTF-16 编码、宽度计算 | 纯 Go |
+| `github.com/richardlehane/mscfb` | v1.0.4 | Apache-2.0 | 旧版 `.xls`/`.doc` OLE 复合文档读取 | 纯 Go |
+| `github.com/tetratelabs/wazero` | v1.7.3 | Apache-2.0 | 纯 Go WASM 运行时（`internal/pluginwasm`） | 无 CGO；Go 1.20；v1.6.0 已过 Win7 spike，2026-12-18 按 ADR-016 升级到 v1.7.3（amd64/386 构建通过，Win7 复验待 release gate） |
+| `github.com/xuri/excelize/v2` | v2.9.0 | BSD-3-Clause | `.xlsx` 读写、公式与图表 | 纯 Go |
+| `golang.org/x/image` | v0.18.0 | BSD-3-Clause | 图片缩放、字体/栅格辅助 | 纯 Go |
+| `golang.org/x/net` | v0.35.0 | BSD-3-Clause | HTTP/2、代理、IDNA | 纯 Go |
+| `golang.org/x/sys` | v0.30.0 | BSD-3-Clause | Windows syscall 封装（Win32/WebView2/Job 等） | 纯 Go 绑定 |
+| `golang.org/x/text` | v0.22.0 | BSD-3-Clause | GBK/UTF-16 编码、宽度计算 | 纯 Go |
 
 ## GDI / Canvas 依赖
 
@@ -33,15 +36,17 @@ v3.0.0 移除了自绘 GDI UI，`tdewolff/canvas` 及其 textlayout/freetype 传
 
 ## 间接依赖与依赖链
 
-`go mod graph` 共 31 条边；GDI 时期的 canvas/textlayout/freetype 链已删除：
+`go mod graph` 共 51 条边；GDI 时期的 canvas/textlayout/freetype 链已删除：
 
 ```text
 win7harness
   -> go.etcd.io/bbolt
   -> github.com/alexbrainman/sspi
   -> github.com/jchv/go-webview2 (local fork)
+  -> github.com/richardlehane/mscfb
   -> github.com/tetratelabs/wazero
-  -> golang.org/x/{net,image,text}
+  -> github.com/xuri/excelize/v2
+  -> golang.org/x/{image,net,sys,text}
 ```
 
 说明：

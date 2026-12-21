@@ -2,13 +2,15 @@ package core
 
 import "strings"
 
-// Provider 描述一个 OpenAI 兼容的模型服务端点。
-// 只要对方实现了 POST {BaseURL}/chat/completions 即可接入，
-// 因此官方 OpenAI、DeepSeek、Moonshot、通义、Ollama、LM Studio、vLLM、llama.cpp server 全部通用。
+// Provider 描述一个模型服务端点。
+// Protocol 选择模型 API 协议：空/chat 为 OpenAI Chat Completions（默认，
+// 兼容 /chat/completions 服务），responses 为 OpenAI Responses API，
+// anthropic 为 Anthropic Messages，gemini 为 Google Gemini generateContent。
 type Provider struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	BaseURL string `json:"base_url"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	BaseURL  string `json:"base_url"`
+	Protocol string `json:"protocol,omitempty"`
 	// APIKey 只在内存里保存明文；落盘时清空，改为写 APIKeyEnc。
 	APIKey string `json:"api_key,omitempty"`
 	// APIKeyEnc 是 DPAPI 加密后的 Key（dpapi:v1:base64）；拷贝到
@@ -264,6 +266,9 @@ type Config struct {
 	DisabledSkills []string `json:"disabled_skills,omitempty"`
 	// PromptCache 控制 Anthropic 风格 cache_control：auto（默认，只对已知网关）/ off / anthropic。
 	PromptCache string `json:"prompt_cache,omitempty"`
+	// MemoryAutoSummary 开启后，每轮对话结束静默 15 秒会自动调用模型提取长期记忆并去重/合并；
+	// 默认关闭（额外 token 成本）。
+	MemoryAutoSummary bool `json:"memory_auto_summary,omitempty"`
 	// ParamMode 记录设置页「运行模式」的当前选择：chat / engineering / deep / plan / custom。
 	// 它只是预设标记，真正生效的是 MaxTokens、ContextWindow、ToolProfile、MaxToolRounds；
 	// 空串表示旧配置，由界面按现有参数反推。

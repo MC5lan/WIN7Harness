@@ -17,7 +17,8 @@ var pages = []string{
 	"form.html", "multipart.html", "download.html", "pdf.html", "screenshot.html", "shadow.html",
 	"oopif.html", "slow.html", "animated.html", "blocked.html", "auth.html",
 	"sw.html", "canvas.html", "popup.html", "dialog.html", "table.html",
-	"frame.html", "longpoll.html", "context.html", "sensitive.html", "api.html",
+	"frame.html", "longpoll.html", "context.html", "sensitive.html", "api.html", "secure.html", "emulation.html",
+	"trace.html", "visual.html", "screencast.html",
 }
 
 func siteRoot(t *testing.T) string {
@@ -130,6 +131,105 @@ func TestAuthCheck(t *testing.T) {
 	}
 	if strings.TrimSpace(rec.Body.String()) != `{"ok":true}` {
 		t.Fatalf("响应体异常: %q", rec.Body.String())
+	}
+}
+
+func TestAPIFixtureEndpoints(t *testing.T) {
+	h := newTestHandler(t, "http://127.0.0.1:18081")
+
+	rec := get(t, h, "/api/data")
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("GET /api/data status=%d ct=%q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	if rec.Header().Get("Access-Control-Allow-Origin") != "*" {
+		t.Fatalf("/api/data 缺少 CORS 头")
+	}
+	var out map[string]interface{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("解析 /api/data JSON 失败：%v body=%s", err, rec.Body.String())
+	}
+	items, _ := out["items"].([]interface{})
+	if out["ok"] != true || out["source"] != "browsersite" || len(items) != 2 {
+		t.Fatalf("/api/data 响应形态异常：%+v", out)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/data", strings.NewReader("payload=1"))
+	req.Header.Set("X-Test", "v")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/data status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	out = nil
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("解析 POST /api/data 失败：%v", err)
+	}
+	if out["method"] != "POST" || out["body"] != "payload=1" {
+		t.Fatalf("POST /api/data 回显异常：%+v", out)
+	}
+	hdrs, _ := out["headers"].(map[string]interface{})
+	if hdrs["X-Test"] != "v" {
+		t.Fatalf("POST /api/data 未回显 X-Test：%+v", out)
+	}
+
+	// OPTIONS 预检 204；未知端点 404 JSON。
+	req = httptest.NewRequest(http.MethodOptions, "/api/data", nil)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("OPTIONS /api/data 应 204，实际 %d", rec.Code)
+	}
+	if rec := get(t, h, "/api/not-exist"); rec.Code != http.StatusNotFound {
+		t.Fatalf("未知 /api 端点应 404，实际 %d", rec.Code)
+	}
+
+	rec = get(t, h, "/api/large?size=4096")
+	if rec.Code != http.StatusOK || rec.Body.Len() != 4096 {
+		t.Fatalf("/api/large 应返回 4096 字节，实际 status=%d len=%d", rec.Code, rec.Body.Len())
+	}
+	if rec := get(t, h, "/api/large?size=99999999"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("/api/large 超限应 400，实际 %d", rec.Code)
+	}
+}
+
+func TestSecureFixtureEndpoint(t *testing.T) {
+	h := newTestHandler(t, "http://127.0.0.1:18081")
+
+	// 缺 Authorization → 401。
+	if rec := get(t, h, "/secure"); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("无 Authorization 应 401，实际 %d", rec.Code)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/secure", nil)
+	req.Header.Set("Authorization", secureAuthHeader)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("/secure status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var cookies []*http.Cookie
+	for _, sc := range rec.Result().Cookies() {
+		cookies = append(cookies, sc)
+	}
+	foundCookie := false
+	for _, c := range cookies {
+		if c.Name == "session_secret" && c.Value == secureCookieValue {
+			foundCookie = true
+		}
+	}
+	if !foundCookie {
+		t.Fatalf("/secure 缺少 Set-Cookie session_secret：%+v", cookies)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{secureTokenValue, secureSecretValue} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("/secure 响应缺少敏感测试字段 %q：%s", want, body)
+		}
+	}
+	page := get(t, h, "/secure.html").Body.String()
+	for _, want := range []string{"/secure", secureAuthHeader} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("secure.html 缺少 %q", want)
+		}
 	}
 }
 
@@ -268,6 +368,66 @@ func TestFaviconHasNoNoise(t *testing.T) {
 }
 
 // SPEC-052/056 的 /api/echo：回显 method/url/X-* 头/postData，CORS 允许跨源。
+func TestM5EchoEndpoint(t *testing.T) {
+	h := newTestHandler(t, "http://127.0.0.1:18081")
+	req := httptest.NewRequest(http.MethodGet, "/m5/echo?from=m5", nil)
+	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9")
+	req.Header.Set("User-Agent", "M5E2E-UA/1.0")
+	req.Header.Set("Cookie", "w7h_m5_sid=abc")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /m5/echo status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("Access-Control-Allow-Origin") != "*" {
+		t.Fatalf("CORS 头缺失：%v", rec.Header())
+	}
+	var doc struct {
+		OK      bool              `json:"ok"`
+		Method  string            `json:"method"`
+		URL     string            `json:"url"`
+		Headers map[string]string `json:"headers"`
+		Body    string            `json:"body"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+		t.Fatalf("解析 /m5/echo：%v", err)
+	}
+	if !doc.OK || doc.Method != "GET" || doc.URL != "/m5/echo?from=m5" ||
+		doc.Headers["accept-language"] != "zh-CN,zh;q=0.9" || doc.Headers["user-agent"] != "M5E2E-UA/1.0" ||
+		doc.Headers["cookie"] != "w7h_m5_sid=abc" {
+		t.Fatalf("/m5/echo 回显异常：%+v", doc)
+	}
+
+	// POST 回显 body；OPTIONS 204；非法方法 405。
+	post := httptest.NewRequest(http.MethodPost, "/m5/echo", strings.NewReader("hello-m5"))
+	postRec := httptest.NewRecorder()
+	h.ServeHTTP(postRec, post)
+	if postRec.Code != http.StatusOK || !strings.Contains(postRec.Body.String(), `"body":"hello-m5"`) {
+		t.Fatalf("POST /m5/echo 异常：%d %s", postRec.Code, postRec.Body.String())
+	}
+	opt := httptest.NewRequest(http.MethodOptions, "/m5/echo", nil)
+	optRec := httptest.NewRecorder()
+	h.ServeHTTP(optRec, opt)
+	if optRec.Code != http.StatusNoContent {
+		t.Fatalf("OPTIONS /m5/echo status=%d", optRec.Code)
+	}
+	put := httptest.NewRequest(http.MethodPut, "/m5/echo", nil)
+	putRec := httptest.NewRecorder()
+	h.ServeHTTP(putRec, put)
+	if putRec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("PUT /m5/echo status=%d", putRec.Code)
+	}
+}
+
+func TestEmulationFixturePage(t *testing.T) {
+	body := get(t, newTestHandler(t, "http://127.0.0.1:18081"), "/emulation.html").Body.String()
+	for _, want := range []string{"name=\"viewport\"", "__emuState", "__emuRefresh", "__emuGeo", "__emuPermission"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("emulation.html 缺少 %q", want)
+		}
+	}
+}
+
 func TestAPIEcho(t *testing.T) {
 	h := newTestHandler(t, "http://127.0.0.1:18081")
 
@@ -464,4 +624,29 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n]
+}
+
+func TestM6FixturePages(t *testing.T) {
+	h := newTestHandler(t, "http://127.0.0.1:18081")
+	for page, wants := range map[string][]string{
+		"trace.html":      {`id="trace-action"`, "TRACE-PASSWORD-SECRET-M6", "TRACE-CONSOLE-SECRET-M6", "/m5/echo?token=TRACE-URL-SECRET-M6"},
+		"visual.html":     {`id="visual-target"`, `id="visual-mark"`, "__visualShift", "__visualReady"},
+		"screencast.html": {`id="sc-box"`, "__scDone", "__scFrames", "requestAnimationFrame"},
+	} {
+		rec := get(t, h, "/"+page)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status=%d", page, rec.Code)
+		}
+		body := rec.Body.String()
+		for _, want := range wants {
+			if !strings.Contains(body, want) {
+				t.Fatalf("%s 缺少 %q", page, want)
+			}
+		}
+		for _, external := range []string{"http://", "https://", "//cdn"} {
+			if strings.Contains(body, external) {
+				t.Fatalf("%s 不应引用外网资源 %q", page, external)
+			}
+		}
+	}
 }

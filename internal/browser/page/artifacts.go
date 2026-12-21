@@ -48,6 +48,13 @@ type Artifacts struct {
 	ConsoleTail     []string  `json:"console_tail,omitempty"`
 	CapturedAt      time.Time `json:"captured_at"`
 	Dir             string    `json:"dir,omitempty"`
+	// M6 失败自动归档（仅在声明 CapabilityTrace 的引擎上生成，旧引擎保持省略）。
+	TracePath  string `json:"trace,omitempty"`
+	TraceError string `json:"trace_error,omitempty"`
+	VideoPath  string `json:"video,omitempty"`
+	VideoError string `json:"video_error,omitempty"`
+	HARPath    string `json:"har,omitempty"`
+	HARError   string `json:"har_error,omitempty"`
 }
 
 // 工具层回灌预算。完整证据始终保留在 Dir 下，这里只裁剪回灌给模型的可变长字段，
@@ -130,7 +137,11 @@ func WithArtifacts(err error, arts *Artifacts) error {
 // 返回值用于 InspectTarget 等“动作尚未进入 Locator”的前置失败路径。
 //
 // 任何捕获错误都只能 best-effort：失败时返回 nil，绝不改变原始错误。
-func (p *Page) CaptureFailureArtifacts(selector string) (out *Artifacts) {
+func (p *Page) CaptureFailureArtifacts(selector string) *Artifacts {
+	return p.captureFailureArtifacts("", selector, core.CodeUnknown)
+}
+
+func (p *Page) captureFailureArtifacts(op, selector string, code core.Code) (out *Artifacts) {
 	defer func() {
 		if r := recover(); r != nil {
 			logf("browser: 失败产物捕获 panic（已忽略）：%v", r)
@@ -204,6 +215,9 @@ func (p *Page) CaptureFailureArtifacts(selector string) (out *Artifacts) {
 		}
 	}
 
+	// M6：声明 CapabilityTrace 时自动归档 trace/har/（有帧时）video。
+	p.archiveFailureM6(dir, arts, op, selector, code, shot, now)
+
 	// 即使截图失败也要落 manifest，保证失败原因和 DOM 摘要可复查。
 	if manifest, merr := json.MarshalIndent(arts, "", "  "); merr == nil {
 		if werr := os.WriteFile(filepath.Join(dir, "artifacts.json"), manifest, 0o600); werr != nil {
@@ -229,7 +243,11 @@ func (p *Page) withFailureArtifacts(op, selector string, err error) error {
 	if p.isClosed() {
 		return err
 	}
-	arts := p.CaptureFailureArtifacts(selector)
+	code := core.CodeUnknown
+	if pe, ok := core.AsPwError(err); ok {
+		code = pe.Code()
+	}
+	arts := p.captureFailureArtifacts(op, selector, code)
 	if arts == nil {
 		return err
 	}

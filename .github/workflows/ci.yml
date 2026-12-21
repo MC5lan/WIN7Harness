@@ -91,9 +91,9 @@ jobs:
         env:
           GOOS: windows
         run: go vet -unsafeptr=false ./...
-      - name: 配置字段消费审计（报告，不阻断）
-        # 找出“有写无读”的死开关；DEAD 列表需要人工复核后再决定接线或删除。
-        run: go run ./cmd/configaudit
+      - name: 配置字段消费审计（严格）
+        # 找出“有写无读”的死开关；DEAD 列表必须为 0 才能通过（确需保留的字段在 skipFields 里说明原因）。
+        run: go run ./cmd/configaudit -strict
       - name: 浏览器核心依赖方向（ADR-003）
         # core 包必须只依赖标准库，否则 fake 驱动单测与 Sidecar 替换都会失效。
         # AC-2 原本只有手工命令，这里变成门禁。
@@ -208,6 +208,11 @@ jobs:
         env:
           GOARCH: "386"
         run: go test ./internal/core/... ./internal/tools/... ./internal/agent/... ./internal/webchat/... ./internal/selftest/... ./internal/win32/... -count=1 -timeout 15m
+      - name: 桌面控制 E2E 冒烟（无交互桌面自动 skip）
+        if: runner.os == 'Windows'
+        env:
+          W7H_DESKTOP_E2E: "1"
+        run: go test ./internal/tools -run '^TestDesktopE2E' -count=1 -v -timeout 5m
 
   e2e-browser:
     name: e2e (chromium109, windows)
@@ -215,7 +220,7 @@ jobs:
     # 没有这层门禁时 windows-2022 上 8 个 TestCoreE2E* 会全部 t.Skip，
     # SPEC-021~026 的验收标准等于无人执行；SPEC-033 的 30 fixture 与 7 工具回归同理。
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -255,8 +260,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist/e2e | Out-Null
           $log = "dist/e2e/e2e.jsonl"
-          go test ./internal/browser/... ./internal/tools -count=1 -timeout 20m -v -json `
-            -run 'TestCoreE2E|TestFailureArtifacts|TestRealChromium109Open|TestLaunch|TestFormatSnapshot|TestSnapshot|TestFixtures|TestBrowser|TestPerf|TestM2|TestM3E2EUpload|TestM3E2EDownload|TestM3E2EPDF|TestM3E2EScreenshot|TestM3E2ERegression|TestM4HARSmoke|TestM4RouteSmoke' |
+          go test ./internal/browser/... ./internal/tools ./cmd/browser_run -count=1 -timeout 20m -v -json `
+            -run 'TestCoreE2E|TestFailureArtifacts|TestRealChromium109Open|TestLaunch|TestFormatSnapshot|TestSnapshot|TestFixtures|TestBrowser|TestPerf|TestM2|TestM3E2EUpload|TestM3E2EDownload|TestM3E2EPDF|TestM3E2EScreenshot|TestM3E2ERegression|TestM4HARSmoke|TestM4RouteSmoke|TestM4E2E|TestM5E2E|TestM6E2E|TestM7E2E|TestM7CLI|TestBrowserM7E2E' |
             Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -298,7 +303,23 @@ jobs:
             'TestM3E2EScreenshot',
             'TestM3E2ERegression',
             'TestM4HARSmoke',
-            'TestM4RouteSmoke'
+            'TestM4RouteSmoke',
+            'TestM4E2EHARPipeline',
+            'TestM4E2ERouteMockAndRewrite',
+            'TestM4E2EAuthBasic',
+            'TestM4E2EServiceWorkerAndEmulation',
+            'TestM4E2EReadOnlyPolicy',
+            'TestM5E2EStorageStateReuse',
+            'TestM5E2EDeviceAndLocaleEmulation',
+            'TestM5E2EDevicePresetsAndIsolation',
+            'TestM6E2ETraceAndViewer',
+            'TestM6E2EScreencastAndVideo',
+            'TestM6E2EVisualRegressionAndFailureArchive',
+            'TestM7E2E20ScenariosSerialAndParallel',
+            'TestM7E2EFailureReportArtifacts',
+            'TestBrowserM7E2E',
+            'TestM7CLIEndToEnd',
+            'TestM7CLIFailureArtifacts'
           )
           $passed = @($events | Where-Object { $_.Action -eq 'pass' -and $_.Test } | ForEach-Object { $_.Test })
           $missing = @($required | Where-Object { $passed -notcontains $_ })
@@ -307,6 +328,93 @@ jobs:
             exit 1
           }
           "E2E 通过：$($passed.Count) 个用例，0 skip"
+
+      - name: 稳定性与 1080p/60s 录屏基线（仅提交信息含 [stability] 时运行）
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[stability]')
+        shell: pwsh
+        timeout-minutes: 160
+        env:
+          WIN7H_CHROMIUM109_DIR: ${{ github.workspace }}\third_party\chromium109\runtime\1070054\x64
+          W7H_REQUIRE_BROWSER: "1"
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/stability | Out-Null
+          $log = "dist/stability/stability.log"
+          function Log([string]$text) { $text | Tee-Object -FilePath $log -Append }
+
+          Log "=== 环境 ==="
+          Log ("chromium=" + $env:WIN7H_CHROMIUM109_DIR)
+          go version | Tee-Object -FilePath $log -Append
+
+          # Windows 上 Go -race 需要 CGO 与 gcc；优先使用 runner 已有的 MinGW，缺失时通过 choco 安装。
+          $candidates = @(
+            'C:\msys64\mingw64\bin\gcc.exe',
+            'C:\msys64\ucrt64\bin\gcc.exe',
+            'C:\Program Files\Git\mingw64\bin\gcc.exe'
+          )
+          foreach ($c in $candidates) {
+            if ((Test-Path $c) -and -not (Get-Command gcc -ErrorAction SilentlyContinue)) {
+              $env:PATH = (Split-Path $c) + ';' + $env:PATH
+            }
+          }
+          if (-not (Get-Command gcc -ErrorAction SilentlyContinue)) {
+            Log "未找到 gcc，安装 MinGW（choco）..."
+            choco install mingw -y --no-progress
+            $found = Get-ChildItem -Path 'C:\ProgramData\chocolatey\lib\mingw','C:\ProgramData\mingw64' -Recurse -Filter gcc.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($found) { $env:PATH = $found.DirectoryName + ';' + $env:PATH }
+          }
+          if (-not (Get-Command gcc -ErrorAction SilentlyContinue)) { throw "gcc 不可用，无法执行 -race 稳定性测试" }
+          $env:CC = 'gcc'
+          $env:CGO_ENABLED = '1'
+          $gccPath = (Get-Command gcc).Source
+          Log ("gcc=" + $gccPath)
+          & $gccPath --version | Select-Object -First 1 | Tee-Object -FilePath $log -Append
+          Log ("CGO_ENABLED=" + $env:CGO_ENABLED)
+
+          try {
+            Log "=== 1080p/60s 录屏基线（default-limits + max-limits） ==="
+            $env:W7H_LONG_SCREENCAST = '1'
+            $out = & go test ./internal/browser -run '^TestM6LongScreencast1080p60s$' -count=1 -v -timeout 10m 2>&1
+            $code = $LASTEXITCODE
+            $out | Tee-Object -FilePath $log -Append
+            if ($code -ne 0) { throw "1080p/60s 录屏基线失败（exit=$code）" }
+            if (-not ($out | Select-String -SimpleMatch 'SCREENCAST_1080P_60S mode=default-limits')) { throw "未记录 default-limits 指标" }
+            if (-not ($out | Select-String -SimpleMatch 'SCREENCAST_1080P_60S mode=max-limits')) { throw "未记录 max-limits 指标" }
+          } finally {
+            Remove-Item Env:W7H_LONG_SCREENCAST -ErrorAction SilentlyContinue
+          }
+
+          $specs = @(
+            @{ Name='M4'; Pkg='./internal/browser'; Run='^TestM4'; Timeout='45m'; Probe='TestM4E2EHARPipeline' },
+            @{ Name='M5'; Pkg='./internal/browser'; Run='^TestM5'; Timeout='45m'; Probe='TestM5E2EStorageStateReuse' },
+            @{ Name='M6'; Pkg='./internal/browser'; Run='^TestM6E2E'; Timeout='45m'; Probe='TestM6E2ETraceAndViewer' },
+            @{ Name='M7'; Pkg='./internal/browser'; Run='^TestM7'; Timeout='90m'; Probe='TestM7E2E20ScenariosSerialAndParallel' },
+            @{ Name='M7CLI'; Pkg='./cmd/browser_run'; Run='^TestM7CLI'; Timeout='45m'; Probe='TestM7CLIEndToEnd' },
+            @{ Name='M7Tools'; Pkg='./internal/tools'; Run='^TestBrowserM7E2E$'; Timeout='45m'; Probe='TestBrowserM7E2E' }
+          )
+          foreach ($s in $specs) {
+            Log ("=== race -count=20 " + $s.Name + " (" + $s.Pkg + " -run " + $s.Run + ") ===")
+            $sw = [System.Diagnostics.Stopwatch]::StartNew()
+            $out = & go test -race $s.Pkg -run $s.Run -count=20 -timeout $s.Timeout -v 2>&1
+            $code = $LASTEXITCODE
+            $sw.Stop()
+            $out | Tee-Object -FilePath $log -Append
+            if ($code -ne 0) { throw ($s.Name + " -race -count=20 失败（exit=" + $code + "）") }
+            $skipLines = @($out | Select-String -Pattern '^\s*--- SKIP: ')
+            $failLines = @($out | Select-String -Pattern '^\s*--- FAIL: ')
+            $probeCount = @($out | Select-String -SimpleMatch ("--- PASS: " + $s.Probe + " (")).Count
+            Log ("RESULT " + $s.Name + " exit=" + $code + " wall_ms=" + [int64]$sw.ElapsedMilliseconds + " skip_lines=" + $skipLines.Count + " fail_lines=" + $failLines.Count + " probe=" + $s.Probe + " probe_passes=" + $probeCount)
+            if ($skipLines.Count -ne 0 -or $failLines.Count -ne 0) { throw ($s.Name + " 存在 skip/fail 行") }
+            if ($probeCount -lt 20) { throw ($s.Name + " 探针 " + $s.Probe + " PASS 次数=" + $probeCount + "，期望 20") }
+          }
+          Log "=== 稳定性与 1080p/60s 录屏基线全部通过 ==="
+
+      - name: 上传稳定性与录屏基线日志
+        if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[stability]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: stability-report
+          path: dist/stability/**
+          if-no-files-found: ignore
 
       - name: Win7 验证脚本浏览器冒烟（非 Win7，只验证脚本链路）
         # 真正的 Win7 证据仍由用户侧 release gate 产出；这里保证

@@ -248,9 +248,15 @@ func (p *Page) handleFrameEvent(s *frameSession, method string, raw json.RawMess
 		p.routeObservePaused(s, raw)
 		return
 	}
+	if method == "Fetch.authRequired" {
+		// HTTP Auth 认证挑战进入同一有界队列（SPEC-053）。
+		p.routeObserveAuth(s, raw)
+		return
+	}
 	if strings.HasPrefix(method, "Network.") {
-		// root session 与 OOPIF 子 session 的 Network 事件统一从这里进入 HAR 采集器。
+		// root session 与 OOPIF 子 session 的 Network 事件统一从这里进入 HAR/Trace 采集器。
 		p.harObserve(s, method, raw)
+		p.traceObserveNetwork(s, method, raw)
 		return
 	}
 	if method == "Page.fileChooserOpened" {
@@ -472,13 +478,15 @@ func (p *Page) startFrameSession(s *frameSession) {
 	p.frames.mu.Unlock()
 	p.noteFrameSessionReady(s)
 	_ = s.conn.Call(ctx, "Page.setLifecycleEventsEnabled", map[string]bool{"enabled": true}, nil)
-	if p.har.isRecording() {
-		// 录制期间新挂载的 OOPIF session 补启用 Network 域（SPEC-051）。
+	if p.har.isRecording() || (p.trace != nil && p.trace.isRecording()) {
+		// 录制期间新挂载的 OOPIF session 补启用 Network 域（SPEC-051/SPEC-066）。
 		_ = s.conn.Call(ctx, "Network.enable", nil, nil)
 	}
 	if oc := p.ownerContext(); oc != nil {
 		// 路由注册表非空时新挂载的 OOPIF session 补发 Fetch 拦截（SPEC-052）。
 		oc.fetchEnableConn(ctx, s.conn)
+		// Context 级网络仿真状态对新 OOPIF session 生效（SPEC-054）。
+		oc.applyNetworkEmulationConn(ctx, s.conn)
 	}
 	if err := enableChildAutoAttach(ctx, s); err != nil {
 		logf("browser: frame session %s auto-attach: %v", s.root, err)

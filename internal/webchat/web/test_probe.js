@@ -57,6 +57,11 @@
   input.dispatchEvent(new Event('input', { bubbles: true }));
   check('composer-editable', !input.disabled && input.value === 'probe input', input.value);
   check('composer-attachments', !!$('attachBar') && !!$('attachInput') && !!$('attachMenu') && typeof toggleAttachMenu === 'function' && typeof addAttachments === 'function' && typeof window.attachFiles === 'function' && typeof window.sendWithAttachments === 'function');
+  check('steer-ui', !!$('steerMode') && !!$('steerModeLabel') && typeof toggleSteerMode === 'function' && typeof steerMsg === 'function' && typeof window.steer === 'function');
+  check('steer-queue-ui', !!$('steerQueueBar') && $('steerQueueBar').hidden
+    && typeof window.steerQueueRemove === 'function' && typeof window.steerQueuePromote === 'function'
+    && typeof window.steerQueueClear === 'function' && typeof window.steerQueueDrain === 'function'
+    && typeof window.steerQueueChanged === 'function');
   check('mcp-reload-binding', typeof window.reloadMCP === 'function' && typeof reloadMCPUI === 'function');
   check('group-bindings', typeof window.sessionGroup === 'function' && typeof window.workGroupAdd === 'function' && typeof window.workGroupRemove === 'function');
   check('context-bindings', typeof window.contextList === 'function' && typeof window.contextResolve === 'function' && typeof window.slashList === 'function');
@@ -297,7 +302,7 @@
     sideStyle.display + '/' + Math.round(settingsRect.width) + '/' + innerWidth);
   check('settings-brand', !!document.querySelector('.snav-brand'), !!document.querySelector('.snav-brand'));
   const tabs = Array.from(document.querySelectorAll('.snavitem'));
-  check('settings-tabs-count', tabs.length === 8, tabs.length);
+  check('settings-tabs-count', tabs.length === 9, tabs.length);
   // 跳转入口统一在 Ctrl+K（置顶「工作台直达」），设置导航只放设置分区。
   check('settings-nav-has-no-jump-block', !document.querySelector('#settingsNav .snav-quick') && !document.querySelector('#settingsNav [data-onclick="showView(\'assistants\')"]'));
   // 合并后 11 个物理页承载 18 个逻辑分区：逐逻辑分区保留原有断言。

@@ -84,3 +84,6 @@ plugins/*/plugin.sig.json
 # asr-vosk 第三方运行时与模型（由 fetch.ps1 下载，不进仓库）
 /plugins/asr-vosk/vendor/
 /plugins/asr-vosk/out/
+
+# 审查备份（不入库）
+.review-backup/

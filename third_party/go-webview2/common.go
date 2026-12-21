@@ -62,6 +62,12 @@ type WebView interface {
 	// The origin of the page is `about:blank`.
 	SetHtml(html string)
 
+	// SetNavigationGuard installs COM-level NavigationStarting / NewWindowRequested handlers.
+	// allowNavigation receives each top-level navigation URI; return true to allow it
+	// (nil allows everything). onNewWindow receives the target URI of a window.open /
+	// target=_blank request; the request is always marked Handled so no popup is created.
+	SetNavigationGuard(allowNavigation func(uri string) bool, onNewWindow func(uri string))
+
 	// Init injects JavaScript code at the initialization of the new page. Every
 	// time the webview will open a the new page - this initialization code will
 	// be executed. It is guaranteed that code is executed before window.onload.

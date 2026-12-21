@@ -104,6 +104,14 @@ func allCases() []testCase {
 		{"ST79", "浏览器核心点击冒烟", "平台", caseBrowserCoreClick},
 		{"ST80", "浏览器核心 M3 截图与 PDF 冒烟", "平台", caseBrowserM3ScreenshotPDF},
 		{"ST81", "浏览器核心 M3 上传与下载冒烟", "平台", caseBrowserM3UploadDownload},
+		{"ST82", "浏览器核心 M4 HAR 与 Mock 冒烟", "平台", caseBrowserM4HARAndMock},
+		{"ST83", "浏览器核心 M4 Auth 与离线仿真冒烟", "平台", caseBrowserM4AuthAndEmulation},
+		{"ST84", "浏览器核心 M5 存储态复用冒烟", "平台", caseBrowserM5StorageReuse},
+		{"ST85", "浏览器核心 M5 仿真与权限冒烟", "平台", caseBrowserM5EmulationPermissions},
+		{"ST86", "浏览器核心 M6 Trace 与视觉回归冒烟", "平台", caseBrowserM6TraceAndVisual},
+		{"ST87", "浏览器核心 M6 录屏与失败自动归档冒烟", "平台", caseBrowserM6ScreencastAndFailureArchive},
+		{"ST88", "浏览器核心 M7 Runner 与报告冒烟", "平台", caseBrowserM7RunnerSmoke},
+		{"ST89", "浏览器核心 M7 高层工具流程冒烟", "平台", caseBrowserM7ToolsSmoke},
 	}
 }
 

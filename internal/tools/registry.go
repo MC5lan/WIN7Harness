@@ -132,6 +132,12 @@ var defaultToolMeta = map[string]Tool{
 	"run_tests":            {Category: "exec", Effects: EffectWrite | EffectExec, Trust: "system", Core: true},
 	"window_list":          {Category: "exec", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "system"},
 	"send_keys":            {Category: "exec", Effects: EffectWrite | EffectExec, Trust: "system"},
+	"desktop_screenshot":   {Category: "desktop", Effects: EffectRead, ReadOnly: true, Trust: "system"},
+	"desktop_mouse":        {Category: "desktop", Effects: EffectExec, Trust: "system"},
+	"desktop_window":       {Category: "desktop", Effects: EffectExec, Trust: "system"},
+	"desktop_clipboard":    {Category: "desktop", Effects: EffectRead, Trust: "external"},
+	"desktop_uia":          {Category: "desktop", Effects: EffectRead | EffectExec, Trust: "external"},
+	"desktop_batch":        {Category: "desktop", Effects: EffectExec, Trust: "external"},
 	"diagnostics":          {Category: "analysis", Effects: EffectRead | EffectExec, Trust: "project"},
 	"lsp":                  {Category: "analysis", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project"},
 	"code_search":          {Category: "analysis", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "project", Core: true},
@@ -155,6 +161,18 @@ var defaultToolMeta = map[string]Tool{
 	"browser_close":        {Category: "network", Effects: EffectRead, ReadOnly: true, Trust: "system"},
 	"browser_export_table": {Category: "network", Effects: EffectRead | EffectWrite, ReadOnly: false, Trust: "project"},
 	"browser_downloads":    {Category: "network", Effects: EffectRead | EffectWrite, ReadOnly: false, Trust: "project"},
+	"browser_har":          {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: false, Trust: "external"},
+	"browser_network":      {Category: "network", Effects: EffectRead | EffectNetwork | EffectExec, ReadOnly: false, Trust: "external"},
+	"browser_context":      {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: true, Trust: "external"},
+	"browser_find":         {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: true, Trust: "external"},
+	"browser_expect":       {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: true, Trust: "external"},
+	"browser_upload":       {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: false, Trust: "external"},
+	"browser_download":     {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: false, Trust: "project"},
+	"browser_pdf":          {Category: "network", Effects: EffectRead | EffectWrite | EffectNetwork, ReadOnly: false, Trust: "project"},
+	"browser_storage":      {Category: "network", Effects: EffectRead | EffectWrite | EffectNetwork, ReadOnly: false, Trust: "external"},
+	"browser_emulate":      {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: false, Trust: "external"},
+	"browser_trace":        {Category: "network", Effects: EffectRead | EffectWrite | EffectNetwork, ReadOnly: false, Trust: "external"},
+	"browser_run":          {Category: "network", Effects: EffectRead | EffectWrite | EffectExec | EffectNetwork, ReadOnly: false, Trust: "project"},
 	"history_search":       {Category: "history", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "external"},
 	"memory_list":          {Category: "memory", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "model-notes"},
 	"memory_search":        {Category: "memory", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "model-notes"},
@@ -432,6 +450,7 @@ func HasEffect(name string, mask Effect) bool { return EffectsOf(name)&mask != 0
 
 // NeedsApproval 判断一次具体调用是否需要走权限审批。
 // 大多数工具看静态 Effects；read_image 只有显式 save_compressed 时才写盘。
+// 桌面工具按 action 区分读写：截图/读控件树/读剪贴板只读，鼠标、窗口、控件动作与写剪贴板需要授权。
 func NeedsApproval(name string, args map[string]interface{}) bool {
 	if name == "read_image" && strings.TrimSpace(Get(args, "save_compressed")) != "" {
 		return true
@@ -441,7 +460,102 @@ func NeedsApproval(name string, args map[string]interface{}) bool {
 	if name == "memory_save" {
 		return true
 	}
+	// browser_act 会提交/修改网页状态，虽然影响面不标 Write/Exec，仍按写类处理。
+	if name == "browser_act" {
+		return true
+	}
+	// browser_har 录制/查询为被动观察，导出写文件按写类审批。
+	if name == "browser_har" {
+		return strings.EqualFold(strings.TrimSpace(Get(args, "action")), "export")
+	}
+	// browser_network 会改变上下文网络行为（路由/Mock/凭据/限速/SW），按写类审批。
+	if name == "browser_network" {
+		return true
+	}
+	// M7 高层工具按 action 细分审批（SPEC-076）。
+	switch name {
+	case "browser_context":
+		return strings.EqualFold(strings.TrimSpace(Get(args, "action")), "create") &&
+			strings.TrimSpace(Get(args, "storage_state")) != ""
+	case "browser_upload", "browser_pdf":
+		return true
+	case "browser_download":
+		return !strings.EqualFold(strings.TrimSpace(Get(args, "action")), "list")
+	case "browser_storage":
+		return browserStorageNeedsApproval(strings.ToLower(strings.TrimSpace(Get(args, "action"))))
+	case "browser_emulate":
+		return !strings.EqualFold(strings.TrimSpace(Get(args, "action")), "list_devices")
+	case "browser_trace":
+		a := strings.ToLower(strings.TrimSpace(Get(args, "action")))
+		switch a {
+		case "trace_export", "video_export", "visual_approve":
+			return true
+		case "visual_compare":
+			return strings.TrimSpace(Get(args, "diff_path")) != ""
+		}
+		return false
+	case "browser_run":
+		a := strings.ToLower(strings.TrimSpace(Get(args, "action")))
+		return a == "" || a == "run"
+	}
+	if name == "desktop_clipboard" {
+		a := strings.ToLower(strings.TrimSpace(Get(args, "action")))
+		return a != "" && a != "get" && a != "get_image" && a != "get_files"
+	}
+	if name == "desktop_uia" {
+		a := strings.ToLower(strings.TrimSpace(Get(args, "action")))
+		return a != "" && a != "tree" && a != "get" && a != "text"
+	}
+	if name == "desktop_batch" {
+		return desktopBatchNeedsApproval(args)
+	}
 	return HasEffect(name, EffectWrite|EffectExec)
+}
+
+func browserStorageNeedsApproval(action string) bool {
+	switch action {
+	case "get_cookies", "get_local", "get_session", "export_state":
+		return false
+	default:
+		return true
+	}
+}
+
+// desktopBatchNeedsApproval 汇总批量桌面动作的审批需求：任一步需要审批（或参数无法解析）即要求审批。
+func desktopBatchNeedsApproval(args map[string]interface{}) bool {
+	raw, ok := args["actions"]
+	if !ok || raw == nil {
+		return true
+	}
+	var steps []struct {
+		Tool string                 `json:"tool"`
+		Args map[string]interface{} `json:"args"`
+	}
+	switch v := raw.(type) {
+	case string:
+		if json.Unmarshal([]byte(v), &steps) != nil {
+			return true
+		}
+	default:
+		data, err := json.Marshal(raw)
+		if err != nil || json.Unmarshal(data, &steps) != nil {
+			return true
+		}
+	}
+	if len(steps) == 0 || len(steps) > 20 {
+		return true
+	}
+	for _, st := range steps {
+		switch st.Tool {
+		case "desktop_mouse", "desktop_window", "desktop_uia", "send_keys":
+		default:
+			return true
+		}
+		if NeedsApproval(st.Tool, st.Args) {
+			return true
+		}
+	}
+	return false
 }
 
 // IsReadOnly 判断工具是否为只读（不会改变工作区状态）。

@@ -22,6 +22,8 @@ type modelTurn struct {
 // callModelTurn 执行一次流式模型调用，并把正文/思考/工具调用收集起来。
 // 归因统计与 token 校准也在这里完成，loop 只负责状态推进。
 func (e *Engine) callModelTurn(ctx context.Context, msgs []llm.Message) modelTurn {
+	// 新的一轮模型调用开始：取消上一轮结束后等待中的自动记忆沉淀。
+	e.cancelAutoMemory()
 	var content, reasoning strings.Builder
 	var calls []pendingCall
 	finishReason := ""
@@ -99,8 +101,13 @@ func (e *Engine) callModelTurn(ctx context.Context, msgs []llm.Message) modelTur
 			content.WriteString(s)
 			e.emit(Event{Kind: "content", Text: s})
 		},
-		OnToolCall: func(name, args, id string) {
-			calls = append(calls, pendingCall{id: id, name: name, args: args})
+		OnToolCallExt: func(tc llm.ToolCall) {
+			calls = append(calls, pendingCall{
+				id:        tc.ID,
+				name:      tc.Function.Name,
+				args:      tc.Function.Arguments,
+				signature: tc.ThoughtSignature,
+			})
 		},
 		OnFinish: func(reason string) {
 			finishReason = reason

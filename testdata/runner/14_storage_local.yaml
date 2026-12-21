@@ -1,0 +1,22 @@
+name: 14_storage_local
+tags: [storage]
+steps:
+  - goto: "${base_url}/form.html"
+  - storage:
+      local_set: {m7_key: "local-value"}
+  - expect_storage:
+      local: {m7_key: "local-value"}
+  - action: click
+    locator: "#login-btn"
+  - expect: text
+    locator: "#event-log"
+    match: contains
+    value: "login-btn"
+  - storage:
+      local_set: {m7_key: "local-value-2"}
+  - expect_storage:
+      local: {m7_key: "local-value-2"}
+  - storage:
+      local_remove: [m7_key]
+  - expect_storage:
+      absent_local: [m7_key]

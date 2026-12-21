@@ -61,25 +61,57 @@ func (b *mcpBudget) take(schemaBytes, descRunes int) bool {
 }
 
 // Boot 按配置连接全部启用的 MCP 服务，并把它们的工具并入工具集。
-// 返回每个服务的状态行；单个服务失败不影响其它服务。
+// 各服务的启动+握手并行进行（总耗时约等于最慢的一个，而不是逐个 30s 相加），
+// 工具预算/注册按配置顺序串行落地；单个服务失败不影响其它服务。
 func Boot(specs []core.MCPServer, sandboxMode ...string) []Status {
 	if len(sandboxMode) > 0 {
 		SetSandboxMode(sandboxMode[0])
 	}
+	var enabled []core.MCPServer
+	for _, spec := range specs {
+		if spec.Enabled {
+			enabled = append(enabled, spec)
+		}
+	}
+	type bootResult struct {
+		spec   core.MCPServer
+		client *Client
+		list   []ToolInfo
+		err    error
+	}
+	results := make([]bootResult, len(enabled))
+	var wg sync.WaitGroup
+	for i, spec := range enabled {
+		i, spec := i, spec
+		wg.Add(1)
+		core.SafeGo("mcp/register.go:boot", func() {
+			defer wg.Done()
+			c, err := Start(spec)
+			if err != nil {
+				results[i] = bootResult{spec: spec, err: err}
+				return
+			}
+			list, lerr := c.ListTools()
+			if lerr != nil {
+				c.Close()
+				results[i] = bootResult{spec: spec, err: lerr}
+				return
+			}
+			results[i] = bootResult{spec: spec, client: c, list: list}
+		})
+	}
+	wg.Wait()
+
 	var out []Status
 	budget := newMCPBudget()
-	for _, spec := range specs {
-		if !spec.Enabled {
+	for i := range results {
+		r := results[i]
+		if r.err != nil {
+			out = append(out, Status{Name: r.spec.Name, Err: r.err.Error()})
 			continue
 		}
-		n, err := startOne(spec, budget)
-		st := Status{Name: spec.Name, Tools: n}
-		if err != nil {
-			st.Err = err.Error()
-		} else {
-			st.Alive = true
-		}
-		out = append(out, st)
+		n := registerConnected(r.spec, r.client, r.list, budget)
+		out = append(out, Status{Name: r.spec.Name, Tools: n, Alive: true})
 	}
 	if budget.skipped > 0 {
 		core.Logf("mcp: 全局工具/schema 预算用尽，跳过 %d 个工具（上限：%d 个 / %d KB / %d 描述字符）",
@@ -88,17 +120,7 @@ func Boot(specs []core.MCPServer, sandboxMode ...string) []Status {
 	return out
 }
 
-func startOne(spec core.MCPServer, budget *mcpBudget) (int, error) {
-	c, err := Start(spec)
-	if err != nil {
-		return 0, err
-	}
-	list, err := c.ListTools()
-	if err != nil {
-		c.Close()
-		return 0, err
-	}
-
+func registerConnected(spec core.MCPServer, c *Client, list []ToolInfo, budget *mcpBudget) int {
 	mu.Lock()
 	if old, ok := clients[spec.Name]; ok {
 		old.Close()
@@ -113,6 +135,7 @@ func startOne(spec core.MCPServer, budget *mcpBudget) (int, error) {
 	mu.Unlock()
 
 	count := 0
+	undoDir := wasmUndoDirFromArgs(spec.Args)
 	for _, info := range list {
 		if count >= 32 {
 			core.Logf("mcp: 服务 %q 工具超过 32 个，后续工具未注册（避免工具 schema 挤占上下文）", spec.Name)
@@ -161,7 +184,7 @@ func startOne(spec core.MCPServer, budget *mcpBudget) (int, error) {
 				if ctx != nil && ctx.Ctx != nil {
 					tctx = ctx.Ctx
 				}
-				out, err := cli.CallToolContext(tctx, mcpName, args)
+				out, err := callMCPToolWithWasmUndo(cli, server, mcpName, undoDir, ctx, tctx, args)
 				if err != nil {
 					return tools.Result{}, err
 				}
@@ -186,7 +209,7 @@ func startOne(spec core.MCPServer, budget *mcpBudget) (int, error) {
 		mu.Unlock()
 		count++
 	}
-	return count, nil
+	return count
 }
 
 func truncateRunes(s string, n int) string {

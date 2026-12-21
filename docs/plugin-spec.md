@@ -321,7 +321,7 @@ my-plugin.zip
 
 ## 9. 索引 index.json
 
-> 索引读取/缓存/验签（SPEC-007）、市场浏览/安装（SPEC-008）与升级/回滚（SPEC-011）均已实现。官方静态索引已上线到 `registry/`；官方 registry 运营后台/自助上传仍未建设，当前只有示例插件。
+> 索引读取/缓存/验签（SPEC-007）、市场浏览/安装（SPEC-008）与升级/回滚（SPEC-011）均已实现。官方静态索引已上线到 `registry/`；官方 registry 托管服务/审核后台已由 SPEC-030 落地（`cmd/registryserve`），市场已发布 `csv-tools`、`hash-verify`、`image-tools`、`json-tools`、`log-analyzer`、`pdf-tools`、`text-encode` 7 个插件（`example-echo` 已 yank，仅作链路冒烟）。
 
 ### 9.1 结构
 
@@ -407,7 +407,7 @@ my-plugin.zip
 
 未来若要强制隔离，应增加 WASM runtime（能力白名单、内存/超时限制），而不是在 Win7 上假装进程沙箱。
 
-WASM 运行时（实验性，ADR-014）：`mcp.command` 以 `.wasm` 结尾时，宿主用内置的 wazero WASI 沙箱运行模块；没有文件系统、网络或环境变量，只有 stdin/stdout/stderr，并受内存上限与超时约束。当前不支持 `mcp.args` / `mcp.env`。宿主提供显式能力函数 `harness.log/read_file/write_file/http_get/config`：默认拒绝，读写需开启且限制在工作区内，HTTP 需显式开启并配置域名白名单，`config` 只能读取清单声明过的设置键。清单的 `fs.read`/`fs.write` 映射为文件能力，`net.http` 配合 `mcp.http_hosts` 映射为白名单 HTTP；安装预览与启用确认会展示这些能力。已装插件可在扩展页逐项授予/撤销能力，宿主能力调用有预算上限（`--max-host-calls`，默认 10000）与累计写入上限（`--max-write-mb`，默认 64 MiB）；覆盖已有文件前会备份到 `数据目录/wasm-write-backups/<run>`（含 manifest，保留 7 天），备份失败则拒绝写入。插件工具调用本身仍走主程序 `ask`/`plan` 权限策略。wazero v1.6 没有指令级 fuel API，纯计算仍由墙钟超时终止。MCP stdio 已有 Rust WASI echo 回归（`TestMCPServerOverWASM`），能力函数有 `TestCapabilityHostFunctions` 与预算回归 `TestHostCallBudget`。
+WASM 运行时（ADR-014 / ADR-016）：`mcp.command` 以 `.wasm` 结尾时，宿主用内置的 wazero v1.7.3 WASI 沙箱运行模块；默认没有文件系统、网络或环境变量，只有 stdin/stdout/stderr，并受内存上限、墙钟超时与函数调用预算（`--max-wasm-calls`，默认 2,000,000；0 关闭监听器）约束。清单声明的 `mcp.args` 作为 guest argv（`--guest-arg`）透传；`mcp.env` 的键名经 `--guest-env` 透传、值只进入 wasm-host 进程环境（不进命令行），安装预览会列出这些键。宿主提供显式能力函数 `harness.log/read_file/write_file/http_get/config`：默认拒绝，读写需开启且限制在工作区内，HTTP 需显式开启并配置域名白名单，`config` 只能读取清单声明过的设置键。清单的 `fs.read`/`fs.write` 映射为文件能力，`net.http` 配合 `mcp.http_hosts` 映射为白名单 HTTP；安装预览与启用确认会展示这些能力。已装插件可在扩展页逐项授予/撤销能力，宿主能力调用有预算上限（`--max-host-calls`，默认 10000）与累计写入上限（`--max-write-mb`，默认 64 MiB）。`harness.write_file` 每次写入前记录 manifest（覆盖→备份原内容，唯一命名；新建→记 new 条目），主进程在 MCP 工具调用结束后把本次新增前态导入当前会话快照，因此 WASM 插件的写操作可用 `/undo` 回滚；备份失败则拒绝写入。插件工具调用本身仍走主程序 `ask`/`plan` 权限策略。函数预算按 guest 函数调用次数统计（含 `_start`），不是指令级燃料；单函数内的紧循环仍由墙钟超时终止。MCP stdio 已有 Rust WASI echo 回归（`TestMCPServerOverWASM`），能力函数有 `TestCapabilityHostFunctions`、预算回归 `TestHostCallBudget`/`TestWriteByteBudget`/`TestFunctionCallBudget` 与写前备份 `TestWriteBackupBeforeOverwrite`/`TestBackupManifestNewAndOverwriteSequence`。
 
 ## 13. 示例
 
@@ -498,7 +498,7 @@ func main() {
 | Win7 amd64/386 实机验证 | ✅ 已完成（Win7 SP1 x64 VM，双架构自检/UI/生命周期/断网/真实模型/评测通过） | SPEC-014 |
 | CLI 插件管理 | ✅ 已实现（`pluginctl list/install/enable/disable/uninstall/rollback/check`；主程序 `plugin` 子命令） | Q6 |
 | 插件提交校验 | ✅ 已实现（`cmd/submissioncheck`：`registry/submissions/` 目录约定、只读 ZIP 校验、签名/指纹、重复与发布者变更检查、JSON 报告；CI 已接入） | Q6 |
-| WASM 沙箱 runtime | 实验性已实现（WASM MCP、显式能力、能力预算；见 SPEC-031） | ADR-014 |
+| WASM 沙箱 runtime | 已实现（WASM MCP、显式能力、能力/写入/函数调用预算、`mcp.args`/`mcp.env`、写前备份接入 `/undo`；见 SPEC-031） | ADR-014 / ADR-016 |
 
 验证命令：
 

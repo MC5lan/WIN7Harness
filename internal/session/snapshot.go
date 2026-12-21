@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"win7harness/internal/core"
 )
@@ -72,8 +73,19 @@ func SetCurrentConv(id string) {
 	snapMu.Unlock()
 }
 
+var lastSnapIDNano int64
+
 func snapshotID() string {
-	return fmt.Sprintf("%020d_%06d", time.Now().UnixNano(), os.Getpid()%1000)
+	n := time.Now().UnixNano()
+	for {
+		prev := atomic.LoadInt64(&lastSnapIDNano)
+		if n <= prev {
+			n = prev + 1
+		}
+		if atomic.CompareAndSwapInt64(&lastSnapIDNano, prev, n) {
+			return fmt.Sprintf("%020d_%06d", n, os.Getpid()%1000)
+		}
+	}
 }
 
 // sanitizeSnapConv 把会话 ID 变成安全的目录名（防路径穿越/特殊字符）。
@@ -307,7 +319,7 @@ func SnapshotFileFor(conv, path string) error {
 			meta.Existed = true
 			// 内容去重：同会话里已有内容完全相同的 .bak 就不再落盘一份，改为指向它。
 			// 只回扫同会话最近 snapshotSameAsCheck 条（绝大多数命中都是“连续两次快照没变”）。
-			if sameID := findSameContent(root, currentSnapConv, hash); sameID != "" {
+			if sameID := findSameContent(root, conv, hash); sameID != "" {
 				_ = os.Remove(bakTmp)
 				meta.SameAs = sameID
 			} else if err := os.Rename(bakTmp, filepath.Join(dir, id+".bak")); err != nil {
@@ -325,7 +337,123 @@ func SnapshotFileFor(conv, path string) error {
 		return err
 	}
 	// 当前会话每次写都做局部保留；全局字节上限/孤儿清理按 64 次或 1 分钟节流。
-	pruneConvSnapshots(root, currentSnapConv, snapshotRetain)
+	pruneConvSnapshots(root, conv, snapshotRetain)
+	snapshotWrites++
+	if snapshotPruneAt.IsZero() || snapshotWrites%64 == 0 || time.Since(snapshotPruneAt) >= time.Minute {
+		pruneSnapshots(root, snapshotRetain)
+		snapshotPruneAt = time.Now()
+	}
+	return nil
+}
+
+// SnapshotBackupFor 用 wasm-host 写前备份文件（原内容）为会话记录一条快照，
+// 使 WASM 插件覆盖已有文件的改动也能被 /undo 回滚。
+func SnapshotBackupFor(conv, path, backupPath string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	binfo, err := os.Stat(backupPath)
+	if err != nil {
+		return err
+	}
+	if binfo.IsDir() {
+		return fmt.Errorf("备份路径是目录：%s", backupPath)
+	}
+	snapMu.Lock()
+	defer snapMu.Unlock()
+	if strings.TrimSpace(conv) == "" {
+		conv = currentSnapConv
+	}
+	root := SnapshotsDir()
+	now := time.Now()
+	dir := snapWriteDir(root, conv, now)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	id := snapshotID()
+	meta := snapshotMeta{Path: abs, At: now.Format(time.RFC3339), ConvID: conv, Existed: true, Size: binfo.Size()}
+	if binfo.Size() > snapshotMaxFileB {
+		meta.Oversize = true
+	} else {
+		src, err := os.Open(backupPath)
+		if err != nil {
+			return err
+		}
+		bakTmp := filepath.Join(dir, id+".bak.tmp")
+		dst, err := os.OpenFile(bakTmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+		if err != nil {
+			src.Close()
+			return err
+		}
+		hash, n, cpErr := copyFileHash(dst, src)
+		syncErr := dst.Sync()
+		closeErr := dst.Close()
+		src.Close()
+		bakErr := cpErr
+		if bakErr == nil {
+			bakErr = syncErr
+		}
+		if bakErr == nil {
+			bakErr = closeErr
+		}
+		if bakErr != nil {
+			_ = os.Remove(bakTmp)
+			return bakErr
+		}
+		meta.Size = n
+		meta.SHA256 = hash
+		if sameID := findSameContent(root, conv, hash); sameID != "" {
+			_ = os.Remove(bakTmp)
+			meta.SameAs = sameID
+		} else if err := os.Rename(bakTmp, filepath.Join(dir, id+".bak")); err != nil {
+			_ = os.Remove(bakTmp)
+			return err
+		}
+	}
+	body, err := json.Marshal(meta)
+	if err != nil {
+		return err
+	}
+	if err := core.WriteFileAtomic(filepath.Join(dir, id+".json"), body, 0o644); err != nil {
+		return err
+	}
+	pruneConvSnapshots(root, conv, snapshotRetain)
+	snapshotWrites++
+	if snapshotPruneAt.IsZero() || snapshotWrites%64 == 0 || time.Since(snapshotPruneAt) >= time.Minute {
+		pruneSnapshots(root, snapshotRetain)
+		snapshotPruneAt = time.Now()
+	}
+	return nil
+}
+
+// SnapshotNewFileFor 记录“写前文件不存在”的快照：/undo 时会删除该新建文件。
+func SnapshotNewFileFor(conv, path string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	snapMu.Lock()
+	defer snapMu.Unlock()
+	if strings.TrimSpace(conv) == "" {
+		conv = currentSnapConv
+	}
+	root := SnapshotsDir()
+	now := time.Now()
+	dir := snapWriteDir(root, conv, now)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	id := snapshotID()
+	meta := snapshotMeta{Path: abs, At: now.Format(time.RFC3339), ConvID: conv, Existed: false}
+	body, err := json.Marshal(meta)
+	if err != nil {
+		return err
+	}
+	if err := core.WriteFileAtomic(filepath.Join(dir, id+".json"), body, 0o644); err != nil {
+		return err
+	}
+	pruneConvSnapshots(root, conv, snapshotRetain)
 	snapshotWrites++
 	if snapshotPruneAt.IsZero() || snapshotWrites%64 == 0 || time.Since(snapshotPruneAt) >= time.Minute {
 		pruneSnapshots(root, snapshotRetain)

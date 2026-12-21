@@ -1,0 +1,18 @@
+name: 07_hover_scroll
+tags: [form]
+steps:
+  - goto: "${base_url}/form.html"
+  - action: hover
+    locator: "#hover-target"
+  - expect: visible
+    locator: "#hover-menu"
+  - action: scroll
+    locator: "#far-spacer"
+    direction: down
+    amount: 100
+  - action: click
+    locator: "#far-btn"
+  - expect: text
+    locator: "#event-log"
+    match: contains
+    value: "far-btn"

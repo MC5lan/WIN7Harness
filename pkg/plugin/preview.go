@@ -51,8 +51,16 @@ func WASMCapabilities(m *Manifest) (wasm bool, caps []string, httpHosts []string
 			caps = append(caps, "网络（未配置白名单，暂不开放）")
 		}
 	}
-	if hasPermission(m.Permissions, "env.read") {
-		caps = append(caps, "读取环境变量（当前 WASM 未开放）")
+	if len(m.MCP.Env) > 0 {
+		keys := make([]string, 0, len(m.MCP.Env))
+		for _, kv := range m.MCP.Env {
+			if k, _, ok := strings.Cut(kv, "="); ok && k != "" {
+				keys = append(keys, k)
+			}
+		}
+		caps = append(caps, "读取清单声明的环境变量（"+strings.Join(keys, "、")+"）")
+	} else if hasPermission(m.Permissions, "env.read") {
+		caps = append(caps, "环境变量（未声明 mcp.env，不暴露）")
 	}
 	return true, caps, httpHosts
 }

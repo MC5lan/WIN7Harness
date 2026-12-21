@@ -152,6 +152,8 @@ func (s *knowledgeStore) add(name string, raw []byte) (knowledgeDoc, bool, error
 		text, err = coreutil.ExtractPDFText(raw)
 	case ".docx":
 		text, err = coreutil.ExtractDOCXText(raw)
+	case ".doc":
+		text, err = coreutil.ExtractDOCText(raw)
 	case ".pptx":
 		text, err = coreutil.ExtractPPTXText(raw)
 	case ".vsdx":
@@ -317,7 +319,7 @@ func decodeKnowledgeText(raw []byte) (string, error) {
 		// Win7 上大量旧文本是 GBK；解不出来再拒绝，避免把乱码存进资料库。
 		decoded, _, err := transform.Bytes(simplifiedchinese.GBK.NewDecoder(), raw)
 		if err != nil || !utf8.Valid(decoded) {
-			return "", errors.New("不是 UTF-8/GBK 文本（PDF、Office 等二进制暂不支持）")
+			return "", errors.New("不是 UTF-8/GBK 文本（支持纯文本及 .xlsx/.xls/.docx/.pptx/.vsdx/.pdf 文本提取）")
 		}
 		text = string(decoded)
 	}

@@ -224,8 +224,12 @@ func (b *Backend) contextFileBlock(ref string) string {
 
 func (b *Backend) contextSessionBlock(ref string) string {
 	header := "【上下文·会话 " + ctxOneLine(ref) + "】"
-	for _, rec := range b.store.list() {
-		if rec.ID != ref && !strings.EqualFold(rec.Title, ref) {
+	for _, meta := range b.store.list() {
+		if meta.ID != ref && !strings.EqualFold(meta.Title, ref) {
+			continue
+		}
+		rec, err := b.store.load(meta.ID)
+		if err != nil {
 			continue
 		}
 		var sb strings.Builder

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,6 +27,7 @@ const (
 var routeQueueCap = routeQueueCapacity
 
 var _ core.Router = (*Context)(nil)
+var _ core.Authenticator = (*Context)(nil)
 
 // routeEntry 是注册表中的一条规则：Normalize 后的规则连同编译好的客户端 matcher。
 //
@@ -49,6 +51,11 @@ type routePausedEvent struct {
 	resType string
 	// responseStage 表示 Response 阶段暂停（带 responseStatusCode）；本票默认放行。
 	responseStage bool
+	// auth=true 表示 Fetch.authRequired 认证挑战事件（SPEC-053）。
+	auth       bool
+	authOrigin string
+	authScheme string
+	authRealm  string
 }
 
 // routeRegistry 是 Context 级路由注册表（按注册序存储，首条命中生效）。
@@ -67,6 +74,12 @@ type routeRegistry struct {
 	failOpened int64
 	callFailed int64
 	downgraded int64
+
+	// HTTP Auth 自动应答（SPEC-053）：凭据仅内存持有，不落盘、不写日志。
+	authSet      bool
+	authUser     string
+	authPass     string
+	authAttempts map[string]int
 }
 
 // RouteStats 是路由拦截的运行统计（供冒烟与工具面读取）。
@@ -99,6 +112,19 @@ func (c *Context) routeCount() int {
 	c.routes.mu.Lock()
 	defer c.routes.mu.Unlock()
 	return len(c.routes.entries)
+}
+
+// routeInterceptionActive 报告路由或认证自动应答是否需要接管 Fetch 管线。
+func (c *Context) routeInterceptionActive() bool {
+	c.routes.mu.Lock()
+	defer c.routes.mu.Unlock()
+	return len(c.routes.entries) > 0 || c.routes.authSet
+}
+
+func (c *Context) authActive() bool {
+	c.routes.mu.Lock()
+	defer c.routes.mu.Unlock()
+	return c.routes.authSet
 }
 
 // liveRoutePages 返回本 Context 仍存活页面（跳过已关闭页）。
@@ -143,6 +169,14 @@ func pageSessionConns(p *Page) []Conn {
 // 精确过滤由客户端 matcher 兜底）；handleAuthRequests 归 SPEC-053。
 func (c *Context) fetchEnableParams() map[string]interface{} {
 	c.routes.mu.Lock()
+	if c.routes.authSet {
+		// 认证自动应答需要全局拦截 authRequired（patterns=*，路由匹配仍由客户端 matcher 兜底）。
+		c.routes.mu.Unlock()
+		return map[string]interface{}{
+			"patterns":           []map[string]interface{}{{"urlPattern": "*"}},
+			"handleAuthRequests": true,
+		}
+	}
 	patterns := make([]map[string]interface{}, 0, len(c.routes.entries))
 	for _, e := range c.routes.entries {
 		patterns = append(patterns, map[string]interface{}{"urlPattern": e.rule.Pattern})
@@ -174,8 +208,8 @@ func (c *Context) fetchEnableConns(ctx context.Context, conns []Conn, params map
 			continue
 		}
 		if setter, ok := conn.(RouteClaimSetter); ok {
-			// SPEC-052 单所有者仲裁：路由管线活跃时既有 Fetch guard 对该连接让位。
-			setter.SetRouteClaim(func() bool { return c.routeCount() > 0 })
+			// SPEC-052/053 单所有者仲裁：路由或认证管线活跃时既有 Fetch guard 对该连接让位。
+			setter.SetRouteClaim(func() bool { return c.routeInterceptionActive() })
 		}
 		callCtx, cancel := context.WithTimeout(ctx, routeEnableTimeout)
 		err := conn.Call(callCtx, "Fetch.enable", params, nil)
@@ -188,7 +222,7 @@ func (c *Context) fetchEnableConns(ctx context.Context, conns []Conn, params map
 
 // fetchEnableConn 给单个新 session（新建 page 的 root 或新挂载 OOPIF）补发 Fetch 拦截。
 func (c *Context) fetchEnableConn(ctx context.Context, conn Conn) {
-	if c == nil || conn == nil || c.routeCount() == 0 {
+	if c == nil || conn == nil || !c.routeInterceptionActive() {
 		return
 	}
 	c.fetchEnableConns(ctx, []Conn{conn}, c.fetchEnableParams())
@@ -294,16 +328,25 @@ func (c *Context) ClearRoutes(ctx context.Context) error {
 	c.routes.mu.Lock()
 	had := len(c.routes.entries) > 0
 	c.routes.entries = nil
+	authStillActive := c.routes.authSet
 	c.routes.mu.Unlock()
 	if !had {
 		return nil
 	}
+	if authStillActive {
+		// 路由清空但认证自动应答仍绑定：保持消费循环，重发带 handleAuthRequests 的全量拦截。
+		c.fetchEnableAllSessions(ctx)
+		return nil
+	}
 	// 先排空消费循环（未决事件 fail-open 放行），再恢复 guard 的原始全量拦截。
 	c.stopRouteConsumer()
-	// 不发 Fetch.disable：guard 在页面 start 时已启用全量拦截，路由的
-	// Fetch.enable 覆盖了它的 patterns；disable 会让只读保护静默消失。
-	// 改发 guard 的原始全量形态，让 guard 的 OnEvent 重新接管
-	// （此时 claim 闭包已回 false）。
+	c.restoreGuardFetchAllSessions(ctx)
+	return nil
+}
+
+// restoreGuardFetchAllSessions 恢复 guard 的原始全量 Fetch.enable（不发送 Fetch.disable，
+// 避免只读保护静默消失；此时 claim 闭包已回 false，guard 重新接管 requestPaused）。
+func (c *Context) restoreGuardFetchAllSessions(ctx context.Context) {
 	for _, p := range c.liveRoutePages() {
 		for _, conn := range pageSessionConns(p) {
 			if conn == nil {
@@ -311,7 +354,8 @@ func (c *Context) ClearRoutes(ctx context.Context) error {
 			}
 			callCtx, cancel := context.WithTimeout(ctx, routeEnableTimeout)
 			err := conn.Call(callCtx, "Fetch.enable", map[string]interface{}{
-				"patterns": []map[string]interface{}{{"urlPattern": "*"}},
+				"patterns":           []map[string]interface{}{{"urlPattern": "*"}},
+				"handleAuthRequests": false,
 			}, nil)
 			cancel()
 			if err != nil {
@@ -319,6 +363,86 @@ func (c *Context) ClearRoutes(ctx context.Context) error {
 			}
 		}
 	}
+}
+
+// SetHTTPAuth 绑定 HTTP Auth 凭据并开启认证挑战自动应答（core.Authenticator，SPEC-053）。
+//
+// 凭据仅内存持有，只绑定当前 Context；只读模式返回 read_only 且无副作用。
+func (c *Context) SetHTTPAuth(ctx context.Context, cred core.AuthCredential) error {
+	if c == nil {
+		return core.NewAuthFailed("set_http_auth", "上下文未初始化", nil)
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	c.touch()
+	c.mu.Lock()
+	if c.closed {
+		err := c.closedErrorLocked("set_http_auth")
+		c.mu.Unlock()
+		return err
+	}
+	c.mu.Unlock()
+	if err := c.engine.requireCapability("set_http_auth", "HTTP Auth 自动应答", core.CapabilityAuth); err != nil {
+		return err
+	}
+	if c.engine.localFilesReadOnly() {
+		logf("browser.audit auth op=set_http_auth result=denied reason=read_only")
+		return core.NewReadOnly("set_http_auth", "HTTP Auth 自动应答")
+	}
+	if strings.TrimSpace(cred.Username) == "" {
+		return core.NewAuthFailed("set_http_auth", "用户名不能为空", nil)
+	}
+	c.routes.mu.Lock()
+	c.routes.authSet = true
+	c.routes.authUser = cred.Username
+	c.routes.authPass = cred.Password
+	c.routes.authAttempts = map[string]int{}
+	c.startRouteConsumerLocked()
+	c.routes.mu.Unlock()
+	logf("browser.audit auth op=set_http_auth result=allowed")
+	c.fetchEnableAllSessions(ctx)
+	return nil
+}
+
+// ClearHTTPAuth 注销已绑定的 HTTP Auth 凭据并恢复默认认证行为（core.Authenticator，SPEC-053）。
+// 恢复默认状态属于清理路径，只读模式下也允许。
+func (c *Context) ClearHTTPAuth(ctx context.Context) error {
+	if c == nil {
+		return core.NewAuthFailed("clear_http_auth", "上下文未初始化", nil)
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	c.touch()
+	c.mu.Lock()
+	if c.closed {
+		err := c.closedErrorLocked("clear_http_auth")
+		c.mu.Unlock()
+		return err
+	}
+	c.mu.Unlock()
+	if err := c.engine.requireCapability("clear_http_auth", "HTTP Auth 自动应答", core.CapabilityAuth); err != nil {
+		return err
+	}
+	c.routes.mu.Lock()
+	was := c.routes.authSet
+	c.routes.authSet = false
+	c.routes.authUser = ""
+	c.routes.authPass = ""
+	c.routes.authAttempts = nil
+	routesLeft := len(c.routes.entries) > 0
+	c.routes.mu.Unlock()
+	if !was {
+		return nil
+	}
+	logf("browser.audit auth op=clear_http_auth result=allowed")
+	if routesLeft {
+		c.fetchEnableAllSessions(ctx)
+		return nil
+	}
+	c.stopRouteConsumer()
+	c.restoreGuardFetchAllSessions(ctx)
 	return nil
 }
 
@@ -352,6 +476,9 @@ func (p *Page) ownerContext() *Context {
 	defer p.mu.Unlock()
 	return p.ownerCtx
 }
+
+// OwnerContext 是 ownerContext 的导出入口（供装配层访问 Context 级 M4 能力）。
+func (p *Page) OwnerContext() *Context { return p.ownerContext() }
 
 // ---- requestPaused 事件分发（SPEC-052 阶段 3）----
 
@@ -393,6 +520,71 @@ func (p *Page) routeObservePaused(s *frameSession, raw json.RawMessage) {
 		return
 	}
 	c.routeEnqueue(paused)
+}
+
+// routeObserveAuth 解析 Fetch.authRequired 认证挑战事件并投递进所属 Context 的队列（SPEC-053）。
+func (p *Page) routeObserveAuth(s *frameSession, raw json.RawMessage) {
+	if p == nil {
+		return
+	}
+	var ev struct {
+		RequestID string `json:"requestId"`
+		Request   struct {
+			URL    string `json:"url"`
+			Method string `json:"method"`
+		} `json:"request"`
+		ResourceType  string `json:"resourceType"`
+		AuthChallenge struct {
+			Origin string `json:"origin"`
+			Scheme string `json:"scheme"`
+			Realm  string `json:"realm"`
+			Source string `json:"source"`
+		} `json:"authChallenge"`
+	}
+	if json.Unmarshal(raw, &ev) != nil || ev.RequestID == "" {
+		return
+	}
+	conn := p.conn
+	if s != nil && s.conn != nil {
+		conn = s.conn
+	}
+	if conn == nil {
+		return
+	}
+	paused := routePausedEvent{
+		conn: conn, id: ev.RequestID,
+		url: ev.Request.URL, method: ev.Request.Method, resType: ev.ResourceType,
+		auth: true, authOrigin: ev.AuthChallenge.Origin,
+		authScheme: ev.AuthChallenge.Scheme, authRealm: ev.AuthChallenge.Realm,
+	}
+	c := p.ownerContext()
+	if c == nil {
+		// 无归属 Context（防御）：空应答放行，不挂死。
+		routeAuthContinueConn(conn, paused.id, "Default", "", "")
+		return
+	}
+	c.routeEnqueue(paused)
+}
+
+// routeAuthContinueConn 在无 Context 归属时以默认应答放行认证挑战。
+func routeAuthContinueConn(conn Conn, requestID, response, user, pass string) {
+	if conn == nil || requestID == "" {
+		return
+	}
+	challenge := map[string]interface{}{"response": response}
+	if response == "ProvideCredentials" {
+		challenge["username"] = user
+		challenge["password"] = pass
+	}
+	callCtx, cancel := context.WithTimeout(context.Background(), routeEnableTimeout)
+	err := conn.Call(callCtx, "Fetch.continueWithAuth", map[string]interface{}{
+		"requestId":             requestID,
+		"authChallengeResponse": challenge,
+	}, nil)
+	cancel()
+	if err != nil {
+		logf("browser: %s", redact.Text(core.NewAuthFailed("continue_with_auth", "应答认证挑战失败", err).Error()))
+	}
 }
 
 // routePassConn 在无 Context 归属时对单个连接放行请求。
@@ -446,7 +638,11 @@ func (c *Context) routeEnqueue(ev routePausedEvent) {
 	queue, stop := c.routes.queue, c.routes.stopCh
 	c.routes.mu.Unlock()
 	if queue == nil || stop == nil {
-		c.routePass(ev)
+		if ev.auth {
+			c.routeAuthContinue(ev, "Default", "", "")
+		} else {
+			c.routePass(ev)
+		}
 		return
 	}
 	for {
@@ -458,11 +654,19 @@ func (c *Context) routeEnqueue(ev routePausedEvent) {
 		// 队列满：同步放行最旧事件，再重试投递。
 		select {
 		case <-stop:
-			c.routePass(ev)
+			if ev.auth {
+				c.routeAuthContinue(ev, "Default", "", "")
+			} else {
+				c.routePass(ev)
+			}
 			return
 		case oldest := <-queue:
 			atomic.AddInt64(&c.routes.failOpened, 1)
-			c.routePass(oldest)
+			if oldest.auth {
+				c.routeAuthContinue(oldest, "Default", "", "")
+			} else {
+				c.routePass(oldest)
+			}
 		default:
 			// 消费者刚好清空队列：回到投递重试。
 		}
@@ -481,7 +685,11 @@ func (c *Context) routeConsumeLoop(queue <-chan routePausedEvent, stop chan stru
 			for {
 				select {
 				case ev := <-queue:
-					c.routePass(ev)
+					if ev.auth {
+						c.routeAuthContinue(ev, "Default", "", "")
+					} else {
+						c.routePass(ev)
+					}
 					continue
 				default:
 				}
@@ -489,6 +697,65 @@ func (c *Context) routeConsumeLoop(queue <-chan routePausedEvent, stop chan stru
 			}
 		}
 	}
+}
+
+// routeAuthContinue 以某形态应答 Fetch.authRequired（凭据只作为 CDP 参数发送，不写日志）。
+func (c *Context) routeAuthContinue(ev routePausedEvent, response, user, pass string) {
+	if ev.conn == nil || ev.id == "" {
+		return
+	}
+	challenge := map[string]interface{}{"response": response}
+	if response == "ProvideCredentials" {
+		challenge["username"] = user
+		challenge["password"] = pass
+	}
+	callCtx, cancel := context.WithTimeout(context.Background(), routeEnableTimeout)
+	err := ev.conn.Call(callCtx, "Fetch.continueWithAuth", map[string]interface{}{
+		"requestId":             ev.id,
+		"authChallengeResponse": challenge,
+	}, nil)
+	cancel()
+	if err != nil {
+		atomic.AddInt64(&c.routes.callFailed, 1)
+		logf("browser: %s", redact.Text(core.NewAuthFailed("continue_with_auth", "应答认证挑战失败", err).Error()))
+	}
+}
+
+// routeHandleAuth 处理认证挑战：已绑定凭据且同一 realm 未达上限时 ProvideCredentials，
+// 否则（未绑定 / 超限）以 Default 空应答放行 401，避免死循环。
+func (c *Context) routeHandleAuth(ev routePausedEvent) {
+	if ev.conn == nil || ev.id == "" {
+		return
+	}
+	key := strings.ToLower(ev.authOrigin) + "\x00" + strings.ToLower(ev.authScheme) + "\x00" + ev.authRealm
+	c.routes.mu.Lock()
+	enabled := c.routes.authSet
+	user, pass := c.routes.authUser, c.routes.authPass
+	provide, overLimit := false, false
+	if enabled {
+		if c.routes.authAttempts == nil {
+			c.routes.authAttempts = map[string]int{}
+		}
+		if attempts := c.routes.authAttempts[key]; attempts < core.AuthMaxAttempts {
+			c.routes.authAttempts[key] = attempts + 1
+			provide = true
+		} else {
+			overLimit = true
+		}
+	}
+	c.routes.mu.Unlock()
+	if provide {
+		logf("browser.audit auth op=continue_with_auth result=provide_credentials realm=%s", redact.Text(ev.authRealm))
+		c.routeAuthContinue(ev, "ProvideCredentials", user, pass)
+		return
+	}
+	if overLimit {
+		logf("browser.audit auth op=continue_with_auth result=default reason=retry_limit attempts=%d realm=%s origin=%s",
+			core.AuthMaxAttempts, redact.Text(ev.authRealm), redact.Text(ev.authOrigin))
+	} else {
+		logf("browser.audit auth op=continue_with_auth result=default reason=no_credentials realm=%s", redact.Text(ev.authRealm))
+	}
+	c.routeAuthContinue(ev, "Default", "", "")
 }
 
 // routePass 空参放行单个暂停请求（未命中/allow/防御路径共用）。
@@ -527,6 +794,10 @@ func (c *Context) routeHandlePaused(ev routePausedEvent) {
 	if ev.conn == nil || ev.id == "" {
 		return
 	}
+	if ev.auth {
+		c.routeHandleAuth(ev)
+		return
+	}
 	// Response 阶段暂停本票默认放行（只处理请求阶段）。
 	if ev.responseStage {
 		c.routePass(ev)
@@ -537,8 +808,8 @@ func (c *Context) routeHandlePaused(ev routePausedEvent) {
 	stop := c.routes.stopCh
 	c.routes.mu.Unlock()
 	if len(snapshot) == 0 {
-		// 防御：注册表已空（如 Clear 后残留事件）→ 放行。
-		c.routePass(ev)
+		// 防御：注册表已空（如认证接管期间无规则）→ 同样经过 guard 语义放行/拦截。
+		c.routeGuardDispatch(ev)
 		return
 	}
 	matched := -1
@@ -581,7 +852,9 @@ func (c *Context) routeHandlePaused(ev routePausedEvent) {
 		c.routeFulfill(ev, rule.Fulfill, stop)
 	case core.RouteActionContinue:
 		if !rewriteActive(rule.Rewrite) {
-			c.routePass(ev)
+			// 纯放行与 allow 等价：必须继续执行 guard 语义（只读方法/主文档白名单），
+			// 否则只读模式下的 PUT/DELETE/PATCH 会借 continue 规则绕过拦截。
+			c.routeGuardDispatch(ev)
 			return
 		}
 		if snapshot[matched].downgraded {
@@ -673,7 +946,7 @@ func (c *Context) routeContinueRewrite(ev routePausedEvent, r *core.RewriteOptio
 	}
 	params := map[string]interface{}{"requestId": ev.id}
 	if r.URL != "" {
-		params["url"] = r.URL
+		params["url"] = resolveRewriteURL(ev.url, r.URL)
 	}
 	if r.Method != "" {
 		params["method"] = r.Method
@@ -696,6 +969,23 @@ func (c *Context) routeContinueRewrite(ev routePausedEvent, r *core.RewriteOptio
 		atomic.AddInt64(&c.routes.callFailed, 1)
 		logf("browser: %s", redact.Text(core.NewRouteFailed("route", "改写请求失败", err).Error()))
 	}
+}
+
+// resolveRewriteURL 把相对改写目标按原请求 URL 解析成绝对 URL（Fetch.continueRequest 要求绝对 URL）。
+func resolveRewriteURL(reqURL, rewrite string) string {
+	u, err := url.Parse(rewrite)
+	if err == nil && u.IsAbs() {
+		return rewrite
+	}
+	base, err := url.Parse(reqURL)
+	if err != nil || !base.IsAbs() {
+		return rewrite
+	}
+	ref, err := url.Parse(rewrite)
+	if err != nil {
+		return rewrite
+	}
+	return base.ResolveReference(ref).String()
 }
 
 // inferRouteContentType 按 body 推断媒体类型：

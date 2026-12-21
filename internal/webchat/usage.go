@@ -353,7 +353,7 @@ func (b *Backend) usageOverview(rangeKey, coverage string) map[string]interface{
 
 	var records []sessionRecord
 	if b.store != nil {
-		records = b.store.list()
+		records = b.store.listFull()
 	}
 
 	activeID := ""

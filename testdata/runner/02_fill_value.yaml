@@ -1,0 +1,26 @@
+name: 02_fill_value
+tags: [form]
+steps:
+  - goto: "${base_url}/form.html"
+  - action: fill
+    locator: "#name"
+    value: "Alice"
+  - expect: value
+    locator: "#name"
+    value: "Alice"
+  - action: fill
+    locator: "#email"
+    value: "alice@example.test"
+  - expect: value
+    locator: "#email"
+    value: "alice@example.test"
+  - action: fill
+    locator: "#controlled"
+    value: "upper"
+  - expect: value
+    locator: "#controlled"
+    value: "UPPER"
+  - expect: attribute
+    locator: "#name"
+    attribute: placeholder
+    value: "请输入姓名"

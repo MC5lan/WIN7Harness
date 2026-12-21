@@ -67,12 +67,8 @@ func MCPSpecWithWorkspace(rec core.PluginConfig, workspace string) (core.MCPServ
 		return core.MCPServer{}, err
 	}
 	if strings.HasSuffix(strings.ToLower(spec.Command), ".wasm") {
-		if len(spec.Args) > 0 {
-			return core.MCPServer{}, fmt.Errorf("插件 %s：WASM 插件暂不支持 mcp.args", m.ID)
-		}
-		if len(spec.Env) > 0 {
-			return core.MCPServer{}, fmt.Errorf("插件 %s：WASM 插件不暴露 mcp.env（能力需由宿主显式注入）", m.ID)
-		}
+		guestArgs := append([]string(nil), spec.Args...)
+		guestEnv := append([]string(nil), spec.Env...)
 		exe, err := os.Executable()
 		if err != nil {
 			return core.MCPServer{}, fmt.Errorf("插件 %s：定位宿主程序失败：%w", m.ID, err)
@@ -82,7 +78,18 @@ func MCPSpecWithWorkspace(rec core.PluginConfig, workspace string) (core.MCPServ
 			wasmPath = filepath.Join(base, filepath.FromSlash(wasmPath))
 		}
 		spec.Command = exe
-		args := []string{"--wasm-host", wasmPath}
+		// mcp.env 交给 wasm-host 子进程环境（命令只带键名，值不进命令行）；
+		// 宿主只把 --guest-env 列出的键转发给 guest。
+		spec.Env = guestEnv
+		args := []string{"--wasm-host", "--undo-dir=" + wasmUndoDirForPlugin(m.ID)}
+		for _, a := range guestArgs {
+			args = append(args, "--guest-arg="+a)
+		}
+		for _, kv := range guestEnv {
+			if k, _, ok := strings.Cut(kv, "="); ok && k != "" {
+				args = append(args, "--guest-env="+k)
+			}
+		}
 		read := hasPermission(m.Permissions, "fs.read") && capabilityGranted(rec, "fs.read")
 		write := hasPermission(m.Permissions, "fs.write") && capabilityGranted(rec, "fs.write")
 		httpOK := hasPermission(m.Permissions, "net.http") && capabilityGranted(rec, "net.http")
@@ -102,14 +109,35 @@ func MCPSpecWithWorkspace(rec core.PluginConfig, workspace string) (core.MCPServ
 			args = append(args, "--allow-http", "--http-hosts", strings.Join(m.MCP.HTTPHosts, ","))
 		}
 		if confPath != "" {
-			// WASM 不暴露环境变量，设置文件通过参数交给宿主读取。
+			// WASM 设置文件通过参数交给宿主读取，不暴露宿主进程环境。
 			args = append(args, "--config", confPath)
 		}
+		// module 路径必须放在所有 flag 之后（flag 包在首个非 flag 参数处停止解析）。
+		args = append(args, wasmPath)
 		spec.Args = args
 	} else if confPath != "" {
 		spec.Env = append(spec.Env, "WIN7H_PLUGIN_CONFIG="+confPath)
 	}
 	return spec, nil
+}
+
+// wasmUndoDirForPlugin 是某个插件 wasm-host 进程的写前备份/undo 目录（固定路径，
+// 父进程按同一路径读取 manifest 导入会话快照；宿主每次启动会清空旧内容）。
+func wasmUndoDirForPlugin(id string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(id) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	name := b.String()
+	if name == "" {
+		name = "_"
+	}
+	return filepath.Join(core.LocalDataDir(), "wasm-write-backups", "undo-"+name)
 }
 
 func hasPermission(list []string, code string) bool {

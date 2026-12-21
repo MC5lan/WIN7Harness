@@ -27,6 +27,8 @@ type Chromium struct {
 	webResourceRequested  *iCoreWebView2WebResourceRequestedEventHandler
 	acceleratorKeyPressed *ICoreWebView2AcceleratorKeyPressedEventHandler
 	navigationCompleted   *ICoreWebView2NavigationCompletedEventHandler
+	navigationStarting    *ICoreWebView2NavigationStartingEventHandler
+	newWindowRequested    *ICoreWebView2NewWindowRequestedEventHandler
 
 	environment *ICoreWebView2Environment
 
@@ -44,6 +46,11 @@ type Chromium struct {
 	WebResourceRequestedCallback func(request *ICoreWebView2WebResourceRequest, args *ICoreWebView2WebResourceRequestedEventArgs)
 	NavigationCompletedCallback  func(sender *ICoreWebView2, args *ICoreWebView2NavigationCompletedEventArgs)
 	AcceleratorKeyCallback       func(uint) bool
+	// NavigationStartingCallback 在 NavigationStarting 时调用；返回 false 取消顶层导航（硬拦截）。
+	NavigationStartingCallback func(uri string) bool
+	// NewWindowRequestedCallback 在 NewWindowRequested 时调用，收到目标 URI；
+	// 绑定层始终把 Handled 置 true，阻止 WebView2 弹出新窗口。
+	NewWindowRequestedCallback func(uri string)
 }
 
 func NewChromium() *Chromium {
@@ -66,6 +73,8 @@ func NewChromium() *Chromium {
 	e.webResourceRequested = newICoreWebView2WebResourceRequestedEventHandler(e)
 	e.acceleratorKeyPressed = newICoreWebView2AcceleratorKeyPressedEventHandler(e)
 	e.navigationCompleted = newICoreWebView2NavigationCompletedEventHandler(e)
+	e.navigationStarting = newICoreWebView2NavigationStartingEventHandler(e)
+	e.newWindowRequested = newICoreWebView2NewWindowRequestedEventHandler(e)
 	e.permissions = make(map[CoreWebView2PermissionKind]CoreWebView2PermissionState)
 
 	return e
@@ -224,6 +233,16 @@ func (e *Chromium) CreateCoreWebView2ControllerCompleted(res uintptr, controller
 		uintptr(unsafe.Pointer(e.navigationCompleted)),
 		uintptr(unsafe.Pointer(&token)),
 	)
+	_, _, _ = e.webview.vtbl.AddNavigationStarting.Call(
+		uintptr(unsafe.Pointer(e.webview)),
+		uintptr(unsafe.Pointer(e.navigationStarting)),
+		uintptr(unsafe.Pointer(&token)),
+	)
+	_, _, _ = e.webview.vtbl.AddNewWindowRequested.Call(
+		uintptr(unsafe.Pointer(e.webview)),
+		uintptr(unsafe.Pointer(e.newWindowRequested)),
+		uintptr(unsafe.Pointer(&token)),
+	)
 
 	_ = e.controller.AddAcceleratorKeyPressed(e.acceleratorKeyPressed, &token)
 
@@ -346,6 +365,32 @@ func (e *Chromium) NavigationCompleted(sender *ICoreWebView2, args *ICoreWebView
 	if e.NavigationCompletedCallback != nil {
 		e.NavigationCompletedCallback(sender, args)
 	}
+	return 0
+}
+
+// NavigationStarting 通过 COM 级事件实现顶层导航硬拦截：回调返回 false 即 PutCancel(true)。
+func (e *Chromium) NavigationStarting(sender *ICoreWebView2, args *ICoreWebView2NavigationStartingEventArgs) uintptr {
+	if e.NavigationStartingCallback == nil {
+		return 0
+	}
+	uri, err := args.GetUri()
+	if err != nil {
+		return 0
+	}
+	if !e.NavigationStartingCallback(uri) {
+		_ = args.PutCancel(true)
+	}
+	return 0
+}
+
+// NewWindowRequested 总是 Handled=true 阻止 WebView2 创建新窗口；仅把 URI 交给回调供转系统浏览器等处理。
+func (e *Chromium) NewWindowRequested(sender *ICoreWebView2, args *ICoreWebView2NewWindowRequestedEventArgs) uintptr {
+	if e.NewWindowRequestedCallback != nil {
+		if uri, err := args.GetUri(); err == nil {
+			e.NewWindowRequestedCallback(uri)
+		}
+	}
+	_ = args.PutHandled(true)
 	return 0
 }
 

@@ -402,6 +402,13 @@ func (w *webview) SetHtml(html string) {
 	w.browser.NavigateToString(html)
 }
 
+func (w *webview) SetNavigationGuard(allowNavigation func(uri string) bool, onNewWindow func(uri string)) {
+	if c, ok := w.browser.(*edge.Chromium); ok {
+		c.NavigationStartingCallback = allowNavigation
+		c.NewWindowRequestedCallback = onNewWindow
+	}
+}
+
 func (w *webview) SetTitle(title string) {
 	_title, err := windows.UTF16FromString(title)
 	if err != nil {

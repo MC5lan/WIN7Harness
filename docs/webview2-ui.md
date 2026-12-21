@@ -53,6 +53,7 @@ powershell -ExecutionPolicy Bypass -File scripts\webui_probe.ps1 `
 - 代码块使用独立 header 行结构：`.md-code`(div) → `.md-code-head`（左语言标签、右复制按钮）→ `pre > code` → 可选折叠按钮；语言/复制不再绝对定位盖住首行代码，且 `>24` 行的 `.md-code.is-collapsed pre { max-height: 360px }` 折叠规则随结构修正后真正生效（点「展开全部/收起代码」切换）。胶囊下拉箭头（分组、运行时）默认朝下、展开朝上，契合向上弹出的浮层方向。消息操作条（复制/重新生成/编辑重发）平时隐去、悬停或聚焦时显现，最后一条助手回复保持常显；工具调用卡片默认折叠（运行中的卡片也不再自动展开，点 summary 查看参数与结果，展开状态按会话记忆），工具卡片头部摘要提炼 `cmd` / `path` / `pattern` 等关键参数，完整原始 JSON 收进展开区。
 - 思考事件在助手消息内以默认折叠的流式“思考过程”显示，避免长推理占据整页；工具卡带终端图标和状态；显式思考强度只返回 reasoning 而没有正文/工具时，会自动去掉该参数重试一次。正文/思考流使用增量文本节点，滚动仅在用户接近底部时自动跟随。
 - 停止按钮与发送键共用输入框右下位置（生成中切换为停止）；停止后立即解除忙碌态。输入框下方不再显示重复状态行，避免输入区上下跳。滚动条跟随浅色/深色主题，不显示黑色系统滚动条。
+- 生成中插话：输入框不再禁用，发送键与停止键并存；右下角出现「插话 / 排队」切换钮 `#steerMode`（`steerModeLabel` 显示当前模式，`localStorage` 键 `win7h.steer.mode`）。生成中 `Enter` 按当前模式发送，`Alt+Enter` 临时以相反模式发送。所有流式/工具事件都带 `turn_id`，前端只接受当前 turn 的帧；插话被接受后由 `turn_interrupted` 事件携带服务端权威草稿（`partial_text`）对当前气泡做**一次**收尾渲染并加 `.interrupted-label`「已截断的草稿」徽标，随后插入 `.steer-divider` 分界线与带 `.steer` 类的用户插话气泡，再由 `turn_start(steer:true)` 开启新气泡——**不调用 `renderHistory()` 整树重绘**、不新增定时器或动画，样式仅静态边框/色块，`vm-mode` 下无额外开销。工具执行阶段的插话走 Soft Steer：接口返回 `soft_accepted` 并在状态栏提示「已收到插话，当前工具完成后立即转向」；工具收尾后由 `turn_soft_steered`（`new_turn_id` / `steer_message` / `reason:"soft_steered"`）插入分界线与插话气泡并切入新一轮，`turn_interrupted`、`turn_soft_steered`、`stopGen()` 与 `status:"已停止"` 都会把仍在运行态的工具卡静态收尾为「已打断」/「已停止」。历史回放按 `historyView` 的 `interrupted` / `steer` 字段渲染同样的徽标与插话气泡样式，并在插话气泡前补画静态 `.steer-divider`（前一条为 assistant 回复或上一次插话时），保持刷新回放与实时流一致。排队消息由后端在 `turn_end` 后自动发送：`steer_sent` 由后端在确认引擎空闲、真正启动新一轮之前下发（严格早于 `turn_start`/流式帧），`sent_as_new` 响应不再由前端重复 `addMsg`。输入框上方新增默认 `hidden` 的静态队列条 `#steerQueueBar`：仅当 `items.length > 0` 时显示，最多展示前 3 条摘要与「立即插话」（`steerQueuePromote`）/「删除」（`steerQueueRemove`）按钮，超出显示「还有 N 条…」，最右「清空」（`steerQueueClear`）；用户点「停止」后残留队列保持暂停态并显示「继续发送」（`steerQueueDrain`），状态栏提示「已停止（队列中仍有 N 条待发消息，点击可发送或清空）」，同时 `b.stop()` 后 `onSessionRunDone` 不再自动消费队列。队列变化仅通过轻量 `steerQueueChanged` 事件（`{session_id, items, paused}`）与 `applyState` 局部更新 `#steerQueueBar`，不触发 `sessionsChanged` 全量重绘，零动画、零 `backdrop-filter`、零定时轮询。后端 `emitFor` 在 `turn_interrupted` / `turn_soft_steered` 时丢弃合并缓冲里旧 turn 的残帧（权威草稿已随事件下发），并对插话后的会话保存做异步单飞限流，避免机械硬盘上在 UI/引擎线程同步写整份 JSON。
 - 应用图标使用 `build/win7harness.ico` 的同一套图形：窗口图标、侧栏品牌、空态标识和助手头像一致；用户头像使用内联矢量人像 SVG。
 - 配色采用 **Studio Light / Studio Dark 双主力主题**（`tokens` 层统一语义令牌：表面四级、描边两级、文字三级、暖橙强调、状态语义词、三档阴影与 scrim；`--act-heat` 为橙阶）。顶栏不再放主题按钮：主题可在设置页「外观与交互」的可视化主题卡 / 同步的 `<select id="s_theme">` 选择，或命令面板「切换主题」一键在浅色与深色间切换并即时保存；`hc` 高对比令牌块保留用于老配置兼容。`body.vm-mode` 下动画/阴影/毛玻璃全部归零，空态 Logo 使用轻 `box-shadow` 而非 `drop-shadow` 滤镜。
 - 初始窗口会夹取到主显示器工作区（宽高各留 20px 边距），不再在 1024×768 或高 DPI 下把左侧栏挤出屏幕；窄窗口下运行时胶囊与幽灵 chip 自适应收窄，上下文占用胶囊在 ≤760px 时隐藏，保证“每次确认”和发送键不被截断。
@@ -164,7 +165,14 @@ x86 包对应 `x86/`。宿主通过 `BrowserExecutableFolder` 显式指向该目
 Evergreen 搜索；这样不会误用用户机器上的新版 WebView2。
 运行时由 `scripts/fetch_webview2.ps1` 下载，`scripts/stage_webview2.ps1`
 把对应架构复制到 `dist/WebView2/`。Release workflow 会先 fetch 再用
-`build-release.ps1 -WebView2` 构建，安装器和 ZIP 都会带运行时。只构建 exe 只能用于 CLI/自检，不能作为可发布的 GUI。
+`build-release.ps1 -WebView2 -WebView2Slim` 构建，安装器和 ZIP 都会带运行时。只构建 exe 只能用于 CLI/自检，不能作为可发布的 GUI。
+
+`-Slim` 默认使用 `conservative` 档：只保留 `en-US`/`zh-CN` 语言包，移除
+`WidevineCdm`、`mspdf.dll`、`PdfPreview`。`-SlimProfile full` 会继续移除
+Edge 遥测/AI/服务 DLL、NaCl、100%/200% 资源包等（Win11 探针已验证可启动渲染），
+但必须先通过 Win7 SP1 真机回归（字体、原生下拉、右键菜单、输入法、剪贴板、滚动、弹窗）
+才允许在发布 workflow 中切换。`EBWebView`、`libsmartscreenn.dll`、`ffmpeg.dll`、
+`msedge_elf.dll`、`v8_context_snapshot.bin` 删除后无法启动，脚本会校验保留。
 
 `third_party/go-webview2` 是上游 MIT 项目的小型 fork，增加了
 `BrowserExecutableFolder` 选项。上游通过环境变量覆盖固定运行时在当前加载器上

@@ -1,8 +1,8 @@
 # 插件市场 Spec 索引 / Spec Index
 
-> 浏览器核心（Playwright-core 路线）票据是另一条线，见 [browser-core-index.md](browser-core-index.md)（SPEC-015…048；M2 的 SPEC-033…038 已完成，SPEC-039 blocked（M3 下载数据源依赖已解除，待原票恢复迁移），SPEC-040/041 done（M2 收尾完成）；M3 已完成 SPEC-042…048（done；SPEC-047 CI 阻断由 CI-20261217-01 解除；SPEC-048 M3 收尾完成）；SPEC-028 done（2026-12-15 重测通过）；M4 前置票 SPEC-049 done（矩阵实测+决策表+错误码），SPEC-050 done（网络脱敏引擎共享包，2026-12-18），SPEC-051 done（网络采集与 HAR 1.2，2026-12-19），SPEC-052..057 待开工；插件市场线最新票据为 SPEC-029）。
+> 浏览器核心（Playwright-core 路线）票据是另一条线，见 [browser-core-index.md](browser-core-index.md)（SPEC-015…048；M2 的 SPEC-033…038 已完成，SPEC-039 blocked（M3 下载数据源依赖已解除，待原票恢复迁移），SPEC-040/041 done（M2 收尾完成）；M3 已完成 SPEC-042…048（done；SPEC-047 CI 阻断由 CI-20261217-01 解除；SPEC-048 M3 收尾完成）；SPEC-028 done（2026-12-15 重测通过）；M4 前置票 SPEC-049 done（矩阵实测+决策表+错误码），SPEC-050 done（网络脱敏引擎共享包，2026-12-18），SPEC-051 done（网络采集与 HAR 1.2，2026-12-19），SPEC-052 done（Fetch 路由/Mock/请求改写与只读守卫集成，2026-12-20），SPEC-053..057 待开工；插件市场线最新票据为 SPEC-029）。
 
-状态：**M1 已落地；索引/缓存（SPEC-007）、市场浏览/安装（SPEC-008）、依赖检查（SPEC-009）、运行时检测（SPEC-010）、升级/回滚（SPEC-011）、错误模型（SPEC-012）、工具链/示例（SPEC-013）已完成；Win7 双架构实机验证（SPEC-014）已通过；官方静态签名索引 bootstrap 已落地到 `registry/`（运营后台/自助上传仍待建）**
+状态：**M1 已落地；索引/缓存（SPEC-007）、市场浏览/安装（SPEC-008）、依赖检查（SPEC-009）、运行时检测（SPEC-010）、升级/回滚（SPEC-011）、错误模型（SPEC-012）、工具链/示例（SPEC-013）已完成；Win7 双架构实机验证（SPEC-014）已通过；官方静态签名索引已落地到 `registry/`，registry 托管服务/审核后台（SPEC-030）已交付（`cmd/registryserve` + `internal/registryservice`），官方市场已发布 7 个插件（`example-echo` 已 yank，仅作链路冒烟）；SPEC-031 WASM 插件运行时已收口 done（wazero v1.7.3 + 函数调用预算，2026-12-18）**
 需求来源：[../requirements.md](../requirements.md)
 架构：[../ARCHITECTURE.md](../ARCHITECTURE.md) · 规范：[../plugin-spec.md](../plugin-spec.md) · 决策：[../decisions.md](../decisions.md)
 实现状态：[../plugin-spec.md#14-实现状态](../plugin-spec.md#14-实现状态)
@@ -27,7 +27,7 @@
 | SPEC-014 | 完成插件功能 Win7 双架构验证 | done | P3 | 全部 | NFR-1/2；M5 | [SPEC-014](SPEC-014-win7-validation.md) |
 | SPEC-029 | 官方签名索引与默认市场源 | done | P1 | 007, 008, 013 | FR-4；ADR-009 | [SPEC-029](SPEC-029-official-index.md) |
 | SPEC-030 | 官方 registry 托管服务与审核后台 | done | P1 | 029 | FR-4/5/6；ADR-009 | [SPEC-030](SPEC-030-registry-service.md) |
-| SPEC-031 | WASM 插件运行时与能力沙箱 | draft | P2 | 003 | ADR-001/006 | [SPEC-031](SPEC-031-wasm-plugin-runtime.md) |
+| SPEC-031 | WASM 插件运行时与能力沙箱 | done | P2 | 003 | ADR-001/006 | [SPEC-031](SPEC-031-wasm-plugin-runtime.md) |
 
 ## 2. 需求覆盖表
 
@@ -72,12 +72,13 @@
 
 | 项 | 原因 | 来源 |
 | :--- | :--- | :--- |
-| 官方 registry 运营后台与自助上传 | 静态签名索引已随仓库交付；审核后台/自助上传后续另建 | ADR-009 |
 | UI 面板/主题/技能/命令/Hook 混合包 | 范围外，仅工具插件 | requirements §3.2 |
 | 自动下载/安装运行时 | 明确不做，只检测 | ADR-007 |
 | 后台静默更新 | 与离线/无遥测原则冲突 | ADR-008 |
 | 原生 32 位 Win7 VM | 已明确跳过；386 在 Win7 x64 WOW64 验证 | SPEC-014 |
 | 插件市场评分/下载量/付费 | 不在首版范围 | requirements §3.2 |
+
+> 注：官方 registry 运营后台与自助上传原列为本表延期项，后续已由 SPEC-030 交付（`cmd/registryserve` + `internal/registryservice`，见 ADR-015）。
 
 ## 4. 依赖顺序（建议实施顺序）
 
@@ -160,3 +161,4 @@
 | 2026-12-12 | Registry 服务补 SLA 与替换：`-review-sla`、`/api/v1/queue`、`/api/v1/metrics`；维护者用 `replace=1` + 原因 + 旧 SHA256 显式替换同版本，旧包归档、pending 记录新旧哈希，替换走多审核者批准 |
 | 2026-12-12 | 官方索引增加 Gitee 镜像自动回退：默认源网络失败时尝试镜像，签名仍用官方公钥；私有源不自动外发。VM 本身仍受 DNS 限制 |
 | 2026-12-15 | SPEC-031 补 WASM 能力授予 UI 与能力调用预算：`PluginConfig.disabled_caps`、扩展页逐项授予/撤销、`--max-host-calls`（默认 10000，超出返回 -6）；wazero v1.6 仍无指令级燃料 API，纯计算靠墙钟超时。`pluginctl` 本地 CLI 与 registry 审核后台按现状确认已落地，清理过期文档 |
+| 2026-12-18 | SPEC-031 收口 done：wazero 升级到 v1.7.3（Go 1.20、零传递依赖）并实现函数调用预算（`--max-wasm-calls` 默认 2,000,000，0 关闭监听；超限终止并报“函数调用预算超限”）；WASM 插件支持 `mcp.args`/`mcp.env` 透传；写前备份（含新建文件 manifest）由 MCP 调用层导入会话 `/undo` 快照；修复 wasm-host module 参数须位于 flags 之后的问题。dev gate 测试与双架构构建通过；Win7 SP1 v1.7.3 真机复验归 SPEC-019 release gate |

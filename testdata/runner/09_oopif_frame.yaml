@@ -1,0 +1,21 @@
+name: 09_oopif_frame
+tags: [oopif, frame]
+steps:
+  - goto: "${base_url}/oopif.html"
+  - expect: visible
+    locator: "#cross-frame"
+  - expect: text
+    frame: "#cross-frame"
+    locator: "#child-text"
+    value: "来自跨域 iframe"
+  - action: fill
+    frame: "#cross-frame"
+    locator: "#child-input"
+    value: "oopif-ok"
+  - action: click
+    frame: "#cross-frame"
+    locator: "#child-btn"
+  - expect: text
+    frame: "#cross-frame"
+    locator: "#child-result"
+    value: "submitted:oopif-ok"

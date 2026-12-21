@@ -66,3 +66,41 @@ func TestNewEngineForAutoContextParams(t *testing.T) {
 		t.Fatalf("manual override = ctx:%d maxTok:%d profile:%s", e4.ContextWindowValue(), e4.MaxTok, e4.EffectiveToolProfile())
 	}
 }
+
+func TestNewClientForSetsProtocol(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	cfg := core.DefaultConfig()
+	cfg.ProxyMode = "direct"
+
+	cases := []struct {
+		provider core.Provider
+		model    string
+		protocol string
+		endpoint string
+	}{
+		{
+			provider: core.Provider{ID: "ant", BaseURL: "https://api.anthropic.com", Protocol: "anthropic", APIKey: "k"},
+			model:    "claude-sonnet-4",
+			protocol: core.ProtocolAnthropic,
+			endpoint: "https://api.anthropic.com/v1/messages",
+		},
+		{
+			provider: core.Provider{ID: "gem", BaseURL: "https://generativelanguage.googleapis.com", Protocol: "gemini", APIKey: "k"},
+			model:    "gemini-2.5-pro",
+			protocol: core.ProtocolGemini,
+			endpoint: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse",
+		},
+		{
+			provider: core.Provider{ID: "orig", BaseURL: "https://api.openai.com/v1", Protocol: "responses", APIKey: "k"},
+			model:    "gpt-5",
+			protocol: core.ProtocolResponses,
+			endpoint: "https://api.openai.com/v1/responses",
+		},
+	}
+	for _, tc := range cases {
+		c, _, _ := NewClientFor(cfg, tc.provider, tc.model)
+		if c.Protocol != tc.protocol || c.Endpoint() != tc.endpoint {
+			t.Errorf("%s: protocol=%q endpoint=%q", tc.provider.ID, c.Protocol, c.Endpoint())
+		}
+	}
+}

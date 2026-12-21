@@ -118,7 +118,7 @@ tag 必须与 `const Version` 完全一致，否则 workflow 第一步就会失�
 1. 校验 tag 与源码版本
 2. 跑 `cmd/depguard`
 3. 在 Windows runner 上安装 `rsrc` 与 Inno Setup 6.7.x
-4. 用 `build-release.ps1` 编译双架构 exe + 两个分架构安装包，并通过 `UPDATE_PUBKEY` 注入验签公钥
+4. 用 `build-release.ps1 -WebView2 -WebView2Slim` 编译双架构 exe + 两个分架构安装包，并通过 `UPDATE_PUBKEY` 注入验签公钥；`stage_webview2.ps1 -Slim` 默认走 `conservative` 档（仅保留 `en-US`/`zh-CN`，去掉 Widevine/PDF），`full` 档须先通过 Win7 SP1 真机回归后才能切换
 5. 用 `UPDATE_PRIVATE_KEY` 生成并签名 `latest.json`
 6. 分别打包两个分架构 zip，生成 `SHA256SUMS.txt`
 7. 构建并上传 `WIN7Harness-Gitee-Downloader.exe`（自动识别架构、下载 Gitee 分片、校验 SHA-256）

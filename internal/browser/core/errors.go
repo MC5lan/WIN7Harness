@@ -77,8 +77,40 @@ const (
 	CodeHarFailed Code = "har_failed"
 	// CodeRouteFailed：Fetch 路由注册、清除或拦截执行失败（SPEC-052，SPEC-049 附录 B）。
 	CodeRouteFailed Code = "route_failed"
+	// CodeAuthFailed：HTTP Auth 自动应答失败（含重试上限后放行 401，SPEC-053）。
+	CodeAuthFailed Code = "auth_failed"
 	// CodeRoutePatternInvalid：路由规则的 pattern 或参数无效（SPEC-052，SPEC-049 附录 B）。
 	CodeRoutePatternInvalid Code = "route_pattern_invalid"
+	// CodeStorageFailed：Cookie/WebStorage/storageState 读写或 CDP/文件操作失败（SPEC-058）。
+	CodeStorageFailed Code = "storage_failed"
+	// CodeStorageStateInvalid：storageState/Cookie 文件格式、字段或加密选项无效（SPEC-058）。
+	CodeStorageStateInvalid Code = "storage_state_invalid"
+	// CodeInvalidEmulation：仿真/权限参数无效（SPEC-058）。
+	CodeInvalidEmulation Code = "invalid_emulation"
+	// CodeEmulationFailed：仿真 CDP 应用失败（SPEC-058）。
+	CodeEmulationFailed Code = "emulation_failed"
+	// CodePermissionFailed：权限授予/重置失败或权限名无效（SPEC-058）。
+	CodePermissionFailed Code = "permission_failed"
+	// CodeTraceFailed：Trace 采集、停止、快照或导出失败（M6，SPEC-065）。
+	CodeTraceFailed Code = "trace_failed"
+	// CodeInvalidTrace：Trace 选项、路径或文档校验无效（M6，SPEC-065）。
+	CodeInvalidTrace Code = "invalid_trace"
+	// CodeVideoFailed：Screencast 帧捕获、导出或 WebM 编码失败（M6，SPEC-065）。
+	CodeVideoFailed Code = "video_failed"
+	// CodeInvalidVideo：Screencast 选项、导出路径或 WebM 参数无效（M6，SPEC-065）。
+	CodeInvalidVideo Code = "invalid_video"
+	// CodeVisualFailed：视觉回归截图、baseline 读取/写入或像素比较失败（M6，SPEC-065）。
+	CodeVisualFailed Code = "visual_failed"
+	// CodeInvalidVisual：视觉回归选项、阈值、审批参数或 PNG 校验无效（M6，SPEC-065）。
+	CodeInvalidVisual Code = "invalid_visual"
+	// CodeInvalidScenario：Runner 场景 YAML/JSON 解析、字段校验或变量展开无效（M7，SPEC-072）。
+	CodeInvalidScenario Code = "invalid_scenario"
+	// CodeScenarioFailed：Runner 场景执行失败（非断言或聚合失败，M7，SPEC-072）。
+	CodeScenarioFailed Code = "scenario_failed"
+	// CodeExpectationFailed：断言不匹配（M7，SPEC-072）。
+	CodeExpectationFailed Code = "expectation_failed"
+	// CodeRunnerFailed：Runner 内部/报告/CLI 装配失败（M7，SPEC-072）。
+	CodeRunnerFailed Code = "runner_failed"
 )
 
 // PwError 是浏览器内核的统一错误载体。
@@ -514,6 +546,264 @@ func NewRoutePatternInvalid(op, reason string) *PwError {
 		Op:    op,
 		Cause: errors.New(reason),
 		Hint:  "检查路由 pattern（glob）、action 与 fulfill/rewrite 参数",
+	}
+}
+
+// NewAuthFailed 构造 HTTP Auth 自动应答失败错误（SPEC-053）。
+func NewAuthFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "HTTP Auth 自动应答失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeAuthFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查 target 凭据与认证 realm；错误凭据超过重试上限后会放行 401",
+	}
+}
+
+// NewStorageFailed 构造 Cookie/WebStorage/storageState 操作失败错误（SPEC-058）。
+func NewStorageFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "存储操作失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeStorageFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查 Context 状态、Cookie/Storage 数据与页面 origin 后重试",
+	}
+}
+
+// NewStorageStateInvalid 构造 storageState/Cookie 文件格式或参数无效错误（SPEC-058）。
+func NewStorageStateInvalid(op, reason string) *PwError {
+	if reason == "" {
+		reason = "storageState 无效"
+	}
+	return &PwError{
+		Kind:  CodeStorageStateInvalid,
+		Op:    op,
+		Cause: errors.New(reason),
+		Hint:  "检查 storageState/Cookie 文件格式、字段、格式名与加密选项",
+	}
+}
+
+// NewInvalidEmulation 构造仿真/权限参数无效错误（SPEC-058）。
+func NewInvalidEmulation(op, reason string) *PwError {
+	if reason == "" {
+		reason = "仿真参数无效"
+	}
+	return &PwError{
+		Kind:  CodeInvalidEmulation,
+		Op:    op,
+		Cause: errors.New(reason),
+		Hint:  "检查 viewport/设备/UA/语言/时区/地理位置/媒体/CPU 限速参数",
+	}
+}
+
+// NewEmulationFailed 构造仿真 CDP 应用失败错误（SPEC-058）。
+func NewEmulationFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "仿真应用失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeEmulationFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查 Context/页面状态与 Chromium 109 Emulation 域后重试",
+	}
+}
+
+// NewPermissionFailed 构造权限授予/重置失败错误（SPEC-058）。
+func NewPermissionFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "权限操作失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodePermissionFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "仅支持 geolocation/notifications/clipboard-read/clipboard-write，并检查 origin 与 Context 状态",
+	}
+}
+
+// NewTraceFailed 构造 Trace 采集/停止/导出失败错误（M6）。
+func NewTraceFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "Trace 操作失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeTraceFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查 Trace 录制状态（start/stop）、页面状态与白名单输出目录后重试",
+	}
+}
+
+// NewInvalidTrace 构造 Trace 选项/路径/文档校验错误（M6）。
+func NewInvalidTrace(op, reason string) *PwError {
+	if reason == "" {
+		reason = "Trace 参数或文档无效"
+	}
+	return &PwError{
+		Kind:  CodeInvalidTrace,
+		Op:    op,
+		Cause: errors.New(reason),
+		Hint:  "检查 TraceOptions、事件/步骤上限与导出路径",
+	}
+}
+
+// NewVideoFailed 构造 Screencast/WebM 操作失败错误（M6）。
+func NewVideoFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "录屏操作失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeVideoFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查录屏状态、Chromium 109 startScreencast、帧数量与（可选）外部 ffmpeg",
+	}
+}
+
+// NewInvalidVideo 构造 Screencast/WebM 参数错误（M6）。
+func NewInvalidVideo(op, reason string) *PwError {
+	if reason == "" {
+		reason = "录屏参数无效"
+	}
+	return &PwError{
+		Kind:  CodeInvalidVideo,
+		Op:    op,
+		Cause: errors.New(reason),
+		Hint:  "检查录屏格式/质量/尺寸/帧上限与 WebM 所需 FFmpegPath",
+	}
+}
+
+// NewVisualFailed 构造视觉回归操作失败错误（M6）。
+func NewVisualFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "视觉回归操作失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeVisualFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查 locator、baseline 是否存在且为合法 PNG、白名单路径与审批流程",
+	}
+}
+
+// NewInvalidVisual 构造视觉回归参数/阈值错误（M6）。
+func NewInvalidVisual(op, reason string) *PwError {
+	if reason == "" {
+		reason = "视觉回归参数无效"
+	}
+	return &PwError{
+		Kind:  CodeInvalidVisual,
+		Op:    op,
+		Cause: errors.New(reason),
+		Hint:  "检查 selector、baseline/diff 路径、阈值范围与审批人",
+	}
+}
+
+// NewInvalidScenario 构造场景解析/校验错误（M7）。
+func NewInvalidScenario(op, reason string) *PwError {
+	if reason == "" {
+		reason = "场景定义无效"
+	}
+	return &PwError{
+		Kind:  CodeInvalidScenario,
+		Op:    op,
+		Cause: errors.New(reason),
+		Hint:  "检查 YAML/JSON 语法、字段名、步骤组合、变量引用与分片参数",
+	}
+}
+
+// NewScenarioFailed 构造场景执行失败错误（M7）。
+func NewScenarioFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "场景执行失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeScenarioFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "查看步骤错误/断言详情与 HTML 报告中的失败证据（screenshot/trace/HAR）",
+	}
+}
+
+// NewExpectationFailed 构造断言失败错误（M7）。
+func NewExpectationFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "断言未满足"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeExpectationFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查 locator、期望值、match 模式与 timeout_ms；必要时先等待元素状态",
+	}
+}
+
+// NewRunnerFailed 构造 Runner 内部/报告/CLI 装配错误（M7）。
+func NewRunnerFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "Runner 执行失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeRunnerFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查报告目录权限、引擎配置/白名单与场景输入",
 	}
 }
 

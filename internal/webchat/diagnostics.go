@@ -13,11 +13,13 @@ import (
 	"win7harness/internal/bootstrap"
 	"win7harness/internal/core"
 	"win7harness/internal/selftest"
+	"win7harness/internal/tools"
 )
 
 type doctorForm struct {
 	ProviderID string `json:"provider_id"`
 	BaseURL    string `json:"base_url"`
+	Protocol   string `json:"protocol"`
 	APIKey     string `json:"api_key"`
 	ClearKey   bool   `json:"clear_key"`
 	NoAuth     bool   `json:"no_auth"`
@@ -25,7 +27,7 @@ type doctorForm struct {
 	ModelsOnly bool   `json:"models_only"`
 }
 
-// diagnostics runs the same offline 77-case suite as selftest_run. It is
+// diagnostics runs the same offline 89-case suite as selftest_run. It is
 // synchronous because the suite takes a few seconds and the WebView page shows
 // a disabled button while waiting.
 func (b *Backend) diagnostics() (map[string]interface{}, error) {
@@ -37,6 +39,10 @@ func (b *Backend) diagnostics() (map[string]interface{}, error) {
 		WorkDir: dir,
 		Timeout: 60 * time.Second,
 	})
+	ocr := "未检测到 tesseract（read_image 仍可直接把图片交给视觉模型）"
+	if name, p := tools.OCREngineName(); name != "" {
+		ocr = name + " 可用：" + p
+	}
 	return map[string]interface{}{
 		"ok":    rep.OK(),
 		"pass":  rep.Count(selftest.StatusPass),
@@ -44,6 +50,7 @@ func (b *Backend) diagnostics() (map[string]interface{}, error) {
 		"skip":  rep.Count(selftest.StatusSkip),
 		"total": rep.Total(),
 		"text":  rep.Text(),
+		"ocr":   ocr,
 	}, nil
 }
 
@@ -75,6 +82,9 @@ func (b *Backend) probeEndpoint(f doctorForm) (map[string]interface{}, error) {
 			p = cand
 			break
 		}
+	}
+	if strings.TrimSpace(f.Protocol) != "" {
+		p.Protocol = core.NormalizeProtocol(f.Protocol)
 	}
 	base := strings.TrimSpace(f.BaseURL)
 	if base != "" {

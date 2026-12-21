@@ -19,6 +19,8 @@
 | WebView2 Fixed 109 运行时 | 程序目录 `WebView2/109.0.1518.78/` | 被替换/注入会控制界面；109 无持续安全更新 |
 | 插件代码与配置 | `plugins/<id>/<version>/`、`config.json` | 插件以当前用户权限运行；恶意插件可读写文件/联网/起进程 |
 | 浏览器登录态 | `browser-profile/`、`browser-downloads/` | 内网 Cookie/会话与受控下载文件泄露 |
+| 长期记忆 | 用户级：本机数据目录 `user-memory.md`；项目级：`.harness/memory.md` | 模型笔记可能含误记的敏感信息；用户级记忆跨项目注入后续会话，存在跨项目泄露或投毒风险 |
+| 桌面画面、控件树与剪贴板 | 当前用户桌面、其它程序窗口、系统剪贴板 | 可能含密码/聊天/文档等敏感内容；截图与控件内容会发往模型服务，写剪贴板会覆盖原内容 |
 
 ## 2. 信任边界
 
@@ -29,9 +31,11 @@
 | 网页内容 | `web_fetch` / `web_search` | 外部不可信 | 结果标记 `external` 并套不可信内容边界；仍可能提示注入 |
 | MCP 服务 | 本地命令或远程 HTTP/SSE | 外部不可信 | 环境变量白名单、输出预算、Job/进程树回收；不是沙箱 |
 | 本地 hooks | 用户配置中的任意命令 | 等同本机代码执行 | 仅用户配置可加；pre_tool 非零退出可阻断 |
-| WebView2 运行时 | 随包目录，不是系统 Evergreen | 第三方冻结组件 | 只加载本地内置页面；安装包哈希校验；主页面外链导航仍待补强制拦截 |
+| WebView2 运行时 | 随包目录，不是系统 Evergreen | 第三方冻结组件 | 只加载本地内置页面（COM 级 `NavigationStarting` 仅允许 `about:blank`，`NewWindowRequested` 强制 `Handled` 且仅 `http(s)` 交系统浏览器）；安装包哈希校验 |
 | 工具插件 | 本地 ZIP、市场签名索引 | 外部不可信 | 索引签名、整包 SHA256、作者公钥、权限告知、生命周期守卫；**不是沙箱** |
 | 浏览器自动化 | 白名单内网页面/CDP 宿主 | 外部不可信 | 独立 `browser-profile`、域名白名单、只读/交互策略、受控下载；不是网络沙箱 |
+| 长期记忆 | 用户级/项目级记忆文件（模型写入或用户手动管理） | 不可信资料（model-notes） | 仅作为资料注入，不能覆盖系统指令；写入需确认并拒绝常见密钥/口令形态；用户级跨项目共享需用户知情，可在「设置 → 跨会话记忆」逐条编辑/删除/清空；自动沉淀默认关闭，开启后对话摘录会发往模型服务并静默写入候选记忆；明文不加密 |
+| 桌面控制 | 当前用户桌面上的屏幕画面、UIA 控件树、剪贴板文本（来自其它程序） | 外部不可信 | `desktop_uia`/`desktop_clipboard` 结果标记 `external` 并套不可信内容边界；只读观察（截图、`tree`/`get`、读剪贴板）与写操作（鼠标、窗口、控件动作、写剪贴板）按 action 区分审批，plan 模式全部拒绝；以当前用户权限运行，不操作安全桌面；不是 OS 沙箱 |
 | 更新清单 | GitHub Releases / 自建 `latest.json` | 需签名验证 | Ed25519 + TUF-lite 字段；未注入公钥的开发构建不验签 |
 | 远程指挥台 | 局域网手机浏览器 | 需配对 token | 6 位配对码、5 分钟过期、失败锁定、Bearer token、可选 HTTPS |
 | 同机其他进程 | 同一 Windows 用户 | 操作系统用户边界 | 无额外进程隔离；同用户可读 `sessions/` |
@@ -67,6 +71,8 @@
    插件不是沙箱；清单签名只覆盖 `harness-plugin.json`，代码依赖索引整包 SHA256、审核和用户判断。市场默认无官方源时，私有源配置错误或只装本地 ZIP 都会绕过运营审核。
 7. **内网页面/登录态 → 浏览器自动化越权**
    自动化宿主使用独立 profile；域名白名单、只读/交互策略和受控下载是主要边界。跨域 iframe、Canvas 图表、自签证书内网仍可能暴露或误判内容。
+8. **恶意桌面内容/剪贴板 → 提示注入 → 桌面操作**
+   其它程序窗口文字、UIA 控件树或剪贴板内容夹带指令；这些输出按外部不可信资料包装，鼠标、窗口、控件动作与写剪贴板需用户确认，plan 模式拒绝。用户误点允许、auto 模式或截图中的视觉诱导仍可能让模型操作本机界面。
 
 ## 5. 现有缓解
 
@@ -83,8 +89,9 @@
 | 更新验签 | `internal/update/update.go`、`cmd/updatesign` | Ed25519 签名、`not_after`、`min_version`、`sequence`；注入公钥后拒绝 v1-only | 私钥泄露；构建机被控；未注入公钥的开发构建；无 Authenticode |
 | 远程台 | `internal/remote/` | 局域网监听、配对码过期/失败锁定、Bearer token、可选自签 HTTPS | 默认 HTTP 可被同网嗅探；手机审批默认开启；token 有效期 7 天 |
 | MCP 环境隔离 | `internal/mcp/client.go` | 只继承 PATH/SystemRoot 等基础变量；显式 Env 才额外传入 | MCP 进程仍可读工作区/网络；npx/uvx 供应链 |
-| 插件安装/签名 | `pkg/plugin/`、`registry/` | 严格清单、ZIP 路径校验、清单 Ed25519、索引签名、整包 SHA256、同 ID 公钥变更确认 | 插件代码仍以用户权限运行；本地无索引安装不校验整包；官方静态索引已上线，但运营审核/自助上传未建 |
+| 插件安装/签名 | `pkg/plugin/`、`registry/` | 严格清单、ZIP 路径校验、清单 Ed25519、索引签名、整包 SHA256、同 ID 公钥变更确认 | 插件代码仍以用户权限运行；本地无索引安装不校验整包；官方静态索引已上线，registry 托管服务/审核后台已落地（`cmd/registryserve`）；病毒扫描引擎与审核运营仍属部署配置 |
 | 浏览器自动化隔离 | `internal/browser/`、`internal/tools/browser.go` | 独立 host/profile、域名白名单、只读/交互策略、受控下载目录、受控登录窗口 | 不是网络沙箱；跨域 iframe/Canvas 限制；恶意内网页面仍可能诱导操作 |
+| 桌面控制信任边界与审批 | `internal/tools/desktop*.go`、`internal/win32/desktop.go`、`internal/win32/uia.go`、`internal/agent/perm.go` | UIA/剪贴板输出标 `external`；只读观察与写操作按 action 走 `NeedsApproval` 与 Policy 确认；plan 模式拒绝；Win32/UIA 走 `pcall` 与 STA 线程 | 以当前用户权限仍可操作任意同用户窗口；用户误点允许/auto 模式；屏幕画面、控件树会发往模型服务；不防同用户恶意进程 |
 | 崩溃/恢复 | `internal/session/journal.go`、`internal/agent/turnlog.go` | 本地崩溃报告；轮次日志回放已完成工具结果 | 日志本身含敏感内容；无远程遥测；`/goal` 子代理不写详细日志 |
 
 ## 6. 非目标

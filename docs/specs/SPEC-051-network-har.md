@@ -31,7 +31,7 @@ owner: unassigned
   - 导出：路径必须通过 SPEC-042 `AuthorizeLocalPath` 白名单，经 `SaveUserArtifact` 落盘并写审计；沿用既有防覆盖语义。
 - 不包含：
   - `browser_har` 工具（SPEC-055）。
-  - HAR 保留期清理（归 M6，需求 Q5）。
+  - HAR 保留期清理（归 M6，需求 Q5）——2026-12-21 Q5 已关闭：显式 HAR 导出由用户管理；失败自动归档 HAR 随失败产物目录默认 3 天清理，见 M6 计划 §0/ADR-011。
   - 请求拦截/Mock（SPEC-052）。
   - WebView2（ADR-009：`unsupported_capability`）。
 

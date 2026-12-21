@@ -116,7 +116,7 @@ func pacProxyFunc() func(*http.Request) (*url.URL, error) {
 
 // ChildProxyEnv 给子进程（git/go/npm/pip…）生成代理环境变量。
 // 静态代理直接使用；PAC 只解析一个代表目标，因为环境变量无法按域名分流。
-// 如果企业代理要求 NTLM/Kerberos 认证，子进程仍可能 407；见文档说明。
+// 企业代理要求 NTLM/Kerberos 认证时由 netbridge 本机转发桥用当前 Windows 用户完成握手；桥不可用回退静态/环境变量代理时才可能 407。
 // SystemProxyConfigured 判断当前是否存在静态代理、环境变量代理或 PAC/WPAD。
 // 只有存在时才值得启动本机 NTLM 转发桥；否则直连更简单。
 func SystemProxyConfigured() bool {

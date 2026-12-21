@@ -42,7 +42,7 @@ func (e *Engine) toolDefsForTurn() []llm.ToolDef {
 			allow[n] = true
 		}
 		if browserOn {
-			for _, n := range []string{"browser_open", "browser_observe", "browser_act", "browser_tabs", "browser_close"} {
+			for _, n := range []string{"browser_open", "browser_observe", "browser_act", "browser_tabs", "browser_close", "browser_find", "browser_expect"} {
 				allow[n] = true
 			}
 		}

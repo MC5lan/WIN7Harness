@@ -230,9 +230,10 @@
 | 进程内 `.dll` / `.so` 加载 | Windows Go 插件不可用；CGO 关闭；崩溃隔离 |
 | 自动下载/安装外部运行时 | 与离线、零依赖原则冲突；只检测 |
 | 后台静默更新 | 与离线/无遥测原则冲突；必须显式确认 |
-| 官方 registry 运营后台与自助上传 | 静态签名索引已随仓库交付；审核后台/自助上传后续另建 |
 | 插件评分/下载量/付费 | 不在首版范围 |
 | CLI `plugin list/install` | 已提供 `pluginctl` 与主程序 `plugin` 子命令；后续可再扩展 |
+
+> 注：官方 registry 运营后台与自助上传原列为本表延期项，后续已由 SPEC-030 交付（`cmd/registryserve` + `internal/registryservice`，见 ADR-015）。
 
 ## 4. 非功能需求
 

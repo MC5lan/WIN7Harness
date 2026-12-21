@@ -21,7 +21,9 @@
 - **插件**：标准 MCP stdio 子进程；支持本地 ZIP 和签名索引，插件以当前用户权限运行，不是沙箱。
 - **浏览器自动化**：独立 WebView2 host 与 `browser-profile`；受域名白名单、只读/交互策略和受控下载限制。
 - **TLS**：Win7 根证书库较旧；支持系统 CA、补充 CA 文件、代理与 `TLSInsecure`（高风险，需用户显式开启）。
-- **离线**：本地模型 / 私有 OpenAI 兼容端点可用；程序不内置遥测。
+- **模型接口协议**：支持 OpenAI Chat Completions（默认，兼容端点）、OpenAI Responses API、Anthropic Messages（Claude）与 Google Gemini generateContent；统一流式、工具调用、思考与 token 用量。Gemini 原生协议仅支持内联 data URL 图片，远程图片 URL 会以占位文本提示。
+- **跨会话记忆**：项目级记忆在工作区 `.harness/memory.md`；用户级记忆在本机数据目录 `user-memory.md`（纯文本，随数据目录/便携模式保存），跨会话与工作区共享，支持设置页管理、`/remember` 与 `memory_save/search/list` 的 `scope` 参数。
+- **离线**：本地模型 / 私有 OpenAI 兼容端点（以及其他协议兼容网关）可用；程序不内置遥测。
 
 ## 3. 安全与沙箱
 

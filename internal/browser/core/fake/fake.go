@@ -756,6 +756,16 @@ func (l *locator) Text(ctx context.Context) (string, error) {
 	return text, err
 }
 
+// Value 返回元素当前值（M7 ValueReader）。
+func (l *locator) Value(ctx context.Context) (string, error) {
+	var value string
+	err := l.run(ctx, "value", core.ActionOptions{}, func(el *Element) error {
+		value = el.Value
+		return nil
+	})
+	return value, err
+}
+
 func (l *locator) Attribute(ctx context.Context, name string) (string, bool, error) {
 	var (
 		value string

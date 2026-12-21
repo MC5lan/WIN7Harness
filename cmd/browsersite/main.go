@@ -43,6 +43,15 @@ const (
 	maxUploadBytes  = 32 << 20
 	maxStaticFile   = 4 << 20
 	altOriginToken  = "{{ALT_ORIGIN}}"
+
+	// 仅用于 fixture 敏感值端点的固定测试串（SPEC-056 脱敏断言，不含真实凭据）。
+	secureAuthHeader  = "Bearer SECRET-AUTH-TOKEN-12345"
+	secureCookieValue = "COOKIE-SECRET-7c1d9a"
+	secureTokenValue  = "TOKEN-SECRET-4e8b2f"
+	secureSecretValue = "SECRET-VALUE-91c3"
+
+	defaultAPILarge = 1200 * 1024 // >1MiB，用于 HAR 响应体截断断言（SPEC-056 AC-4）
+	maxAPILarge     = 4 << 20
 )
 
 // siteConfig 描述一个监听器看到的站点视图。跨域指向另一个监听器。
@@ -231,9 +240,17 @@ func newHandler(cfg siteConfig) http.Handler {
 	mux.HandleFunc("/auth/basic", handleAuthBasic)
 	mux.HandleFunc("/auth/check", handleAuthCheck)
 	mux.HandleFunc("/api/echo", handleAPIEcho)
+	mux.HandleFunc("/api/", handleAPI)
+	mux.HandleFunc("/m5/echo", handleM5Echo)
+	mux.HandleFunc("/secure", handleSecure)
 	mux.HandleFunc("/download/big.bin", handleDownload)
 	mux.HandleFunc("/upload", handleUpload)
 	mux.HandleFunc("/sw.js", handleServiceWorker)
+	mux.HandleFunc("/sw-marker", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = io.WriteString(w, "network-hit")
+	})
 	// 浏览器会自动请求 /favicon.ico；返回 204 避免控制台出现 404 噪音，
 	// 否则 AC-1 的"控制台无报错"无法稳定成立。
 	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
@@ -351,6 +368,126 @@ func handleAPIEcho(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleAPI 提供 /api/* JSON 端点（SPEC-056）：
+//   - /api/data：GET/POST 返回 JSON 数据（POST 回显 body/method），供 Mock/改写/HAR body 断言
+//   - /api/large?size=N：返回纯文本大响应体（默认 >1MiB），供 HAR 截断断言
+func handleAPI(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Test, X-Mock, X-Rewrite, X-Custom")
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	switch strings.TrimSuffix(r.URL.Path, "/") {
+	case "/api/data":
+		if r.Method != http.MethodGet && r.Method != http.MethodPost {
+			w.Header().Set("Allow", "GET, POST, OPTIONS")
+			http.Error(w, "只支持 GET/POST", http.StatusMethodNotAllowed)
+			return
+		}
+		body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		headers := map[string]string{}
+		for name, values := range r.Header {
+			if strings.HasPrefix(strings.ToLower(name), "x-") {
+				headers[name] = strings.Join(values, ",")
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"ok":      true,
+			"source":  "browsersite",
+			"method":  r.Method,
+			"url":     r.URL.String(),
+			"headers": headers,
+			"body":    string(body),
+			"items": []map[string]interface{}{
+				{"id": 1, "name": "alpha"},
+				{"id": 2, "name": "beta"},
+			},
+		})
+	case "/api/large":
+		size := int64(defaultAPILarge)
+		if raw := r.URL.Query().Get("size"); raw != "" {
+			n, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil || n < 0 || n > maxAPILarge {
+				http.Error(w, "size 非法（0..4MiB）", http.StatusBadRequest)
+				return
+			}
+			size = n
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+		if r.Method == http.MethodHead {
+			return
+		}
+		_, _ = io.WriteString(w, strings.Repeat("L", int(size)))
+	default:
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, `{"ok":false,"error":"unknown api fixture"}`)
+	}
+}
+
+// handleM5Echo 回显请求头与请求体（SPEC-063），供 M5 仿真的
+// User-Agent/Accept-Language/Cookie 等 HTTP 层断言使用。
+func handleM5Echo(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Test, X-M5")
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		w.Header().Set("Allow", "GET, POST, OPTIONS")
+		http.Error(w, "只支持 GET/POST", http.StatusMethodNotAllowed)
+		return
+	}
+	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	headers := map[string]string{}
+	for name, values := range r.Header {
+		headers[strings.ToLower(name)] = strings.Join(values, ",")
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"ok":      true,
+		"method":  r.Method,
+		"url":     r.RequestURI,
+		"headers": headers,
+		"body":    string(body),
+	})
+}
+
+// handleSecure 是敏感字段 fixture（SPEC-056 AC-3）：请求需带 Authorization，
+// 响应带 Set-Cookie 与 token/secret 字段，供 HAR 脱敏端到端断言零明文。
+func handleSecure(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "只支持 GET/HEAD", http.StatusMethodNotAllowed)
+		return
+	}
+	if strings.TrimSpace(r.Header.Get("Authorization")) == "" {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="browsersite-secure"`)
+		http.Error(w, "缺少 Authorization", http.StatusUnauthorized)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: "session_secret", Value: secureCookieValue, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	w.Header().Set("Content-Type", "application/json")
+	if r.Method == http.MethodHead {
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"ok":         true,
+		"user":       "fixture",
+		"token":      secureTokenValue,
+		"api_secret": secureSecretValue,
+	})
+}
+
 func handleDownload(w http.ResponseWriter, r *http.Request) {
 	size := int64(defaultDownload)
 	if raw := r.URL.Query().Get("size"); raw != "" {
@@ -433,6 +570,11 @@ func handleServiceWorker(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, `// browsersite fixture service worker
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
-self.addEventListener('fetch', function () { /* 透传，仅用于验证注册 */ });
+self.addEventListener('fetch', function (e) {
+  // /sw-marker 由 SW 应答（sw-hit），绕过 SW 或注销后由网络应答（network-hit），供 SPEC-054/056 断言。
+  if (new URL(e.request.url).pathname === '/sw-marker') {
+    e.respondWith(new Response('sw-hit', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
+  }
+});
 `)
 }

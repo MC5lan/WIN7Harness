@@ -27,9 +27,22 @@ func (b *Backend) setPermMode(mode string) (map[string]interface{}, error) {
 		return nil, err
 	}
 	core.PublishConfig(b.cfg)
+	plan := mode == "plan"
+	// 计划模式同时切引擎的 PlanMode（只读工具集/提示词/审批拦截）与 Policy，
+	// 并同步到所有会话的运行时引擎，避免只有当前引擎生效。
 	if b.eng != nil {
+		b.eng.PlanMode = plan
 		b.eng.Policy = policy.NewPolicyFromRules(mode, b.cfg.PermRules, b.cfg.PermDirs)
 	}
+	b.runtimesMu.Lock()
+	for _, rt := range b.runtimes {
+		if rt == nil || rt.eng == nil {
+			continue
+		}
+		rt.eng.PlanMode = plan
+		rt.eng.Policy = policy.NewPolicyFromRules(mode, b.cfg.PermRules, b.cfg.PermDirs)
+	}
+	b.runtimesMu.Unlock()
 	core.Logf("webchat: permission mode -> %s", mode)
 	return map[string]interface{}{"perm_mode": mode}, nil
 }

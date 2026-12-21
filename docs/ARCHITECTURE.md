@@ -14,7 +14,7 @@
 WebView2 Fixed 109 UI
   └─ internal/webchat      页面、会话、设置、绑定、托盘、远程台
       └─ internal/agent    Agent 状态机、工具轮次、压缩、验证、子代理
-          ├─ internal/llm  OpenAI 兼容客户端、TLS/代理、流式、重试
+          ├─ internal/llm  多协议模型客户端（OpenAI Chat/Responses、Anthropic Messages、Gemini）、TLS/代理、流式、重试
           ├─ internal/tools 文件/命令/Git/测试/索引/MCP/技能/浏览器/办公工具
           ├─ internal/office/{common,xlsx,docx,pptx,vsdx} 纯 Go 高标准 OOXML 引擎与质检/探测
           ├─ internal/browser WebView2 CDP 自动化宿主、白名单、登录态与受控下载
@@ -37,6 +37,8 @@ WebView2 Fixed 109 UI
 - `done`：本轮结束
 
 `internal/agent/turnlog.go` 记录 turn_start / assistant / tool_call / tool_result / phase / turn_end。崩溃后用 `/resume` 重建历史；缺失工具结果补“结果未知”。
+
+**流式插话（Interrupt & Steer）**：每次用户请求分配 `turn_id`（`sessionState.turnID`，随所有 `agent.Event` 下发）。`Engine.Steer()` / `SteerWithOptions(..., forceInterrupt)` 在引擎锁内做判定：处于文本流式/思考阶段（`inToolPhase == false`）时走硬打断——写入 `pendingSteer`、`stopReason=stopSteer` 并取消当前 ctx；`loop` 以 `loopEndSteered` 返回，`runAsync` 的 `afterLoop` 在同一 goroutine 内把截断草稿（`llm.Message.Interrupted`，上限 64 KB）与插话消息（`llm.Message.Steer`）追加进 `Messages`，预分配的 `newTurnID` 切换为新 turn 并继续下一轮，不触发 `turn_end` 与 `runTurnEndHooks`。处于工具执行阶段（`phaseTool` 期间 `inToolPhase == true`）且未显式 `force_interrupt` 时走 **Soft Steer**：写入 `pendingSoftSteer` 并返回 `SteerSoftAccepted`，不调用 `cancel()`；`execBatch` 在工具段之间检查 `hasSoftSteer()`，跳过后续未开始的工具并回填「（因用户中途插话，跳过后续未执行工具）」，保证当前工具安全收尾且 `tool_calls`/`tool` 严格闭合；阶段结束后 `consumeSoftSteer()` 把插话写入 `Messages` 与 turnlog、发出 `turn_soft_steered` 与 `turn_start(steer:true)`，带着已完成工具结果直接进入下一轮 `callModelTurn`。工具阶段被硬取消（插话或用户停止）时 `executeToolRound` 不再误发「已停止」，未执行工具按原因回填「（因用户插话跳过未执行的工具调用）」/「错误：任务已停止，未执行」，压缩阶段被插话取消也不发失败 notice。`Engine.Stop()` 绝对优先：无条件转为 `stopUser`、清空 `pendingSteer`/`pendingSoftSteer` 并记录 `WasUserStopped()`（保留到下一次 Send/Retry 清零），`webchat` 据此在 `onSessionRunDone` 中暂停而非自动消费排队队列。自然结束与插话在锁内互斥：若插话落在自然完成之后的收尾窗口，旧回答保持完整并发出 `turn_end`，插话作为紧随其后的新 turn；正在 `Confirm` / `ConfirmDiff` / `PlanApprove` 阻塞时 `userGates > 0`，`Steer()` 返回 `SteerNeedsUserInput` 由上层转排队。`wireMessages` 发往模型前清除本地标记：按 `filtered` 边遍历边合并相邻 user（连同 `Parts` 复制合并，不污染入参底层数组），只给最新且未被后续完整 assistant 回复消费的插话注入 `SteerInstruction`，其余历史插话仅保留 `[途中插话] ` 静态标签；会话文件仍保存原话与标记。`webchat` 侧每会话维护仅内存的排队队列（上限 `maxSteerQueue=16`），`steer` 在 `mode=queue` 但引擎已空闲的竞态下直接降级 `sent_as_new`；提供 `steerQueueRemove` / `steerQueuePromote` / `steerQueueClear` / `steerQueueDrain` 绑定与 `state.steer_queue_items` 快照，队列变化通过轻量 `steerQueueChanged` 事件广播；`drainSteerQueue` 在同一把 `steerMu` 内取队并发送，`steer_sent` 在 `runGate`/确认引擎空闲后、真正启动新一轮之前下发，避免并发抢跑重复绘制与乱序。
 
 ### 工具与权限
 

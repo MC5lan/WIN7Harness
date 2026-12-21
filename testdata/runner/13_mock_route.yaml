@@ -1,0 +1,17 @@
+name: 13_mock_route
+tags: [network, mock]
+steps:
+  - name: 注册 mock（拦截 /api/data 返回 201）
+    mock:
+      pattern: "**/api/data"
+      response_code: 201
+      content_type: "application/json"
+      body: '{"ok":true,"source":"m7-mock"}'
+  - goto: "${base_url}/api.html"
+  - expect: text
+    locator: "#api-status"
+    match: contains
+    value: "201"
+  - mock_clear: true
+  - expect: visible
+    locator: "#api-title"

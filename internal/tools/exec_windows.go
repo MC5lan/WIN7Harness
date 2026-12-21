@@ -366,7 +366,7 @@ func runShellMode(cmdline, cwd string, timeout time.Duration, extraEnv []string,
 	}
 	low := strings.ToLower(text)
 	if strings.Contains(low, "407") && strings.Contains(low, "proxy") {
-		text += "\n\n[代理认证] 上游代理返回 407。环境变量代理不支持 NTLM/Kerberos 集成认证；请改用 Basic 代理、VPN/透明网关，或等待后续 SSPI 本机转发桥。不要反复重试同一条命令。"
+		text += "\n\n[代理认证] 上游代理返回 407。子进程通常经本机 SSPI 转发桥（代理环境变量指向桥）用当前 Windows 用户完成 NTLM/Kerberos 认证；出现此提示说明桥未启动或失败回退到了普通代理环境变量。请检查系统代理/代理模式配置，或改用 Basic 代理、VPN/透明网关。不要反复重试同一条命令。"
 	}
 	return text, code, nil
 }

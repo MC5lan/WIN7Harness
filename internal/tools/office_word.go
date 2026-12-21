@@ -105,8 +105,24 @@ func runWordDoc(ctx *Context, args map[string]interface{}) (Result, error) {
 			}
 			return Result{Output: txt, Display: true, Title: "读取 Word：" + filepath.Base(p)}, nil
 		}
+		var docErr error
+		if strings.EqualFold(filepath.Ext(p), ".doc") {
+			raw, rerr := os.ReadFile(p)
+			if rerr == nil {
+				txt, derr := coreutil.ExtractDOCText(raw)
+				if derr == nil {
+					return Result{Output: txt, Display: true, Title: "读取 Word：" + filepath.Base(p)}, nil
+				}
+				docErr = derr
+			} else {
+				docErr = rerr
+			}
+		}
 		out, err := runOfficeScript(ctx, wordPSScript, wordJobXML{Action: "read", InputPath: p}, 60*time.Second)
 		if err != nil {
+			if docErr != nil {
+				return Result{}, fmt.Errorf("%v（纯 Go 读取旧版 .doc 失败：%v）", err, docErr)
+			}
 			return Result{}, err
 		}
 		return Result{Output: out, Display: true, Title: "读取 Word：" + filepath.Base(p)}, nil

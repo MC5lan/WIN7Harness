@@ -56,6 +56,7 @@ func NewClientFor(cfg *core.Config, p core.Provider, model string) (client *llm.
 		warn = appendWarn(warn, "已跳过 TLS 证书校验：API Key 可能被链路上的中间人窃取（TLSInsecure=true）")
 		core.Logf("bootstrap: TLSInsecure=true —— 到 %s 的流量不校验证书", p.BaseURL)
 	}
+	c.Protocol = core.NormalizeProtocol(p.Protocol)
 	c.PromptCache = cfg.PromptCache
 	c.ReasoningEffort = cfg.ReasoningEffort
 	applyProxy(c, cfg)
@@ -88,6 +89,7 @@ func NewClient(cfg *core.Config) (client *llm.Client, model, warn string) {
 		warn = appendWarn(warn, "已跳过 TLS 证书校验：API Key 可能被链路上的中间人窃取（TLSInsecure=true）")
 		core.Logf("bootstrap: TLSInsecure=true —— 到 %s 的流量不校验证书", p.BaseURL)
 	}
+	c.Protocol = core.NormalizeProtocol(p.Protocol)
 	c.PromptCache = cfg.PromptCache
 	c.ReasoningEffort = cfg.ReasoningEffort
 	applyProxy(c, cfg)

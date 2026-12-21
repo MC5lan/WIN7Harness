@@ -4,6 +4,7 @@ package mcp
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -82,9 +83,16 @@ type Client struct {
 	reader *bufio.Reader
 	stderr *ringBuffer
 
-	mu     sync.Mutex
-	seq    int64
-	closed bool
+	// writeMu 只串行化 stdin 写入（请求行/通知/服务端请求响应），不覆盖等待响应的时间。
+	writeMu sync.Mutex
+	// mu 保护 closed/readErr/seq/pending；请求等待期间不持锁，多个调用可并发在途。
+	mu      sync.Mutex
+	seq     int64
+	closed  bool
+	readErr error
+	pending map[int64]*pendingCall
+	// readerOnce 保证每个 stdio 连接只有一个常驻读协程，按响应 id 分发。
+	readerOnce sync.Once
 
 	// waitOnce 保证 exec.Cmd.Wait 只调用一次。Close/reap 都可能收尸，
 	// 并发或重复 Wait 会破坏 Cmd 内部状态（Win7 amd64 上表现为退出时堆损坏）。
@@ -98,6 +106,16 @@ type Client struct {
 
 	// remote 非 nil 表示这是远程 MCP（HTTP/SSE），没有子进程。
 	remote *remoteConn
+}
+
+type pendingCall struct {
+	ch chan rpcResult
+}
+
+type rpcResult struct {
+	result json.RawMessage
+	rpcErr *rpcError
+	err    error
 }
 
 // ringBuffer 保留最近若干字节的 stderr，便于报错时回显。
@@ -198,14 +216,16 @@ func Start(spec core.MCPServer, mode ...string) (*Client, error) {
 	job, jobOK := assignJob(cmd.Process.Pid)
 
 	c := &Client{
-		Name:   spec.Name,
-		cmd:    cmd,
-		stdin:  stdin,
-		reader: bufio.NewReaderSize(stdout, 64*1024),
-		stderr: er,
-		job:    job,
-		jobOK:  jobOK,
+		Name:    spec.Name,
+		cmd:     cmd,
+		stdin:   stdin,
+		reader:  bufio.NewReaderSize(stdout, 64*1024),
+		stderr:  er,
+		job:     job,
+		jobOK:   jobOK,
+		pending: map[int64]*pendingCall{},
 	}
+	c.startReader()
 
 	if err := c.initialize(); err != nil {
 		c.Close()
@@ -269,7 +289,8 @@ func (c *Client) CallTool(name string, args map[string]interface{}) (string, err
 }
 
 // CallToolContext 与 CallTool 相同，但接收调用方 ctx：用户点停止时立即
-// 取消等待并杀掉 MCP 子进程，而不是继续阻塞到 120 秒超时。
+// 取消本次等待并通知服务端取消该请求（notifications/cancelled），
+// 不会杀掉多个会话共享的 MCP 服务进程；服务进程异常/显式 Close 时才退出。
 func (c *Client) CallToolContext(ctx context.Context, name string, args map[string]interface{}) (string, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -311,11 +332,6 @@ func (c *Client) notify(method string, params interface{}) error {
 	if c.remote != nil {
 		return c.remote.notify(method, params)
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.closed {
-		return fmt.Errorf("连接已关闭")
-	}
 	msg := map[string]interface{}{"jsonrpc": "2.0", "method": method}
 	if params != nil {
 		msg["params"] = params
@@ -324,10 +340,120 @@ func (c *Client) notify(method string, params interface{}) error {
 	if err != nil {
 		return err
 	}
-	if _, err := c.stdin.Write(append(line, '\n')); err != nil {
-		return err
+	return c.writeLine(append(line, '\n'))
+}
+
+// writeLine 串行写入 stdin；close 后拒绝写入。
+func (c *Client) writeLine(line []byte) error {
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	c.mu.Lock()
+	closed := c.closed
+	c.mu.Unlock()
+	if closed {
+		return fmt.Errorf("连接已关闭")
 	}
-	return nil
+	if c.stdin == nil {
+		return fmt.Errorf("stdin 不可用")
+	}
+	_, err := c.stdin.Write(line)
+	return err
+}
+
+// startReader 启动唯一的常驻读协程：按响应 id 分发给对应 pending 调用，
+// 服务端主动请求（如 ping）做最小应答，非 JSON 行（日志）忽略。
+func (c *Client) startReader() {
+	if c.remote != nil || c.reader == nil {
+		return
+	}
+	c.readerOnce.Do(func() {
+		core.SafeGo("mcp/client.go:reader", func() { c.readLoop() })
+	})
+}
+
+func (c *Client) readLoop() {
+	for {
+		raw, err := readMCPLine(c.reader)
+		if err != nil {
+			c.failPending(fmt.Errorf("读取响应失败：%s%s", err, c.stderrTail()))
+			return
+		}
+		line := bytes.TrimSpace(raw)
+		if len(line) == 0 {
+			continue
+		}
+		var probe struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Result json.RawMessage `json:"result"`
+			Error  *rpcError       `json:"error"`
+		}
+		if json.Unmarshal(line, &probe) != nil {
+			continue // 非 JSON 行（日志等）直接忽略
+		}
+		if len(probe.ID) == 0 || string(probe.ID) == "null" {
+			continue // 服务端通知
+		}
+		if probe.Method != "" {
+			c.replyServerRequest(probe.ID, probe.Method)
+			continue
+		}
+		var id int64
+		if json.Unmarshal(probe.ID, &id) != nil {
+			continue
+		}
+		c.mu.Lock()
+		p := c.pending[id]
+		delete(c.pending, id)
+		c.mu.Unlock()
+		if p == nil {
+			continue // 已超时/取消的迟到响应
+		}
+		select {
+		case p.ch <- rpcResult{result: probe.Result, rpcErr: probe.Error}:
+		default:
+		}
+	}
+}
+
+func (c *Client) replyServerRequest(id json.RawMessage, method string) {
+	reply := map[string]interface{}{"jsonrpc": "2.0", "id": id}
+	switch method {
+	case "ping":
+		reply["result"] = map[string]interface{}{}
+	default:
+		reply["error"] = map[string]interface{}{"code": -32601, "message": "method not found: " + method}
+	}
+	if line, err := json.Marshal(reply); err == nil {
+		_ = c.writeLine(append(line, '\n'))
+	}
+}
+
+// failPending 标记连接不可用，并唤醒所有在途请求；只在进程退出/管道损坏/Close 时调用。
+func (c *Client) failPending(err error) {
+	c.mu.Lock()
+	c.closed = true
+	if c.readErr == nil {
+		c.readErr = err
+	}
+	pending := c.pending
+	c.pending = map[int64]*pendingCall{}
+	c.mu.Unlock()
+	for _, p := range pending {
+		select {
+		case p.ch <- rpcResult{err: err}:
+		default:
+		}
+	}
+}
+
+// sendCancel 通知服务端取消某次请求；只取消该 requestId，不影响连接与其他调用。
+func (c *Client) sendCancel(id int64, reason string) {
+	params := map[string]interface{}{"requestId": id}
+	if reason != "" {
+		params["reason"] = reason
+	}
+	_ = c.notify("notifications/cancelled", params)
 }
 
 // call 发送请求并读取匹配 id 的响应。请求串行化，读到不匹配的通知帧直接跳过。
@@ -354,13 +480,32 @@ func (c *Client) callContext(ctx context.Context, method string, params interfac
 	if c.remote != nil {
 		return c.remote.callContext(ctx, method, params, out, timeout)
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	c.startReader()
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if c.closed {
+		readErr := c.readErr
+		c.mu.Unlock()
+		if readErr != nil {
+			return readErr
+		}
 		return fmt.Errorf("连接已关闭")
 	}
 	c.seq++
 	id := c.seq
+	pc := &pendingCall{ch: make(chan rpcResult, 1)}
+	if c.pending == nil {
+		c.pending = map[int64]*pendingCall{}
+	}
+	c.pending[id] = pc
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		delete(c.pending, id)
+		c.mu.Unlock()
+	}()
 
 	msg := map[string]interface{}{"jsonrpc": "2.0", "id": id, "method": method}
 	if params != nil {
@@ -370,75 +515,44 @@ func (c *Client) callContext(ctx context.Context, method string, params interfac
 	if err != nil {
 		return err
 	}
-	if _, err := c.stdin.Write(append(line, '\n')); err != nil {
-		c.closed = true
-		return fmt.Errorf("写入失败：%s", err)
+	if err := c.writeLine(append(line, '\n')); err != nil {
+		werr := fmt.Errorf("写入失败：%s", err)
+		c.failPending(werr)
+		return werr
 	}
 
-	type readResult struct {
-		line []byte
-		err  error
+	var timer *time.Timer
+	var timerC <-chan time.Time
+	if timeout > 0 {
+		timer = time.NewTimer(timeout)
+		timerC = timer.C
+		defer timer.Stop()
 	}
-	ch := make(chan readResult, 1)
-	core.SafeGo("mcp/client.go:275", func() {
-		for {
-			l, err := readMCPLine(c.reader)
-			if err != nil {
-				ch <- readResult{nil, err}
-				return
-			}
-			l = []byte(strings.TrimSpace(string(l)))
-			if len(l) == 0 {
-				continue
-			}
-			var probe struct {
-				ID     *int64          `json:"id"`
-				Method string          `json:"method"`
-				Result json.RawMessage `json:"result"`
-				Error  *rpcError       `json:"error"`
-			}
-			if err := json.Unmarshal(l, &probe); err != nil {
-				continue // 非 JSON 行（日志等）直接忽略
-			}
-			if probe.ID == nil {
-				continue // 服务端主动通知
-			}
-			if *probe.ID != id {
-				continue // 历史残留帧
-			}
-			ch <- readResult{l, nil}
-			return
-		}
-	})
-
 	select {
-	case r := <-ch:
+	case r := <-pc.ch:
 		if r.err != nil {
-			c.closed = true
-			return fmt.Errorf("读取响应失败：%s%s", r.err, c.stderrTail())
+			return r.err
 		}
-		var resp rpcResponse
-		if err := json.Unmarshal(r.line, &resp); err != nil {
-			return fmt.Errorf("解析响应失败：%s", err)
+		if r.rpcErr != nil {
+			return r.rpcErr
 		}
-		if resp.Error != nil {
-			return resp.Error
-		}
-		if out != nil && len(resp.Result) > 0 {
-			if err := json.Unmarshal(resp.Result, out); err != nil {
+		if out != nil && len(r.result) > 0 {
+			if err := json.Unmarshal(r.result, out); err != nil {
 				return fmt.Errorf("解析结果失败：%s", err)
 			}
 		}
 		return nil
-	case <-time.After(timeout):
-		c.closed = true
-		c.killTree()
-		_ = c.reap(3 * time.Second)
+	case <-timerC:
+		c.mu.Lock()
+		delete(c.pending, id)
+		c.mu.Unlock()
+		c.sendCancel(id, fmt.Sprintf("%s 超时", method))
 		return fmt.Errorf("%s 超时（%s）%s", method, timeout, c.stderrTail())
 	case <-ctx.Done():
-		c.closed = true
-		c.killTree()
-		_ = c.reap(3 * time.Second)
+		c.mu.Lock()
+		delete(c.pending, id)
+		c.mu.Unlock()
+		c.sendCancel(id, "cancelled")
 		return ctx.Err()
 	}
 }
@@ -504,20 +618,22 @@ func (c *Client) reap(timeout time.Duration) error {
 
 // Close 关闭连接并结束子进程。
 func (c *Client) Close() error {
-	c.mu.Lock()
-	already := c.closed
-	c.closed = true
-	c.mu.Unlock()
-
 	if c.remote != nil {
 		return c.remote.close()
 	}
+	c.mu.Lock()
+	already := c.closed
+	c.mu.Unlock()
+	// 先唤醒在途请求；否则调用方可能一直等到各自超时。
+	c.failPending(fmt.Errorf("连接已关闭"))
 	if already {
 		// 之前超时/异常路径标记过 closed：只补收尸，不能直接 return。
 		return c.reap(3 * time.Second)
 	}
 	if c.stdin != nil {
+		c.writeMu.Lock()
 		_ = c.stdin.Close()
+		c.writeMu.Unlock()
 	}
 	// 先等 3 秒自行退出（多数 MCP 收到 stdin 关闭后会自己退），
 	// 3 秒没退就收整棵树，最后统一收尸并关 Job。

@@ -42,10 +42,17 @@ const (
 )
 
 type harEvent struct {
-	sessKey string
-	conn    Conn
-	method  string
-	raw     json.RawMessage
+	sessKey   string
+	conn      Conn
+	method    string
+	raw       json.RawMessage
+	liveReply chan harLiveSnapshotResult
+}
+
+type harLiveSnapshotResult struct {
+	doc     core.HAR
+	summary core.HARSummary
+	err     error
 }
 
 // harSlot 是单个请求跳（重定向链中的一跳）的采集状态。
@@ -405,6 +412,14 @@ func harDeltaMS(from, to float64) float64 {
 
 func (r *harRecorder) handle(ev harEvent) {
 	switch ev.method {
+	case "__snapshot":
+		doc, summary := r.buildDocInternal(false)
+		if ev.liveReply != nil {
+			select {
+			case ev.liveReply <- harLiveSnapshotResult{doc: doc, summary: summary}:
+			default:
+			}
+		}
 	case "Network.requestWillBeSent":
 		r.handleRequestWillBeSent(ev)
 	case "Network.responseReceived":
@@ -670,6 +685,11 @@ func (r *harRecorder) fetchBody(slot *harSlot) {
 
 // buildDoc 在消费 goroutine 收尾时把 slots 转为 HAR 文档与摘要。
 func (r *harRecorder) buildDoc() (core.HAR, core.HARSummary) {
+	return r.buildDocInternal(true)
+}
+
+// buildDocInternal 在消费 goroutine 内生成文档；live=true 时不改写 slots 状态（供失败自动归档非停止快照）。
+func (r *harRecorder) buildDocInternal(mutate bool) (core.HAR, core.HARSummary) {
 	if r.opt.MaxEntries <= 0 {
 		// 理论上 start 已 Normalize；这里防御性兜底。
 		r.opt.MaxEntries = core.DefaultHARMaxEntries
@@ -681,17 +701,23 @@ func (r *harRecorder) buildDoc() (core.HAR, core.HARSummary) {
 		}
 		if !slot.done {
 			// 录制结束时仍未完成的请求：用已收到的信息收尾（不混用墙钟与 CDP 单调时钟），避免丢条目。
+			entry := slot.entry
 			if slot.responseOK {
-				slot.entry.Timings = core.HARTimings{
+				entry.Timings = core.HARTimings{
 					Blocked: -1, DNS: -1, Connect: -1,
 					Send: 0, Wait: harDeltaMS(slot.requestTS, slot.responseTS), Receive: 0, SSL: -1,
 				}
-				slot.entry.Time = slot.entry.Timings.Wait
+				entry.Time = entry.Timings.Wait
 			} else {
-				slot.entry.Timings = core.HARTimings{Blocked: -1, DNS: -1, Connect: -1, Send: 0, Wait: 0, Receive: 0, SSL: -1}
-				slot.entry.Time = 0
+				entry.Timings = core.HARTimings{Blocked: -1, DNS: -1, Connect: -1, Send: 0, Wait: 0, Receive: 0, SSL: -1}
+				entry.Time = 0
 			}
-			slot.done = true
+			if mutate {
+				slot.entry = entry
+				slot.done = true
+			}
+			entries = append(entries, entry)
+			continue
 		}
 		entries = append(entries, slot.entry)
 	}
@@ -725,6 +751,53 @@ func (r *harRecorder) buildDoc() (core.HAR, core.HARSummary) {
 	summary.DroppedEvents = r.droppedEvents
 	r.mu.Unlock()
 	return doc, summary
+}
+
+// liveSnapshot 生成当前 HAR 文档副本而不停止活动录制（供 M6 失败自动归档复用）。
+func (r *harRecorder) liveSnapshot() (core.HAR, core.HARSummary, error) {
+	if r == nil {
+		return core.HAR{}, core.HARSummary{}, core.NewHarFailed("har", "HAR 录制器未初始化", nil)
+	}
+	r.mu.Lock()
+	switch r.state {
+	case harIdle:
+		r.mu.Unlock()
+		return core.HAR{}, core.HARSummary{}, core.NewHarFailed("har", "HAR 尚未开始录制", nil)
+	case harStopped:
+		doc, summary := r.doc, r.docSummary
+		r.mu.Unlock()
+		return doc, summary, nil
+	case harStopping:
+		done := r.doneCh
+		r.mu.Unlock()
+		<-done
+		r.mu.Lock()
+		doc, summary := r.doc, r.docSummary
+		r.mu.Unlock()
+		return doc, summary, nil
+	}
+	reply := make(chan harLiveSnapshotResult, 1)
+	r.queue = append(r.queue, harEvent{method: "__snapshot", liveReply: reply})
+	notify := r.notify
+	r.mu.Unlock()
+	select {
+	case notify <- struct{}{}:
+	default:
+	}
+	res := <-reply
+	return res.doc, res.summary, res.err
+}
+
+// snapshotHARForFailure 在失败自动归档路径复用当前/已停止 HAR 快照；未开始录制返回 ok=false。
+func (p *Page) snapshotHARForFailure() (core.HAR, core.HARSummary, bool) {
+	if p == nil || p.har == nil {
+		return core.HAR{}, core.HARSummary{}, false
+	}
+	doc, summary, err := p.har.liveSnapshot()
+	if err != nil {
+		return core.HAR{}, core.HARSummary{}, false
+	}
+	return doc, summary, true
 }
 
 // ---- Page 公开入口 ----
@@ -826,6 +899,36 @@ func (p *Page) ExportHAR(ctx context.Context, opt core.HARExportOptions) (core.H
 		return core.HARResult{}, core.NewHarFailed("har", "HAR 结果校验失败", err)
 	}
 	return result, nil
+}
+
+// HARLog 返回已停止录制（或已关闭页面遗留）的 HAR 文档与摘要，供工具 list 查询。
+// 仍在录制时返回结构化错误（不隐式停止，避免 list 改变录制状态）。
+func (p *Page) HARLog(ctx context.Context) (core.HAR, core.HARSummary, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return core.HAR{}, core.HARSummary{}, core.NewCanceled("har", "", err)
+		}
+	}
+	if p == nil {
+		return core.HAR{}, core.HARSummary{}, core.NewHarFailed("har", "浏览器页面未初始化", nil)
+	}
+	if err := p.requireCapability("har", "HAR 采集与导出", core.CapabilityHAR); err != nil {
+		return core.HAR{}, core.HARSummary{}, err
+	}
+	if p.har == nil {
+		return core.HAR{}, core.HARSummary{}, core.NewHarFailed("har", "HAR 尚未开始录制，无请求日志", nil)
+	}
+	p.har.mu.Lock()
+	state := p.har.state
+	p.har.mu.Unlock()
+	switch state {
+	case harIdle:
+		return core.HAR{}, core.HARSummary{}, core.NewHarFailed("har", "HAR 尚未开始录制，无请求日志", nil)
+	case harRecording, harStopping:
+		return core.HAR{}, core.HARSummary{}, core.NewHarFailed("har", "HAR 正在录制中，请先 stop 再查询请求日志", nil)
+	}
+	doc, summary, err := p.har.snapshot()
+	return doc, summary, err
 }
 
 // harEnableSessions 对 root session 与全部 OOPIF 子 session 启用 Network 域。

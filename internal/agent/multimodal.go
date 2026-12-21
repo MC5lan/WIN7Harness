@@ -52,6 +52,16 @@ func BuildUserMessage(text string, images []string) (llm.Message, error) {
 
 // SendWithImages 发送一条带图片的用户消息（images 为本地图片路径，可为空）。
 func (e *Engine) SendWithImages(userText string, images []string) {
+	e.trySendWithImages(userText, images)
+}
+
+// TrySendWithImages 与 SendWithImages 相同，但当前正在生成时返回 false 而不是静默忽略。
+// 供后台队列在 turn 结束后尝试启动下一轮时判断是否被用户抢先生成。
+func (e *Engine) TrySendWithImages(userText string, images []string) bool {
+	return e.trySendWithImages(userText, images)
+}
+
+func (e *Engine) trySendWithImages(userText string, images []string) bool {
 	// 先做耗时检查/图片处理，最后在一个临界区内一次性完成“置 running + 建 cancel + 入队”，
 	// 消除 Check-Then-Act 窗口：此前 Check(running) 与 set(running) 之间隔
 	// 两段耗时操作，用户在此窗口内点“停止”会被静默吞掉
@@ -73,20 +83,32 @@ func (e *Engine) SendWithImages(userText string, images []string) {
 	if e.running {
 		e.mu.Unlock()
 		cancel()
-		return
+		return false
 	}
 	e.running = true
 	e.cancel = cancel
+	e.turnID = e.nextTurnIDLocked()
+	turnID := e.turnID
+	e.stopReason = stopNone
+	e.pendingSteer = nil
+	e.pendingSoftSteer = nil
+	e.inToolPhase = false
+	e.userStopped = false
 	e.Messages = append(e.Messages, msg)
+	e.setTurnLabel(turnID)
 	e.mu.Unlock()
 
 	// 详细日志在消息入队后立即开始；这样崩溃时至少能恢复用户原始任务。
 	e.beginTurnLog(msg)
+	e.emit(Event{Kind: "turn_start", TurnID: turnID})
 	e.runAsync(ctx)
+	return true
 }
 
 // runAsync 在独立 goroutine 上跑 Agent 循环，负责收尾与 panic 兜底。
 // Send 与 Retry 共用一份，避免两处收尾逻辑走偏。
+// 收到插话时旧轮与新一轮在同一个 goroutine 内先后跑完，不存在“旧引擎还没退出就
+// 启动新轮”的异步窗口，也不需要额外的 OnRunDone 协调。
 func (e *Engine) runAsync(ctx context.Context) {
 	core.SafeGo("agent/multimodal.go:86", func() {
 		crashed := false
@@ -100,6 +122,10 @@ func (e *Engine) runAsync(ctx context.Context) {
 			e.mu.Lock()
 			e.running = false
 			e.cancel = nil
+			e.stopReason = stopNone
+			e.pendingSteer = nil
+			e.pendingSoftSteer = nil
+			e.inToolPhase = false
 			e.mu.Unlock()
 			if cb := e.OnRunDone; cb != nil {
 				cb()
@@ -117,7 +143,14 @@ func (e *Engine) runAsync(ctx context.Context) {
 					Text: fmt.Sprintf("内部错误：%v（已写入异常报告，可用 /crash 查看）", r)})
 			}
 		}()
-		e.loop(ctx)
+		for {
+			res := e.loop(ctx)
+			next, ok := e.afterLoop(res)
+			if !ok {
+				break
+			}
+			ctx = next
+		}
 	})
 }
 
