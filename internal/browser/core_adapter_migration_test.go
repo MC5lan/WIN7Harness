@@ -11,7 +11,9 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
+	"time"
 
 	pwcore "win7harness/internal/browser/core"
 	"win7harness/internal/browser/page"
@@ -243,6 +245,74 @@ func TestCoreListDownloadsMatchesLegacy(t *testing.T) {
 	for i := range oldItems {
 		if oldItems[i].Name != newItems[i].Name || oldItems[i].Size != newItems[i].Size || !oldItems[i].ModTime.Equal(newItems[i].ModTime) {
 			t.Fatalf("第 %d 项不一致：old=%+v new=%+v", i, oldItems[i], newItems[i])
+		}
+	}
+}
+
+type recordedDownloadsPage struct {
+	recs []pwcore.DownloadRecord
+}
+
+func (p recordedDownloadsPage) Downloads() []pwcore.DownloadRecord {
+	return append([]pwcore.DownloadRecord(nil), p.recs...)
+}
+
+// SPEC-039：list 以 core.DownloadPage.Downloads() 记录为主数据源，同时保留旧 DownloadsDir
+// 顶层文件的兼容扫描，并按路径去重、按旧格式排序。
+func TestCoreListDownloadsMergesCoreRecordsAndLegacy(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	dir := DownloadsDir()
+	ctxDir := filepath.Join(dir, "contexts", "ctx-1")
+	if err := os.MkdirAll(ctxDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	legacyPath := filepath.Join(dir, "legacy.csv")
+	recordedPath := filepath.Join(ctxDir, "report.bin")
+	if err := os.WriteFile(legacyPath, []byte("legacy"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(recordedPath, []byte("0123456789"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	missingPath := filepath.Join(ctxDir, "gone.bin")
+	records := []pwcore.DownloadRecord{
+		{ID: "dl-1", FileName: "report.bin", Path: recordedPath, Size: 10, CompletedAt: time.Unix(100, 0)},
+		// 记录与旧目录扫描命中同一路径时必须去重。
+		{ID: "dl-2", FileName: "legacy.csv", Path: legacyPath, Size: 6, CompletedAt: time.Unix(101, 0)},
+		// 文件已被删除的过期记录不应出现在列表里。
+		{ID: "dl-3", FileName: "gone.bin", Path: missingPath, Size: 3, CompletedAt: time.Unix(102, 0)},
+	}
+	items, err := downloadItemsFromPages(dir, []downloadRecordSource{recordedDownloadsPage{recs: records}})
+	if err != nil {
+		t.Fatalf("downloadItemsFromPages: %v", err)
+	}
+	if len(items) != 2 || items[0].Name != "legacy.csv" || items[1].Name != "report.bin" {
+		t.Fatalf("聚合结果异常：%+v", items)
+	}
+	for i, path := range []string{legacyPath, recordedPath} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if items[i].Size != info.Size() || !items[i].ModTime.Equal(info.ModTime()) {
+			t.Fatalf("第 %d 项元数据与磁盘不一致：item=%+v stat=(%d,%v)", i, items[i], info.Size(), info.ModTime())
+		}
+	}
+	// 无 core 记录/页面时与旧 ListDownloads 完全一致（旧测试兼容）。
+	legacyItems, err := (&Manager{}).ListDownloads()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mergedLegacy, err := downloadItemsFromPages(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(legacyItems, mergedLegacy) {
+		t.Fatalf("无 core 记录时与旧 ListDownloads 不一致：old=%+v new=%+v", legacyItems, mergedLegacy)
+	}
+	for _, it := range mergedLegacy {
+		if strings.HasSuffix(it.Name, ".tmp") {
+			t.Fatalf("不应列出临时文件：%+v", it)
 		}
 	}
 }

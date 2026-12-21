@@ -312,6 +312,12 @@ func TestBrowserM7E2E(t *testing.T) {
 	if !foundSize {
 		t.Fatalf("下载目录未见 1024 字节文件：%v", dlEntries)
 	}
+	// SPEC-039：旧 browser_downloads(list) 经 core.DownloadPage 记录看到刚下载的文件
+	// （文件落在自定义目录 dl-out，不在 DownloadsDir 顶层，证明数据源已切到 core 记录）。
+	res = m7MustTool(t, ctx, "browser_downloads", map[string]interface{}{"action": "list"})
+	if !strings.Contains(res.Output, "small.bin") {
+		t.Fatalf("browser_downloads(list) 未列出 core 下载记录：%s", res.Output)
+	}
 
 	// 9) PDF 导出。
 	m7MustTool(t, ctx, "browser_open", map[string]interface{}{"url": srv.URL + "/pdf.html"})
