@@ -444,3 +444,41 @@
 - 未验证：
   - `go test ./internal/browser -run '^TestM7' -race -count=20` 与 `TestM7CLI*` 多轮压测尚未实跑（单轮真机已通过，不宣称 20 轮 flake 基线达标）；Win7 SP1 真机未验证（`deferred: release gate`，ADR-006/SPEC-019）；本地无 Chromium 109 运行时，真机行为均由 CI 证据覆盖。
 - 待处理：无阻断项；后续如需要 M7 20 轮稳定性或 Win7 真机证据，按新任务/发布门禁执行。
+
+---
+
+## CI-20261221-06 · 2026-12-21 · M4–M7 20 轮 `-race` 稳定性与 1080p/60s 录屏基线补跑 · 阶段 CI 调整
+
+- 记录 ID：CI-20261221-06
+- 结论：已更新（新增按 `[stability]` 提交触发的稳定性补跑入口；run `50756251492` 在真实 Chromium 109.0.5414.0 上完成 1080p/60s 两档录屏基线与 M4/M5/M6/M7/M7CLI/M7Tools 六组 `-race -count=20`，全部通过、0 skip / 0 fail / 无 race 报告，8/8 job `success`）
+- 触发依据：M7 与 SPEC-039、需求开放问题收尾后，继续按清单处理“20 轮 `-race` 稳定性测试”和“1080p/60s 录屏基线”；用提交信息标记 `[stability]` 触发 e2e job 中的条件步骤，避免日常提交承担 36 分钟开销。
+- 范围：新增 `internal/browser/m6_screencast_long_windows_test.go`（`TestM6LongScreencast1080p60s`，`W7H_LONG_SCREENCAST=1` 门控）；`.github/workflows/ci.yml` 的 `e2e-browser` job 增加条件稳定性步骤与日志 artifact `stability-report`；`docs/browser-core-perf.md` §5、`docs/browser-core-decisions.md` 稳定性/1080p 实测补充证据、`docs/known-limitations.md`、`docs/specs/browser-core-index.md` 同步；不改业务代码、依赖或既有 E2E 零 Skip 门禁。
+- 复核基线：
+  - 修改前 `.github/workflows/ci.yml`（`8232079`）LF blob SHA256：`f6edc9550e800b3cac9ce50949ca78bcb0d6198c95dc7e689e2ff5ae377ee643`（git blob `4f6b739a7d560efcfa227a0345b8594dcf7b4ba0`）；修改后（`ca8e803`）LF SHA256：`9aa1099b2c4f5ecc6f467e8d2494751507fb3d1eda616ee928bfeca2f8f3fa32`（git blob `37246bbae68ec333a75043325a5687ab3fd65a71`）
+  - workflow 仅改 `e2e-browser` job：`timeout-minutes` 30→180；新增仅 `github.event_name == 'push' && contains(github.event.head_commit.message, '[stability]')` 时运行的稳定性步骤（另一上传日志步骤同样条件）；不新增 job、不改 job 名/触发器/权限与零 Skip 门禁；普通提交两个条件步骤为 skipped，不影响既有 8/8 门禁。
+  - 运行环境：GitHub Actions `windows-2022`；Chromium `109.0.5414.0`（revision `1070054`，`third_party/chromium109/runtime/1070054/x64/chrome.exe`）；Go `1.20.14`；runner 预装 `C:\mingw64\bin\gcc.exe`（未触发 choco 安装）；`CC=gcc`、`CGO_ENABLED=1`、`W7H_REQUIRE_BROWSER=1`。
+- 真机运行结果：run `50756251492`（run_number 453，head `ca8e803`，created 08:01:47Z / updated 08:42:55Z）总体 `success`，8/8 job（meta/vet/build amd64/build 386/test ubuntu/test windows/selftest/e2e）success；稳定性步骤 08:06:07Z–08:42:08Z（36m01s）；同轮既有 `E2E 通过：179 个用例，0 skip`、staged selftest `PASS=88 FAIL=0 SKIP=1 TOTAL=89`、`browser_smoke=pass version=109.0.5414.0 (file_version)`、`smoke_ok=True`。
+  - 1080p/60s 录屏（`1920×1080` DPR=1，`screencast.html` rAF 60s）：
+    - 默认上限（300 帧/64MiB）：wall=60,001.0ms、duration=60,009.8ms、frames=300、dropped=3298（约 59.96 fps 提交）、bytes=13,613,643 B（12.98 MiB）、avg=45,378.8 B、fps=5.00、zip=13,670,050 B（13.04 MiB）、Go `HeapAlloc` 差值=14,840,288 B（14.15 MiB）
+    - 最大上限（2000 帧/256MiB）：wall=60,001.0ms、duration=60,004.3ms、frames=2000、dropped=1598（约 59.96 fps 提交）、bytes=90,785,125 B（86.58 MiB）、avg=45,392.6 B、fps=33.33、zip=91,142,839 B（86.92 MiB）、Go `HeapAlloc` 差值=70,456,480 B（67.19 MiB）
+    - 两档首/末帧 PNG 均为 `1920×1080`，`index.json` 通过 `Validate`，`viewer.html` 存在；默认阈值下 60s 仅保留约 5fps，最大上限保留约 33.33fps；60fps 全量保留未达成。
+  - 20 轮 `-race -count=20`（脚本逐项校验退出码 0、skip=0、fail=0、探针 PASS=20）：
+    - M4 `./internal/browser -run '^TestM4'`（探针 `TestM4E2EHARPipeline`）：20/20，0 skip / 0 fail / 无 race，wall=634,298 ms
+    - M5 `./internal/browser -run '^TestM5'`（探针 `TestM5E2EStorageStateReuse`）：20/20，0 skip / 0 fail / 无 race，wall=189,160 ms
+    - M6 `./internal/browser -run '^TestM6E2E'`（探针 `TestM6E2ETraceAndViewer`）：20/20，0 skip / 0 fail / 无 race，wall=230,419 ms
+    - M7 `./internal/browser -run '^TestM7'`（探针 `TestM7E2E20ScenariosSerialAndParallel`）：20/20，0 skip / 0 fail / 无 race，wall=755,143 ms
+    - M7CLI `./cmd/browser_run -run '^TestM7CLI'`（探针 `TestM7CLIEndToEnd`）：20/20，0 skip / 0 fail / 无 race，wall=76,460 ms
+    - M7Tools `./internal/tools -run '^TestBrowserM7E2E$'`（探针 `TestBrowserM7E2E`）：20/20，0 skip / 0 fail / 无 race，wall=144,329 ms
+    - 六组合计 2,029,809 ms（约 33m50s）。
+- 决策：
+  - 稳定性补跑以条件步骤嵌入既有 `e2e-browser` job，复用 Chromium 109 缓存与零 Skip 环境；日常提交不运行（skipped），需要复跑时在 push 提交信息加入 `[stability]`。
+  - Windows `-race` 使用 runner 预装 MinGW gcc + `CGO_ENABLED=1`，步骤含 gcc 缺失时 choco 安装兜底；长时录屏测试用 `W7H_LONG_SCREENCAST=1` 门控且不在既有 `-run` 正则中，因此不影响普通 E2E 零 Skip 门禁。
+  - 1080p/60s 采用默认与最大两档有界上限，记录帧率/丢弃/字节/zip/Go 堆；默认上限以约 13–14MiB 换取有界但不平滑的 5fps，最大上限约 87MiB zip / 67MiB Go 堆保留 33.33fps，60fps 全量保留超出当前上限且未作为门禁。
+  - 证据边界：合成 fixture（纯色背景+移动色块）、GitHub Actions Windows runner、Go `HeapAlloc` 观察值，不含 Chromium 总 RSS/高纹理最坏占用/WebM 编码；仍是 dev gate 补测，不替代 Win7 SP1 真机 release gate（ADR-006/SPEC-019）。
+  - 无新依赖、运行时版本、服务、环境变量或密钥；`go.mod`/`go.sum` 未修改。
+- 验证：
+  - GitHub Actions run `50756251492`（head `ca8e803`）：8/8 job `success`；e2e job 稳定性步骤 08:06:07Z–08:42:08Z 全部通过并上传 `stability-report` artifact；同轮普通 E2E 仍 179 用例 0 skip。
+  - 本地（Windows 开发机，无 Chromium/CGO）：`gofmt -l cmd internal` 无输出；`go test ./internal/browser -run '^TestM6Long' -count=1 -v` 按门控 skip（编译通过）；`GOOS=windows GOARCH=386 go test -c ./internal/browser` 编译通过；`go build ./...`/`GOARCH=386 go build ./...` 通过。
+- 未验证：
+  - Win7 SP1 x64/x86 真机仍 `deferred: release gate`（ADR-006/SPEC-019）；Win7 4GB 内存目标未实测；Chrome 进程总 RSS/峰值内存未采集；高纹理/视频页面的 1080p 磁盘最坏占用与外部 ffmpeg WebM 编码基线未测；60fps 全量捕获未达成。
+- 待处理：无阻断项；后续 Win7 真机验证由 `SPEC-019` release gate 负责。

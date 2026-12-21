@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+### 浏览器核心稳定性与录屏基线（2026-12-21）
+
+- **长时录屏基线**：新增 `TestM6LongScreencast1080p60s`（`W7H_LONG_SCREENCAST=1` 门控），在 1920×1080/DPR1 下录制 60s，测默认上限（300 帧/64MiB）与最大上限（2000 帧/256MiB）两档帧数/丢弃/字节/zip/Go 堆指标并校验 `index.json` 与首末帧 PNG 尺寸。
+- **20 轮 `-race` 真机稳定性**：CI `e2e-browser` 增加仅提交信息含 `[stability]` 时运行的条件稳定性步骤（windows-2022 + Chromium 109 + MinGW gcc + `CGO_ENABLED=1`）；run `50756251492` 完成 `M4/M5/M6/M7/M7CLI/M7Tools` 六组 `go test -race -count=20`，各探针 20/20、0 skip/0 fail/无 race，合计约 33m50s，并上传 `stability-report` 日志 artifact。
+- **ADR-007 待验证项**：1080p/60s 合成 fixture 基线实测——默认上限保留 300 帧（约 5fps，丢弃 3298）、zip 13.04MiB、Go 堆差值 14.15MiB；最大上限 2000 帧（约 33.33fps，丢弃 1598）、zip 86.92MiB、Go 堆差值 67.19MiB；60fps 全量保留超出当前上限，未测 Chromium 总 RSS/高纹理最坏占用/Win7 4GB 真机。证据见 `docs/browser-core-perf.md` §5、`docs/ci-reviews.md` CI-20261221-06 与 `docs/browser-core-decisions.md` 实测补充。
+
 ### 浏览器核心 M7（Runner / 断言 / 报告 / Agent 工具，Chromium 109）
 
 - **Runner 与场景格式**：新增 `internal/runner`，内置最小 YAML 子集与 JSON 场景解析（严格字段校验、未知字段拒绝、变量递归展开与循环/未定义检测、fixture/setup/teardown/tags/shard）；步骤支持 goto/click/fill/type/press/select/check/uncheck/hover/focus/scroll/wait/upload/download/pdf/mock/mock_clear/storage/expect_storage 与 `frame`/`nth`；断言支持 visible/hidden/attached/detached/text/url/count/value/attribute（exact/contains/regex 轮询等待）与软断言聚合（错误不回显 value/text/attribute 敏感值）。新增 `core.ValueReader`/`ElementFinder` 可选扩展与 `invalid_scenario`/`scenario_failed`/`expectation_failed`/`runner_failed` 稳定错误码。

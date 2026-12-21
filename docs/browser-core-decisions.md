@@ -13,7 +13,7 @@
 | ADR-004 | CDP 传输层从"单 target 直连"改为"browser 级连接 + sessionId 路由" | Accepted |
 | ADR-005 | engine 开关复用 `BrowserConfig.Engine` 枚举，不新增独立 feature flag 字段 | Accepted |
 | ADR-006 | 无 Win7 环境下采用 dev gate / release gate 双门槛 | Accepted |
-| ADR-007 | Trace/录屏产物默认存帧序列，WebM 编码作为可选增强 | Proposed |
+| ADR-007 | Trace/录屏产物默认存帧序列，WebM 编码作为可选增强 | Accepted（2026-12-21，落地口径 ADR-011；1080p/60s 基线见文末稳定性实测） |
 | ADR-008 | 32 位 Win7 不提供独立 Chromium，改由 WebView2 x86 承担 | Accepted（官方源实测） |
 | ADR-009 | M4 网络能力口径：仅 Chromium 109、只读被动、显式 HAR 与两个新工具 | Accepted（2026-12-18 SPEC-049 Chromium 109 实测回填） |
 
@@ -518,3 +518,25 @@ FR-7.1..FR-7.6 / M7-01..M7-13 要求场景 Runner、断言、HTML/JUnit 报告�
   1. 首轮 run `50742757941`（run_number 446，head `2e3554a`，workflow 修改后 LF blob SHA256 `f6edc9550e800b3cac9ce50949ca78bcb0d6198c95dc7e689e2ff5ae377ee643`，git blob `4f6b739a7d560efcfa227a0345b8594dcf7b4ba0`）其余 7 个 job success；`e2e-browser` 中仅 3 处失败：`TestBrowserM7E2E`（`browser_act` 守卫在命名隔离 Context 切换后仍读 legacy `m.conn` 旧目标导致 `#name` not visible → `InspectTarget`/`inspectSelector` 改用 Manager 活动 `core.Page` + `evalAdapter`）、`TestM7E2E20ScenariosSerialAndParallel` 的 `07_hover_scroll`（对 `html` 根元素执行 scroll 触发句柄语义不匹配 detached → 场景改为滚动普通元素 `#far-spacer` 后点击 `#far-btn` 自动滚动入视口）、`11_download`（场景 `file_name: small.bin` 与服务端 `Content-Disposition: big.bin` 不一致超时 → 场景只按 `size: 1024` 匹配，文件名匹配由工具 E2E 自定义服务端覆盖）。同轮 `TestM7E2EFailureReportArtifacts` 及两个 CLI 真机用例如期通过。
   2. 修复提交 `93db637` 后 run `50744187310` 8/8 job success、179 用例 0 skip、M7 全 PASS、ST88/ST89 真机通过。
 - **限制与未验证**：`TestM7E2E -race -count=20` 20 轮稳定性压测未执行；Win7 SP1 x64/x86 真机未验证（`deferred: release gate`，SPEC-019/ADR-006）；YAML 仅声明子集；场景固定隔离 Context/单主 Page；`context.storage_state` 仅 Playwright 明文 JSON；失败证据默认仅失败场景 best-effort 导出（`--video` 可选）；report.json/步骤输出/截图仍可能含业务数据；不宣称 4GB 内存目标达标。
+
+---
+
+## 稳定性与 1080p/60s 录屏实测补充证据（2026-12-21，Chromium 109）
+
+> 不修改既有 ADR 原文，追加 M4–M7 后续 `-race -count=20` 稳定性补跑与 ADR-007「待验证：1080p、60s 帧率/磁盘占用」的实测补充；详见 `docs/browser-core-perf.md` §5 与 `docs/ci-reviews.md` CI-20261221-06。
+
+- **实测环境**：GitHub Actions `e2e (chromium109, windows)`（Windows runner），Chromium `109.0.5414.0`（revision `1070054`），Go `1.20.14`，预装 MinGW `C:\mingw64\bin\gcc.exe`（`CC=gcc`、`CGO_ENABLED=1`、`W7H_REQUIRE_BROWSER=1`）。run `50756251492`（run_number 453，head `ca8e803`，created 08:01:47Z / updated 08:42:55Z）8/8 job `success`，其中稳定性步骤 08:06:07Z–08:42:08Z（36m01s）执行完 1080p/60s 两档录屏与六组 `-race -count=20`；同轮既有 E2E 仍 `179 个用例，0 skip`、staged selftest `PASS=88 FAIL=0 SKIP=1 TOTAL=89`。
+- **workflow 变更（本次新增补跑入口）**：`8232079` 基线 `.github/workflows/ci.yml` LF blob SHA256 `f6edc9550e800b3cac9ce50949ca78bcb0d6198c95dc7e689e2ff5ae377ee643`（git blob `4f6b739a7d560efcfa227a0345b8594dcf7b4ba0`）；`ca8e803` 修改后 LF SHA256 `9aa1099b2c4f5ecc6f467e8d2494751507fb3d1eda616ee928bfeca2f8f3fa32`（git blob `37246bbae68ec333a75043325a5687ab3fd65a71`）：仅 `e2e-browser` job 将 `timeout-minutes` 30→180，并新增仅在 push 提交信息含 `[stability]` 时运行的条件步骤（MinGW/CGO 准备、1080p/60s 测试、六项 `-race -count=20`、日志 artifact `stability-report`）；正常提交仍保持原有 E2E/零 Skip 门禁不变。
+- **1080p/60s 录屏基线（`TestM6LongScreencast1080p60s`，`1920×1080` DPR=1，`screencast.html` rAF 动画 60s）**：
+  - 默认上限（300 帧/64MiB）：frames=300、dropped=3298、捕获 fps=5.00（60s 内约 3598 帧提交 ≈59.96 fps）、bytes=13,613,643 B（12.98 MiB）、avg=45,378.8 B/帧、zip=13,670,050 B（13.04 MiB）、Go `HeapAlloc` 差值=14,840,288 B（14.15 MiB）、duration=60,009.8 ms。
+  - 最大上限（2000 帧/256MiB）：frames=2000、dropped=1598、捕获 fps=33.33（约 3598 帧提交 ≈59.96 fps）、bytes=90,785,125 B（86.58 MiB）、avg=45,392.6 B/帧、zip=91,142,839 B（86.92 MiB）、Go `HeapAlloc` 差值=70,456,480 B（67.19 MiB）、duration=60,004.3 ms。
+  - 结论：默认有界上限在 1080p/60s 下将帧数据约束在约 13–14MiB 量级（zip 13.04MiB / Go 堆 14.15MiB）但只保留约 5fps；最大上限保留 33.33fps、zip ≈86.92MiB / Go 堆 ≈67.19MiB；60fps 全量保留未达成且会超出当前最大上限。数值仅代表合成 fixture（纯色背景+移动色块）与 GitHub Actions Windows runner，未测高纹理页面最坏占用、Chromium 进程 RSS、WebM 外部 ffmpeg 开销，也不是 Win7 4GB 真机数据。
+- **20 轮 `-race` 稳定性（`go test -race <pkg> -run <regex> -count=20 -v`，脚本校验退出码 0、skip=0、fail=0、代表探针 PASS=20）**：
+  - `M4`（`./internal/browser -run '^TestM4'`，探针 `TestM4E2EHARPipeline`）：20/20，0 skip / 0 fail / 无 race，634,298 ms。
+  - `M5`（`./internal/browser -run '^TestM5'`，探针 `TestM5E2EStorageStateReuse`）：20/20，0 skip / 0 fail / 无 race，189,160 ms。
+  - `M6`（`./internal/browser -run '^TestM6E2E'`，探针 `TestM6E2ETraceAndViewer`）：20/20，0 skip / 0 fail / 无 race，230,419 ms。
+  - `M7`（`./internal/browser -run '^TestM7'`，探针 `TestM7E2E20ScenariosSerialAndParallel`）：20/20，0 skip / 0 fail / 无 race，755,143 ms。
+  - `M7CLI`（`./cmd/browser_run -run '^TestM7CLI'`，探针 `TestM7CLIEndToEnd`）：20/20，0 skip / 0 fail / 无 race，76,460 ms。
+  - `M7Tools`（`./internal/tools -run '^TestBrowserM7E2E$'`，探针 `TestBrowserM7E2E`）：20/20，0 skip / 0 fail / 无 race，144,329 ms。
+  - 六组合计墙钟 2,029,809 ms（约 33m50s），加上两档录屏约 2 分钟与 gcc 检查，稳定性步骤总计 36m01s；全部为真实 Chromium 109.0.5414.0 的 `-race -count=20`，不是此前 M2 的单独记录，也不替代 Win7 真机 30-fixture flake 基线复验。
+- **仍未验证**：Win7 SP1 x64/x86 真机 release gate（ADR-006/SPEC-019）仍未执行；Win7 4GB 内存目标未实测；1080p/60s 仅合成 fixture + Go 堆观察值，未测 Chromium 总 RSS/高纹理最坏占用/WebM 编码基线。
