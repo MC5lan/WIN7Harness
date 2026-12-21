@@ -1,7 +1,7 @@
 ---
 id: SPEC-077
 title: M7 20 个 E2E 场景与真机回归：串/并行 Runner、失败报告证据、CLI 与 Agent 工具流程
-status: in-progress
+status: done
 priority: P1
 depends-on: [SPEC-074, SPEC-075, SPEC-076]
 source:
@@ -53,11 +53,11 @@ M7 验收要求 20 个端到端场景串行/并行都通过、HTML/JUnit 报告�
 
 ## 验收标准
 
-- [ ] AC-1：20 个场景文件均为合法 YAML、每个可独立通过 `runner.LoadFile/Validate`，覆盖步骤类型 goto/action(click/fill/type/press/select/check/uncheck/hover/focus/scroll/wait)/wait_ms/expect(visible/hidden/text/url/count/value/attribute)/upload/download/pdf/mock/storage/expect_storage。
-- [ ] AC-2：`TestM7E2E20ScenariosSerialAndParallel` 在真实 Chromium 109 上 workers=1 与 workers=4 均通过（20/20，0 skip），无死锁/残留进程；fixture 上传/下载/PDF 写临时白名单目录。
-- [ ] AC-3：`TestM7E2EFailureReportArtifacts` 通过：失败场景 HTML 含步骤/软错误/截图预览及 trace/HAR（可选 video）链接，JUnit 可解析且 failures 正确，trace.zip/HAR 有效且脱敏，错误消息/报告无固定秘密值；`report.json` 可解析且无 secrets。
-- [ ] AC-4：`TestM7CLIEndToEnd` 真机通过：`browser-run ... --workers 2 --report out` 退出 0，out 下三报告存在且合格。
-- [ ] AC-5：`TestBrowserM7E2E` 真机通过 Agent 高层工具登录/填表/下载/PDF 流程，`go build ./...` 双架构通过；本地无 Chromium 时全部自动 skip。
+- [x] AC-1：20 个场景文件均为合法 YAML、每个可独立通过 `runner.LoadFile/Validate`，覆盖步骤类型 goto/action(click/fill/type/press/select/check/uncheck/hover/focus/scroll/wait)/wait_ms/expect(visible/hidden/text/url/count/value/attribute)/upload/download/pdf/mock/storage/expect_storage。
+- [x] AC-2：`TestM7E2E20ScenariosSerialAndParallel` 在真实 Chromium 109 上 workers=1 与 workers=4 均通过（20/20，0 skip），无死锁/残留进程；fixture 上传/下载/PDF 写临时白名单目录。
+- [x] AC-3：`TestM7E2EFailureReportArtifacts` 通过：失败场景 HTML 含步骤/软错误/截图预览及 trace/HAR（可选 video）链接，JUnit 可解析且 failures 正确，trace.zip/HAR 有效且脱敏，错误消息/报告无固定秘密值；`report.json` 可解析且无 secrets。
+- [x] AC-4：`TestM7CLIEndToEnd` 真机通过：`browser-run ... --workers 2 --report out` 退出 0，out 下三报告存在且合格。
+- [x] AC-5：`TestBrowserM7E2E` 真机通过 Agent 高层工具登录/填表/下载/PDF 流程，`go build ./...` 双架构通过；本地无 Chromium 时全部自动 skip。
 
 ## 验证方式
 
@@ -69,4 +69,8 @@ go test ./... -count=1 -timeout 20m
 
 ## 实现记录
 
-- 待实现（记录最终 20 个场景清单、CI 真机 run 证据）。
+- 日期：2026-12-21；状态：**done**
+- 交付的 20 个场景（`testdata/runner/`，清单与用法见该目录 `README.md`）：`01_navigate_expect`、`02_fill_value`、`03_click_effect`、`04_select_option`、`05_check_uncheck`、`06_press_key`、`07_hover_scroll`、`08_shadow_open_closed`、`09_oopif_frame`、`10_upload`、`11_download`、`12_pdf`、`13_mock_route`、`14_storage_local`、`15_storage_session`、`16_wait_soft_expect`、`17_dialog_and_blocked`、`18_context_options`、`19_tags_vars_fixture`、`20_trace_flow`；覆盖全部步骤类型与 visible/hidden/attached/detached/text/url/count/value/attribute 断言，`testdata_test.go` 做加载与覆盖度断言。
+- 测试：`internal/browser/m7_e2e_test.go`（`m7FixturePair` 在 `m4FixtureHandler` 基础上补 `/m5/echo` 与 `/upload`；`TestM7E2E20ScenariosSerialAndParallel`、`TestM7E2EFailureReportArtifacts`）、`internal/tools/browser_m7_e2e_windows_test.go`（`TestBrowserM7E2E` 高层工具登录/填表/上传/下载/PDF/storage/emulate/visual/trace/browser_run 与旧工具协同）、`cmd/browser_run/m7_cli_e2e_windows_test.go`（`TestM7CLIEndToEnd`、`TestM7CLIFailureArtifacts`）。
+- CI 真机证据（CI-20261221-05）：首轮 run `50742757941`（head `2e3554a`）暴露 3 处测试/守卫集成问题（旧 browser_act 守卫 legacy 连接、`html` 根元素 scroll 句柄、下载文件名场景预期），修复提交 `93db637` 后最终 run `50744187310`（run_number 447，head `93db637`）8/8 job success：`E2E 通过：179 个用例，0 skip`；`TestM7E2E20ScenariosSerialAndParallel` PASS 30.55s（workers=1 串行 20.33s 20/20；workers=4 并行 8.05s 20/20）、`TestM7E2EFailureReportArtifacts` PASS 3.44s、`TestBrowserM7E2E` PASS 5.96s、`TestM7CLIEndToEnd` PASS 1.81s、`TestM7CLIFailureArtifacts` PASS 1.63s。
+- 未验证：`TestM7E2E -race -count=20` 20 轮稳定性压测未执行；Win7 真机 `deferred: release gate`。

@@ -1,7 +1,7 @@
 ---
 id: SPEC-075
 title: M7 报告与 CLI：HTML/JUnit/JSON 报告、失败证据链接与 browser-run
-status: in-progress
+status: done
 priority: P1
 depends-on: [SPEC-074]
 source:
@@ -34,11 +34,11 @@ FR-7.3/M7-06/07 要求 HTML 报告（步骤、截图、trace、video、HAR、耗
 
 ## 验收标准
 
-- [ ] AC-1：HTML 报告包含汇总、场景/步骤/耗时/软错误、screenshot `<img>`/trace/video/HAR 链接；含 `<script>`/`<img onerror>`/`&` 的场景名或错误被正确转义；报告不含外部 CSS/JS/URL 依赖。
-- [ ] AC-2：`junit.xml` 可被 `encoding/xml` 解析；通过/失败/跳过数量、time、failure 文本正确；失败含软错误与尝试信息。
-- [ ] AC-3：`report.json` 不含 vars 值、storageState/Cookie/Authorization/password 样例明文；固定秘密串扫描零命中。
-- [ ] AC-4：CLI `--list`/`--validate` 输出稳定、退出码 0；坏 YAML/缺参数退出码 2；有失败场景时退出码 1 且报告落盘；`--var` 覆盖与 `--shard`/`--tag` 参数解析正确。
-- [ ] AC-5：`gofmt` 干净，`go test ./internal/runner ./cmd/browser_run -count=1` 通过；双架构构建通过。
+- [x] AC-1：HTML 报告包含汇总、场景/步骤/耗时/软错误、screenshot `<img>`/trace/video/HAR 链接；含 `<script>`/`<img onerror>`/`&` 的场景名或错误被正确转义；报告不含外部 CSS/JS/URL 依赖。
+- [x] AC-2：`junit.xml` 可被 `encoding/xml` 解析；通过/失败/跳过数量、time、failure 文本正确；失败含软错误与尝试信息。
+- [x] AC-3：`report.json` 不含 vars 值、storageState/Cookie/Authorization/password 样例明文；固定秘密串扫描零命中。
+- [x] AC-4：CLI `--list`/`--validate` 输出稳定、退出码 0；坏 YAML/缺参数退出码 2；有失败场景时退出码 1 且报告落盘；`--var` 覆盖与 `--shard`/`--tag` 参数解析正确。
+- [x] AC-5：`gofmt` 干净，`go test ./internal/runner ./cmd/browser_run -count=1` 通过；双架构构建通过。
 
 ## 技术说明
 
@@ -57,4 +57,6 @@ $env:GOARCH="386"; go build ./cmd/browser_run; Remove-Item Env:GOARCH
 
 ## 实现记录
 
-- 待实现。
+- 日期：2026-12-21；状态：**done**
+- 代码改动：`internal/runner/report.go`（离线自包含 `report.html` 模板与转义、`junit.xml`、`report.json`、`WriteReports`）；`cmd/browser_run/main.go`（`browser-run` 手动参数解析支持场景文件前后混排：`--workers/--retries/--timeout/--step-timeout/--fail-fast/--tag/--exclude-tag/--shard/--var/--report/--engine/--mode/--allow-host/--allow-path/--artifact-dir/--video/--no-artifacts/--list/--validate`，退出码 0/1/2，报告目录自动加入本次 `AllowedLocalPaths`，`cliNewEngine` 可注入用于单测）。
+- 测试：`internal/runner/report_test.go`（HTML 转义/无外链/产物链接/软错误、JUnit XML 解析与计数、JSON 有效性、失败 Run 无秘密、video 链接）；`cmd/browser_run/main_test.go`（参数解析/错误退出码、validate/list 不启动引擎、假引擎通过/失败报告与截图证据/JUnit/分片/no-artifacts/引擎失败）；CI 真机 `TestM7CLIEndToEnd` PASS 1.81s、`TestM7CLIFailureArtifacts` PASS 1.63s（run `50744187310`）。

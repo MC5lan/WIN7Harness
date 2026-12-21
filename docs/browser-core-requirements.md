@@ -151,6 +151,8 @@
 > 注（2026-12-21）：M5 的范围、开工口径与 dev gate 见 [browser-core-m5-plan.md](browser-core-m5-plan.md)；M5 实现状态与验收证据见 `docs/specs/browser-core-index.md` 与 SPEC-058..064 票据。本注记不改动上述 FR 编号与原文。
 >
 > 注（2026-12-21）：M6 的范围、开工口径与 dev gate 见 [browser-core-m6-plan.md](browser-core-m6-plan.md)；M6 实现状态与验收证据见 `docs/specs/browser-core-index.md` 与 SPEC-065..071 票据。本注记不改动上述 FR 编号与原文。保留策略口径：显式导出的 trace/video/baseline/diff 产物由用户管理，失败自动归档（含自动 trace/video/HAR）随失败产物目录按 `browser.artifacts_retention_days`（默认 3 天）清理。
+>
+> 注（2026-12-21）：M7 的范围、开工口径与 dev gate 见 [browser-core-m7-plan.md](browser-core-m7-plan.md)；M7 实现状态与验收证据见 `docs/specs/browser-core-index.md` 与 SPEC-072..078 票据。工具预算口径以施工清单 M7-08 为准：复用 `browser_act`/`browser_network`，新增 10 个工具（浏览器工具总数 9→19），由 ADR-012 更新 M4–M6 阶段“9/11”预估口径；core profile 默认仅放旧 5 个 + `browser_find`/`browser_expect`，其余经 `tool_search`/`tool_load` 按需加载。本注记不改动上述 FR 编号与原文（FR-7.4 的“11 个 Agent 工具”按 M7-08 实际清单与 ADR-012 解释）。
 
 ---
 

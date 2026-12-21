@@ -468,3 +468,53 @@ M6 需要交付 FR-6.1..FR-6.4 / M6-01..M6-11：Trace 事件模型与每步截�
   2. Windows CI `test (windows-2022)` 4 个 M6 page 单测失败：3 个因 CI 临时目录规范路径与直接 `t.TempDir()` 字符串不一致（与既有 `normalizeExistingPathTree` 先例相同）→ 测试根统一 `normalizeExistingPathTree(t.TempDir())`；1 个因 screencast ack 异步 goroutine 顺序不保证 → 断言改为集合匹配。
   3. `TestM6E2EVisualRegressionAndFailureArchive` 首轮在首次审批结果断言失败（`m6_e2e_test.go:338`）：相对 baseline/diff 路径按主根落在 `DownloadsDir`（`...\003\browser-downloads\visual\base.png`），产品路径策略正确，测试误假定导出根 → `13b66f1` 改用白名单内绝对路径；`TestM6E2ETraceAndViewer`/`TestM6E2EScreencastAndVideo` 与 ST86/ST87 首轮即真机通过。
 - **限制与未验证**：Trace 步骤覆盖 locator 动作（含失败步），页面级导航/console 等进入时间线；截图像素不做 OCR/打码；WebM 仅外部显式 ffmpeg（不内置）、ADR-007 的 1080p/60s 帧率/磁盘未测；显式 trace/video/baseline/diff 写入只读拒绝，失败自动归档（含自动 trace/har/video）随失败产物目录按 `ArtifactsRetentionDays` 清理；`TestM6E2E -race -count=20` 20 轮稳定性压测未执行；Win7 SP1 x64/x86 真机未验证（`deferred: release gate`，SPEC-019/ADR-006）；不宣称 4GB 内存目标达标。
+
+---
+
+## ADR-012 M7 口径：最小 YAML 子集、工具预算 19 与 core/full 按需加载、失败证据与权限矩阵（2026-12-21）
+
+### 背景
+
+FR-7.1..FR-7.6 / M7-01..M7-13 要求场景 Runner、断言、HTML/JUnit 报告、高层 Agent 工具、稳定 schema、权限模型与 `browser-run` CLI。M4–M6 阶段文档曾预估“M7 的 11 个 Agent 工具预算占用记 9 / 浏览器工具预算 9/11”；本 ADR 按 M7-08 施工清单与 M7 实现结果更新该口径，不修改既有 ADR-009/010/011 原文。仓库无可用第三方 YAML 依赖且需离线可构建；工具数量膨胀需要按需加载；失败证据与安全策略需与既有 M3–M6 接口和路径/脱敏规则一致。
+
+### 决策
+
+| 议题 | 决策 |
+| --- | --- |
+| 工具预算 | 复用既有 `browser_act`/`browser_network`（schema/行为不变），按 M7-08 落地 10 个新工具：`browser_context`、`browser_find`、`browser_expect`、`browser_upload`、`browser_download`、`browser_pdf`、`browser_storage`、`browser_emulate`、`browser_trace`、`browser_run`；浏览器工具总数 **9 → 19**。旧“11 个工具 / 预算 9/11”仅作为 M4–M6 预估口径，由本 ADR 更新，旧 ADR 原文不改 |
+| 工具加载 | full profile 展示全部 19 个浏览器工具；core profile 在浏览器启用时默认只暴露旧 5 个 + `browser_find` + `browser_expect`（共 7 个），其余 12 个经 `tool_search`/`tool_load` 按需加载；浏览器未启用时 core profile 不含任何 `browser_*` |
+| 场景格式 | 支持 YAML/JSON；`internal/runner` 自研最小 YAML 子集（缩进块映射/序列、`- key: value`、行内 `[]`/`{}`、引号标量、注释、`|`/`>` 块标量；拒绝锚点/别名/标签/多文档/制表符缩进）与 `encoding/json`，不引入第三方依赖；未知字段/重复键/非法步骤组合一律 `invalid_scenario`；变量优先级 `fixture < vars < Options.Vars`，内建 `${scenario.name}`/`${scenario.dir}`/`${report.dir}`，递归展开检测循环/未定义且不回显变量值 |
+| Runner 执行 | 每场景每次尝试固定创建独立隔离 Context + 新 Page 并在结束时关闭；worker 池并行但结果按输入保序；整场景重试记录 attempts；场景/步骤超时（断言超时稳定归类 `expectation_failed`）；fail-fast 后未开始场景标 skipped；setup 硬失败跳过主步骤但 teardown 始终尝试；步骤覆盖 goto/action（click/fill/type/press/select/check/uncheck/hover/focus/scroll/wait/upload/download/pdf）/wait_ms/expect/mock/storage，可选 `frame`/`nth`；断言覆盖 visible/hidden/attached/detached/text/url/count/value/attribute（exact/contains/regex 轮询），软断言失败继续并聚合且场景最终失败；新增可选 `core.ValueReader`/`ElementFinder`，不改冻结的 `Locator` 接口 |
+| 失败证据与报告 | `--report` 目录（或 `browser_run report_dir`）写离线自包含 `report.html`（无外链/脚本、模板转义）、`junit.xml`、`report.json`（不写 vars/凭据）；失败场景 best-effort 导出 `artifacts/<scenario>-<hash>/screenshot.png|trace.zip|har.har`（`--video` 且抓到帧时 `video.zip`），导出失败只记证据错误不覆盖原错误；成功场景不导出；报告目录由 CLI 自动加入本次 `AllowedLocalPaths`；错误/断言不回显 value/text/attribute 的实际/期望明文 |
+| 权限矩阵 | 所有写动作先检查浏览器启用与 `mode=interactive`（只读拒绝且不弹确认），再走上层确认策略（`PreApproved` 不重复弹窗；无确认通道/拒绝即拒绝）；`browser_context` 带 `storage_state`、上传、下载（非 list）、PDF、storage 写/导入/文件、emulate（非 list_devices）、trace 导出/视觉审批/写差分图、`browser_run run` 需确认；`browser_find`/`browser_expect`/只读 get/list/validate 等无需确认；本地路径全部走既有 `LocalPathPolicy`（白名单/规范化/防覆盖/只读/失败保留目录）与审计；`permTarget`/`permDetail` 不显示 Cookie/Storage 值或内联场景正文 |
+| CLI 与独立运行 | `cmd/browser_run` 二进制 `browser-run`，支持场景文件前后混排参数、`--workers/--retries/--timeout/--step-timeout/--fail-fast/--tag/--exclude-tag/--shard/--var/--report/--engine/--mode/--allow-host/--allow-path/--artifact-dir/--video/--no-artifacts/--list/--validate`，退出码 0/1/2；`browser_run` 工具 run 使用 `browser.NewIsolatedManager` 与临时 profile 启动独立运行浏览器，不干扰当前活动自动化浏览器 |
+| 验收与证据 | 真实 Chromium 109.0.5414.0 回归通过 CI `e2e-browser` 零 Skip 门禁执行；selftest 新增 ST88/ST89（总 89）；Win7 真机 `deferred: release gate`；20 轮 `-race` 压测不冒充已执行 |
+
+### 后果与限制
+
+- `browser_context` 命名隔离 Context/Page 与旧 `browser_open/observe/act/tabs` 共享活动页；`InspectTarget`/`inspectSelector` 改用活动 core.Page 评测，避免 legacy `m.conn` 指向旧目标（首跑真机发现并修复）。
+- 场景固定隔离 Context 与单一主 Page；YAML 仅支持声明子集；`context.storage_state` 仅 Playwright 明文 JSON（DPAPI 文件由 `browser_storage load_state`/Go API 处理）；Runner 不推断业务危险语义；报告为静态文件；截图像素不做脱敏；失败证据 best-effort。
+- WebView2/未声明引擎对 Runner/工具所需 M2–M6 能力返回 `unsupported_capability`；旧 9 工具行为回归不退化。
+- `TestM7E2E -race -count=20` 未执行；Win7 SP1 真机未验证；不宣称 4GB 内存目标达标。
+
+---
+
+## M7 实测补充证据（2026-12-21，Chromium 109）
+
+> 不修改既有 ADR 原文，仅追加 M7（SPEC-072..078）实现与实测依据。
+
+- **实测条件**：GitHub Actions `e2e (chromium109, windows)`（Windows runner，Chromium 109.0.5414.0，revision 1070054，缓存恢复 `third_party/chromium109/runtime/1070054/x64/chrome.exe`，`W7H_REQUIRE_BROWSER=1` 零 Skip 门禁）；最终 run `50744187310`（run_number 447，head `93db637`，created 06:35:47Z / updated 06:40:44Z，e2e job 06:35:50Z–06:40:43Z）。本地 Windows 开发机无 Chromium 109 运行时/CGO，仅执行单测/stub、双架构构建与 skip 路径。Win7 SP1 真机未验证，结论不覆盖 release gate。
+- **最终 E2E 结果（真实 Chromium 109.0.5414.0，run `50744187310`）**：
+  - 8/8 job `success`：`build (amd64)`、`build (386)`、`test (windows-2022)`、`test (ubuntu-22.04)`、`selftest (windows)`、`vet`、`meta`、`e2e (chromium109, windows)`。
+  - `E2E 通过：179 个用例，0 skip`（含 M2–M6 既有回归与 M7 新增 5 个顶层真机用例）。
+  - `TestM7E2E20ScenariosSerialAndParallel` **PASS 30.55s**：20 个 YAML 场景 workers=1 串行 **20.33s**、workers=4 并行 **8.05s** 全部通过（20/20、0 skip），报告 `report.html`/`junit.xml`/`report.json` 落盘且 JUnit tests=20 failures=0，串/并行各自报告目录含 PDF 与下载产物；覆盖 goto/click/fill/type/press/select/check/uncheck/hover/focus/scroll/wait/upload/download/pdf/mock/storage、shadow open/closed、跨域 OOPIF `frame`、9 类断言、软断言、setup/teardown、context 仿真与变量/fixture。
+  - `TestM7E2EFailureReportArtifacts` **PASS 3.44s**：含 2 条软断言 + 1 条硬失败的敏感页场景生成 `screenshot.png`（真实 PNG）、`trace.zip`（含 `trace.json` 通过 `ValidateTraceDocument` 与 `W7H Trace Viewer`；文本条目无 DOM/console/变量密码明文）、`har.har`（HAR 1.2，entries>0，无变量密码）；HTML 报告含步骤/软断言汇总/截图/trace/HAR 链接且无外链/脚本，JUnit tests=1 failures=1，JSON 无密码明文。
+  - `TestBrowserM7E2E` **PASS 5.96s**：高层工具完成命名隔离 Context 创建 → 旧 `browser_open` 共享活动页 → `browser_find`（ref/nth、password `[REDACTED]`）→ 旧 `browser_act type` 守卫（修复后）→ `browser_expect value/text` → storage（localStorage/Cookie/storageState 保存加载/清空）→ emulate（viewport + list_devices）→ 上传（多文件 + 页面 fetch 回显）→ 受控下载（白名单目录/大小）→ PDF → visual capture/approve/compare（`matched=true`）→ Trace start/stop/export（zip 无 `initial-secret`）→ `browser_run` 内联场景+工作区报告（JUnit tests=1 failures=0，独立 profile 不干扰活动浏览器）→ context use/close。
+  - `TestM7CLIEndToEnd` **PASS 1.81s**：`browser-run sc1 sc2 --workers 2 --report out --engine chromium109 --mode interactive --allow-host 127.0.0.1 --var base_url=...`（参数在场景文件后）退出 0，stdout 含两场景 PASS 与汇总，`report.html`/`junit.xml`（tests=2 failures=0）/`report.json` 合格。
+  - `TestM7CLIFailureArtifacts` **PASS 1.63s**：失败场景退出码 1，stdout 含 `[FAIL]` 与 `artifacts:`，报告目录 `artifacts/<scenario>-<hash>/` 含有效 `screenshot.png`（PNG）、`trace.zip`、`har.har`（HAR 1.2），JUnit tests=1 failures=1。
+  - 既有回归：M2–M6 E2E、`TestBrowserToolsRegression`/`TestBrowserMigrationE2E` 全部 PASS；旧 9 工具 schema/行为不变，浏览器工具总数 19。
+- **自检结果**：最终 run `50744187310` 的 staged Chromium 109 实跑 selftest `PASS=88 FAIL=0 SKIP=1 TOTAL=89`（唯一 skip 为未配置模型的 ST16，ST88/ST89 真机通过），`browser_smoke=pass version=109.0.5414.0 (file_version)`、`smoke_ok=True`；无 Chromium 的 `selftest (windows)` job ST88/ST89 `[跳过]`、`PASS=76 FAIL=0 SKIP=13 TOTAL=89`。
+- **真机首轮迭代与修复**：
+  1. 首轮 run `50742757941`（run_number 446，head `2e3554a`，workflow 修改后 LF blob SHA256 `f6edc9550e800b3cac9ce50949ca78bcb0d6198c95dc7e689e2ff5ae377ee643`，git blob `4f6b739a7d560efcfa227a0345b8594dcf7b4ba0`）其余 7 个 job success；`e2e-browser` 中仅 3 处失败：`TestBrowserM7E2E`（`browser_act` 守卫在命名隔离 Context 切换后仍读 legacy `m.conn` 旧目标导致 `#name` not visible → `InspectTarget`/`inspectSelector` 改用 Manager 活动 `core.Page` + `evalAdapter`）、`TestM7E2E20ScenariosSerialAndParallel` 的 `07_hover_scroll`（对 `html` 根元素执行 scroll 触发句柄语义不匹配 detached → 场景改为滚动普通元素 `#far-spacer` 后点击 `#far-btn` 自动滚动入视口）、`11_download`（场景 `file_name: small.bin` 与服务端 `Content-Disposition: big.bin` 不一致超时 → 场景只按 `size: 1024` 匹配，文件名匹配由工具 E2E 自定义服务端覆盖）。同轮 `TestM7E2EFailureReportArtifacts` 及两个 CLI 真机用例如期通过。
+  2. 修复提交 `93db637` 后 run `50744187310` 8/8 job success、179 用例 0 skip、M7 全 PASS、ST88/ST89 真机通过。
+- **限制与未验证**：`TestM7E2E -race -count=20` 20 轮稳定性压测未执行；Win7 SP1 x64/x86 真机未验证（`deferred: release gate`，SPEC-019/ADR-006）；YAML 仅声明子集；场景固定隔离 Context/单主 Page；`context.storage_state` 仅 Playwright 明文 JSON；失败证据默认仅失败场景 best-effort 导出（`--video` 可选）；report.json/步骤输出/截图仍可能含业务数据；不宣称 4GB 内存目标达标。

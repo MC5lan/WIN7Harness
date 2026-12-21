@@ -1,7 +1,7 @@
 ---
 id: SPEC-073
 title: M7 场景格式与解析：最小 YAML/JSON、严格校验、变量与标签/分片
-status: in-progress
+status: done
 priority: P1
 depends-on: [SPEC-072]
 source:
@@ -31,11 +31,11 @@ FR-7.1/M7-01 要求 YAML/JSON 场景格式覆盖 goto/locator/action/expect/wait
 
 ## 验收标准
 
-- [ ] AC-1：YAML 子集与 JSON 能解析完整 20 场景文件；映射/序列/嵌套/引号/转义/注释/行内集合/块标量/布尔数值 null 均有测试；非法 YAML/JSON、未知字段、重复键、非法步骤组合返回 `invalid_scenario`。
-- [ ] AC-2：ContextSpec 覆盖 viewport/locale/timezone/user_agent/accept_language/platform/color_scheme/reduced_motion/permissions/geolocation/cpu_throttling_rate/storage_state（路径相对场景目录或内联对象），校验复用 core 规则或给出 `invalid_scenario`。
-- [ ] AC-3：变量优先级、内建变量、递归展开、未定义/循环/深度超限错误正确，错误文本不泄漏变量值。
-- [ ] AC-4：标签过滤与分片稳定可测；`--shard 1/3`…`3/3` 覆盖全部场景且互不重叠。
-- [ ] AC-5：`gofmt` 干净，`go test ./internal/runner -count=1` 通过；386 构建通过。
+- [x] AC-1：YAML 子集与 JSON 能解析完整 20 场景文件；映射/序列/嵌套/引号/转义/注释/行内集合/块标量/布尔数值 null 均有测试；非法 YAML/JSON、未知字段、重复键、非法步骤组合返回 `invalid_scenario`。
+- [x] AC-2：ContextSpec 覆盖 viewport/locale/timezone/user_agent/accept_language/platform/color_scheme/reduced_motion/permissions/geolocation/cpu_throttling_rate/storage_state（路径相对场景目录或内联对象），校验复用 core 规则或给出 `invalid_scenario`。
+- [x] AC-3：变量优先级、内建变量、递归展开、未定义/循环/深度超限错误正确，错误文本不泄漏变量值。
+- [x] AC-4：标签过滤与分片稳定可测；`--shard 1/3`…`3/3` 覆盖全部场景且互不重叠。
+- [x] AC-5：`gofmt` 干净，`go test ./internal/runner -count=1` 通过；386 构建通过。
 
 ## 技术说明
 
@@ -52,4 +52,6 @@ go test ./internal/runner -run 'TestYAML|TestScenario|TestVars|TestFilter' -coun
 
 ## 实现记录
 
-- 待实现。
+- 日期：2026-12-21；状态：**done**
+- 代码改动：`internal/runner/yaml.go`（最小 YAML 子集解析器：块映射/序列、行内集合、引号/普通标量、注释、块标量、行号错误与拒绝锚点/别名/标签/多文档/制表符）、`internal/runner/scenario.go`（Scenario/Step/ContextSpec/MockSpec/Storage 类型、YAML/JSON 严格解码与字段校验、`Load/LoadFile/Parse`）、`internal/runner/validate.go`（步骤互斥/动作/断言/上下文/PDF/soft/frame 校验）、`internal/runner/vars.go`（fixture<vars<Options.Vars、内建变量、`${name}` 递归展开/循环深度检测/`$${` 转义）、`internal/runner/filter.go`（标签 include/exclude、1 基 shard 稳定过滤）。
+- 测试：`internal/runner/scenario_test.go`（YAML/JSON/负例/变量/过滤）、`testdata_test.go`（20 场景全加载 + 全步骤/断言覆盖检查）在 CI 两个 test job 通过。

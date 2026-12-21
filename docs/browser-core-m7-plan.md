@@ -3,7 +3,7 @@
 - 文档版本：1.0
 - 日期：2026-12-21
 - 配套：`docs/browser-core-requirements.md`、`docs/browser-core-implementation-path.md`、`docs/browser-core-decisions.md`、`docs/specs/browser-core-index.md`、`docs/browser-playwright-core-construction.md` §10
-- 状态：**进行中（v1.0，开工口径已确定，按 SPEC-072..078 执行）**。本文件不是验收记录，未完成项一律不勾选
+- 状态：**已完成（v1.0，2026-12-21 收尾；SPEC-072..078 全部 done，CI-20261221-05 真机 run `50744187310` 8/8 job success）**
 - 排期：单人串行，**9 个工作日**（含 0.5 天契约地基）
 - 覆盖：FR-7.1 / FR-7.2 / FR-7.3 / FR-7.4 / FR-7.5 / FR-7.6、M7-01..M7-13、NFR-4/5/6/7/8、M7 dev gate；新增 ADR-012
 
@@ -205,11 +205,21 @@ $env:GOARCH="386"; go build ./...; Remove-Item Env:GOARCH
 
 ## 8. 收尾清单（SPEC-078）
 
-- [ ] SPEC-072..078 状态/AC/实现记录/真机证据回填。
-- [ ] `docs/specs/browser-core-index.md`：状态行、票据表、覆盖表、就绪表、变更记录。
-- [ ] `docs/browser-core-decisions.md`：新增 ADR-012（工具预算 19 + core/full 按需加载、YAML 子集、Runner/失败证据、权限矩阵）+ M7 实测补充证据。
-- [ ] `docs/browser-core-requirements.md` §4.3 追加 M7 计划注记（不改 FR 原文）。
-- [ ] `internal/selftest` ST88/ST89、总数 87→89、测试计数与 README/GUIDE/webchat/win7-validation 同步。
-- [ ] `GUIDE.md`/`CHANGELOG.md`/`docs/known-limitations.md`/`testdata/runner/README.md` 更新。
-- [ ] `.github/workflows/ci.yml` 最小增量纳入 `TestM7E2E`/`TestM7CLI`/`TestBrowserM7E2E`；`docs/ci-reviews.md` 新增 `CI-20261221-05`（workflow 哈希、真机 run 证据）。
-- [ ] 清理临时文件/后台任务；未验证项如实记录（Win7 deferred、20 轮 `-race` 未执行等）。
+- [x] SPEC-072..078 状态/AC/实现记录/真机证据回填。
+- [x] `docs/specs/browser-core-index.md`：状态行、票据表、覆盖表、就绪表、变更记录。
+- [x] `docs/browser-core-decisions.md`：新增 ADR-012（工具预算 19 + core/full 按需加载、YAML 子集、Runner/失败证据、权限矩阵）+ M7 实测补充证据。
+- [x] `docs/browser-core-requirements.md` §4.3 追加 M7 计划注记（不改 FR 原文）。
+- [x] `internal/selftest` ST88/ST89、总数 87→89、测试计数与 README/GUIDE/webchat/win7-validation 同步。
+- [x] `GUIDE.md`/`CHANGELOG.md`/`docs/known-limitations.md`/`testdata/runner/README.md` 更新。
+- [x] `.github/workflows/ci.yml` 最小增量纳入 `TestM7E2E`/`TestM7CLI`/`TestBrowserM7E2E`；`docs/ci-reviews.md` 新增 `CI-20261221-05`（workflow 哈希、真机 run 证据）。
+- [x] 清理临时文件/后台任务；未验证项如实记录（Win7 deferred、20 轮 `-race` 未执行等）。
+
+---
+
+## 9. 执行结果（2026-12-21 收尾记录）
+
+- **范围交付**：SPEC-072..078 全部 done。新增 `core.ValueReader`/`ElementFinder` 与 `invalid_scenario`/`scenario_failed`/`expectation_failed`/`runner_failed` 错误码；`internal/runner`（最小 YAML/JSON、严格校验、变量/fixture/tags/shard、worker 池并行保序、重试/超时/fail-fast、setup/teardown、步骤 goto/action/wait/expect/upload/download/pdf/mock/storage、7 类断言 + 软断言、失败证据 trace/HAR/screenshot/video 可选、HTML/JUnit/JSON 报告）；`cmd/browser_run` CLI；10 个新 `browser_*` 工具（总数 9→19，旧 9 个 schema/行为不变；ADR-012 更新旧 9/11 口径）；Manager 命名隔离 Context 适配与 `InspectTarget` 改用活动 core.Page；`testdata/runner/` 20 个场景；ST88/ST89 自检（总 87→89）；ADR-012/索引/需求注记/GUIDE §14.5.1/CHANGELOG/known-limitations/CI-20261221-05。
+- **真机 CI（CI-20261221-05）**：
+  - 首轮 run `50742757941`（head `2e3554a`）7/8 job success，e2e 仅 3 处失败：`TestBrowserM7E2E`（旧 browser_act 守卫读 legacy 连接，修复为活动 core.Page）、`07_hover_scroll`（`html` 根元素 scroll 句柄语义 → 改滚普通元素）、`11_download`（file_name 与服务端 Content-Disposition 不一致 → 改按 size 匹配）；`TestM7E2EFailureReportArtifacts` 与 CLI 真机用例首轮通过。
+  - 修复提交 `93db637` 后 run `50744187310`（run_number 447，head `93db637`）8/8 job success：Chromium 109.0.5414.0 下 `E2E 通过：179 个用例，0 skip`；`TestM7E2E20ScenariosSerialAndParallel` PASS 30.55s（serial 20.33s 20/20，parallel workers=4 8.05s 20/20）、`TestM7E2EFailureReportArtifacts` PASS 3.44s、`TestBrowserM7E2E` PASS 5.96s、`TestM7CLIEndToEnd` PASS 1.81s、`TestM7CLIFailureArtifacts` PASS 1.63s；staged selftest `PASS=88 FAIL=0 SKIP=1 TOTAL=89`（ST88/ST89 真机通过，唯一 skip ST16）；无 Chromium selftest `PASS=76 FAIL=0 SKIP=13 TOTAL=89`。
+- **未验证项**：`TestM7E2E -race -count=20` 20 轮压测未执行；Win7 SP1 x64/x86 真机 `deferred: release gate`（SPEC-019/ADR-006）；本地无 Chromium 109 运行时，真机行为均由 CI 证据覆盖；不宣称 4GB 内存目标达标。

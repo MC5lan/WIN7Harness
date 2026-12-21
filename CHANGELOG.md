@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+### 浏览器核心 M7（Runner / 断言 / 报告 / Agent 工具，Chromium 109）
+
+- **Runner 与场景格式**：新增 `internal/runner`，内置最小 YAML 子集与 JSON 场景解析（严格字段校验、未知字段拒绝、变量递归展开与循环/未定义检测、fixture/setup/teardown/tags/shard）；步骤支持 goto/click/fill/type/press/select/check/uncheck/hover/focus/scroll/wait/upload/download/pdf/mock/mock_clear/storage/expect_storage 与 `frame`/`nth`；断言支持 visible/hidden/attached/detached/text/url/count/value/attribute（exact/contains/regex 轮询等待）与软断言聚合（错误不回显 value/text/attribute 敏感值）。新增 `core.ValueReader`/`ElementFinder` 可选扩展与 `invalid_scenario`/`scenario_failed`/`expectation_failed`/`runner_failed` 稳定错误码。
+- **执行模型与报告**：worker 池并行（结果按输入保序、每场景每次尝试独立隔离 Context/Page 并关闭）、整场景重试与 attempts、场景/步骤超时、fail-fast 跳过、setup/teardown 必跑；失败场景 best-effort 导出 `screenshot.png`/`trace.zip`/`har.har`（`--video` 且抓到帧时 `video.zip`）；输出离线自包含 `report.html`、`junit.xml` 与不含 vars/凭据的 `report.json`。
+- **CLI**：新增 `cmd/browser_run`（`browser-run`）：支持场景文件后置参数、`--workers/--retries/--timeout/--step-timeout/--fail-fast/--tag/--exclude-tag/--shard/--var/--report/--engine/--mode/--allow-host/--allow-path/--artifact-dir/--video/--no-artifacts/--list/--validate`，退出码 0/1/2；报告目录自动加入本次白名单。
+- **Agent 工具与权限**：新增 10 个 `browser_*` 工具（`browser_context`、`browser_find`、`browser_expect`、`browser_upload`、`browser_download`、`browser_pdf`、`browser_storage`、`browser_emulate`、`browser_trace`、`browser_run`），复用旧 `browser_act`/`browser_network`，浏览器工具总数 9→19（ADR-012 更新旧 9/11 预估口径，旧 9 个 schema/行为不变）；`browser_context` 的命名隔离 Context/Page 与旧工具共享活动页；按 action 的 `NeedsApproval`、只读拒绝/确认通道/路径白名单与 `permTarget/permDetail` 脱敏；core profile 在浏览器启用时默认只加 `browser_find`/`browser_expect`，其余经 `tool_search`/`tool_load` 按需加载；`browser_run` 使用独立隔离 profile，不干扰活动浏览器。
+- **测试与自检**：新增 `testdata/runner/` 20 个 YAML 场景、`TestM7E2E*` 串/并行与失败证据真机 E2E、`TestBrowserM7E2E` 高层工具流程、`TestM7CLI*` 真机 CLI、Runner/报告/工具/权限/Agent 单测；CI `e2e-browser` 零 Skip 门禁纳入 M7；新增自检 ST88/ST89（总数 87→89，无 Chromium 109 时 skip）；GUIDE 新增 §14.5.1 工具参考/迁移/限制，`testdata/runner/README.md` 记录 20 场景清单。
+
 ### 稳定性与可观测性
 
 - **MCP 客户端并发与取消**：改为每连接一个常驻读协程按响应 id 分发，多个工具调用可并发在途（不再持锁串行）；单次调用超时/上下文取消只删除该 pending 请求并向服务端发送 `notifications/cancelled`，不再标记连接关闭或杀掉多会话共享的 MCP 子进程；读取失败/显式 Close 才唤醒全部在途请求；支持服务端主动 `ping` 请求应答；`Boot` 改为并行启动握手并保持按配置顺序注册工具预算。

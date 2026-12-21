@@ -1,7 +1,7 @@
 ---
 id: SPEC-076
 title: M7 Agent 工具与权限：10 个高层 browser_* 工具、稳定 schema、审批与只读矩阵
-status: in-progress
+status: done
 priority: P1
 depends-on: [SPEC-072, SPEC-074]
 source:
@@ -35,13 +35,13 @@ FR-7.4/M7-08 要求模型可通过高层工具完成 context 管理、查找/断
 
 ## 验收标准
 
-- [ ] AC-1：10 个新工具全部注册、Category=network、非 planSafe、Schema 为合法 JSON object、描述非空；旧 9 工具 schema/审批行为测试保持通过；`builtinNames` 中 `browser_*` 计数 19。
-- [ ] AC-2：`browser_context` create/use/list/close 可用；create 支持 viewport/locale/timezone/UA/accept-language/platform/color-scheme/reduced-motion/permissions/geolocation/cpu-throttling/storage_state；输出 context_id/page_id；切换活动页后旧 `browser_open/observe/act/tabs` 与新工具共享页面。
-- [ ] AC-3：`browser_find` 返回 count/matches（ref/nth/tag/text/value/visible/enabled/checked 等，限制 50 条）；`browser_expect` 覆盖 7 类断言 + match 模式 + nth，复用 `runner.EvaluateExpectation` 语义。
-- [ ] AC-4：`browser_upload`（FileUploader）、`browser_download`（DownloadPage，支持 download/list/configure）、`browser_pdf`（PDFPrinter）遵守路径白名单/只读/确认；`browser_storage`（cookie/localStorage/sessionStorage/storageState 导入导出文件）；`browser_emulate`（viewport/UA/geo/timezone/locale/media/cpu/permissions/device preset/reset）；`browser_trace`（trace start/stop/export、video start/stop/export、visual capture/compare/approve、har? 复用 browser_har）；`browser_run`（run/validate/list，支持 inline 场景与工作区内文件，报告目录落盘）。
-- [ ] AC-5：权限矩阵测试覆盖各写/读 action 的 `NeedsApproval`；只读模式拒绝 upload/download/PDF/storage 写/trace 导出/visual 审批/run，允许 find/expect/trace start/stop/context list 等；确认通道缺失时拒绝；`permTarget`/`permDetail` 对每个新工具输出合理内容且不含密码/敏感值。
-- [ ] AC-6：core profile 默认工具定义包含 `browser_find`/`browser_expect` 且仅在浏览器启用时；full profile 含全部 19 个 browser 工具；`tool_load` 可加载非 core 新工具。
-- [ ] AC-7：`gofmt` 干净，`go test ./internal/tools ./internal/agent ./internal/browser -run 'TestBrowserM7|TestBrowser|TestAgent|TestCore'` 通过；双架构构建通过。
+- [x] AC-1：10 个新工具全部注册、Category=network、非 planSafe、Schema 为合法 JSON object、描述非空；旧 9 工具 schema/审批行为测试保持通过；`builtinNames` 中 `browser_*` 计数 19。
+- [x] AC-2：`browser_context` create/use/list/close 可用；create 支持 viewport/locale/timezone/UA/accept-language/platform/color-scheme/reduced-motion/permissions/geolocation/cpu-throttling/storage_state；输出 context_id/page_id；切换活动页后旧 `browser_open/observe/act/tabs` 与新工具共享页面。
+- [x] AC-3：`browser_find` 返回 count/matches（ref/nth/tag/text/value/visible/enabled/checked 等，限制 50 条）；`browser_expect` 覆盖 7 类断言 + match 模式 + nth，复用 `runner.EvaluateExpectation` 语义。
+- [x] AC-4：`browser_upload`（FileUploader）、`browser_download`（DownloadPage，支持 download/list/configure）、`browser_pdf`（PDFPrinter）遵守路径白名单/只读/确认；`browser_storage`（cookie/localStorage/sessionStorage/storageState 导入导出文件）；`browser_emulate`（viewport/UA/geo/timezone/locale/media/cpu/permissions/device preset/reset）；`browser_trace`（trace start/stop/export、video start/stop/export、visual capture/compare/approve、har? 复用 browser_har）；`browser_run`（run/validate/list，支持 inline 场景与工作区内文件，报告目录落盘）。
+- [x] AC-5：权限矩阵测试覆盖各写/读 action 的 `NeedsApproval`；只读模式拒绝 upload/download/PDF/storage 写/trace 导出/visual 审批/run，允许 find/expect/trace start/stop/context list 等；确认通道缺失时拒绝；`permTarget`/`permDetail` 对每个新工具输出合理内容且不含密码/敏感值。
+- [x] AC-6：core profile 默认工具定义包含 `browser_find`/`browser_expect` 且仅在浏览器启用时；full profile 含全部 19 个 browser 工具；`tool_load` 可加载非 core 新工具。
+- [x] AC-7：`gofmt` 干净，`go test ./internal/tools ./internal/agent ./internal/browser -run 'TestBrowserM7|TestBrowser|TestAgent|TestCore'` 通过；双架构构建通过。
 
 ## 技术说明
 
@@ -63,4 +63,6 @@ go build ./...
 
 ## 实现记录
 
-- 待实现。
+- 日期：2026-12-21；状态：**done**
+- 代码改动：`internal/tools/browser_m7_common.go`（写门禁/禁用检查、活动页与 Context、ContextOptions 解析、超时/nth/列表/映射辅助、错误包装）；`browser_m7.go`（注册 `browser_context`/`browser_find`/`browser_expect`/`browser_upload`/`browser_download`/`browser_pdf`）；`browser_m7_ops.go`（注册 `browser_storage`/`browser_emulate`/`browser_trace`/`browser_run`、Cookie 解析、工作区路径守卫、独立 profile 运行与临时目录清理）；`registry.go` 增加元数据与 action 级 `NeedsApproval`（含 `browserStorageNeedsApproval`）；`agent/toolset.go` core profile 浏览器启用时追加 `browser_find`/`browser_expect`；`agent/perm.go` 新工具 `permTarget`/`permDetail`（不显示 Cookie/内联场景正文）。
+- 测试：`internal/tools/browser_m7_test.go`（注册/schema/元数据/总数 19/审批矩阵/写门禁/只读前置拒绝/ContextOptions/nth/Cookie 解析/工作区守卫/错误包装）、`internal/agent/browser_m7_test.go`（core profile 默认 7 个、tool_load、full 19、permTarget/permDetail 脱敏）、`internal/tools/browser_m4_test.go` 计数 9→19；CI 真机 `TestBrowserM7E2E` PASS 5.96s（run `50744187310`）覆盖高层工具完整流程与权限/只读执行路径。

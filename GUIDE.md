@@ -649,7 +649,7 @@ rounds: 8
 
 ### 13.4 自检
 
-设置 → 诊断与关于 → 运行自检：跑 87 项离线检查（沙箱、工具、权限、索引、后台任务、远程台、更新校验、浏览器核心），不调用模型；无 Chromium 109 时浏览器核心用例自动跳过。
+设置 → 诊断与关于 → 运行自检：跑 89 项离线检查（沙箱、工具、权限、索引、后台任务、远程台、更新校验、浏览器核心），不调用模型；无 Chromium 109 时浏览器核心用例自动跳过。
 
 命令行自检见[第 18 节](#18-命令行模式)。
 
@@ -751,6 +751,41 @@ rounds: 8
    ```
    **截图语义与限制**：`FullPage=true` 先读 `Page.getLayoutMetrics`（优先 `cssContentSize`，回退 `contentSize`，向上取整），以 `captureBeyondViewport=true` 覆盖完整滚动内容；元素区域通过 `Clip` 传入页面文档坐标（CSS 像素；`getBoundingClientRect()` 等视口坐标需加 `window.scrollX/window.scrollY`），`Clip.Scale` 默认 1（0 也按 1），顶层 `Scale` 仅用于全页缩放（0/1 默认 1；非全页且未设置 `Clip` 时传入其他值返回 `invalid_screenshot`）。输出像素尺寸按 `CSS 尺寸 × DPR × scale` 计（`Scale=1` 时全页高度等于 `scrollHeight × DPR`）。全页/clip/非 1 scale 需要引擎声明 `CapabilityScreenshot`；格式非法、Quality 越界、clip 负坐标/非正宽高或非有限/负 scale 会在调用 CDP 前返回 `invalid_screenshot`。DPR 校验测试使用 CDP 临时设置，不把设备仿真当成 M5 产品能力；图像差异/视觉回归属于 M6，录屏属于 M6，系统窗口截图/跨窗口拼接及 M7 工具不在 M3 范围。Win7 SP1 真机结论仍由 `SPEC-019` 发布门禁负责，当前仅在 Windows 开发机 + Chromium 109 上验证。
 
+
+### 14.5.1 M7 Runner、报告与 Agent 工具（Chromium 109）
+
+**Runner 与 CLI（`cmd/browser_run`）**：场景为 YAML/JSON（`internal/runner` 内置最小 YAML 子集：缩进块映射/序列、`- key: value`、行内 `[]`/`{}`、引号标量、注释、`|`/`>` 块标量；不支持锚点/别名/标签/多文档，复杂结构可用 JSON）。顶层字段：`name`（必填且同批唯一）、`tags`、`timeout_ms`、`retries`、`vars`、`fixture`、`url`、`context`、`setup`、`teardown`、`steps`。变量优先级 `fixture < vars < --var`，内置 `${scenario.name}`/`${scenario.dir}`/`${report.dir}`，支持 `${name}` 递归展开、`$${` 转义文字面量。每个场景每次尝试创建**独立隔离 Context + 新 Page**（不复用登录窗口持久 profile；登录态通过 `context.storage_state` Playwright 明文 JSON 文件/内联对象或 `--report` 场景外导入）。步骤类型：`goto`；`action`=`click/fill/type/press/select/check/uncheck/hover/focus/scroll/wait/upload/download/pdf`；`wait`（数字毫秒或 `{locator,state,timeout_ms}`）与 `wait_ms`；`expect`（`visible/hidden/attached/detached/text/url/count/value/attribute`，`match=exact/contains/regex`，`value/count/attribute`，`timeout_ms`，`soft: true` 仅断言步骤）；`mock`/`mock_clear`；`storage`/`expect_storage`；可选 `frame` 进入 iframe/OOPIF、`nth` 收窄多匹配。`setup`/`steps`/`teardown` 顺序执行，硬失败后跳过剩余主步骤但仍执行 teardown；软断言失败继续执行并聚合到结果/报告，场景最终判失败。
+
+```powershell
+go build -o dist/browser-run.exe ./cmd/browser_run
+dist/browser-run.exe testdata/runner/01_navigate_expect.yaml `
+  --var base_url=http://127.0.0.1:18080 `
+  --workers 2 --retries 1 --timeout 30s --step-timeout 10s `
+  --tag smoke --shard 1/2 --allow-host 127.0.0.1 --allow-path C:\temp\out `
+  --engine chromium109 --mode interactive --report out
+```
+
+常用参数：`--workers 1..16`、`--retries 0..10`、`--timeout`/`--step-timeout`（Go duration）、`--fail-fast`、`--tag`/`--exclude-tag`（可重复）、`--shard I/N`、`--var KEY=VALUE`（参数可放在场景文件前后）、`--report DIR`、`--engine`/`--mode`、`--allow-host`/`--allow-path`、`--artifact-dir`、`--video`、`--no-artifacts`、`--list`、`--validate`。退出码：`0` 全通过或 list/validate 成功；`1` 存在失败场景（报告仍写出）；`2` 参数/场景加载/启动/报告错误。`--report out` 自动把绝对报告目录加入本次运行的本地白名单以允许失败证据导出，写入 `out/report.html`（离线自包含、无外链/脚本、模板转义）、`out/junit.xml`（每场景一个 testcase）与 `out/report.json`（不含 vars/凭据值；步骤输出/截图可能含页面业务数据，按敏感资料保管）；失败场景在 `out/artifacts/<scenario>-<hash>/` 自动导出 `screenshot.png`、`trace.zip`、`har.har`，`--video` 且抓到帧时追加 `video.zip`（best-effort，导出失败只记录在证据错误里，不覆盖原失败错误）。默认不导出成功场景产物；场景/步骤超时、重试（记录 attempts）与 `--fail-fast` 跳过均写入结果。固定 20 个示例见 `testdata/runner/README.md`。
+
+**Agent 工具（M7 新增 10 个；旧 9 个 schema/行为不变；总数 19）**：
+
+| 工具 | 作用与关键参数 | 权限/审批 |
+| --- | --- | --- |
+| `browser_context` | `list`；`create`（`id`、`viewport`、`locale/timezone/user_agent/accept_language/platform/color_scheme/reduced_motion`、`permissions`、`geolocation`、`cpu_throttling_rate`、`storage_state`/`storage_state_format`/`storage_state_encrypt`）；`use`；`close`。管理命名隔离 Context/Page 并切换活动页，旧 `browser_open/observe/act/tabs` 与新工具共享当前页 | 创建/切换/关闭/列只读；带 `storage_state` 导入登录态需交互+确认 |
+| `browser_find` | `locator`（别名 `selector`）、`limit`（默认 50 最大 200）；输出 `context_id/page_id/count` 与 `ref`（选择器）、`nth`、tag/text/value/id/testid/visible/enabled/checked；password 输入值显示 `[REDACTED]` | 只读 |
+| `browser_expect` | `assertion`（别名 `expect`）、`locator`、`frame`、`nth`、`expected`（别名 `value/text`）、`count`、`attribute`、`match`、`timeout_ms`（默认 5000）；失败返回 `expectation_failed`（value/text/attribute 错误仅报长度，不回显敏感值） | 只读 |
+| `browser_upload` | `locator`、`files`、`timeout_ms`、`max_file_size`、`allowed_extensions`、`allowed_types`；触发文件选择器上传白名单文件 | 交互+确认；只读拒绝；路径白名单/大小/类型 |
+| `browser_download` | `action=download`（默认）/`list`/`configure`、`locator`、`file_name`、`size`、`directory`、`timeout_ms`（默认 30000） | download/configure 交互+确认；list 只读；路径白名单 |
+| `browser_pdf` | `path`、纸张/边距（英寸）、`print_background`、`display_header_footer`、header/footer 模板、`page_ranges`、`frame_id`、`timeout_ms` | 交互+确认；只读拒绝；白名单/防覆盖；返回路径/大小/SHA256 |
+| `browser_storage` | `get_cookies/set_cookies/delete_cookies/clear_cookies`、`get_local/set_local/remove_local/clear_local`、`get_session/set_session/remove_session/clear_session`、`export_state/import_state`、`save_state/load_state`（`path` 白名单，`format=playwright/netscape`，`encrypt` Windows DPAPI）；只读动作 `get_*/export_state`，写入/导入/文件动作需交互+确认；`get/export` 输出含敏感值勿写入日志 | 按 action 审批；存储值不显示在确认框 |
+| `browser_emulate` | `viewport`、`device`（`iphone-13/pixel-5/win7-small`）、`user_agent`、`geolocation`（缺省/空重置）、`timezone`、`locale`、`media`、`cpu`、`permissions`/`reset_permissions`、`list_devices` | 除 `list_devices` 外交互+确认；只读模式拒绝 |
+| `browser_trace` | `trace_start/trace_stop/trace_export`、`video_start/video_stop/video_export`（可选 `webm_path` 需显式 `ffmpeg_path`）、`visual_capture`、`visual_compare`（`baseline_path`、`diff_path`、阈值；mismatch 返回 `matched=false` 不报错）、`visual_approve`（`approver` 必填）、`status` | start/stop/capture/compare（无 diff_path）/status 只读；export/approve/写 diff 需交互+确认+白名单；HAR 仍用 `browser_har` |
+| `browser_run` | `action=run`（默认）/`validate`/`list`；`scenario`（内联 YAML/JSON）或 `path`（工作区内），`report_dir`（工作区内），`workers`/`retries`/`timeout_ms`/`step_timeout_ms`/`fail_fast`/`tags`/`exclude_tags`/`vars`/`video`；run 使用独立隔离 profile 启动专用运行浏览器，不干扰当前活动浏览器；失败以 `[FAIL]` 摘要返回而非工具错误 | validate/list 只读；run 交互+确认；路径不得逃逸工作区 |
+
+- **上下文与权限矩阵**：写动作统一先检查浏览器启用状态与 `mode=interactive`（只读返回中文“只读抓取模式”拒绝，不弹确认），再走上层策略审批（`PreApproved` 时不重复弹窗），无确认通道/用户拒绝均拒绝；本地路径继续走 `LocalPathPolicy`（白名单、规范化、防覆盖、只读、失败保留目录保护）与审计。`browser_find`/`browser_expect`/`browser_storage get/export` 可能输出页面业务数据/凭据，模型与日志应视作敏感外部数据；`permDetail` 不会显示 Cookie/Storage 值或内联场景正文。
+- **按需加载（工具预算更新）**：full profile 展示全部 19 个浏览器工具；core profile 在浏览器启用时默认只暴露旧 `browser_open/observe/act/tabs/close` + `browser_find` + `browser_expect`（共 7 个），其余 12 个经 `tool_search` 找到后 `tool_load` 加入下一轮。旧 ADR/计划中的“M7 预算 9/11”为 M4–M6 阶段预估，已由 ADR-012 更新为“新增 10、总数 19”，旧 9 个工具参数、schema 与行为保持不变。
+- **迁移说明**：现有 `browser_open/observe/act/tabs/close/export_table/downloads/har/network` 用法不变；需要隔离测试环境时先 `browser_context create`（返回 `context_id/page_id`），再照旧调用 `browser_open/observe/act/tabs`，它们会操作同一活动页；如需结合新工具可用 `browser_find` 的 `ref`+`nth` 或 `locator` 传给 `browser_expect`。`browser_network` 仍负责 Fetch 路由/Mock/HTTP Auth/离线限速与 SW，`browser_har` 负责 HAR；M7 的 `browser_trace` 负责 Trace/录屏/视觉，`browser_storage`/`browser_emulate` 暴露 M5 能力。
+- **M7 限制**：仅 Chromium 109 支持 Runner/新工具所需 M2–M6 能力，WebView2/未声明引擎返回 `unsupported_capability`；YAML 仅支持上述子集；场景固定隔离 Context、单一主 Page（弹窗/多标签仅能经旧 `browser_tabs` 手工查看，不参与场景步骤）；`context.storage_state` 仅支持 Playwright 明文 JSON，DPAPI 加密文件请用 `browser_storage load_state` 或 Go API；`browser_run` 工具仅在传入 `report_dir` 时写报告与失败证据（CLI 默认导出失败证据，可用 `--no-artifacts` 关闭）；HTML 报告为静态文件（无实时刷新）；截图/录屏像素不做敏感内容擦除；Win7 SP1 真机为 `deferred: release gate`；20 轮 `-race` 压测未执行，selftest 总数为 89（无 Chromium 109 时 ST78–ST89 自动 skip）。
 
 ### 14.6 工具插件
 

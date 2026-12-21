@@ -1,7 +1,7 @@
 ---
 id: SPEC-072
 title: M7 契约地基：ValueReader、M7 错误码与 Manager 隔离上下文适配
-status: in-progress
+status: done
 priority: P1
 depends-on: []
 source:
@@ -30,10 +30,10 @@ M7 的 value 断言与工具需要读取表单控件的当前值，但冻结的 
 
 ## 验收标准
 
-- [ ] AC-1：`core.ValueReader` 接口定义稳定；`page.Locator` 与 `fake.Locator` 均满足；读取普通输入/受控输入/空值/不可编辑元素行为正确，错误沿用 strict/not_visible/detached/timeout。
-- [ ] AC-2：4 个 M7 错误码可被 `core.AsPwError`/`core.IsCode` 识别，旧错误码与现有错误测试不回归。
-- [ ] AC-3：Manager M7 适配能创建/列出/切换/关闭隔离 Context；切换后 `CorePage` 返回新活动页，旧工具可操作同一页面；关闭活动 Context 后能重新创建；`CoreClose` 清理状态且幂等。
-- [ ] AC-4：`gofmt` 干净，`go test ./internal/browser/core ./internal/browser/page ./internal/browser` 编译/单测通过，旧 9 工具测试不回归。
+- [x] AC-1：`core.ValueReader` 接口定义稳定；`page.Locator` 与 `fake.Locator` 均满足；读取普通输入/受控输入/空值/不可编辑元素行为正确，错误沿用 strict/not_visible/detached/timeout。
+- [x] AC-2：4 个 M7 错误码可被 `core.AsPwError`/`core.IsCode` 识别，旧错误码与现有错误测试不回归。
+- [x] AC-3：Manager M7 适配能创建/列出/切换/关闭隔离 Context；切换后 `CorePage` 返回新活动页，旧工具可操作同一页面；关闭活动 Context 后能重新创建；`CoreClose` 清理状态且幂等。
+- [x] AC-4：`gofmt` 干净，`go test ./internal/browser/core ./internal/browser/page ./internal/browser` 编译/单测通过，旧 9 工具测试不回归。
 
 ## 技术说明
 
@@ -51,4 +51,6 @@ $env:GOARCH="386"; go build ./...; Remove-Item Env:GOARCH
 
 ## 实现记录
 
-- 待实现。
+- 日期：2026-12-21；状态：**done**
+- 代码改动：`internal/browser/core/values.go` 新增 `ValueReader`/`ElementFinder`/`ElementMatch`；`core/errors.go` 新增 4 个 M7 错误码与构造器；`page/locator_actions.go` 实现 `Locator.Value` 与 `Page.FindAll`；`core/fake/fake.go` 实现 fake `locator.Value`；`internal/browser/m7_adapter.go` 实现命名隔离 Context `M7ContextCreate/Use/Close/List/Entry/Find/ActivePage` 及活动目标同步；`internal/browser/manager.go` 增加 M7 字段、`NewIsolatedManager` 与关闭清理；首轮真机修复 `InspectTarget`/`inspectSelector` 改用 Manager 活动 `core.Page`（`evalAdapter`），使旧 `browser_act` 守卫与命名 Context 共享同一页面。
+- 验证：`go test ./internal/browser/core -run TestM7 -count=1`、`go test ./internal/browser/page ./internal/browser -count=1`（本地无 Chromium 按门控 skip）、双架构构建通过；真实 Chromium 109 由 CI `TestBrowserM7E2E`（run `50744187310`）覆盖 create/list/use/close 与旧/新工具共享活动页。
