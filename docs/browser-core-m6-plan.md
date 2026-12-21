@@ -222,3 +222,13 @@ python scripts/check.py
 ## 9. 待确认问题
 
 - 无阻断问题。口径默认：M6 不新增模型工具；WebM 仅显式外部 ffmpeg 可选；baseline 为单 PNG 文件 + 显式审批调用（不持久化审批人字段，返回结果与审计记录流程）；截图像素不做敏感内容打码。若后续需要调整可追加新行/新票，不影响既有文件读取与旧行为。
+
+---
+
+## 10. 执行结果（2026-12-21 回填）
+
+- 范围交付：SPEC-065..071 全部 `done`（`CapabilitiesM6`、六个 M6 错误码、Trace 采集/脱敏/zip/离线查看器、Screencast 帧序列与可选外部 ffmpeg WebM、视觉回归 locator clip/纯 Go 像素 diff/baseline 原子审批、失败自动归档 screenshot+trace+HAR+活动录屏帧、fixtures `trace.html`/`visual.html`/`screencast.html`、三组 `TestM6E2E*`、ST86/ST87 自检总 87）；未新增面向模型的 `browser_*` 工具（仍为 9 个，预算 9/11）。
+- 真机 CI（`CI-20261221-04`）：`.github/workflows/ci.yml` 在 `d0664ef` 以最小增量纳入 `TestM6E2E`；最终 run `50729138433`（run_number 444，head `13b66f1`，Chromium 109.0.5414.0 revision 1070054）8/8 job success，`E2E 通过：168 个用例，0 skip`，三组 M6 E2E PASS（2.84s/3.27s/4.87s），staged Chromium selftest `PASS=86 FAIL=0 SKIP=1 TOTAL=87`（唯一 skip 为 ST16，ST86/ST87 真机通过），无 Chromium `selftest (windows)` `PASS=76 FAIL=0 SKIP=11 TOTAL=87`，`browser_smoke=pass version=109.0.5414.0`。
+- 首轮修复（`13b66f1`）：StartTrace 标题超时 ctx cancel 路径（vet）；M6 page 测试临时根统一 `normalizeExistingPathTree` 与 screencast ack 集合断言；E2E 视觉 baseline/diff 改用白名单内绝对路径（首轮 `50728137399` 中 Trace/Screencast E2E 与 ST86/ST87 已真机通过）。
+- 文档：SPEC-065..071、索引、ADR-007 Accepted/ADR-011/M6 实测补充证据、GUIDE/CHANGELOG/known-limitations/requirements/README/win7-validation/webchat 计数 87 均已同步。
+- 未验证：`TestM6E2E -race -count=20` 20 轮稳定性压测未执行；Win7 SP1 真机归 `SPEC-019` release gate（`deferred: release gate`），不宣称 Win7 达标；ADR-007 的 1080p/60s 帧率/磁盘占用未测。

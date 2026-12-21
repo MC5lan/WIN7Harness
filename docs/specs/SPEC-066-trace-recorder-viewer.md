@@ -1,7 +1,7 @@
 ---
 id: SPEC-066
 title: 实现 Trace 采集、脱敏、zip 打包与 HTML 查看器（M6-01..M6-04）
-status: draft
+status: done
 priority: P1
 depends-on: [SPEC-065]
 source:
@@ -35,11 +35,11 @@ M6-01..M6-04 要求 trace 事件模型（action/locator/URL/时间/结果）、�
 
 ## 验收标准
 
-- [ ] AC-1：`StartTrace`/`StopTrace` 状态机与能力/关闭/取消错误正确；未 start 即 stop、重复 start、录制中导出返回 `trace_failed`；缺 `CapabilityTrace` 返回 `unsupported_capability` 且零 CDP。（`page/trace_test.go`）
-- [ ] AC-2：locator 动作（含 `StepName/Meta`、失败动作）产生 step 与 `action.start/end` 事件，含 PNG 截图、DOM 摘要、console 尾、网络计数/摘要；页面 navigation/load/console/pageerror/dialog 进入时间线；网络摘要含方法/状态/耗时/失败并来自 OOPIF 子 session。（假传输测试）
-- [ ] AC-3：zip 可被 `archive/zip` 打开，含合法 `trace.json`（通过 `ValidateTraceDocument`）、`viewer.html` 与步骤文件；PNG 可解码；viewer 含离线资源引用与转义 JSON、无外链；`ExportTrace` 结果与产物记录一致并走白名单/防覆盖/只读拒绝/`trace` 审计。（假传输测试）
-- [ ] AC-4：脱敏零明文：含 Authorization/Cookie/token/password 的 URL、console、DOM input/textarea/password、Meta/Selector/Title 经 `redact.*` 处理，zip 全部文本条目、viewer、错误与日志不出现固定敏感秘密串；超限计数正确且不无限增长。（测试断言）
-- [ ] AC-5：`gofmt` 干净，双架构构建与 `go test ./internal/browser/core ./internal/browser/page -count=1` 通过；真实 Chromium 109 的端到端效果由 SPEC-070/071 覆盖。
+- [x] AC-1：`StartTrace`/`StopTrace` 状态机与能力/关闭/取消错误正确；未 start 即 stop、重复 start、录制中导出返回 `trace_failed`；缺 `CapabilityTrace` 返回 `unsupported_capability` 且零 CDP。（`page/trace_test.go`）
+- [x] AC-2：locator 动作（含 `StepName/Meta`、失败动作）产生 step 与 `action.start/end` 事件，含 PNG 截图、DOM 摘要、console 尾、网络计数/摘要；页面 navigation/load/console/pageerror/dialog 进入时间线；网络摘要含方法/状态/耗时/失败并来自 OOPIF 子 session。（假传输测试）
+- [x] AC-3：zip 可被 `archive/zip` 打开，含合法 `trace.json`（通过 `ValidateTraceDocument`）、`viewer.html` 与步骤文件；PNG 可解码；viewer 含离线资源引用与转义 JSON、无外链；`ExportTrace` 结果与产物记录一致并走白名单/防覆盖/只读拒绝/`trace` 审计。（假传输测试）
+- [x] AC-4：脱敏零明文：含 Authorization/Cookie/token/password 的 URL、console、DOM input/textarea/password、Meta/Selector/Title 经 `redact.*` 处理，zip 全部文本条目、viewer、错误与日志不出现固定敏感秘密串；超限计数正确且不无限增长。（测试断言）
+- [x] AC-5：`gofmt` 干净，双架构构建与 `go test ./internal/browser/core ./internal/browser/page -count=1` 通过；真实 Chromium 109 的端到端效果由 SPEC-070/071 覆盖。
 
 ## 技术说明
 
@@ -57,3 +57,17 @@ go test ./internal/browser/core ./internal/browser/page -race -count=1
 go build ./...
 $env:GOARCH="386"; go build ./...; Remove-Item Env:GOARCH
 ```
+
+## 实现记录
+
+- 日期：2026-12-21
+- 状态：**done**
+- 代码改动：
+  - `internal/browser/page/trace.go`（新增）：`traceRecorder` 状态机（idle/recording/stopped）与有界事件/步骤/网络采集；`StartTrace`（能力 `CapabilityTrace`、标题短超时脱敏）/`StopTrace`/`ExportTrace`/`stopOnClose`/`snapshotTraceForFailure`；`traceActionStart/traceActionEnd` 在 `Locator.perform` 与 `Locator.Wait` 挂接，每步结束采集 PNG 截图（独立超时，含失败步）、脱敏 DOM 摘要（8KiB）、console 尾部与网络计数/摘要（短暂 settle 80ms，测试可置 0）；`traceObserveEvent` 旁路 `Page.emit` 记录 navigation/load/domcontentloaded/console/pageerror/dialog；`traceObserveNetwork` 旁路 root/OOPIF `Network.*` 原始事件，仅存脱敏 URL/方法/resourceType/状态/MIME/耗时/长度/脱敏错误，不存请求头/响应体。
+  - `internal/browser/page/trace_export.go`（新增）：`buildTraceViewerHTML` 离线 HTML 查看器（内嵌 JSON 将 `<`/`>`/`&` 转义为 `\u003c/\u003e/\u0026`，动态渲染仅用 `createElement/textContent`，无外部资源）；`buildTraceZipBytes` 校验文档/步骤文件引用后写入 `trace.json`/`viewer.html`/`steps/`（PNG Store，文本 Deflate）；`ExportTrace` 要求已停止，经 `SaveUserArtifact(ArtifactTrace)` 落盘并校验 `TraceResult`。
+  - `internal/browser/page/{locator_actions,page,frame_events}.go`：挂接 trace 步骤/页面事件/网络旁路；新 OOPIF session 在 Trace 录制时补 `Network.enable`；`markClosed` 冻结 Trace 状态。
+  - 测试：`internal/browser/page/trace_test.go`（生命周期/能力/取消/关闭/只读/白名单/覆盖/审计；步骤/事件/网络/摘要；失败步骤与 Skip 选项；超限丢新计数；zip/viewer/脱敏零明文）。
+- 验证命令与结果（Windows 开发机，实际执行）：
+  - `go test ./internal/browser/page -run TestTrace -count=1` → 通过；`go test ./internal/browser/core ./internal/browser/page ./internal/browser -count=1` → 通过
+  - `go vet -unsafeptr=false ./...` → 无输出；`gofmt -l cmd internal` → 无输出；双架构 `go build ./...` → 通过
+- 真机 CI 证据：GitHub Actions run `50728137399`（Chromium 109.0.5414.0）`TestM6E2ETraceAndViewer` PASS 2.87s（trace zip 可打开、步骤截图/DOM/网络/console 摘要与离线 viewer、敏感串零明文、白名单外拒绝）；ST86 在 staged Chromium 下通过（`PASS=86 FAIL=0 SKIP=1 TOTAL=87`）。最终全绿 run `50729138433`（head `13b66f1`）见 SPEC-071/CI 评审。

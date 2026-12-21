@@ -1,7 +1,7 @@
 ---
 id: SPEC-068
 title: 实现视觉回归：locator clip 截图、baseline/diff/阈值与审批流程（M6-07..M6-09）
-status: draft
+status: done
 priority: P1
 depends-on: [SPEC-065]
 source:
@@ -33,11 +33,11 @@ M6-07..M6-09 要求按 locator clip 截图、baseline 存储、像素 diff 与�
 
 ## 验收标准
 
-- [ ] AC-1：`CaptureLocator` 对主文档元素按 locator clip 截图，clip 为整数对齐文档坐标且尺寸与 PNG 解码尺寸一致；多匹配严格模式/隐藏元素/非法选择器返回既有结构化错误；缺能力返回 `unsupported_capability` 且零截图调用。（假传输测试）
-- [ ] AC-2：纯 Go diff：相同 PNG 匹配（DiffPixels=0）；任意 1px 改动检出（DiffPixels≥1、Matched=false）；尺寸不一致 `DimensionMismatch=true` 且生成差分图；`PixelThreshold`/`MaxDiffPixels`/`MaxDiffRatio` 边界语义正确；畸形/超限 PNG 返回稳定错误。（`core/visual_test.go`）
-- [ ] AC-3：`CompareVisual` baseline 缺失返回 `visual_failed`；匹配不写 DiffPath；mismatch 写合法 PNG 差分图（`ArtifactDiff`、`visual_diff` 审计）且结果与文件一致；baseline 内容/字节在 compare 前后不变。（假传输+真实 PNG 测试）
-- [ ] AC-4：`ApproveBaseline` 校验非空 `Approver`（缺省/空白 `invalid_visual`）；首次创建返回 `Replaced=false`，再次审批原子替换并返回 `Replaced=true` 与 `PreviousSHA256`；更新后 CompareVisual 匹配；只读/白名单外/链接逃逸/失败产物保留目录/目录占用路径被拒绝并审计；`visual_baseline` 审计事件字段固定不含 selector/路径/审批人内容。（`page/visual_test.go`）
-- [ ] AC-5：`gofmt` 干净，双架构构建与 `go test ./internal/browser/core ./internal/browser/page -count=1` 通过；真实 Chromium 109 的 1px 改动/审批路径由 SPEC-070/071 E2E 覆盖。
+- [x] AC-1：`CaptureLocator` 对主文档元素按 locator clip 截图，clip 为整数对齐文档坐标且尺寸与 PNG 解码尺寸一致；多匹配严格模式/隐藏元素/非法选择器返回既有结构化错误；缺能力返回 `unsupported_capability` 且零截图调用。（假传输测试）
+- [x] AC-2：纯 Go diff：相同 PNG 匹配（DiffPixels=0）；任意 1px 改动检出（DiffPixels≥1、Matched=false）；尺寸不一致 `DimensionMismatch=true` 且生成差分图；`PixelThreshold`/`MaxDiffPixels`/`MaxDiffRatio` 边界语义正确；畸形/超限 PNG 返回稳定错误。（`core/visual_test.go`）
+- [x] AC-3：`CompareVisual` baseline 缺失返回 `visual_failed`；匹配不写 DiffPath；mismatch 写合法 PNG 差分图（`ArtifactDiff`、`visual_diff` 审计）且结果与文件一致；baseline 内容/字节在 compare 前后不变。（假传输+真实 PNG 测试）
+- [x] AC-4：`ApproveBaseline` 校验非空 `Approver`（缺省/空白 `invalid_visual`）；首次创建返回 `Replaced=false`，再次审批原子替换并返回 `Replaced=true` 与 `PreviousSHA256`；更新后 CompareVisual 匹配；只读/白名单外/链接逃逸/失败产物保留目录/目录占用路径被拒绝并审计；`visual_baseline` 审计事件字段固定不含 selector/路径/审批人内容。（`page/visual_test.go`）
+- [x] AC-5：`gofmt` 干净，双架构构建与 `go test ./internal/browser/core ./internal/browser/page -count=1` 通过；真实 Chromium 109 的 1px 改动/审批路径由 SPEC-070/071 E2E 覆盖。
 
 ## 技术说明
 
@@ -54,3 +54,15 @@ go test ./internal/browser/core ./internal/browser/page -race -count=1
 go build ./...
 $env:GOARCH="386"; go build ./...; Remove-Item Env:GOARCH
 ```
+
+## 实现记录
+
+- 日期：2026-12-21
+- 状态：**done**
+- 代码改动：
+  - `internal/browser/core/visual.go`（SPEC-065 交付）：`VisualThreshold`/选项/结果校验与纯 Go `VisualPNGSize`/`CompareVisualPNG`（RGBA 通道差、1px 检出、尺寸不一致最大画布差分图、`PixelThreshold` 通道容忍、`Matched = !DimensionMismatch && (DiffPixels<=MaxDiffPixels || DiffRatio<=MaxDiffRatio)` 默认全 0 精确匹配、4096 维度/32MiB/像素上限）。
+  - `internal/browser/page/visual.go`（新增）：Page 实现 `VisualRegression`：`CaptureLocator` 复用 `Locator.perform` 匹配/actionability 与 `Screenshot` clip，clip 为文档坐标整数对齐（owner/frame `point` + 顶层 scroll，宽高>0），PNG 校验/尺寸/SHA256；`CompareVisual` 先经 `visual_baseline` 读动作与白名单读取 baseline（缺失 `visual_failed` 提示审批、损坏/超限结构化错误），比较后 mismatch 且提供 `DiffPath` 时经 `SaveUserArtifact(ArtifactDiff)` 写差分图，匹配不写文件，baseline 不变；`ApproveBaseline` 为唯一创建/更新入口（非空 `Approver` 必填，`visual_baseline` 写动作白名单/只读/保留目录校验，二次解析同路径，同目录临时文件 `0600` + `os.Rename` 原子替换，返回 `Replaced/PreviousSHA256/SHA256/Artifact/ApprovedBy/Note`），审计固定字段不含路径/selector/审批人内容。
+  - 测试：`internal/browser/core/visual_test.go`、`internal/browser/page/visual_test.go`（locator clip 参数/PNG 尺寸/严格模式/隐藏元素/缺能力零截图/取消/关闭；baseline 缺失/审批创建/匹配/1px mismatch+差分图/baseline 不变/阈值容忍/无 DiffPath/审批更新与 PreviousSHA256/尺寸不一致/目录目标/白名单外/损坏 baseline/已有 diff 防覆盖/只读/审计固定字段）。
+- 验证命令与结果（Windows 开发机，实际执行）：
+  - `go test ./internal/browser/core ./internal/browser/page -run 'TestVisual|TestCaptureLocator|TestCompareVisual' -count=1` → 通过；`go test ./internal/browser/core ./internal/browser/page ./internal/browser -count=1` → 通过；`go vet`/双架构构建通过
+- 真机 CI 证据：首轮 run `50728137399` 中 ST86 已通过真机视觉回归（locator clip、baseline 审批、内部标记 1px 位移检出与二次审批后重新匹配）；E2E `TestM6E2EVisualRegressionAndFailureArchive` 首轮因测试用相对 baseline/diff 路径的预期路径断言错误失败（实际 Windows `C:\...\runneradmin\...` 主根位于 DownloadsDir，产品行为正确），已在修复提交 `13b66f1` 改为白名单内绝对路径；最终全绿 run `50729138433`（head `13b66f1`）见 SPEC-071/CI 评审。

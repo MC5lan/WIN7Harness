@@ -1,7 +1,7 @@
 ---
 id: SPEC-070
 title: 交付 M6 fixture 增量与端到端回归套件（M6-11）
-status: draft
+status: done
 priority: P1
 depends-on: [SPEC-066, SPEC-067, SPEC-068, SPEC-069]
 source:
@@ -24,7 +24,7 @@ M6 dev gate 要求「trace 可打开 + diff 命中 + 失败用例一键拿到 tr
 
 - 包含：
   - `testdata/browsersite/trace.html`（新增）：`#trace-action` 按钮点击后更新 `#trace-status`、`console.log('Authorization: Bearer TRACE-CONSOLE-SECRET-M6')` 并发起 `fetch('/m5/echo?token=TRACE-URL-SECRET-M6', {headers:{'Authorization':'Bearer TRACE-HEADER-SECRET-M6'}})`；含 `input#trace-pw[type=password][value=...]` 与 `textarea#trace-ta` 固定秘密值；`window.__traceState`/`window.__traceReady` 供 E2E 等待。
-  - `testdata/browsersite/visual.html`（新增）：固定整数像素 `#visual-target`（如 left:40px; top:30px; width:160px; height:100px）与稳定配色（无动画/无滚动条/独立背景）；`window.__visualShift(px)` 将 left 精确加 px（用于 1px 改动检出），`window.__visualShiftNow()` 返回当前偏移。
+  - `testdata/browsersite/visual.html`（新增）：固定整数像素 `#visual-target`（left:40px; top:30px; width:160px; height:100px，含 1px 边框）与内部 `#visual-mark`（left:20px; top:38px; width:40px; height:24px）稳定配色（无动画/无滚动条/独立背景）；`window.__visualShift(px)` 将内部 `#visual-mark` 的 left 精确加 px（外层 `#visual-target` 固定使 locator clip 不随移动变化，用于 1px 改动检出），`window.__visualShiftNow()` 返回当前偏移。
   - `testdata/browsersite/screencast.html`（新增）：用 `requestAnimationFrame` 持续移动 `#sc-box`（颜色/位置变化，约 1.2s 后停止并置 `window.__scDone=true`，并记录 `window.__scFrames` 计数）；提供 `window.__scReset()` 便于启动后触发动画；静态背景稳定，便于帧数/索引断言。
   - `testdata/browsersite/README.md` 更新三页用途与钩子；`cmd/browsersite/main_test.go` 把这些页面加入静态页清单测试（如需）。
   - `internal/browser/m6_e2e_test.go`（新增，`//go:build windows`，`requireChromium109` 门控，复用 `m5FixturePair`/`m5OpenContextPage`/`m5StartEngine`/`m4WaitJSState`/`e2eManager`/`e2eConfig`）：
@@ -39,11 +39,11 @@ M6 dev gate 要求「trace 可打开 + diff 命中 + 失败用例一键拿到 tr
 
 ## 验收标准
 
-- [ ] AC-1：三个新 fixture 页面可由静态站服务且无外网资源（页面清单测试通过）；`README.md` 更新。
-- [ ] AC-2：`TestM6E2ETraceAndViewer` 真实 Chromium 109 通过：trace zip 可打开、步骤截图/DOM/网络/console 摘要齐全、viewer 可打开离线使用、全部文本条目无敏感秘密串明文、导出经白名单与审计。
-- [ ] AC-3：`TestM6E2EScreencastAndVideo` 真实 Chromium 109 通过：捕获帧数>0、ack/停止正常、zip 含 `index.json`/`viewer.html`/PNG 帧且校验一致、可选 WebM 参数错误返回稳定码。
-- [ ] AC-4：`TestM6E2EVisualRegressionAndFailureArchive` 真实 Chromium 109 通过：1px 改动被检出并生成差分图、compare 不改 baseline、审批后更新并可再次匹配；失败自动归档含 screenshot/trace/har，活动录屏时含 video，所有产物有效且脱敏。
-- [ ] AC-5：`TestM6E2E*` 无 Chromium 环境自动 skip 而非 fail；在 CI 真实 Chromium 109.0.5414.0 上全部 PASS（证据由 SPEC-071 CI 评审回填）；本地 `gofmt`/双架构构建/`go test ./cmd/browsersite` 通过。
+- [x] AC-1：三个新 fixture 页面可由静态站服务且无外网资源（页面清单测试通过）；`README.md` 更新。
+- [x] AC-2：`TestM6E2ETraceAndViewer` 真实 Chromium 109 通过：trace zip 可打开、步骤截图/DOM/网络/console 摘要齐全、viewer 可打开离线使用、全部文本条目无敏感秘密串明文、导出经白名单与审计。
+- [x] AC-3：`TestM6E2EScreencastAndVideo` 真实 Chromium 109 通过：捕获帧数>0、ack/停止正常、zip 含 `index.json`/`viewer.html`/PNG 帧且校验一致、可选 WebM 参数错误返回稳定码。
+- [x] AC-4：`TestM6E2EVisualRegressionAndFailureArchive` 真实 Chromium 109 通过：1px 改动被检出并生成差分图、compare 不改 baseline、审批后更新并可再次匹配；失败自动归档含 screenshot/trace/har，活动录屏时含 video，所有产物有效且脱敏。
+- [x] AC-5：`TestM6E2E*` 无 Chromium 环境自动 skip 而非 fail；在 CI 真实 Chromium 109.0.5414.0 上全部 PASS（证据由 SPEC-071 CI 评审回填）；本地 `gofmt`/双架构构建/`go test ./cmd/browsersite` 通过。
 
 ## 技术说明
 
@@ -58,3 +58,18 @@ M6 dev gate 要求「trace 可打开 + diff 命中 + 失败用例一键拿到 tr
 go test ./cmd/browsersite -count=1
 go test ./internal/browser -run 'TestM6' -count=1 -v
 ```
+
+## 实现记录
+
+- 日期：2026-12-21
+- 状态：**done**
+- 代码改动：
+  - `testdata/browsersite/trace.html`、`visual.html`、`screencast.html`（新增）：Trace 动作/console 敏感值/带 token fetch/密码与输入/textarea 固定测试秘密值；视觉固定 160×100 target + 内部 40×24 mark（`__visualShift(px)` 精确移动内部标记）；录屏 rAF 循环动画（`__scDone`≥700ms、`__scFrames`）。
+  - `testdata/browsersite/README.md` 更新三页用途/钩子；`cmd/browsersite/main_test.go` `pages` 清单纳入三页并新增 `TestM6FixturePages` 断言关键钩子与无外网引用。
+  - `internal/browser/m6_e2e_test.go`（新增，`//go:build windows`，`requireChromium109` 门控）：`TestM6E2ETraceAndViewer`、`TestM6E2EScreencastAndVideo`、`TestM6E2EVisualRegressionAndFailureArchive`；复用 `m5FixturePair`/`m5OpenContextPage`/`m5StartEngine` 等辅助，临时导出/失败目录经 `normalizeExistingPathTreeBrowser` 白名单配置。
+- 本地验证（Windows 开发机）：
+  - `go test ./cmd/browsersite -count=1` → 通过；`go test ./internal/browser -run '^TestM6' -count=1` → 编译与 skip 路径通过
+- 真机 CI 迭代：
+  - 首轮 run `50728137399`（head `d0664ef`，Chromium 109.0.5414.0）：`TestM6E2ETraceAndViewer` PASS 2.87s、`TestM6E2EScreencastAndVideo` PASS 3.27s；`TestM6E2EVisualRegressionAndFailureArchive` FAIL 2.50s，失败在测试断言 `m6_e2e_test.go:338`「首次审批结果异常」——实际 baseline 路径按相对主根落在 `DownloadsDir`（`...\003\browser-downloads\visual\base.png`），产品行为正确，测试不应假定导出根；修复 `13b66f1` 改 visual baseline/diff 使用白名单内绝对路径；同时修复 `vet` 的 `StartTrace` 标题 ctx cancel 告警、M6 page 单测临时根 Windows 规范化路径（`normalizeExistingPathTree`）与 screencast ack 异步顺序断言。
+  - 最终全绿 run `50729138433`（head `13b66f1`）证据见 SPEC-071/CI 评审（CI-20261221-04）。
+- 未验证项：Win7 SP1 真机归 release gate；20 轮 `-race` 未执行；ADR-007 的 1080p/60s 指标未测。

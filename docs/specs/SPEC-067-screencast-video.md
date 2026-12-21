@@ -1,7 +1,7 @@
 ---
 id: SPEC-067
 title: 实现 Screencast 帧捕获与可选 WebM 编码（M6-05..M6-06）
-status: draft
+status: done
 priority: P1
 depends-on: [SPEC-065]
 source:
@@ -31,11 +31,11 @@ M6-05/M6-06 要求使用 `Page.startScreencast` 捕获帧并保存帧序列，We
 
 ## 验收标准
 
-- [ ] AC-1：`StartScreencast` 正确调用 `Page.startScreencast`（默认 `format="png"`、可选 jpeg 校验 quality 0..100、maxWidth/maxHeight/everyNthFrame 校验）；未 start 即 stop、重复 start、非法选项、缺能力/关闭/取消返回对应稳定错误且无多余 CDP。（假传输测试）
-- [ ] AC-2：`Page.screencastFrame` 事件被解码为帧字节并保存序号/时间戳/偏移/元数据；每帧发送 `Page.screencastFrameAck` 且 `sessionId` 正确；超出 `MaxFrames`/`MaxBytes` 丢帧并计数、不阻塞事件处理；`StopScreencast` 调用 `Page.stopScreencast` 并返回摘要。（假传输测试）
-- [ ] AC-3：默认导出 zip 可打开且含 `index.json`、`viewer.html`、`frames/` PNG；索引与帧字节/序号/时间戳一致且通过校验；`viewer.html` 离线可播放（无外链、内嵌转义索引）；导出走白名单/防覆盖/只读拒绝/`video` 审计，已关闭/已停止页可导出。
-- [ ] AC-4：WebM 可选路径：`WebMPath` 无 `FFmpegPath` 返回 `invalid_video`；注入编码器成功时生成 WebM 文件并记入结果/校验，编码失败或空输出返回 `video_failed` 且不覆盖已有文件；无调用方 ffmpeg 时默认帧序列导出不受影响。
-- [ ] AC-5：`gofmt` 干净，双架构构建与 `go test ./internal/browser/core ./internal/browser/page -count=1` 通过；真实 Chromium 109 的帧捕获由 SPEC-070/071 E2E 覆盖。
+- [x] AC-1：`StartScreencast` 正确调用 `Page.startScreencast`（默认 `format="png"`、可选 jpeg 校验 quality 0..100、maxWidth/maxHeight/everyNthFrame 校验）；未 start 即 stop、重复 start、非法选项、缺能力/关闭/取消返回对应稳定错误且无多余 CDP。（假传输测试）
+- [x] AC-2：`Page.screencastFrame` 事件被解码为帧字节并保存序号/时间戳/偏移/元数据；每帧发送 `Page.screencastFrameAck` 且 `sessionId` 正确；超出 `MaxFrames`/`MaxBytes` 丢帧并计数、不阻塞事件处理；`StopScreencast` 调用 `Page.stopScreencast` 并返回摘要。（假传输测试）
+- [x] AC-3：默认导出 zip 可打开且含 `index.json`、`viewer.html`、`frames/` PNG；索引与帧字节/序号/时间戳一致且通过校验；`viewer.html` 离线可播放（无外链、内嵌转义索引）；导出走白名单/防覆盖/只读拒绝/`video` 审计，已关闭/已停止页可导出。
+- [x] AC-4：WebM 可选路径：`WebMPath` 无 `FFmpegPath` 返回 `invalid_video`；注入编码器成功时生成 WebM 文件并记入结果/校验，编码失败或空输出返回 `video_failed` 且不覆盖已有文件；无调用方 ffmpeg 时默认帧序列导出不受影响。
+- [x] AC-5：`gofmt` 干净，双架构构建与 `go test ./internal/browser/core ./internal/browser/page -count=1` 通过；真实 Chromium 109 的帧捕获由 SPEC-070/071 E2E 覆盖。
 
 ## 技术说明
 
@@ -52,3 +52,17 @@ go test ./internal/browser/core ./internal/browser/page -race -count=1
 go build ./...
 $env:GOARCH="386"; go build ./...; Remove-Item Env:GOARCH
 ```
+
+## 实现记录
+
+- 日期：2026-12-21
+- 状态：**done**
+- 代码改动：
+  - `internal/browser/core/screencast.go`（新增）：选项/帧元数据/帧索引/摘要/导出选项/WebM 结果/`ScreencastResult` 校验与 `ScreencastRecorder` 接口；默认 `format=png`、`MaxFrames=300`、`MaxBytes=64MiB`、`EveryNthFrame=1`；WebM 需 `WebMPath` + 显式 `FFmpegPath`。
+  - `internal/browser/page/screencast.go`（新增）：`screencastRecorder` 状态机；`StartScreencast` 参数映射与 `Page.startScreencast`；root `Page.screencastFrame` 解码/有界入队（超限丢帧计数）/元数据/时间戳/offset_ms/逐帧异步 `Page.screencastFrameAck` 短超时；`StopScreencast` 调用 `Page.stopScreencast` 并幂等返回摘要；`stopOnClose`/`snapshotScreencastForFailure`。
+  - `internal/browser/page/screencast_export.go`（新增）：帧序列 zip（`frames/%06d.<ext>` + `index.json` + 离线 `viewer.html` 播放器）；`ExportScreencast` 要求已停止且帧数>0，经 `SaveUserArtifact(ArtifactVideo)` 落盘；可选外部 ffmpeg 编码（临时目录写帧 → `-framerate <fps> -i frame-%06d.<ext> -c:v libvpx-vp9 -pix_fmt yuv420p -b:v 0 -crf 30`；`screencastRunFFmpeg` 可注入单测），失败/空输出 `video_failed`，缺参 `invalid_video`，不内置/不下载 ffmpeg。
+  - `internal/browser/page/page.go`：新页初始化、`markClosed` 冻结与 `Page.screencastFrame` 事件分发。
+  - 测试：`internal/browser/page/screencast_test.go`（生命周期/能力/取消/关闭/只读/白名单/覆盖/审计；默认与 JPEG 参数；ack 集合断言；MaxFrames/MaxBytes/非法 base64 丢帧；start/stop CDP 失败恢复；帧序列 zip/index/viewer/PNG；注入编码器 WebM 成功/失败脱敏/目标已存在防覆盖；零帧导出）。
+- 验证命令与结果（Windows 开发机，实际执行）：
+  - `go test ./internal/browser/page -run TestScreencast -count=1` → 通过；`go test ./internal/browser/core ./internal/browser/page ./internal/browser -count=1` → 通过；`go vet -unsafeptr=false ./...` 与双架构构建通过
+- 真机 CI 证据：GitHub Actions run `50728137399`（Chromium 109.0.5414.0）`TestM6E2EScreencastAndVideo` PASS 3.27s（`Page.startScreencast` PNG 真实产帧、zip 含 `index.json`/`viewer.html`/可解码 PNG 帧、索引与摘要一致、WebM 缺参 `invalid_video`）；ST87 录屏/帧序列快照真机通过（staged selftest `PASS=86 FAIL=0 SKIP=1 TOTAL=87`）。ADR-007 1080p/60s 帧率与磁盘占用未测。

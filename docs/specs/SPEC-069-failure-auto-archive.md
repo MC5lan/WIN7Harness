@@ -1,7 +1,7 @@
 ---
 id: SPEC-069
 title: 扩展失败自动归档：自动保存 screenshot/trace/video/HAR（M6-10）
-status: draft
+status: done
 priority: P1
 depends-on: [SPEC-066, SPEC-067]
 source:
@@ -36,11 +36,11 @@ SPEC-027 的 `CaptureFailureArtifacts` 已能在动作失败时写入截图、DO
 
 ## 验收标准
 
-- [ ] AC-1：未声明 `CapabilityTrace` 的引擎（M2–M5 假引擎）失败归档文件集合/JSON 与既有 M3 行为一致，不新增 trace/har/video 字段，既有 `artifacts_test.go`/E2E 不回归。（旧测试 + 新增 M6 断言）
-- [ ] AC-2：声明 `CapabilityTrace` 的引擎失败时自动写入 `screenshot.png`、`dom.html`、`trace.zip`、`har.har`，`artifacts.json` 含对应路径且文件存在；无活动录制时 `trace.zip` 为合法最小失败 trace（含失败动作/错误码/脱敏 DOM/console/截图）、`har.har` 通过 `ValidateHAR`（最小合法 1.2、无明文敏感信息）。（假传输测试）
-- [ ] AC-3：Trace/HAR/Screencast 录制活动时失败归档包含活动快照（Trace 含此前步骤；HAR 含此前请求；Video 含此前帧），且录制状态不被终止/清空，之后可正常 Stop/Export 完整数据；已停止的录制也可被归档。（假传输测试 + HAR liveSnapshot 单测）
-- [ ] AC-4：单类归档失败（如 trace zip 构建错误/输出路径占用模拟）只设置 `trace_error`/继续生成其他归档与原错误不变；`artifacts.json` 在结束后写入包含所有字段；所有错误文本脱敏、日志不含页面敏感值；失败目录按保留期清理且不影响用户产物。（测试）
-- [ ] AC-5：`gofmt` 干净，双架构构建与 `go test ./internal/browser/core ./internal/browser/page ./internal/browser -count=1` 通过；真实 Chromium 109 的失败一键归档由 SPEC-070/071 E2E 覆盖。
+- [x] AC-1：未声明 `CapabilityTrace` 的引擎（M2–M5 假引擎）失败归档文件集合/JSON 与既有 M3 行为一致，不新增 trace/har/video 字段，既有 `artifacts_test.go`/E2E 不回归。（旧测试 + 新增 M6 断言）
+- [x] AC-2：声明 `CapabilityTrace` 的引擎失败时自动写入 `screenshot.png`、`dom.html`、`trace.zip`、`har.har`，`artifacts.json` 含对应路径且文件存在；无活动录制时 `trace.zip` 为合法最小失败 trace（含失败动作/错误码/脱敏 DOM/console/截图）、`har.har` 通过 `ValidateHAR`（最小合法 1.2、无明文敏感信息）。（假传输测试）
+- [x] AC-3：Trace/HAR/Screencast 录制活动时失败归档包含活动快照（Trace 含此前步骤；HAR 含此前请求；Video 含此前帧），且录制状态不被终止/清空，之后可正常 Stop/Export 完整数据；已停止的录制也可被归档。（假传输测试 + HAR liveSnapshot 单测）
+- [x] AC-4：单类归档失败（如 trace zip 构建错误/输出路径占用模拟）只设置 `trace_error`/继续生成其他归档与原错误不变；`artifacts.json` 在结束后写入包含所有字段；所有错误文本脱敏、日志不含页面敏感值；失败目录按保留期清理且不影响用户产物。（测试）
+- [x] AC-5：`gofmt` 干净，双架构构建与 `go test ./internal/browser/core ./internal/browser/page ./internal/browser -count=1` 通过；真实 Chromium 109 的失败一键归档由 SPEC-070/071 E2E 覆盖。
 
 ## 技术说明
 
@@ -57,3 +57,16 @@ go test ./internal/browser/core ./internal/browser/page -race -count=1
 go build ./...
 $env:GOARCH="386"; go build ./...; Remove-Item Env:GOARCH
 ```
+
+## 实现记录
+
+- 日期：2026-12-21
+- 状态：**done**
+- 代码改动：
+  - `internal/browser/page/har.go`：新增非停止 `liveSnapshot()`（向消费 goroutine 队列追加 `__snapshot` marker，基于当前 slots 生成文档副本且不修改 `slot.done`/状态；停止中等待完成；未启动错误）与 `snapshotHARForFailure`；`buildDocInternal(mutate bool)` 复用生成逻辑。
+  - `internal/browser/page/failure_archive.go`（新增）：`archiveFailureM6` 仅在 `p.hasCapability(CapabilityTrace)` 时执行，best-effort 追加 `trace.zip`（活动/已停止 Trace 快照不打断录制；否则最小合法失败 trace，含 action/ErrorCode/脱敏 selector/URL/DOM/console/截图）、`har.har`（活动 HAR 非停止快照或已停止文档经 `ValidateHAR`；否则最小合法 HAR 1.2 空 entries）、`video.zip`（已有帧时保存帧序列快照不打断活动录制；无帧省略）；单类失败只写脱敏 `*_error`；固定文件名 O_EXCL 写入。
+  - `internal/browser/page/artifacts.go`：`Artifacts` 追加 `trace/trace_error/video/video_error/har/har_error`（omitempty）；公开 `CaptureFailureArtifacts(selector)` 保持签名，内部 `captureFailureArtifacts(op, selector, code)` 由 `withFailureArtifacts` 传入动作 op/错误码；自动归档在 manifest 写入前完成；旧引擎（未声明 `CapabilityTrace`）路径完全不变。
+  - 测试：`internal/browser/page/m6_failure_test.go`（旧 M2 引擎无 M6 字段/文件；M6 最小归档合法 trace/HAR 与脱敏；活动 Trace/HAR/Screencast 快照后录制仍继续累计并可 Stop/Export；已停止录制归档；单类归档失败只写 `trace_error` 且原错误不变、HAR 仍成功；`TestHARLiveSnapshotKeepsRecording` 覆盖挂起请求、非停止状态与停止后完整条目）。
+- 验证命令与结果（Windows 开发机，实际执行）：
+  - `go test ./internal/browser/page -run 'TestFailureArtifactsM6|TestHARLiveSnapshot|TestFailureArtifacts' -count=1` → 通过；`go test ./internal/browser/core ./internal/browser/page ./internal/browser -count=1` → 通过；`go vet`/双架构构建通过
+- 真机 CI 证据：首轮 run `50728137399` 中 ST87（staged Chromium 109.0.5414.0）真机通过，验证活动 Trace/HAR/Screencast 下失败自动产出 screenshot+trace+har+video 并全部校验通过（`PASS=86 FAIL=0 SKIP=1 TOTAL=87`）；E2E `TestM6E2EVisualRegressionAndFailureArchive` 的失败归档段落因前序视觉路径断言测试缺陷未执行，修复 `13b66f1` 后最终全绿 run `50729138433`（head `13b66f1`）见 SPEC-071/CI 评审。

@@ -207,7 +207,7 @@ internal/browser/page     ← Page/Frame/事件/产物
 
 ### 状态
 
-Proposed（M6 前决定）
+Accepted（2026-12-21，M6 实施定稿；落地口径见 ADR-011：默认保存 PNG 帧序列 zip + `index.json` + 离线 `viewer.html`，WebM 仅在调用方显式提供 `FFmpegPath` 时由外部 ffmpeg 编码，不内置 ffmpeg）
 
 ### 决策草案
 
@@ -351,6 +351,42 @@ M5 需要交付 Cookie/localStorage/sessionStorage 读写、storageState 保存/
 
 ---
 
+## ADR-011 M6 Trace/录屏/视觉回归口径：仅 Chromium 109、可选 Page 扩展、生成时脱敏与显式审批
+
+### 背景
+
+M6 需要交付 FR-6.1..FR-6.4 / M6-01..M6-11：Trace 事件模型与每步截图/DOM/console/网络摘要、zip 与离线查看器、强制脱敏、`Page.startScreencast` 帧捕获与可选 WebM、按 locator clip 的视觉回归（baseline/diff/阈值/审批）、失败自动归档 screenshot/trace/video/HAR。`Context`/`Page` 接口自 M1 冻结，按 M4/M5 先例以可选扩展接口与能力位交付；工具预算维持 9/11，M6 不新增模型工具。
+
+### 决策
+
+| 议题 | 决策 |
+| --- | --- |
+| 引擎与能力位 | 仅 Chromium 109 实现；新增 `CapabilityTrace`/`CapabilityVideo`/`CapabilityVisual` 并入 `CapabilitiesM6`，仅由 `chromium109` 声明；WebView2/未声明引擎 fail closed（`unsupported_capability`）；失败自动归档扩展仅在声明 `CapabilityTrace` 的引擎启用，旧引擎行为与 `artifacts.json` 不变 |
+| 接口形态 | 不改冻结 `Page` 签名，新增 Page 级可选扩展 `TraceRecorder`（`StartTrace/StopTrace/ExportTrace`）、`ScreencastRecorder`（`StartScreencast/StopScreencast/ExportScreencast`）、`VisualRegression`（`CaptureLocator/CompareVisual/ApproveBaseline`）；新增稳定错误码 `trace_failed`/`invalid_trace`/`video_failed`/`invalid_video`/`visual_failed`/`invalid_visual` 与产物 `trace`/`video`/`baseline`/`diff`、本地动作 `trace`/`video`/`visual_baseline`/`visual_diff` |
+| Trace 口径 | 时间线 `action.start/action.end/navigation/load/domcontentloaded/console/pageerror/dialog`；每个 locator 动作步骤（结束态含失败）采集 PNG 截图 + 脱敏 DOM 摘要 + console 尾部 + 网络计数/摘要；网络摘要仅记录方法/脱敏 URL/resourceType/状态/MIME/耗时/长度/脱敏错误，不存请求头/响应体；默认有界 `MaxEvents=2000`/`MaxSteps=200`/`MaxNetworkEntries=500`（上限 10000/2000/5000）超限丢新计数；zip 含 `trace.json`、转义内嵌 JSON 的离线 `viewer.html`、`steps/` 文件；显式导出走白名单/防覆盖/只读拒绝/`trace` 审计，要求先 `stop` |
+| Trace 脱敏（NFR-6） | 在采集/生成时强制脱敏、不可关闭：URL `redact.URL`，标题/console/pageerror/错误文本/Meta/Selector/StepName `redact.Text`，DOM `redact.DOMExcerpt`（移除 input value/password/textarea 内容并对文本/属性过 `redact.Text`）；viewer 内嵌 JSON 转义 `<`/`>`/`&` 且动态渲染用 `textContent`；截图像素不做 OCR/内容擦除（文档限制） |
+| 录屏与 WebM（ADR-007 定稿） | `Page.startScreencast` 默认 PNG（`format=png`），有界内存 `MaxFrames=300`/`MaxBytes=64MiB`（上限 2000/256MiB、`EveryNthFrame` 1..60），逐帧异步 `Page.screencastFrameAck` 短超时；`ExportScreencast` 默认 zip 含 `frames/%06d.<ext>`、`index.json`（序号/时间戳/offset_ms/文件名/MIME/字节/帧元数据/摘要）与离线帧播放器 `viewer.html`；可选 `WebMPath` 必须同时提供显式 `FFmpegPath`（不内置/不下载 ffmpeg、不默认查 PATH），由外部 ffmpeg 从帧序列编码 libvpx-vp9 WebM，缺参 `invalid_video`/编码失败 `video_failed`；无帧导出 `video_failed` |
+| 视觉回归口径 | `core/visual.go` 纯 Go PNG 解码/像素 diff/阈值/差分图（最大 4096 维度、32MiB 文件、像素上限）；`PixelThreshold` 0..255 单像素最大通道绝对差容忍；`Matched = !DimensionMismatch && (DiffPixels <= MaxDiffPixels || DiffRatio <= MaxDiffRatio)`（两个容忍上限任一满足，默认全 0 精确匹配）；尺寸不一致始终 mismatch 并生成最大画布差分图（红色差异/灰度其余）。`CaptureLocator` 复用 `Locator.perform` 匹配/actionability 与 `Screenshot` clip，clip 为文档坐标整数对齐并读取顶层 scroll；`CompareVisual` 先读白名单 baseline（缺失 `visual_failed` 提示审批），mismatch 且提供 `DiffPath` 时经 `SaveUserArtifact(ArtifactDiff)` 写差分图，匹配不写文件；`ApproveBaseline` 是唯一创建/更新 baseline 的审批入口（要求非空 `Approver`，同目录临时文件 + `os.Rename` 原子替换并返回 `Replaced/PreviousSHA256`），compare 永不改 baseline |
+| 失败自动归档 | 声明 `CapabilityTrace` 时 `CaptureFailureArtifacts` 在既有 screenshot/DOM/console 外 best-effort 追加：`trace.zip`（活动/已停止 Trace 快照不打断录制，否则最小合法失败 trace）、`har.har`（活动 HAR 通过队列 marker 生成非停止快照；已停止用终结文档；否则最小合法空 entries HAR 1.2）、`video.zip`（Screencast 已有帧则保存快照不打断录制，无帧省略）；`Artifacts` 追加 `trace`/`trace_error`/`video`/`video_error`/`har`/`har_error` 可选字段；单类失败只记脱敏错误、不改变原动作错误；自动归档位于失败产物目录并按 `ArtifactsRetentionDays` 清理，显式导出产物由用户管理 |
+| 路径与只读 | 显式 trace/video/visual_diff 写入与 visual_baseline 读写在只读模式拒绝（`read_only`），全部走 `LocalPathPolicy` 白名单/规范化/链接逃逸/防覆盖/用户产物不得落入失败目录/固定字段审计；仅 `ApproveBaseline` 在策略判定与二次解析同路径后允许显式原子替换既有 baseline；失败自动归档写入内部失败产物目录，只读模式仍允许作为证据 |
+| 工具范围 | 不新增模型工具（`browser_trace` 等仍归 M7；浏览器工具预算维持 9/11）；旧 9 个工具行为不变 |
+
+### 理由
+
+1. 可选扩展接口 + 能力位沿用 M2–M5 先例，不改冻结接口、保持 WebView2 fail closed；失败归档仅按 `CapabilityTrace` 启用使旧引擎行为与既有测试零回归。
+2. Trace/录屏/视觉产物统一复用 SPEC-042 产物记录、白名单、只读、防覆盖与审计，避免另造文件治理；生成时脱敏复用 `internal/browser/redact`（SPEC-050），不依赖导出端自律。
+3. 不内置 ffmpeg、不默认执行 PATH 命令，避免 Win7 分发体积与杀软面；帧序列 + 离线 HTML 查看器已满足失败复现，WebM 作为显式外部增强。
+4. `ApproveBaseline` 作为唯一显式覆盖入口（原子替换）解决 baseline 更新与防覆盖策略冲突；compare 不自动更新避免静默漂移。
+5. 失败自动归档通过非停止快照与最小合法回退保证「一键拿到 trace+截图+HAR」；所有上限/内存约束有界并如实记入限制。
+
+### 后果
+
+- M6 拆票顺序为 SPEC-065 契约 → SPEC-066 Trace → SPEC-067 录屏/WebM → SPEC-068 视觉回归 → SPEC-069 失败归档 → SPEC-070 fixture/E2E → SPEC-071 收尾，见 `docs/browser-core-m6-plan.md` §3。
+- Trace 只对 locator 动作建立步骤；页面级动作（goto/reload 等）以导航/load 事件进入时间线；OOPIF 网络纳入摘要。显式 trace/video/baseline/diff 只读拒绝；失败目录自动归档受保留期清理。
+- 截图像素不做敏感内容打码；WebM 依赖外部 ffmpeg；1080p/60s 帧率与磁盘占用未测；Win7 SP1 真机与 20 轮 `-race` 仍 `deferred: release gate`/未执行。
+
+---
+
 ## M3 实测补充证据（2026-12-17，Chromium 109）
 
 > 不修改既有 ADR 原文，仅追加 M3 实现与实测依据。
@@ -412,3 +448,23 @@ M5 需要交付 Cookie/localStorage/sessionStorage 读写、storageState 保存/
   3. CI 独立二进制无系统 zoneinfo 时 `time.LoadLocation("Asia/Shanghai")` 失败 → `core/emulation.go` 空白导入 `time/tzdata`（`a809620`）。
   4. Chromium 109 的 `Emulation.setLocaleOverride` 只更新 ICU 默认 locale（`Intl`/`Date`），不改变 `navigator.language`/`navigator.languages`；后者由 `Emulation.setUserAgentOverride` 的 `acceptLanguage` 在文档创建时读取并由 `NavigatorLanguage` 缓存，运行时覆盖不刷新已加载文档缓存（二轮 run `50717795687` 的 `TestM5E2EDeviceAndLocaleEmulation` 2.54s 失败与 ST85 失败）→ `AcceptLanguage` 为空时由 `Locale` 推导 `acceptLanguage`（显式 `AcceptLanguage` 优先），运行时 `SetLocale` 依次下发 `setUserAgentOverride`（当前 UA/platform + 有效 acceptLanguage）与 `setLocaleOverride`，清空 locale 时复位覆盖；E2E 改为断言 `Intl` 即时 `en-US`、请求头即时更新、重载后 `navigator.language` 为 `en-US`（`37f5941`）。
 - **限制与未验证**：仿真仅作用于 top-level root session（OOPIF 子 session 不单独补发）；运行时 `SetLocale` 后已加载页面的 `navigator.language` 需重载/新页刷新；storageState 默认明文、DPAPI 仅 Windows 当前用户/机器可解；权限仅 4 个映射名、默认拒绝；`TestM5E2E -race -count=20` 20 轮稳定性压测未执行；Win7 SP1 x64/x86 真机未验证（`deferred: release gate`，SPEC-019/ADR-006）；未宣称 4GB 内存目标达标。
+
+---
+
+## M6 实测补充证据（2026-12-21，Chromium 109）
+
+> 不修改既有 ADR 原文，仅追加 M6（SPEC-065..071）实现与实测依据；ADR-007 状态与落地口径以 ADR-011 为准。
+
+- **实测条件**：GitHub Actions `e2e (chromium109, windows)`（Windows runner，Chromium 109.0.5414.0，revision 1070054，缓存恢复 `third_party/chromium109/runtime/1070054/x64/chrome.exe`，`W7H_REQUIRE_BROWSER=1` 零 Skip 门禁）；最终 run `50729138433`（run_number 444，head `13b66f1`，e2e job 04:35:23Z–04:39:48Z）。本地 Windows 开发机无 Chromium 109 运行时/CGO，仅执行假传输/内存 PNG 单测、双架构构建与 skip 路径。Win7 SP1 真机未验证，结论不覆盖 release gate。
+- **E2E 结果（真实 Chromium 109.0.5414.0）**：
+  - `E2E 通过：168 个用例，0 skip`（含 M2–M5 既有回归与新增三组 M6 E2E）。
+  - `TestM6E2ETraceAndViewer` **PASS 2.84s**：`trace.html` 重载 + 点击动作（`StepName/Meta`）后 `StartTrace`/`StopTrace`/`ExportTrace` 产出 zip，`trace.json` 通过 `ValidateTraceDocument`，步骤含可解码 PNG 截图与脱敏 DOM 文件，时间线含 `action.start/action.end/console/navigation/load`，网络摘要包含 `/m5/echo` 且 URL `token=[REDACTED]`；`viewer.html` 含 W7H Trace Viewer/步骤名/相对图片引用/无外链；zip 全部文本条目无 `TRACE-*SECRET-M6` 明文；白名单外路径 `path_not_allowed`。
+  - `TestM6E2EScreencastAndVideo` **PASS 3.27s**：`screencast.html` 活动 rAF 动画下 `Page.startScreencast` 真实产帧（默认 PNG），`StopScreencast` 调用 `Page.stopScreencast`；`video.zip` 含合法 `index.json`、`frames/` 可解码 PNG 帧、`viewer.html` 离线播放器，索引数量/字节与摘要一致；WebM 缺 `FFmpegPath` 返回 `invalid_video` 且不落盘。
+  - `TestM6E2EVisualRegressionAndFailureArchive` **PASS 4.87s**：`visual.html` `CaptureLocator("#visual-target")` clip/PNG 为 160×100；baseline 缺失 `visual_failed`，`ApproveBaseline` 创建，compare 匹配（DiffPixels=0，不写 diff）；内部标记 1px 位移后 compare mismatch（DiffPixels>0）并写 160×100 差分 PNG，baseline 未变；二次 `ApproveBaseline` 原子更新（Replaced/PreviousSHA256）后重新匹配。失败归档：活动 Trace/HAR/Screencast 下失败自动产出 `screenshot.png`/`dom.html`/`trace.zip`/`har.har`/`video.zip`，trace 通过 `ValidateDocument` 含失败步骤且文本条目无 `TRACE-*SECRET-M6`/`M6-HAR-URL-SECRET`，HAR 通过 `ValidateHAR` 且 `/m5/echo` URL 脱敏、无明文 secret，video 索引含帧；无活动录制的新页面失败自动生成 screenshot+合法最小失败 trace+最小合法 HAR（entries=0）。
+  - 既有回归：M2–M5 E2E 与 `TestBrowser` 旧工具回归全部 PASS；工具总数维持 9（未新增模型工具）。
+- **自检结果**：最终 run `50729138433` 的 staged Chromium 109 实跑 selftest `PASS=86 FAIL=0 SKIP=1 TOTAL=87`（唯一 skip 为未配置模型的 ST16，ST86/ST87 真机通过），`browser_smoke=pass version=109.0.5414.0 (file_version)`、`smoke_ok=True`；无 Chromium 的 `selftest (windows)` job ST86/ST87 `[跳过]`、`PASS=76 FAIL=0 SKIP=11 TOTAL=87`。
+- **真机迭代发现与修复（均为测试/构建问题，无功能降级）**：
+  1. 首轮 run `50728137399`（head `d0664ef`）`vet` 报告 `page/trace.go` StartTrace 标题超时 `cancel` 路径告警 → `13b66f1` 显式调整取消调用路径。
+  2. Windows CI `test (windows-2022)` 4 个 M6 page 单测失败：3 个因 CI 临时目录规范路径与直接 `t.TempDir()` 字符串不一致（与既有 `normalizeExistingPathTree` 先例相同）→ 测试根统一 `normalizeExistingPathTree(t.TempDir())`；1 个因 screencast ack 异步 goroutine 顺序不保证 → 断言改为集合匹配。
+  3. `TestM6E2EVisualRegressionAndFailureArchive` 首轮在首次审批结果断言失败（`m6_e2e_test.go:338`）：相对 baseline/diff 路径按主根落在 `DownloadsDir`（`...\003\browser-downloads\visual\base.png`），产品路径策略正确，测试误假定导出根 → `13b66f1` 改用白名单内绝对路径；`TestM6E2ETraceAndViewer`/`TestM6E2EScreencastAndVideo` 与 ST86/ST87 首轮即真机通过。
+- **限制与未验证**：Trace 步骤覆盖 locator 动作（含失败步），页面级导航/console 等进入时间线；截图像素不做 OCR/打码；WebM 仅外部显式 ffmpeg（不内置）、ADR-007 的 1080p/60s 帧率/磁盘未测；显式 trace/video/baseline/diff 写入只读拒绝，失败自动归档（含自动 trace/har/video）随失败产物目录按 `ArtifactsRetentionDays` 清理；`TestM6E2E -race -count=20` 20 轮稳定性压测未执行；Win7 SP1 x64/x86 真机未验证（`deferred: release gate`，SPEC-019/ADR-006）；不宣称 4GB 内存目标达标。
