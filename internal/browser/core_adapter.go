@@ -43,6 +43,17 @@ type managerTransport struct {
 // SharedBrowserSession 表明页面通过同一条 browser 级 CDP 连接上的 session 复用。
 func (t *managerTransport) SharedBrowserSession() bool { return true }
 
+// CallBrowser 执行 browser 级 CDP 调用（页面级入口不支持的 Context/Storage/Permissions 命令）。
+func (t *managerTransport) CallBrowser(ctx context.Context, method string, params interface{}, out interface{}) error {
+	conn, err := t.browserConn(ctx)
+	if err != nil {
+		return err
+	}
+	return conn.Call(ctx, method, params, out)
+}
+
+var _ page.BrowserCaller = (*managerTransport)(nil)
+
 func (t *managerTransport) Targets(ctx context.Context) ([]page.Target, error) {
 	list, err := DiscoverTargets(ctx, t.baseURL)
 	if err != nil {
@@ -393,7 +404,7 @@ func (t *managerTransport) CheckURL(rawURL string) error {
 func coreEngineOptions(cfg core.BrowserConfig) pwcore.EngineOptions {
 	caps := pwcore.Capability(0)
 	if cfg.Engine == "chromium109" {
-		caps = pwcore.CapabilitiesM2 | pwcore.CapabilitiesM3 | pwcore.CapabilitiesM4
+		caps = pwcore.CapabilitiesM2 | pwcore.CapabilitiesM3 | pwcore.CapabilitiesM4 | pwcore.CapabilitiesM5
 	}
 	localPaths := make([]string, 0, 1+len(cfg.AllowedLocalPaths))
 	localPaths = append(localPaths, DownloadsDir())

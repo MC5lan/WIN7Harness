@@ -32,6 +32,7 @@ go run ./cmd/browsersite -addr 127.0.0.1:18080 -alt 127.0.0.1:18081
 | `longpoll.html` | networkidle 反例（SPEC-025 AC-2） | 每 300ms XHR，500ms 静默窗口永不满足；`window.__longpollTicks` |
 | `table.html` | 表格导出回归 | `#bugs`（4 列 5 行）+ `#pagination`（含"下一页"） |
 | `context.html` | Context 隔离（Cookie / localStorage / cache / 权限） | `#ctx-value` `#ctx-write-cookie` `#ctx-write-local` `#ctx-write-both` `#ctx-refresh` `#ctx-cookie` `#ctx-local` `#ctx-permission`；`window.__contextProbe`（`writeCookie`/`writeLocal`/`writeBoth`/`refresh`/`snapshot`） |
+| `emulation.html` | M5 仿真（viewport/DPR/touch/UA/语言/时区/媒体/权限/地理位置） | `<meta name="viewport">`；`#emu-box` 120×80；`window.__emuState` `window.__emuRefresh()` `window.__emuPermission(name)` `window.__emuGeo()`（返回 Promise） |
 | `sensitive.html` | 敏感日志与失败产物脱敏（SPEC-047） | password/input/textarea 固定秘密值、`console.log('Authorization: Bearer …')`；`window.__sensitiveReady` |
 
 ## 服务端端点
@@ -44,6 +45,7 @@ go run ./cmd/browsersite -addr 127.0.0.1:18080 -alt 127.0.0.1:18081
 | `GET\|POST /api/data` | 返回 JSON `{ok,source,method,url,headers(仅 X-*),body,items[2]}`（CORS 全开，OPTIONS 204）；未知 `/api/*` 返回 404 JSON |
 | `GET /api/large?size=N` | 返回 N 字节纯文本（默认 1200 KiB，>1MiB，供 HAR 截断断言；上限 4 MiB） |
 | `GET /secure` | 需 `Authorization`（否则 401）；成功返回 `Set-Cookie: session_secret=…` 与 `{ok,user,token,api_secret}` 测试敏感字段（HAR 脱敏零明文断言） |
+| `GET\|POST /m5/echo` | 回显 `{ok,method,url,headers(全量小写键),body}`（CORS 全开，OPTIONS 204）；供 M5 仿真的 UA/Accept-Language/Cookie HTTP 层断言 |
 | `GET /download/big.bin?size=N` | 流式返回 N 字节（默认 20971520，上限 64MB），`Content-Disposition: attachment` |
 | `POST /upload` | multipart 回显 `{"ok":true,"files":[{"name","size"}]}`；请求体超过 32MB 返回 413 |
 | `GET /sw.js` | 最小 Service Worker 脚本；拦截 `/sw-marker` 返回 `sw-hit`（绕过 SW/注销后由网络返回 `network-hit`） |

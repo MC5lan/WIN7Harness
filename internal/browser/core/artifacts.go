@@ -152,12 +152,14 @@ const (
 	LocalFileScreenshot LocalFileAction = "screenshot"
 	// LocalFileHAR 是 HAR 1.2 导出动作（SPEC-051）。
 	LocalFileHAR LocalFileAction = "har"
+	// LocalFileStorageState 是 storageState 文件保存/加载动作（SPEC-060；读写均可）。
+	LocalFileStorageState LocalFileAction = "storage_state"
 )
 
 // Valid 报告 action 是否为受支持的本地文件动作。
 func (a LocalFileAction) Valid() bool {
 	switch a {
-	case LocalFileUpload, LocalFileDownload, LocalFilePDF, LocalFileScreenshot, LocalFileHAR:
+	case LocalFileUpload, LocalFileDownload, LocalFilePDF, LocalFileScreenshot, LocalFileHAR, LocalFileStorageState:
 		return true
 	default:
 		return false

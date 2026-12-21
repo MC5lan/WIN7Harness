@@ -81,6 +81,16 @@ const (
 	CodeAuthFailed Code = "auth_failed"
 	// CodeRoutePatternInvalid：路由规则的 pattern 或参数无效（SPEC-052，SPEC-049 附录 B）。
 	CodeRoutePatternInvalid Code = "route_pattern_invalid"
+	// CodeStorageFailed：Cookie/WebStorage/storageState 读写或 CDP/文件操作失败（SPEC-058）。
+	CodeStorageFailed Code = "storage_failed"
+	// CodeStorageStateInvalid：storageState/Cookie 文件格式、字段或加密选项无效（SPEC-058）。
+	CodeStorageStateInvalid Code = "storage_state_invalid"
+	// CodeInvalidEmulation：仿真/权限参数无效（SPEC-058）。
+	CodeInvalidEmulation Code = "invalid_emulation"
+	// CodeEmulationFailed：仿真 CDP 应用失败（SPEC-058）。
+	CodeEmulationFailed Code = "emulation_failed"
+	// CodePermissionFailed：权限授予/重置失败或权限名无效（SPEC-058）。
+	CodePermissionFailed Code = "permission_failed"
 )
 
 // PwError 是浏览器内核的统一错误载体。
@@ -534,6 +544,86 @@ func NewAuthFailed(op, reason string, cause error) *PwError {
 		Op:    op,
 		Cause: cause,
 		Hint:  "检查 target 凭据与认证 realm；错误凭据超过重试上限后会放行 401",
+	}
+}
+
+// NewStorageFailed 构造 Cookie/WebStorage/storageState 操作失败错误（SPEC-058）。
+func NewStorageFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "存储操作失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeStorageFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查 Context 状态、Cookie/Storage 数据与页面 origin 后重试",
+	}
+}
+
+// NewStorageStateInvalid 构造 storageState/Cookie 文件格式或参数无效错误（SPEC-058）。
+func NewStorageStateInvalid(op, reason string) *PwError {
+	if reason == "" {
+		reason = "storageState 无效"
+	}
+	return &PwError{
+		Kind:  CodeStorageStateInvalid,
+		Op:    op,
+		Cause: errors.New(reason),
+		Hint:  "检查 storageState/Cookie 文件格式、字段、格式名与加密选项",
+	}
+}
+
+// NewInvalidEmulation 构造仿真/权限参数无效错误（SPEC-058）。
+func NewInvalidEmulation(op, reason string) *PwError {
+	if reason == "" {
+		reason = "仿真参数无效"
+	}
+	return &PwError{
+		Kind:  CodeInvalidEmulation,
+		Op:    op,
+		Cause: errors.New(reason),
+		Hint:  "检查 viewport/设备/UA/语言/时区/地理位置/媒体/CPU 限速参数",
+	}
+}
+
+// NewEmulationFailed 构造仿真 CDP 应用失败错误（SPEC-058）。
+func NewEmulationFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "仿真应用失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeEmulationFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查 Context/页面状态与 Chromium 109 Emulation 域后重试",
+	}
+}
+
+// NewPermissionFailed 构造权限授予/重置失败错误（SPEC-058）。
+func NewPermissionFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "权限操作失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodePermissionFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "仅支持 geolocation/notifications/clipboard-read/clipboard-write，并检查 origin 与 Context 状态",
 	}
 }
 

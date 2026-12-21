@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fixture: emulation</title>
+<style>
+  html, body { margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; padding: 8px; }
+  .box { width: 120px; height: 80px; background: #1565c0; color: #fff; }
+  code { padding: 1px 4px; background: #f3f3f3; }
+</style>
+</head>
+<body>
+<h1 id="emu-title">fixture 仿真</h1>
+<div id="emu-box" class="box">M5</div>
+<pre id="emu-state">loading</pre>
+<script>
+(function () {
+  function media(q) {
+    try { return window.matchMedia(q).matches; } catch (e) { return null; }
+  }
+  function timezone() {
+    try {
+      var o = Intl.DateTimeFormat().resolvedOptions();
+      return o && o.timeZone ? o.timeZone : '';
+    } catch (e) { return ''; }
+  }
+  function snapshot() {
+    var touch = (navigator.maxTouchPoints || 3) > 0;
+    return {
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      dpr: window.devicePixelRatio,
+      maxTouchPoints: navigator.maxTouchPoints || 0,
+      hasTouch: touch || ('ontouchstart' in window),
+      userAgent: navigator.userAgent,
+      language: navigator.language,
+      languages: navigator.languages || [],
+      platform: navigator.platform,
+      timezone: timezone(),
+      colorScheme: media('(prefers-color-scheme: dark)') ? 'dark' : 'light',
+      reducedMotion: media('(prefers-reduced-motion: reduce)') ? 'reduce' : 'no-preference'
+    };
+  }
+  window.__emuRefresh = function () {
+    var s = snapshot();
+    window.__emuState = s;
+    document.getElementById('emu-state').textContent = JSON.stringify(s);
+    return s;
+  };
+  window.__emuPermission = function (name) {
+    if (!navigator.permissions || !navigator.permissions.query) {
+      return Promise.resolve('unsupported');
+    }
+    return navigator.permissions.query({ name: name }).then(function (st) {
+      return st && st.state ? st.state : 'unknown';
+    }).catch(function (e) { return 'error:' + (e && e.name ? e.name : e); });
+  };
+  window.__emuGeo = function () {
+    return new Promise(function (resolve) {
+      if (!navigator.geolocation) { resolve({ ok: false, error: 'unsupported' }); return; }
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        resolve({
+          ok: true,
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: pos.coords.accuracy
+        });
+      }, function (err) {
+        resolve({ ok: false, error: String(err && err.message ? err.message : err), code: err && err.code });
+      }, { timeout: 5000, maximumAge: 0 });
+    });
+  };
+  window.__emuState = snapshot();
+  document.getElementById('emu-state').textContent = JSON.stringify(window.__emuState);
+  window.addEventListener('load', function () { window.__emuRefresh(); });
+})();
+</script>
+</body>
+</html>

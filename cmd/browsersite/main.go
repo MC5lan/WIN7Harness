@@ -241,6 +241,7 @@ func newHandler(cfg siteConfig) http.Handler {
 	mux.HandleFunc("/auth/check", handleAuthCheck)
 	mux.HandleFunc("/api/echo", handleAPIEcho)
 	mux.HandleFunc("/api/", handleAPI)
+	mux.HandleFunc("/m5/echo", handleM5Echo)
 	mux.HandleFunc("/secure", handleSecure)
 	mux.HandleFunc("/download/big.bin", handleDownload)
 	mux.HandleFunc("/upload", handleUpload)
@@ -427,6 +428,37 @@ func handleAPI(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, `{"ok":false,"error":"unknown api fixture"}`)
 	}
+}
+
+// handleM5Echo 回显请求头与请求体（SPEC-063），供 M5 仿真的
+// User-Agent/Accept-Language/Cookie 等 HTTP 层断言使用。
+func handleM5Echo(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Test, X-M5")
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		w.Header().Set("Allow", "GET, POST, OPTIONS")
+		http.Error(w, "只支持 GET/POST", http.StatusMethodNotAllowed)
+		return
+	}
+	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	headers := map[string]string{}
+	for name, values := range r.Header {
+		headers[strings.ToLower(name)] = strings.Join(values, ",")
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"ok":      true,
+		"method":  r.Method,
+		"url":     r.RequestURI,
+		"headers": headers,
+		"body":    string(body),
+	})
 }
 
 // handleSecure 是敏感字段 fixture（SPEC-056 AC-3）：请求需带 Authorization，

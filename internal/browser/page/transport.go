@@ -51,6 +51,15 @@ type Transport interface {
 	CloseTarget(ctx context.Context, id string) error
 }
 
+// BrowserCaller 是 Transport 的可选扩展：提供 browser 级 CDP 调用（M5）。
+//
+// Storage.* / Browser.grantPermissions 等命令只能在浏览器端点执行，且可带
+// browserContextId 精确作用于某个 Context；未实现时依赖这些命令的 M5 能力
+// 返回 unsupported_capability。该接口只扩展可选能力，不改变 Transport。
+type BrowserCaller interface {
+	CallBrowser(ctx context.Context, method string, params interface{}, out interface{}) error
+}
+
 // ContextTransport 是 Transport 的可选扩展：提供 browser 级 Context 生命周期。
 //
 // Transport 未实现该接口时，NewContext 只能返回默认持久 Context；请求

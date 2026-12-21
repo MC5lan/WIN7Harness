@@ -182,16 +182,44 @@ func (p *Page) requireCapability(op, capability string, want core.Capability) er
 	return p.engine.requireCapability(op, capability, want)
 }
 
+// callBrowser 通过可选 BrowserCaller 执行 browser 级 CDP 调用（M5 存储/权限）。
+func (e *Engine) callBrowser(ctx context.Context, method string, params interface{}, out interface{}) error {
+	if e == nil {
+		return core.NewUnsupported(method, "浏览器级 CDP 调用（引擎未初始化）")
+	}
+	caller, ok := e.tr.(BrowserCaller)
+	if !ok {
+		return core.NewUnsupported(method, "浏览器级 CDP 调用（当前传输未实现 BrowserCaller）")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return caller.CallBrowser(ctx, method, params, out)
+}
+
 // NewContext 创建上下文。
 //
 // 零值 ContextOptions 返回默认持久 Context（复用 user-data-dir，登录窗口使用）；
 // Isolated=true 时通过 Target.createBrowserContext 创建临时隔离 Context。
 func (e *Engine) NewContext(ctx context.Context, opt core.ContextOptions) (core.Context, error) {
-	if err := validateContextOptions(opt); err != nil {
+	if err := e.validateContextOptions(opt); err != nil {
 		return nil, err
 	}
 	if !opt.Isolated {
-		return e.defaultContext(opt)
+		raw, err := e.defaultContext(opt)
+		if err != nil {
+			return nil, err
+		}
+		c := raw.(*Context)
+		if err := c.initStorageState(ctx, opt.StorageState); err != nil {
+			_ = c.Close(ctx)
+			return nil, err
+		}
+		if err := c.initPermissions(ctx, opt.Permissions); err != nil {
+			_ = c.Close(ctx)
+			return nil, err
+		}
+		return c, nil
 	}
 	if err := e.requireCapability("new_context", "Context 隔离", core.CapabilityContextIsolation); err != nil {
 		return nil, err
@@ -232,6 +260,14 @@ func (e *Engine) NewContext(ctx context.Context, opt core.ContextOptions) (core.
 	c := newContext(e, opt, id)
 	e.contexts = append(e.contexts, c)
 	e.mu.Unlock()
+	if err := c.initStorageState(ctx, opt.StorageState); err != nil {
+		_ = c.Close(ctx)
+		return nil, err
+	}
+	if err := c.initPermissions(ctx, opt.Permissions); err != nil {
+		_ = c.Close(ctx)
+		return nil, err
+	}
 	return c, nil
 }
 
@@ -259,13 +295,15 @@ func newContext(e *Engine, opt core.ContextOptions, browserContextID string) *Co
 	if browserContextID != "" {
 		scope = newDownloadScope(e, browserContextID)
 	}
-	return &Context{
+	c := &Context{
 		engine:           e,
 		opts:             opt,
 		browserContextID: browserContextID,
 		downloadScope:    scope,
 		lastUsed:         time.Now().UnixNano(),
 	}
+	c.emulation.initFromOptions(opt)
+	return c
 }
 
 // attachedContext 返回非 Context owned 页面的归属 Context（懒创建，随引擎关闭）。
@@ -386,27 +424,57 @@ func (e *Engine) Contexts() []core.Context {
 	return out
 }
 
-// validateContextOptions 拒绝 M5 尚未实现的字段（SPEC-035 AC-7）。
-func validateContextOptions(opt core.ContextOptions) error {
-	var name string
+// validateContextOptions 按引擎能力声明门禁 M5 字段（fail closed），并校验参数。
+func (e *Engine) validateContextOptions(opt core.ContextOptions) error {
+	if opt.StorageState != nil {
+		if err := e.requireCapability("new_context", "ContextOptions.StorageState", core.CapabilityStorage); err != nil {
+			return err
+		}
+	}
+	emulationField := ""
 	switch {
-	case opt.StorageState != nil:
-		name = "StorageState"
 	case opt.Viewport != nil:
-		name = "Viewport"
+		emulationField = "Viewport"
 	case len(opt.Permissions) > 0:
-		name = "Permissions"
+		emulationField = "Permissions"
 	case opt.Locale != "":
-		name = "Locale"
+		emulationField = "Locale"
 	case opt.TimezoneID != "":
-		name = "TimezoneID"
+		emulationField = "TimezoneID"
+	case opt.UserAgent != "":
+		emulationField = "UserAgent"
+	case opt.AcceptLanguage != "":
+		emulationField = "AcceptLanguage"
+	case opt.Platform != "":
+		emulationField = "Platform"
+	case opt.Geolocation != nil:
+		emulationField = "Geolocation"
+	case opt.ColorScheme != "":
+		emulationField = "ColorScheme"
+	case opt.ReducedMotion != "":
+		emulationField = "ReducedMotion"
+	case opt.CPUThrottlingRate != 0:
+		emulationField = "CPUThrottlingRate"
 	}
-	if name == "" {
-		return nil
+	if emulationField != "" {
+		if err := e.requireCapability("new_context", "ContextOptions."+emulationField, core.CapabilityEmulation); err != nil {
+			return err
+		}
 	}
-	pe := core.NewUnsupported("new_context", "ContextOptions."+name)
-	pe.Hint = name + " 属于 M5 能力，尚未实现；留空后再创建 Context"
-	return pe
+	return validateM5ContextOptions(opt)
+}
+
+// validateM5ContextOptions 校验 M5 字段取值；具体规则由各能力票补充（SPEC-061/062）。
+func validateM5ContextOptions(opt core.ContextOptions) error {
+	if opt.StorageState != nil {
+		if _, err := core.NormalizeStorageState(opt.StorageState); err != nil {
+			return err
+		}
+	}
+	if err := validatePermissionOptions(opt); err != nil {
+		return err
+	}
+	return validateEmulationOptions(opt)
 }
 
 func contextUnsupported(op string) error {
@@ -736,6 +804,10 @@ type Context struct {
 	routes routeRegistry
 	// networkEmu 是 Context 级网络仿真状态（SPEC-054）；零值可用。
 	networkEmu networkEmulation
+	// storage 保存尚未应用到页面的 localStorage 挂起状态（SPEC-060）。
+	storage contextStorageState
+	// emulation 保存 Context 级仿真状态（SPEC-061）。
+	emulation emulationState
 
 	mu           sync.Mutex
 	pages        []core.Page
@@ -835,6 +907,18 @@ func (c *Context) NewPage(ctx context.Context, opt core.PageOptions) (core.Page,
 	// 页面关闭后刷新 Context 的空闲计时，避免把"刚关完页"的空壳立刻回收。
 	p.setOnClose(c.touch)
 	p.setOwnerContext(c)
+	// 导入的 storageState 中 localStorage 在首个页面导航前写入（SPEC-060）。
+	if err := c.applyPendingStorageToPage(ctx, p); err != nil {
+		_ = p.Close(ctx)
+		c.removePage(p)
+		return nil, err
+	}
+	// Context 级仿真在首个页面导航前应用（SPEC-061）。
+	if err := c.applyEmulationToPage(ctx, p); err != nil {
+		_ = p.Close(ctx)
+		c.removePage(p)
+		return nil, err
+	}
 	// 路由或认证管线活跃：新页自动对齐 Fetch 拦截（SPEC-052 AC-2 / SPEC-053）。
 	if c.routeInterceptionActive() {
 		c.fetchEnableConns(ctx, pageSessionConns(p), c.fetchEnableParams())

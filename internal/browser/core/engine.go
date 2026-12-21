@@ -60,12 +60,18 @@ const (
 	CapabilityAuth
 	// CapabilityNetworkEmulation：Service Worker 控制与离线/限速仿真（M4，SPEC-054）。
 	CapabilityNetworkEmulation
+	// CapabilityStorage：Cookie/WebStorage/storageState 读写与导出（M5，SPEC-058）。
+	CapabilityStorage
+	// CapabilityEmulation：设备/UA/语言/时区/地理位置/媒体/CPU 仿真与权限授予（M5，SPEC-058）。
+	CapabilityEmulation
 	// CapabilitiesM2 是 M2 可选能力对应的引擎能力集。
 	CapabilitiesM2 = CapabilityContextIsolation | CapabilityOOPIF | CapabilityClosedShadow
 	// CapabilitiesM3 是 M3 已声明可选能力集。
 	CapabilitiesM3 = CapabilityFileUpload | CapabilityPDF | CapabilityScreenshot
 	// CapabilitiesM4 是 M4 已声明可选能力集（HAR、Fetch 路由、HTTP Auth 与网络仿真；后续票按需追加）。
 	CapabilitiesM4 = CapabilityHAR | CapabilityRoute | CapabilityAuth | CapabilityNetworkEmulation
+	// CapabilitiesM5 是 M5 已声明可选能力集（存储态与仿真；SPEC-058 定义）。
+	CapabilitiesM5 = CapabilityStorage | CapabilityEmulation
 )
 
 // Has 报告当前位集是否包含 want 中的全部能力。

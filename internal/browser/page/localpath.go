@@ -487,6 +487,8 @@ func validLocalActionAccess(action core.LocalFileAction, access core.LocalFileAc
 		return access == core.LocalFileRead
 	case core.LocalFileDownload, core.LocalFilePDF, core.LocalFileScreenshot, core.LocalFileHAR:
 		return access == core.LocalFileWrite
+	case core.LocalFileStorageState:
+		return access == core.LocalFileRead || access == core.LocalFileWrite
 	default:
 		return false
 	}

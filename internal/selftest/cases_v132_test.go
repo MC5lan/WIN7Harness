@@ -2,10 +2,11 @@ package selftest
 
 import "testing"
 
+// M4 收尾时总数 83；M5 新增 ST84/ST85 后本测试改为下限断言，精确总数见 cases_v133_test.go。
 func TestM4SmokeCasesRegistered(t *testing.T) {
 	cases := allCases()
-	if len(cases) != 83 {
-		t.Fatalf("自检用例数=%d，期望 83（M4 收尾后总数）", len(cases))
+	if len(cases) < 83 {
+		t.Fatalf("自检用例数=%d，少于期望的 83（M4 收尾后总数）", len(cases))
 	}
 	want := map[string]string{
 		"ST82": "浏览器核心 M4 HAR 与 Mock 冒烟",
