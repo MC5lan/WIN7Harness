@@ -3558,9 +3558,13 @@ async function pluginSettingsSubmit(id){
 let voiceStream=null, voiceCtx=null, voiceNode=null, voiceChunks=[], voiceLimitTimer=null;
 function voiceSupported(){return !!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&(window.AudioContext||window.webkitAudioContext))}
 function voiceMsg(text,kind){
- const el=$('voiceMsg');if(!el)return;
- el.textContent=text||'';
- el.classList.toggle('txt-bad',kind==='bad');
+ const el=$('voiceMsg'),box=$('voiceStatus');if(!el)return;
+ const msg=text||'';
+ el.textContent=msg;
+ el.title=msg;
+ const bad=kind==='bad',rec=kind==='recording';
+ el.classList.toggle('txt-bad',bad);
+ if(box){box.hidden=!msg;box.classList.toggle('is-bad',bad);box.classList.toggle('is-recording',rec)}
 }
 async function toggleVoiceInput(){
  if(voiceStream){await stopVoiceInput(true);return}
@@ -3579,7 +3583,7 @@ async function toggleVoiceInput(){
   voiceNode=node;
   $('micBtn').classList.add('recording');
   $('micBtn').title='停止并转写';
-  voiceMsg('录音中，点击停止…最长 2 分钟');
+  voiceMsg('录音中，点击停止…最长 2 分钟','recording');
   voiceLimitTimer=setTimeout(()=>stopVoiceInput(true),120000);
  }catch(e){releaseVoice();$('micBtn').classList.remove('recording');voiceMsg('麦克风不可用：'+e,'bad')}
 }
@@ -3730,7 +3734,11 @@ function renderPluginMarketList(){
  const box=$('pluginMarketList');if(!box)return;
  const all=pluginMarketData.plugins||[];const q=(pluginMarketQuery||'').trim().toLowerCase();
  const list=q?all.filter(p=>[p.id,p.name,p.summary,p.author].join(' ').toLowerCase().indexOf(q)>=0):all;
- if(!all.length){box.innerHTML='<p class="help">'+esc(pluginMarketStatusText(pluginMarketData))+'</p>';return}
+ if(!all.length){
+  const st=pluginMarketStatusText(pluginMarketData);
+  box.innerHTML='<div class="market-empty"><b>插件市场</b><span>'+esc(st==='尚未检查市场'?'点击「保存并检查」获取签名插件列表。':st)+'</span></div>';
+  return;
+ }
  if(!list.length){box.innerHTML='<p class="help">没有匹配的插件。</p>';return}
  const rows=list.map(p=>{
   const latest=p.latest||'';const perms=p.permission_summary||'未声明额外权限';

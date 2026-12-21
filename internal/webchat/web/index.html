@@ -171,6 +171,10 @@
           <div class="attachbar" id="attachBar" hidden></div>
           <div class="mentionbar" id="mentionBar" hidden></div>
           <textarea id="input" placeholder="有什么要我做的？直接说就行（@ 引用文件 · / 调指令 · Enter 发送）" autocomplete="off" rows="1"></textarea>
+          <div class="voice-status" id="voiceStatus" hidden>
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-mic"/></svg>
+            <span id="voiceMsg" role="status" aria-live="polite"></span>
+          </div>
           <input id="attachInput" type="file" multiple hidden data-onchange="attachInputChanged(this)">
           <div class="assistpanel" id="assistPanel" hidden></div>
           <div class="groupmenu attachmenu" id="attachMenu" hidden>
@@ -213,7 +217,6 @@
             <div class="composerleft">
               <button class="iconbtn attachbtn" id="attachBtn" type="button" title="添加附件（图片或文件；也可以直接拖入输入框）" aria-label="添加附件" aria-haspopup="menu" aria-expanded="false" data-onclick="toggleAttachMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-paperclip"/></svg></button>
               <button class="iconbtn voicebtn" id="micBtn" type="button" title="语音输入（点击开始/停止）" aria-label="语音输入" data-onclick="toggleVoiceInput()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-mic"/></svg></button>
-              <span class="help" id="voiceMsg"></span>
               <button class="groupchip" id="groupChip" type="button" title="选择分组（对应工作目录）" data-onclick="toggleGroupMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg><span id="groupChipLabel">选择分组</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
               <button class="permchip" id="permChip" type="button" title="选择审批模式（右键打开权限设置）" aria-label="审批模式：每次确认" aria-haspopup="menu" aria-expanded="false" data-onclick="togglePermMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg><span id="permChipLabel">每次确认</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
             </div>

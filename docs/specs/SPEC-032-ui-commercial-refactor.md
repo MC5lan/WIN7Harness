@@ -305,7 +305,7 @@ powershell -ExecutionPolicy Bypass -File scripts\webui_probe.ps1 `
 
 ## 9. 执行记录（2026-12-21 复核）
 
-- **实现现状**：本规格主体已在 1.0.0 基线中落地（`scripts/audit_ui.js` 0 致命、`verify_ui.js` 118 通过 / 0 失败），随后又按实际使用迭代了部分导航与设置布局：设置中心为扁平 9 项、助理/专家并入扩展与插件页、图标轨增加常用入口、自动化中心 4 段（含内网浏览器）、强调色沿用品牌暖橙。当前行为以 `docs/webview2-ui.md` 为准，不回退后续优化。
+- **实现现状**：本规格主体已在 1.0.0 基线中落地（`scripts/audit_ui.js` 0 致命、`verify_ui.js` 118 通过 / 0 失败），随后又按实际使用迭代了部分导航与设置布局：设置中心为扁平 9 项、助理/专家并入扩展与插件页、图标轨增加常用入口、自动化中心 4 段（含内网浏览器）。2026-12-21 UI 精修保持原有暖橙强调色，将设置中心与 Sheet 改为居中对话框、平铺分组行、白底细边框控件与描边危险按钮，并修正插件市场空态与自动化页复选对齐。当前行为以 `docs/webview2-ui.md` 为准，不回退后续优化。
 - **本次复核修复**：`internal/webchat/web/app.css` 的 `.sq-btn` 使用了未定义变量 `var(--surface)`，改为 `var(--surface-raised)`；CSS 未定义变量扫描为 0。
 - **自动化验证**：
   - `node scripts/audit_ui.js`：致命 0、待确认 2（`Bind("send")` / `Bind("probeEndpoint")` 为历史绑定）；

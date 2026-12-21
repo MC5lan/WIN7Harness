@@ -37,7 +37,7 @@
     --text-tertiary: #6B7280;
     --text-on-accent: #FFFFFF;
 
-    /* 强调色：只表示「当前 / 主操作 / 运行中」，取品牌图标的橙色 */
+    /* 强调色：只表示「当前 / 主操作 / 运行中」，取品牌图标的珊瑚橙色 */
     --accent: #D97757;
     --accent-hover: #C4633F;
     --accent-soft: #FBF0EB;
@@ -55,7 +55,7 @@
     --shadow-1: 0 1px 2px rgba(15, 23, 42, .05);
     --shadow-2: 0 4px 12px rgba(15, 23, 42, .07);
     --shadow-3: 0 14px 36px rgba(15, 23, 42, .12);
-    --scrim: rgba(15, 23, 42, .42);
+    --scrim: rgba(17, 24, 39, .32);
 
     /* 字体：Win7 上 Segoe UI 不含中文字形，必须让中文字体优先，否则中文会掉到任意后备字体 */
     --font-sans: "Microsoft YaHei", "Segoe UI", "PingFang SC", "Helvetica Neue", Arial, sans-serif;
@@ -473,8 +473,8 @@
     gap: var(--sp-2);
     min-height: var(--control-h);
     padding: 0 var(--sp-3);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--r-control);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
     background: var(--surface-raised);
     color: var(--text-primary);
     font: inherit;
@@ -486,10 +486,10 @@
                 border-color var(--dur-fast) var(--ease),
                 color var(--dur-fast) var(--ease);
   }
-  button:hover { background: var(--surface-sunken); border-color: var(--text-tertiary); }
+  button:hover { background: var(--surface-sunken); border-color: var(--border-strong); }
   button:active { transform: translateY(.5px); }
   button:disabled { opacity: .45; cursor: default; }
-  button:disabled:hover { background: var(--surface-raised); border-color: var(--border-strong); }
+  button:disabled:hover { background: var(--surface-raised); border-color: var(--border-subtle); }
 
   button.primary {
     background: var(--accent);
@@ -507,12 +507,12 @@
   button.ghost:hover { background: var(--surface-sunken); border-color: transparent; color: var(--text-primary); }
 
   button.danger {
-    background: var(--status-bad);
-    border-color: var(--status-bad);
-    color: var(--text-on-accent);
+    background: var(--surface-page);
+    border-color: var(--border-subtle);
+    color: var(--status-bad);
     font-weight: 500;
   }
-  button.danger:hover { background: var(--status-bad); filter: brightness(.92); }
+  button.danger:hover { background: var(--status-bad-soft); border-color: var(--status-bad); color: var(--status-bad); filter: none; }
 
   button.iconbtn {
     width: var(--control-h);
@@ -1570,14 +1570,60 @@
     resize: none;
   }
   .composerbox textarea:focus-visible { box-shadow: none; }
+  /* 语音输入状态条：独立成行，不再与工具栏按钮/选择器抢宽度 */
+  .voice-status {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+    margin-top: var(--sp-2);
+    padding: 6px var(--sp-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-control);
+    background: var(--surface-sunken);
+    color: var(--text-secondary);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-control);
+  }
+  .voice-status[hidden] { display: none; }
+  .voice-status > .ico { flex: none; color: var(--accent); }
+  #voiceMsg { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .voice-status.is-recording { border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent); }
+  .voice-status.is-bad { border-color: var(--status-bad); background: var(--status-bad-soft); color: var(--status-bad); }
+  .voice-status.is-bad > .ico { color: var(--status-bad); }
   .composerbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-3);
+    min-height: 32px;
     margin-top: var(--sp-2);
   }
-  .composerleft, .composerright { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+  .composerleft {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .composerright {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+  .composerleft > .iconbtn, .composerright > .iconbtn { flex: none; }
+  .composerleft .groupchip { flex: 0 1 auto; min-width: 0; max-width: 152px; }
+  .composerleft .permchip { flex: 0 0 auto; }
+  .composerright .runtimechip { flex: 0 1 auto; min-width: 0; max-width: 220px; }
+  @media (max-width: 760px) {
+    .composerbar { flex-wrap: wrap; row-gap: var(--sp-2); }
+    .composerleft { flex: 1 1 100%; }
+    .composerright { flex: 1 1 100%; justify-content: flex-end; }
+    .composerleft .groupchip { flex: 1 1 auto; max-width: none; }
+    .composerright .runtimechip { flex: 1 1 auto; max-width: none; }
+  }
 
   /* 底栏 chip：幽灵态降噪——默认无边框透明底，hover / 展开时才显形 */
   /* 分组 / 审批模式 / 模型三个选择器共用同一套「图标 + 文字 + 下拉箭头」胶囊 */
@@ -2186,16 +2232,18 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--sp-3);
+    gap: var(--sp-4);
     width: 100%;
     max-width: var(--read-w);
-    min-height: 20px;
+    min-height: 22px;
     margin: var(--sp-2) auto 0;
+    padding: 0 var(--sp-1);
     color: var(--text-tertiary);
     font-size: var(--fs-micro);
+    line-height: var(--lh-control);
   }
-  .statusleft { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
-  #status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .statusleft { display: flex; align-items: center; gap: var(--sp-2); flex: 1 1 auto; min-width: 0; }
+  #status { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #status:empty { display: none; }
   .statusright { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex: none; min-width: 0; }
   .status-right { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -4387,3 +4435,189 @@
 .sq-more { color: var(--text-tertiary); }
 .sq-clear { margin-left: auto; color: var(--text-tertiary); }
 
+
+/* ═══════════════════════════════════════════════════════════════════
+   UI 精修 · 克制的桌面工作台（参考 Claude Desktop 的层次与留白）
+   - 只覆盖视觉：DOM、ID、文案与 UI 探针契约保持不变
+   - 强调色仅用于主操作 / 开关 / 激活态；设置与 Sheet 改为平铺分组行
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* 主框架：侧栏统一浅灰，顶栏与正文纯白 */
+.top { background: var(--surface-page); }
+.side-rail { background: var(--surface-raised); border-right: 0; }
+.rail-btn:hover { background: var(--surface-sunken); color: var(--text-primary); }
+.rail-btn.active,
+.rail-btn.navitem.active { background: var(--surface-sunken); border-color: var(--border-subtle); color: var(--text-primary); }
+.composerbox { border-radius: 12px; box-shadow: var(--shadow-1); }
+.composerbox:focus-within { box-shadow: var(--shadow-1), 0 0 0 3px var(--accent-soft); }
+
+/* 设置与 Sheet：居中对话框，不再是顶天立地的空白大面板 */
+.settingspane.as-sheet {
+  top: 50%;
+  bottom: auto;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(1040px, calc(100vw - 48px));
+  height: min(780px, calc(100vh - 56px));
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  background: var(--surface-page);
+  box-shadow: var(--shadow-3);
+}
+@media (max-width: 760px) {
+  .settingspane.as-sheet { top: 0; bottom: auto; left: 0; transform: none; width: 100vw; height: 100vh; border: 0; border-radius: 0; }
+}
+
+/* 设置左侧导航：中性灰选中态（不抢主色） */
+.settings-nav { width: 212px; padding: 18px 12px 14px; border-right: 1px solid var(--border-subtle); background: var(--surface-raised); }
+.snav-brand { gap: 10px; padding: 2px 6px 14px; }
+.snav-logo { width: 28px; height: 28px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--surface-sunken); color: var(--text-secondary); box-shadow: none; }
+.snav-logo:hover { background: var(--surface-sunken); }
+.snav-logo .ico { width: 15px; height: 15px; stroke-width: 1.8; }
+.snav-brand b { font-size: var(--fs-base); font-weight: 600; }
+.snav-brand small { margin-top: 0; color: var(--text-tertiary); font-size: var(--fs-micro); }
+.snav-back { min-height: 30px; margin-bottom: 8px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); font-size: var(--fs-sm); }
+.snav-back:hover { background: var(--surface-sunken); color: var(--text-primary); }
+.snav-back .ico, .snav-back:hover .ico { color: var(--text-tertiary); }
+.snav-filter { margin: 0 2px 10px; padding: 0 10px; height: 34px; border: 1px solid transparent; border-radius: 8px; background: var(--surface-sunken); }
+.snav-filter:focus-within { border-color: var(--accent-border); background: var(--surface-page); box-shadow: 0 0 0 3px var(--accent-soft); }
+.snav-filter input { height: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; font-size: var(--fs-sm); }
+.snav-filter input:focus-visible { box-shadow: none; }
+.snav-group { margin-bottom: 6px; }
+.snavitem { gap: var(--sp-2); min-height: 34px; padding: 0 10px; border-radius: 8px; color: var(--text-secondary); }
+.snavitem:hover { background: var(--surface-sunken); color: var(--text-primary); }
+.snavitem:hover .ico { color: var(--text-secondary); }
+.snavitem.active { background: var(--surface-sunken); color: var(--text-primary); font-weight: 500; }
+.snavitem .ico, .snavitem.active .ico { color: var(--text-tertiary); }
+.snavitem.active .ico { color: var(--text-primary); }
+
+/* 标题区与正文留白 */
+.settingshead { align-items: center; padding: 20px 28px 14px; border-bottom: 1px solid var(--border-subtle); }
+.settingshead h1 { font-size: var(--fs-md); font-weight: 600; letter-spacing: -.01em; }
+.settingshead p { margin-top: 2px; color: var(--text-tertiary); font-size: var(--fs-sm); }
+.settingsbody { padding: 18px 28px 28px; }
+.settings-main .settings-content { margin-left: 0; margin-right: 0; }
+.settings-foot { padding: 0 28px; }
+
+/* 卡片改为平铺分区，去掉层层嵌套的灰底大圆角块 */
+.settings-card { margin: 0 0 18px; padding: 0 0 18px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.settings-card + .settings-card { border-top: 1px solid var(--border-subtle); padding-top: 18px; }
+.settings-card h2 { margin-bottom: 10px; font-size: 15px; font-weight: 600; }
+.settings-card h2 small { color: var(--text-tertiary); font-weight: 400; }
+.settings-card p.help { margin-bottom: 10px; color: var(--text-secondary); }
+.settings-card.is-flash { box-shadow: none; outline: 2px solid var(--accent-border); outline-offset: 4px; }
+.settings-card.state-block { padding-left: 14px; border: 0; border-left: 3px solid var(--border-strong); }
+.settings-card.state-block.is-error { border-left-color: var(--status-bad); }
+.settings-card.state-block.is-empty { border-left-color: var(--border-strong); }
+.settings-card.state-block.is-loading { border-left-color: var(--accent); }
+
+/* 平铺分组行：标题+说明在左，控件在右，细分隔线代替卡片阴影 */
+.setgroup { margin-bottom: 22px; }
+.setgroup-title { padding: 0 0 8px; color: var(--text-secondary); font-size: var(--fs-micro); font-weight: 500; letter-spacing: 0; }
+.setgroup-box { border-top: 1px solid var(--border-subtle); border-radius: 0; background: transparent; box-shadow: none; overflow: visible; }
+.setrow { padding: 12px 0; gap: 18px; }
+.setrow + .setrow { border-top: 1px solid var(--border-subtle); }
+.setrow-help { margin-top: 3px; color: var(--text-tertiary); }
+.setgroup-foot { padding: 10px 0 0; }
+
+/* 表单控件统一为白底细边框（替换无边填充块） */
+#settingsContent input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+#automationContent input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+#extensionsViewContent input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+#knowledgeViewContent input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+#toolSheetBody input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+.dialog input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+#settingsContent select, #automationContent select, #extensionsViewContent select, #knowledgeViewContent select, #toolSheetBody select, .dialog select,
+#settingsContent textarea, #automationContent textarea, #extensionsViewContent textarea, #knowledgeViewContent textarea, #toolSheetBody textarea, .dialog textarea {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-page);
+}
+#settingsContent textarea, #automationContent textarea, #extensionsViewContent textarea, #knowledgeViewContent textarea, #toolSheetBody textarea, .dialog textarea { padding: 8px 10px; }
+#settingsContent input:hover:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+#automationContent input:hover:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+#extensionsViewContent input:hover:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+#knowledgeViewContent input:hover:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+#toolSheetBody input:hover:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+.dialog input:hover:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+#settingsContent select:hover, #automationContent select:hover, #extensionsViewContent select:hover, #knowledgeViewContent select:hover, #toolSheetBody select:hover, .dialog select:hover,
+#settingsContent textarea:hover, #automationContent textarea:hover, #extensionsViewContent textarea:hover, #knowledgeViewContent textarea:hover, #toolSheetBody textarea:hover, .dialog textarea:hover { border-color: var(--text-tertiary); }
+#settingsContent input:focus-visible:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+#automationContent input:focus-visible:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+#extensionsViewContent input:focus-visible:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+#knowledgeViewContent input:focus-visible:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+#toolSheetBody input:focus-visible:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+.dialog input:focus-visible:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+#settingsContent select:focus-visible, #automationContent select:focus-visible, #extensionsViewContent select:focus-visible, #knowledgeViewContent select:focus-visible, #toolSheetBody select:focus-visible, .dialog select:focus-visible,
+#settingsContent textarea:focus-visible, #automationContent textarea:focus-visible, #extensionsViewContent textarea:focus-visible, #knowledgeViewContent textarea:focus-visible, #toolSheetBody textarea:focus-visible, .dialog textarea:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  background: var(--surface-page);
+}
+
+/* 分段 Tab：更像 Claude 的轻量分段控件 */
+.seg-tabs { gap: 2px; padding: 3px; border-color: transparent; border-radius: 9px; background: var(--surface-sunken); }
+.seg-tab { min-height: 28px; padding: 0 11px; border-radius: 7px; color: var(--text-secondary); }
+.seg-tab:hover { background: transparent; color: var(--text-primary); }
+.seg-tab.active { background: var(--surface-page); border-color: var(--border-subtle); color: var(--text-primary); box-shadow: var(--shadow-1); }
+.seg-tab.active .seg-badge { background: var(--surface-sunken); color: var(--text-secondary); }
+
+/* 状态徽标与表格：降低描边噪音 */
+.status-pill { border-color: transparent; background: var(--surface-sunken); }
+.status-pill.is-ok, .status-pill.is-warn, .status-pill.is-bad, .status-pill.is-accent { border-color: transparent; }
+.table-wrap { border-radius: 8px; }
+.table-wrap .usage-table th { background: var(--surface-raised); color: var(--text-tertiary); font-weight: 500; }
+.settings-advanced { margin-top: 12px; padding: 6px 12px; border-color: var(--border-subtle); border-radius: 8px; background: var(--surface-raised); }
+.settings-advanced[open] { background: var(--surface-page); }
+
+/* 主题与运行模式卡：选中态用珊瑚色细描边；补齐高对比色板防止空白块 */
+.theme-grid { gap: 10px; }
+.theme-card, .mode-card { padding: 10px; border-radius: 10px; background: var(--surface-page); }
+.theme-card.is-active, .mode-card.is-active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.theme-swatch { height: 40px; padding: 4px; gap: 3px; border-radius: 7px; }
+.theme-card[data-theme-id="hc"] .theme-swatch i:nth-child(1) { background: #000000; }
+.theme-card[data-theme-id="hc"] .theme-swatch i:nth-child(2) { background: #0A0A0A; }
+.theme-card[data-theme-id="hc"] .theme-swatch i:nth-child(3) { background: #FF9E7A; }
+
+/* 端点卡片：轻量描边 + 选中蓝环；操作按钮不抢主操作 */
+.prov-card { padding: 10px 12px; border-color: var(--border-subtle); border-radius: 10px; background: var(--surface-page); }
+.prov-card.is-selected { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.prov-actions button { border-color: var(--border-subtle); background: transparent; }
+.prov-actions button:hover { background: var(--surface-sunken); }
+.prov-actions button.danger:hover { background: var(--status-bad-soft); border-color: var(--status-bad); color: var(--status-bad); }
+
+/* 自动化页复选项：对齐修正 + 单列排布，不再挤成两列长短不齐 */
+.check { align-items: flex-start; gap: var(--sp-2); line-height: var(--lh-control); }
+.check input { margin-top: 2px; }
+#browserContent .sgrid.mt12 { grid-template-columns: 1fr; gap: 0; }
+#browserContent .sgrid.mt12 .check { padding: 10px 0; border-top: 1px solid var(--border-subtle); color: var(--text-primary); }
+#browserContent .sgrid.mt12 .check:first-child { border-top: 0; padding-top: 0; }
+
+/* Sheet 高度与宽度：设置页（带导航）固定高度可滚动；独立工具 Sheet 内容撑满并随内容收紧 */
+.settingspane.as-sheet { height: auto; min-height: 320px; max-height: min(780px, calc(100vh - 56px)); }
+.settingspane.as-sheet:has(.settings-nav) { height: min(780px, calc(100vh - 56px)); min-height: 0; }
+.settingspane.as-sheet .settings-content { margin-left: 0; margin-right: 0; }
+.settingspane.as-sheet:not(:has(.settings-nav)) .settings-content { max-width: none; width: 100%; }
+@media (max-width: 760px) {
+  .settingspane.as-sheet,
+  .settingspane.as-sheet:has(.settings-nav) { height: 100vh; max-height: none; min-height: 0; }
+}
+.sgrid > .sfield:only-child { grid-column: 1 / -1; }
+
+/* 插件市场空态 / 离线错误：专门占位块，和操作按钮状态不重复堆在一行 */
+.market-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 12px;
+  padding: 18px 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--text-tertiary);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-control);
+}
+.market-empty b { color: var(--text-secondary); font-weight: 500; }
