@@ -60,9 +60,9 @@ powershell -ExecutionPolicy Bypass -File scripts\installer_regression.ps1
 powershell -ExecutionPolicy Bypass -File scripts\webui_probe.ps1
 node scripts\audit_ui.js
 node internal\webchat\web\verify_ui.js
-go run ./cmd/plugincheck -index docs\examples\index.json -packages docs\examples -keys docs\examples\keys\index.keys -offline
-go run ./cmd/plugincheck -index registry\index.json -packages registry\plugins -keys registry\trust\index.keys -offline
 ```
+
+插件/市场相关改动请到官方插件仓库 `zarakane1337-arch/WIN7Harness-Official-Plugins` 提交。
 
 ## 提交规范
 

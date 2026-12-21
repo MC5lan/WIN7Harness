@@ -1,6 +1,6 @@
 # 文档索引 / Docs
 
-当前产品行为以根目录 [README.md](../README.md)、[ARCHITECTURE.md](ARCHITECTURE.md)、[COMPATIBILITY.md](COMPATIBILITY.md) 为准；插件包/清单/索引契约以 [plugin-spec.md](plugin-spec.md) 为准。
+当前产品行为以根目录 [README.md](../README.md)、[ARCHITECTURE.md](ARCHITECTURE.md)、[COMPATIBILITY.md](COMPATIBILITY.md) 为准；插件包/清单/索引契约、官方索引与插件开发文档已迁至官方插件仓库 <https://github.com/zarakane1337-arch/WIN7Harness-Official-Plugins>。
 
 ## 当前文档
 
@@ -13,13 +13,9 @@
 | [使用说明.txt](使用说明.txt) | 历史手册；当前功能以 GUIDE.md 为准 |
 | [webview2-ui.md](webview2-ui.md) | WebView2 页面、CSP、Win7 打包 |
 | [requirements.md](requirements.md) | 插件系统需求、范围、验收与里程碑 |
-| [plugin-spec.md](plugin-spec.md) | 插件包、清单、签名、索引和生命周期规范 |
-| [plugin-development.md](plugin-development.md) | 插件作者打包/签名/上架指南 |
-| [plugin-review-checklist.md](plugin-review-checklist.md) | 插件上架审核清单 |
 | [decisions.md](decisions.md) | 插件架构决策记录（ADR） |
 | [specs/index.md](specs/index.md) | 插件市场 15 张 SPEC 与实现状态 |
-| [examples/README.md](examples/README.md) | 示例插件、签名索引与本地校验 |
-| [../registry/README.md](../registry/README.md) | 官方签名索引、信任根、构建/签名/上架流程 |
+| [官方插件仓库](https://github.com/zarakane1337-arch/WIN7Harness-Official-Plugins) | 插件源码、签名索引、信任根、插件规范/开发/审核文档与示例（已迁出本仓库） |
 | [release-process.md](release-process.md) | 版本、tag、签名、Gitee 镜像与分片 |
 | [threat-model.md](threat-model.md) | 信任边界、攻击者能力与缓解 |
 | [known-limitations.md](known-limitations.md) | 沙箱、插件、远程台、MCP、更新与 UI 当前缺口 |

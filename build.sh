@@ -118,15 +118,16 @@ cp -f NOTICE "$DIST/NOTICE"
 cp -f COMMERCIAL.md "$DIST/COMMERCIAL.md"
 cp -f THIRD_PARTY_NOTICES.md "$DIST/THIRD_PARTY_NOTICES.md"
 cp -f README.md "$DIST/README.md"
+cp -f GUIDE.md "$DIST/GUIDE.md"
 printf '%s\r\n' "$VERSION" > "$DIST/version.txt"
 printf '      version.txt (%s)\r\n' "$VERSION"
 "$PY" - "$DIST" "$VERSION" <<'PY'
 import sys, os
 dist, ver = sys.argv[1], sys.argv[2]
-raw = open('build/setup.bat', 'rb').read().decode('ascii')
+raw = open('build/setup.bat', 'rb').read().decode('utf-8')
 raw = raw.replace('__VERSION__', ver)
-open(os.path.join(dist, 'setup.bat'), 'wb').write(raw.encode('ascii'))
-print('      setup.bat (%d bytes, CRLF, ASCII)' % os.path.getsize(os.path.join(dist, 'setup.bat')))
+open(os.path.join(dist, 'setup.bat'), 'wb').write(raw.encode('utf-8'))
+print('      setup.bat (%d bytes, CRLF, UTF-8)' % os.path.getsize(os.path.join(dist, 'setup.bat')))
 PY
 "$PY" - "$DIST" <<'PY'
 import sys, os

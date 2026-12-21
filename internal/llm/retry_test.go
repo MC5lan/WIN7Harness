@@ -232,6 +232,22 @@ func TestBypassHost(t *testing.T) {
 	if bypassHost("<local>", "a.b.com") {
 		t.Fatal("<local> 不应绕过完整域名")
 	}
+	// WinINET 常见的通配符写法（如 127.*、192.168.*、*.example.com）。
+	wild := "localhost;127.*;10.*;192.168.*;*.corp.example.com"
+	for host, want := range map[string]bool{
+		"127.0.0.1":            true,
+		"127.10.0.2":           true,
+		"10.1.2.3":             true,
+		"192.168.50.7":         true,
+		"api.corp.example.com": true,
+		"corp.example.com":     true,
+		"128.0.0.1":            false,
+		"api.deepseek.com":     false,
+	} {
+		if got := bypassHost(wild, host); got != want {
+			t.Fatalf("通配 bypassHost(%q) = %v，期望 %v", host, got, want)
+		}
+	}
 }
 
 func TestProxyFuncNilWhenDisabled(t *testing.T) {
@@ -248,5 +264,27 @@ func TestProxyFuncNilWhenDisabled(t *testing.T) {
 	f = proxyFuncFrom(ProxySetting{Enabled: true, Server: "127.0.0.1:7890", Override: "localhost"})
 	if u, _ := f(req); u != nil {
 		t.Fatalf("localhost 应绕过代理，实际 %v", u)
+	}
+	// 即使系统绕过列表没写回环地址，本地服务也必须直连。
+	f = proxyFuncFrom(ProxySetting{Enabled: true, Server: "127.0.0.1:7890"})
+	for _, raw := range []string{"http://127.0.0.1:12345/v1", "http://[::1]:12345/v1", "http://localhost:12345/v1"} {
+		req, _ = http.NewRequest("GET", raw, nil)
+		if u, _ := f(req); u != nil {
+			t.Fatalf("回环地址 %s 应直连，实际 %v", raw, u)
+		}
+	}
+	// 127.* 通配符应命中回环；非回环目标仍走代理。
+	f = proxyFuncFrom(ProxySetting{Enabled: true, Server: "127.0.0.1:7890", Override: "127.*;10.*"})
+	req, _ = http.NewRequest("GET", "http://127.0.0.2:12345/x", nil)
+	if u, _ := f(req); u != nil {
+		t.Fatalf("127.* 应绕过代理，实际 %v", u)
+	}
+	req, _ = http.NewRequest("GET", "http://10.0.0.5:8080/x", nil)
+	if u, _ := f(req); u != nil {
+		t.Fatalf("10.* 应绕过代理，实际 %v", u)
+	}
+	req, _ = http.NewRequest("GET", "http://api.deepseek.com/v1/chat", nil)
+	if u, _ := f(req); u == nil {
+		t.Fatal("非绕过目标应走代理")
 	}
 }
