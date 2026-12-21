@@ -146,6 +146,8 @@
 | FR-7.5 | 权限模型：只读/白名单/路径限制/危险动作确认 | M7-10 |
 | FR-7.6 | CLI 入口 `browser-run scenario.yaml --workers N --report out` | M7-11 |
 
+> 注（2026-12-21）：M4 的范围、访谈决策与 dev gate 口径见 [browser-core-m4-plan.md](browser-core-m4-plan.md)；M4 实现状态与验收证据见 `docs/specs/browser-core-index.md` 与 SPEC-049…057 票据。本注记不改动上述 FR 编号与原文。
+
 ---
 
 ## 5. 非功能需求

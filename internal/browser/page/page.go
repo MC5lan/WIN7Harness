@@ -192,6 +192,8 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 		} else if method == "Fetch.requestPaused" {
 			// 无 frameRegistry 的旧页级直连：Fetch 拦截事件走同一分发（SPEC-052）。
 			p.routeObservePaused(nil, raw)
+		} else if method == "Fetch.authRequired" {
+			p.routeObserveAuth(nil, raw)
 		}
 	}
 	switch method {

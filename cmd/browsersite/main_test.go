@@ -17,7 +17,7 @@ var pages = []string{
 	"form.html", "multipart.html", "download.html", "pdf.html", "screenshot.html", "shadow.html",
 	"oopif.html", "slow.html", "animated.html", "blocked.html", "auth.html",
 	"sw.html", "canvas.html", "popup.html", "dialog.html", "table.html",
-	"frame.html", "longpoll.html", "context.html", "sensitive.html", "api.html",
+	"frame.html", "longpoll.html", "context.html", "sensitive.html", "api.html", "secure.html",
 }
 
 func siteRoot(t *testing.T) string {
@@ -130,6 +130,105 @@ func TestAuthCheck(t *testing.T) {
 	}
 	if strings.TrimSpace(rec.Body.String()) != `{"ok":true}` {
 		t.Fatalf("响应体异常: %q", rec.Body.String())
+	}
+}
+
+func TestAPIFixtureEndpoints(t *testing.T) {
+	h := newTestHandler(t, "http://127.0.0.1:18081")
+
+	rec := get(t, h, "/api/data")
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("GET /api/data status=%d ct=%q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	if rec.Header().Get("Access-Control-Allow-Origin") != "*" {
+		t.Fatalf("/api/data 缺少 CORS 头")
+	}
+	var out map[string]interface{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("解析 /api/data JSON 失败：%v body=%s", err, rec.Body.String())
+	}
+	items, _ := out["items"].([]interface{})
+	if out["ok"] != true || out["source"] != "browsersite" || len(items) != 2 {
+		t.Fatalf("/api/data 响应形态异常：%+v", out)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/data", strings.NewReader("payload=1"))
+	req.Header.Set("X-Test", "v")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/data status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	out = nil
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("解析 POST /api/data 失败：%v", err)
+	}
+	if out["method"] != "POST" || out["body"] != "payload=1" {
+		t.Fatalf("POST /api/data 回显异常：%+v", out)
+	}
+	hdrs, _ := out["headers"].(map[string]interface{})
+	if hdrs["X-Test"] != "v" {
+		t.Fatalf("POST /api/data 未回显 X-Test：%+v", out)
+	}
+
+	// OPTIONS 预检 204；未知端点 404 JSON。
+	req = httptest.NewRequest(http.MethodOptions, "/api/data", nil)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("OPTIONS /api/data 应 204，实际 %d", rec.Code)
+	}
+	if rec := get(t, h, "/api/not-exist"); rec.Code != http.StatusNotFound {
+		t.Fatalf("未知 /api 端点应 404，实际 %d", rec.Code)
+	}
+
+	rec = get(t, h, "/api/large?size=4096")
+	if rec.Code != http.StatusOK || rec.Body.Len() != 4096 {
+		t.Fatalf("/api/large 应返回 4096 字节，实际 status=%d len=%d", rec.Code, rec.Body.Len())
+	}
+	if rec := get(t, h, "/api/large?size=99999999"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("/api/large 超限应 400，实际 %d", rec.Code)
+	}
+}
+
+func TestSecureFixtureEndpoint(t *testing.T) {
+	h := newTestHandler(t, "http://127.0.0.1:18081")
+
+	// 缺 Authorization → 401。
+	if rec := get(t, h, "/secure"); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("无 Authorization 应 401，实际 %d", rec.Code)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/secure", nil)
+	req.Header.Set("Authorization", secureAuthHeader)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("/secure status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var cookies []*http.Cookie
+	for _, sc := range rec.Result().Cookies() {
+		cookies = append(cookies, sc)
+	}
+	foundCookie := false
+	for _, c := range cookies {
+		if c.Name == "session_secret" && c.Value == secureCookieValue {
+			foundCookie = true
+		}
+	}
+	if !foundCookie {
+		t.Fatalf("/secure 缺少 Set-Cookie session_secret：%+v", cookies)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{secureTokenValue, secureSecretValue} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("/secure 响应缺少敏感测试字段 %q：%s", want, body)
+		}
+	}
+	page := get(t, h, "/secure.html").Body.String()
+	for _, want := range []string{"/secure", secureAuthHeader} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("secure.html 缺少 %q", want)
+		}
 	}
 }
 

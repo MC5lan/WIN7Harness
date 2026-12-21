@@ -104,6 +104,8 @@ func allCases() []testCase {
 		{"ST79", "浏览器核心点击冒烟", "平台", caseBrowserCoreClick},
 		{"ST80", "浏览器核心 M3 截图与 PDF 冒烟", "平台", caseBrowserM3ScreenshotPDF},
 		{"ST81", "浏览器核心 M3 上传与下载冒烟", "平台", caseBrowserM3UploadDownload},
+		{"ST82", "浏览器核心 M4 HAR 与 Mock 冒烟", "平台", caseBrowserM4HARAndMock},
+		{"ST83", "浏览器核心 M4 Auth 与离线仿真冒烟", "平台", caseBrowserM4AuthAndEmulation},
 	}
 }
 

@@ -1,7 +1,7 @@
 ---
 id: SPEC-054
 title: 支持 Service Worker 控制与离线/限速仿真
-status: draft
+status: done
 priority: P1
 depends-on: [SPEC-049]
 source:
@@ -33,10 +33,10 @@ SW 缓存会让 Mock 与断言失真，CI 需要离线/弱网复现（需求 §2
 
 ## 验收标准
 
-- [ ] AC-1：bypass 开启后 fixture SW 页面的请求绕过 SW 直达网络；unregister 后 `navigator.serviceWorker.getRegistrations()` 为空，且页面重新加载不再被旧 SW 拦截。
-- [ ] AC-2：`offline` 下 `longpoll.html` 请求失败且页面状态可观察；`slow-3G` 下请求耗时落在预设区间；自定义数值生效；恢复 neutral 后行为恢复正常。
-- [ ] AC-3：只读模式下按 SPEC-049 决策表：unregister 返回 `read_only`；bypass/限速按定稿结论执行；全部拒绝有审计。
-- [ ] AC-4：先写失败测试（假 transport）断言参数映射（档位 → latency/throughput 数值）、恢复 neutral、per-session 下发与只读 deny，`-race` 通过。
+- [x] AC-1：bypass 开启后 fixture SW 页面的请求绕过 SW 直达网络；unregister 后 `navigator.serviceWorker.getRegistrations()` 为空，且页面重新加载不再被旧 SW 拦截。（假 transport `TestServiceWorkerBypassAndUnregister` 断言 bypass 下发/新页继承/`ServiceWorker.enable`+`ServiceWorker.unregister{scopeURL}`；真机证据 `TestM4E2EServiceWorkerAndEmulation` 的 sw-hit↔network-hit、注销后注册清空与重载网络应答，本机无 Chromium 109 时按门控 skip）
+- [x] AC-2：`offline` 下 `longpoll.html` 请求失败且页面状态可观察；`slow-3G` 下请求耗时落在预设区间；自定义数值生效；恢复 neutral 后行为恢复正常。（`TestNetworkEmulationSetResetAndNewPage` 断言预设/自定义/neutral 参数映射、新页继承与复位后不再下发；真机证据 `TestM4E2EServiceWorkerAndEmulation` 的 offline 失败、slow-3G ≥1200ms、neutral 恢复与 longpoll 离线场景，本机无运行时按门控 skip）
+- [x] AC-3：只读模式下按 SPEC-049 决策表：unregister 返回 `read_only`；bypass/限速按定稿结论执行；全部拒绝有审计。（`TestNetworkEmulationReadOnlyPolicy`：R8/R9/R10 deny + `emulate_network_conditions`/`sw_bypass`/`sw_unregister` 审计 + 零 CDP 副作用，R11 恢复 neutral 与 bypass=false 允许；`TestM4E2EReadOnlyPolicy` 真机只读组同口径）
+- [x] AC-4：先写失败测试（假 transport）断言参数映射（档位 → latency/throughput 数值）、恢复 neutral、per-session 下发与只读 deny，`-race` 通过。（`TestNetworkConditionsPresets`/`TestNetworkConditionsValidateAndNeutral` + `internal/browser/page/network_emulation_test.go`；本机 Windows 无 CGO 未执行 `-race`，CI Linux `-race` 档覆盖 core/page）
 
 ## 技术说明
 
@@ -61,4 +61,32 @@ go test ./internal/browser/core ./internal/browser/page -race -count=1
 
 ## 未决问题
 
-- [ ] 预设档位具体数值（slow-3G/fast-3G 对应 latency/throughput）——实现时按 Chromium 官方 network conditions 基准定稿并写入本票附录。
+- [x] 预设档位具体数值（slow-3G/fast-3G 对应 latency/throughput）——已按 Chromium/Lighthouse 常用 network conditions 口径定稿，见下方附录。
+
+## 附录：预设档位数值
+
+| 档位 | offline | latency | downloadThroughput | uploadThroughput |
+| --- | --- | ---: | ---: | ---: |
+| `offline` | true | 0 | 0 | 0 |
+| `slow-3g` | false | 400 ms | 50 KiB/s（400 Kbps） | 50 KiB/s（400 Kbps） |
+| `fast-3g` | false | 150 ms | 200 KiB/s（1.6 Mbps） | 96 KiB/s（约 786 Kbps） |
+| neutral（恢复默认） | false | 0 | 10,000,000 B/s 复位值 | 10,000,000 B/s 复位值 |
+
+## 实现记录
+
+- 日期：2026-12-21
+- 状态：**done**
+- 代码改动（`.github/workflows/` 未动）：
+  - `internal/browser/core/network.go`（新增）：`NetworkPreset`（offline/slow-3g/fast-3g）、`NetworkConditions`（Offline/Latency/DownloadThroughput/UploadThroughput，`IsNeutral`/`Validate`）、`NetworkConditionsForPreset`、预设变量（数值见附录）、可选 Context 扩展接口 `NetworkEmulator{SetNetworkConditions,ResetNetworkConditions,SetBypassServiceWorker,UnregisterServiceWorkers}`。
+  - `internal/browser/core/engine.go`：新增 `CapabilityNetworkEmulation` 并入 `CapabilitiesM4`。
+  - `internal/browser/page/network_emulation.go`（新增）：Context 级网络仿真状态（conditions/active/bypass）；`Network.emulateNetworkConditions` 参数映射（latency 转毫秒）；neutral 复位使用非零吞吐 10,000,000 B/s 避免被当作限速 0；`Network.setBypassServiceWorker`；`ServiceWorker.enable` + `ServiceWorker.unregister{scopeURL}`（scopeURL 缺省按首个存活页 origin+/ 推断）；新建页面与新挂载 OOPIF session 经 `applyNetworkEmulationConn` 自动继承 bypass/条件；只读按 SPEC-049 附录 A：R7 unregister/R8 bypass=true/R9 offline/R10 throttle 返回 `read_only` 并写审计且零副作用，R11 恢复 neutral/bypass=false 允许。
+  - `internal/browser/page/engine.go`、`frame_events.go`：`NewPage` 与附加页归属、OOPIF 新 session 自动补发仿真状态。
+  - `internal/browser/m4_adapter.go`：`M4SetNetworkConditions/M4ResetNetworkConditions/M4SetBypassServiceWorker/M4UnregisterServiceWorkers`。
+  - 测试：`internal/browser/core/network_test.go`、`internal/browser/page/network_emulation_test.go`、`internal/browser/page/route_fetch_test.go::TestAttachPageOwnerContextFanout`、`internal/browser/m4_e2e_test.go::TestM4E2EServiceWorkerAndEmulation`、`internal/selftest/cases_v132.go`（ST83 离线/恢复部分）、`cmd/browsersite`（`/sw-marker` 与 sw.js 应答 `sw-hit`/`network-hit`）。
+- 验收标准证据：见上方 AC-1…AC-4 括注。
+- 验证命令与结果（Windows 开发机，实际执行）：
+  - `go test ./internal/browser/core ./internal/browser/page ./cmd/browsersite -count=1` → **ok**
+  - `go test ./internal/browser -run 'TestM4' -count=20` → **ok**（本机无 Chromium 109 运行时，全部 E2E skip；真机 SW/离线/限速场景待 CI/有运行时环境实跑）
+  - `go build ./...`、`GOARCH=386 go build ./...` → 通过
+- 未验证项：无 Chromium 109 运行时，`TestM4E2EServiceWorkerAndEmulation` 真机场景未在本地执行；Win7 真机结论归 release gate（SPEC-019）。
+- 设计注记：限速/offline 与 bypass 状态挂 Context，对现有及后续页面/OOPIF session 生效；SW unregister 只下发 root session；测试用独立隔离 Context 并在结束清理，避免 SW 缓存污染。

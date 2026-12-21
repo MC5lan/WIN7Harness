@@ -15,7 +15,7 @@ Windows 7 SP1 x86/x64 是产品承诺的核心，但 GitHub Actions 的 `windows
 
 1. 读取真实 OS 版本、build、Service Pack、CPU 架构；
 2. 校验产品 exe 是否存在并计算 SHA-256；
-3. 跑 `selftest_run.exe`（默认 81 项），解析 PASS/FAIL/SKIP/TOTAL；
+3. 跑 `selftest_run.exe`（默认 83 项，含浏览器核心 M2/M3/M4 冒烟 ST78–ST83；无 Chromium 109 时浏览器用例自动 skip 并保留原因），解析 PASS/FAIL/SKIP/TOTAL；
 4. 可选跑 `cmd/bench` 的 22 个任务，并对照 `docs/bench-baseline-v1.0.0-win7.json`；
 5. 可选带 `-BrowserSmoke` 启动 Chromium 109，headless 打开本地 fixture 页并校验截图；
 6. 输出 `win7-validation.json` / `win7-validation.md` 和完整 stdout/stderr 日志。

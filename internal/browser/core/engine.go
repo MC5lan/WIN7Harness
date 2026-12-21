@@ -56,12 +56,16 @@ const (
 	CapabilityHAR
 	// CapabilityRoute：Fetch 路由、Mock 与请求改写（M4，SPEC-052）。
 	CapabilityRoute
+	// CapabilityAuth：HTTP Auth 自动应答（M4，SPEC-053）。
+	CapabilityAuth
+	// CapabilityNetworkEmulation：Service Worker 控制与离线/限速仿真（M4，SPEC-054）。
+	CapabilityNetworkEmulation
 	// CapabilitiesM2 是 M2 可选能力对应的引擎能力集。
 	CapabilitiesM2 = CapabilityContextIsolation | CapabilityOOPIF | CapabilityClosedShadow
 	// CapabilitiesM3 是 M3 已声明可选能力集。
 	CapabilitiesM3 = CapabilityFileUpload | CapabilityPDF | CapabilityScreenshot
-	// CapabilitiesM4 是 M4 已声明可选能力集（HAR 与 Fetch 路由；后续票按需追加）。
-	CapabilitiesM4 = CapabilityHAR | CapabilityRoute
+	// CapabilitiesM4 是 M4 已声明可选能力集（HAR、Fetch 路由、HTTP Auth 与网络仿真；后续票按需追加）。
+	CapabilitiesM4 = CapabilityHAR | CapabilityRoute | CapabilityAuth | CapabilityNetworkEmulation
 )
 
 // Has 报告当前位集是否包含 want 中的全部能力。

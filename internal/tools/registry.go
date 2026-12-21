@@ -161,6 +161,8 @@ var defaultToolMeta = map[string]Tool{
 	"browser_close":        {Category: "network", Effects: EffectRead, ReadOnly: true, Trust: "system"},
 	"browser_export_table": {Category: "network", Effects: EffectRead | EffectWrite, ReadOnly: false, Trust: "project"},
 	"browser_downloads":    {Category: "network", Effects: EffectRead | EffectWrite, ReadOnly: false, Trust: "project"},
+	"browser_har":          {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: false, Trust: "external"},
+	"browser_network":      {Category: "network", Effects: EffectRead | EffectNetwork | EffectExec, ReadOnly: false, Trust: "external"},
 	"history_search":       {Category: "history", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "external"},
 	"memory_list":          {Category: "memory", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "model-notes"},
 	"memory_search":        {Category: "memory", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "model-notes"},
@@ -450,6 +452,14 @@ func NeedsApproval(name string, args map[string]interface{}) bool {
 	}
 	// browser_act 会提交/修改网页状态，虽然影响面不标 Write/Exec，仍按写类处理。
 	if name == "browser_act" {
+		return true
+	}
+	// browser_har 录制/查询为被动观察，导出写文件按写类审批。
+	if name == "browser_har" {
+		return strings.EqualFold(strings.TrimSpace(Get(args, "action")), "export")
+	}
+	// browser_network 会改变上下文网络行为（路由/Mock/凭据/限速/SW），按写类审批。
+	if name == "browser_network" {
 		return true
 	}
 	if name == "desktop_clipboard" {

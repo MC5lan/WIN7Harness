@@ -122,3 +122,9 @@ $env:GOARCH="386"; go build ./...; Remove-Item Env:GOARCH
 - **问题**：`routeHandlePaused` 的 `action=continue` 且未带 rewrite 的纯放行路径直接 `routePass`，未像 `allow` 路径一样走 `routeGuardDispatch`；guard 让位期间只读模式下的 `PUT`/`DELETE`/`PATCH`/`blockPost` 与主文档白名单可被 continue 规则绕过。
 - **修复**：纯放行 `continue` 改走 `routeGuardDispatch(ev)`，与未命中/`allow` 同口径执行 guard 语义；带 rewrite 的 continue 在只读模式仍由注册 deny 与动态降级为 block 兜底。
 - **回归**：`TestRouteGuardDefersToRoutesAndRestores` 增加只读 + continue 规则断言（PUT 被 `failRequest`、GET 正常 `continueRequest`），`go test ./internal/browser/... ./cmd/browsersite -count=1` 全绿。
+
+## 实现记录 · 追加：M4 收尾补强（2026-12-21，SPEC-056/057）
+
+- **相对改写 URL**：`Fetch.continueRequest` 的 `url` 要求绝对 URL；`routeContinueRewrite` 新增 `resolveRewriteURL`，将相对 `Rewrite.URL` 按原请求 URL 解析为绝对 URL（绝对 URL 原样下发）；`TestRoutePausedContinueRewriteParams` 断言 `/p` 解析为 `https://t.test/p`，`browser_network` schema 说明同步。
+- **附加页归属**：`Manager.CorePage`/`AttachPage` 的非 owned 附加页纳入引擎隐式 Context（`attachedCtx`），路由规则对活动页生效（`TestAttachPageOwnerContextFanout`）。
+- **回归**：`go test ./internal/browser/core ./internal/browser/page -count=1` 与 `go test ./internal/browser -run 'TestM4' -count=20`（无运行时 skip）通过。

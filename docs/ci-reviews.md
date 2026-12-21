@@ -272,3 +272,36 @@
   - `go build ./...` / `GOARCH=386 go build ./...` → 通过；`gofmt`/`go vet` 干净；`grep route-debug` → 0（调试代码清除）
 - 未验证：修复后未在 GitHub Actions 实跑（推送到 PR 后由 CI 验证，特别关注 DPR1 是否在 runner 的 8.3 环境转绿）；Win7 真机归 release gate
 - 待处理：PR #3 推送后观察 CI 全绿；main 分支 12-18/12-19 两次失败记录的 DPR1 假红随本修复（合并进 main 后）解除
+
+## CI-20261221-01 · 2026-12-21 · M4 收尾切片（SPEC-053..057）· 阶段收口
+
+- 记录 ID：CI-20261221-01
+- 结论：待评估（本记录仅登记 `CI 影响：待评估` 项与本地证据；按 SPEC-057 范围不修改 `.github/workflows/`，由后续 `stage-ci` 统一评估）
+- 触发依据：`docs/specs/browser-core-index.md` 中 SPEC-053..057 已全部 `done`、M4 剩余五票实现与文档收尾完成（无 `ready`/`in-progress` 票据）；`docs/specs/index.md` 仅 SPEC-031 draft。M4 功能票全部完成，本次只收口 CI 影响评估项，不改 workflow。
+- 范围：M4 剩余切片 `SPEC-053`、`SPEC-054`、`SPEC-055`、`SPEC-056`、`SPEC-057`（均已在票据实现记录标注 CI 影响待评估）；复核 `CI-20261220-01`/`CI-20261220-02` 已覆盖的 SPEC-051/052 映射。
+- 复核基线：
+  - git HEAD：`7b57014`（工作区 dirty：M4 SPEC-053..057 实现/文档/测试改动未提交）
+  - `.github/workflows/ci.yml` SHA256：`effcf271757e49ad3e68e293afaa6e2b41122cc42964d077542f1e2b07b2efbf`（git 状态干净、本切片未修改；6 个 job、触发器、权限、超时与既有门禁结构未变）
+  - 工作区变更：`internal/browser/core/{errors,engine,route,network}.go`、`internal/browser/page/{engine,route,har,network_emulation,frame_events,page}.go`、`internal/browser/{m4_adapter,m4_e2e_test}.go`、`internal/browser/page/{auth,network_emulation,route_fetch,route_paused}_test.go`、`internal/tools/{browser_m4,registry}.go`、`internal/tools/browser_m4_test.go`、`internal/agent/perm.go`、`cmd/browsersite/{main,main_test}.go`、`testdata/browsersite/{api.html,secure.html,README.md}`、`internal/selftest/{cases,cases_v132,cases_v132_test}.go`、`internal/selftest/suite_test.go`、`docs/specs/SPEC-053..057`、`docs/specs/browser-core-index.md`、`docs/browser-core-requirements.md`、`docs/known-limitations.md`、`docs/win7-validation.md`、`GUIDE.md`、`CHANGELOG.md`、`README.md`、`docs/ci-reviews.md`
+- 已核对票据与覆盖映射：
+  - SPEC-053｜CI 影响：待评估｜结论：单测/工具/fixture **已被现有 job 覆盖**；真机 E2E **待评估纳入**｜映射：`test (windows)` 的 `go test ./... -count=1 -timeout 15m` 自动运行 `internal/browser/core`/`internal/browser/page` 的 Auth 单测；Linux `test (ubuntu-22.04)` 的 `-race` 白名单已含 `./internal/browser/core/... ./internal/browser/page`；`cmd/browsersite` 由 Windows 全量档覆盖；`TestM4E2EAuthBasic` 尚未进入 `e2e-browser` 的 `-run`/`$required`
+  - SPEC-054｜CI 影响：待评估｜结论：同上｜映射：同上（`network_emulation_test.go`/`network_test.go` 由 Windows 全量档与 Linux `page -race` 覆盖；`TestM4E2EServiceWorkerAndEmulation` 尚未进入 `e2e-browser`）
+  - SPEC-055｜CI 影响：待评估｜结论：`internal/tools` 回归已被现有 job 覆盖｜映射：`test (windows)` 全量档运行 `go test ./...`（含 `internal/tools` 的 `TestBrowser*` 与 `browser_m4_test.go`）；Linux 侧 `go test -c ./internal/tools` 仅编译校验；`e2e-browser` 的 `-run` 已含 `TestBrowser`（覆盖旧工具回归）；无 workflow 变更需求
+  - SPEC-056｜CI 影响：待评估｜结论：`cmd/browsersite` fixture 单测与 `TestM4` 无运行时 skip 已由 Windows 全量档覆盖；真机 E2E 纳入 `e2e-browser` 待 stage-ci 评估｜映射：`test (windows)` 运行 `cmd/browsersite` 与 `internal/browser` 单测（`TestM4E2E*` 无 Chromium 109 时按门控 skip）；`e2e-browser` 当前 `-run` 仅含 `TestM4HARSmoke|TestM4RouteSmoke`，未含 `TestM4E2E*`，`$required` 亦未含五个顶层用例；如需真机 20 轮稳定性，需另评估 `-race` 白名单（当前 Windows job 未启用 `-race`）
+  - SPEC-057｜CI 影响：待评估｜结论：selftest 新增 ST82/ST83 已被 `selftest (windows)` job 自动运行（总 83；GitHub checkout 无 Chromium 109 时按设计 skip 并保留原因，job 无零 skip 门禁）；文档/索引/CHANGELOG/GUIDE/known-limitations/需求注记不参与 CI 执行；双架构构建由 `build (amd64)`/`build (386)` 覆盖｜映射：`.github/workflows/ci.yml#selftest`、`#build`、`#test`
+  - SPEC-051/052（复核）｜结论：`CI-20261220-01`/`CI-20261220-02` 映射沿用成立（`TestM4HARSmoke`/`TestM4RouteSmoke` 仍在 `e2e-browser` 的 `-run`/`$required`；`ci.yml` 未再修改）
+- 阻断处理：无
+- 变更文件：`docs/ci-reviews.md`（仅本记录）；`.github/workflows/ci.yml` **未修改**
+- 决策：
+  - SPEC-053..057 均记录为 `CI 影响：待评估`；不新增 job、不改既有 job `name`/触发器/权限/超时/分支保护。
+  - 建议 `stage-ci` 评估项：将 `TestM4E2EHARPipeline|TestM4E2ERouteMockAndRewrite|TestM4E2EAuthBasic|TestM4E2EServiceWorkerAndEmulation|TestM4E2EReadOnlyPolicy` 加入 `e2e-browser` 的 `-run` 与 `$required`（并评估限速/SW 用例在 CI 30 分钟预算与并发稳定性）；评估 `-race` 白名单是否扩展；评估 selftest 是否保持"无 Chromium 自动 skip"现状。
+  - 无新依赖、运行时版本、服务、环境变量或密钥；`go.mod`/`go.sum` 未修改。
+- 验证（本地 Windows 开发机实际执行）：
+  - `go test ./internal/browser/core ./internal/browser/page ./cmd/browsersite -count=1` → 退出码 0（core 2.9s / page 16.4s / browsersite 2.0s）
+  - `go test ./internal/tools -run 'TestBrowser' -count=1` → 退出码 0（4.0s）
+  - `go test ./internal/selftest -count=1` → 退出码 0（34.2s）；`TestRunSuite` 输出 ST82/ST83 `[跳过]` 并打印原因
+  - `go test ./internal/browser -run 'TestM4' -count=20` → 退出码 0（3.4s；无 Chromium 109 运行时，全部 M4 E2E 按门控 skip、无 fail）
+  - `go build ./...`、`GOARCH=386 go build ./...` → 退出码 0；`gofmt -l cmd internal` → 无输出
+  - 本机无 CGO 无法执行 `-race`；本机无 Python 解释器（仅 WindowsApps 占位别名），`python scripts/check.py` 未在本地执行
+- 未验证：未在 GitHub Actions 实际运行；本机无 Chromium 109 运行时，`TestM4E2E*` 真机路径、`TestM4 -race -count=20` 真实执行与 ST82/ST83 真机路径未验证（需在 CI/有运行时环境补跑）；Win7 SP1 真机归 release gate（SPEC-019）。
+- 待处理：用户提交/推送后由 GitHub Actions 确认既有 job 绿灯；后续 `stage-ci` 评估上述真机 E2E 与 `-race` 纳入项；本记录不自动修改 workflow。

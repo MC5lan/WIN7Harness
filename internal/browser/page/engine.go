@@ -62,14 +62,15 @@ type Engine struct {
 	downloadPolicyMu      sync.Mutex
 	downloadGuardReadOnly bool
 
-	mu       sync.Mutex
-	contexts []*Context
-	pages    map[string]*Page
-	known    map[string]bool
-	activeID string
-	closed   bool
-	stop     chan struct{}
-	stopOnce sync.Once
+	mu          sync.Mutex
+	contexts    []*Context
+	attachedCtx *Context
+	pages       map[string]*Page
+	known       map[string]bool
+	activeID    string
+	closed      bool
+	stop        chan struct{}
+	stopOnce    sync.Once
 
 	downloadDefaultOnce sync.Once
 	downloadDefault     *downloadScope
@@ -265,6 +266,46 @@ func newContext(e *Engine, opt core.ContextOptions, browserContextID string) *Co
 		downloadScope:    scope,
 		lastUsed:         time.Now().UnixNano(),
 	}
+}
+
+// attachedContext 返回非 Context owned 页面的归属 Context（懒创建，随引擎关闭）。
+//
+// Manager.CorePage/AttachPage 附加的活动标签页与 discovery 自动纳管的标签页都归它，
+// 这样 M4 的 Fetch 路由、HTTP Auth 与网络仿真在活动页上有一致的 Context 级状态。
+func (e *Engine) attachedContext() *Context {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return nil
+	}
+	if e.attachedCtx == nil {
+		e.attachedCtx = newContext(e, core.ContextOptions{}, "")
+	}
+	return e.attachedCtx
+}
+
+// adoptAttachedPage 把外部附加页纳入本 Context 的路由与仿真扇出集合。
+func (c *Context) adoptAttachedPage(p *Page) {
+	if c == nil || p == nil {
+		return
+	}
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return
+	}
+	found := false
+	for _, cp := range c.pages {
+		if cp == p {
+			found = true
+			break
+		}
+	}
+	if !found {
+		c.pages = append(c.pages, p)
+	}
+	c.mu.Unlock()
+	p.setOwnerContext(c)
 }
 
 func (e *Engine) maxContexts() int {
@@ -473,6 +514,10 @@ func (e *Engine) Close(ctx context.Context) error {
 	e.pages = map[string]*Page{}
 	contexts := e.contexts
 	e.contexts = nil
+	if e.attachedCtx != nil {
+		contexts = append(contexts, e.attachedCtx)
+		e.attachedCtx = nil
+	}
 	e.mu.Unlock()
 	// 先让 Context 失效并 disposeBrowserContext：其下目标会随 Context 消失，
 	// 此时再把页面引用标记为 detached 即可，不逐页等待 Target.closeTarget。
@@ -637,6 +682,21 @@ func (e *Engine) dialAndRegisterWithScope(ctx context.Context, t Target, opener 
 	}
 
 	p.start()
+	if !owned {
+		if oc := e.attachedContext(); oc != nil {
+			oc.adoptAttachedPage(p)
+			enableCtx := ctx
+			if enableCtx == nil {
+				enableCtx = context.Background()
+			}
+			if oc.routeInterceptionActive() {
+				oc.fetchEnableConns(enableCtx, pageSessionConns(p), oc.fetchEnableParams())
+			}
+			for _, conn := range pageSessionConns(p) {
+				oc.applyNetworkEmulationConn(enableCtx, conn)
+			}
+		}
+	}
 	if opener != "" && openerPage != nil {
 		openerPage.emit(core.Event{
 			Type:   "popup",
@@ -674,6 +734,8 @@ type Context struct {
 	downloadScope    *downloadScope
 	// routes 是 Context 级路由注册表（SPEC-052）；零值可用。
 	routes routeRegistry
+	// networkEmu 是 Context 级网络仿真状态（SPEC-054）；零值可用。
+	networkEmu networkEmulation
 
 	mu           sync.Mutex
 	pages        []core.Page
@@ -773,9 +835,13 @@ func (c *Context) NewPage(ctx context.Context, opt core.PageOptions) (core.Page,
 	// 页面关闭后刷新 Context 的空闲计时，避免把"刚关完页"的空壳立刻回收。
 	p.setOnClose(c.touch)
 	p.setOwnerContext(c)
-	// 注册表非空：新页自动对齐 Fetch 拦截（SPEC-052 AC-2；新页尚无 OOPIF，仅 root session）。
-	if c.routeCount() > 0 {
+	// 路由或认证管线活跃：新页自动对齐 Fetch 拦截（SPEC-052 AC-2 / SPEC-053）。
+	if c.routeInterceptionActive() {
 		c.fetchEnableConns(ctx, pageSessionConns(p), c.fetchEnableParams())
+	}
+	// Context 级网络仿真状态对新页生效（SPEC-054）。
+	for _, conn := range pageSessionConns(p) {
+		c.applyNetworkEmulationConn(ctx, conn)
 	}
 
 	if opt.URL != "" {
@@ -855,6 +921,13 @@ func (c *Context) shutdown(ctx context.Context, reason string, dispose bool) err
 
 	// 关停路由消费循环（排空未决事件并放行，不留挂死请求与 goroutine）。
 	c.stopRouteConsumer()
+	// 认证凭据随 Context 销毁（仅内存持有）。
+	c.routes.mu.Lock()
+	c.routes.authSet = false
+	c.routes.authUser = ""
+	c.routes.authPass = ""
+	c.routes.authAttempts = nil
+	c.routes.mu.Unlock()
 
 	for _, p := range pages {
 		if pg, ok := p.(*Page); ok {

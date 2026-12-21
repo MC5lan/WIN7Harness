@@ -649,7 +649,7 @@ rounds: 8
 
 ### 13.4 自检
 
-设置 → 诊断与关于 → 运行自检：跑 81 项离线检查（沙箱、工具、权限、索引、后台任务、远程台、更新校验、浏览器核心），不调用模型；无 Chromium 109 时浏览器核心用例自动跳过。
+设置 → 诊断与关于 → 运行自检：跑 83 项离线检查（沙箱、工具、权限、索引、后台任务、远程台、更新校验、浏览器核心），不调用模型；无 Chromium 109 时浏览器核心用例自动跳过。
 
 命令行自检见[第 18 节](#18-命令行模式)。
 
@@ -697,6 +697,8 @@ rounds: 8
 7. **M2 浏览器核心能力（仅 Chromium 109）**：支持隔离 BrowserContext（Cookie/cache/localStorage/默认权限互不影响）、跨域 iframe/OOPIF、元素句柄失效重试和 closed shadow root 定位。需要这些能力时使用 `browser.engine=chromium109`；显式定位 closed shadow 使用 `closed=` 前缀（如 `closed=#submit`），WebView2 调用 Context/OOPIF 或 `closed=` 会返回 `unsupported_capability`，不会静默降级；普通选择器零命中仍按正常无匹配/等待语义处理。`browser_observe` 对 iframe 的自动穿透仍以同源为主，跨域场景需使用 M2 的 frame/OOPIF 能力。Win7 真机结果待发布门禁复验。
 
 8. **M3 上传、下载、PDF 与截图（Go core API，仅 Chromium 109）**：M3 不新增面向模型的 `browser_*` 工具，新增能力通过 `internal/browser/core` 的可选 Page 扩展与 `internal/browser/page` 实现（`FileUploader`、`DownloadPage`、`PDFPrinter`；截图直接扩展现有 `Page.Screenshot`）。需要这些能力时使用 `browser.engine=chromium109`（x64），并把 `browser.mode` 切到 `interactive`；`readonly`（默认）会拒绝上传读取、下载/PDF/截图落盘。未声明 M3 能力的引擎（如 WebView2）调用增强接口返回 `unsupported_capability`，不会静默降级；但默认当前视口失败截图（`Screenshot(ctx, {Format:"png"})`）仍按 `SPEC-027` 可用。
+
+9. **M4 网络观测、Mock、Auth 与 SW/离线限速（Chromium 109，新增 `browser_har` / `browser_network`）**：新增两个模型工具（浏览器工具总数 7→9，旧 7 个参数与行为不变），均通过 `browser.engine=chromium109` 提供；WebView2/未声明引擎调用返回 `unsupported_capability`（fail closed）。`browser_har` 用于显式录制当前页网络请求并生成 HAR 1.2：`action=start`（默认采集响应体、单条 1 MiB 截断）→ 操作页面 → `action=stop`（返回 entries 统计）→ `action=export`（必须传白名单内相对 `path`，如 `har/oa.har`，导出前校验 HAR 1.2 且已在生成时脱敏 Authorization/Cookie/Set-Cookie/token/secret 等敏感字段）或 `action=list`（分页查询已停止录制日志，`limit` 默认 100 最大 500、`offset` 默认 0）。`browser_network` 控制当前 Context 网络行为：`route_add` 注册 Fetch 规则（`pattern` 对完整 URL glob 匹配，`**` 跨 `/`、`*` 段内，建议写 `**/api/**` 或完整 URL；`route_action=allow|block|fulfill|continue`，`fulfill` 用 `response_code/body/headers/content_type/delay_ms`，`continue` 用 `rewrite_url/rewrite_method/rewrite_headers/rewrite_post_data`，相对 `rewrite_url` 按原请求 URL 解析）、`route_clear`、`mock`、`auth`（HTTP Basic 凭据，仅内存持有不落盘，同一 realm 最多自动应答 3 次后放行 401，`clear=true` 注销）、`offline`（默认 true；false 恢复 neutral）、`throttle`（`preset=slow-3g|fast-3g|neutral` 或 `latency_ms/download_bps/upload_bps`）、`sw_bypass`（默认 true 绕过 SW；false 恢复）、`sw_unregister`（`scope_url`/`origin`，缺省取当前页 origin）。**只读决策**：`readonly`（默认）下允许被动录制/HAR 导出、`allow`/`block` 规则与恢复 neutral/bypass=false/clear；`fulfill`/Mock、请求改写、`auth`、`sw_bypass=true`、`sw_unregister`、`offline`、限速均返回 `read_only` 并写审计。审批：`browser_har` 仅 `export` 需审批，`browser_network` 所有 action 需审批；凭据与敏感字段不写入日志/审计。**调用示例**：`browser_har {"action":"start"}` → 操作页面 → `browser_har {"action":"stop"}` → `browser_har {"action":"export","path":"har/oa.har"}`；`browser_network {"action":"mock","pattern":"**/api/data","response_code":200,"body":"{\"ok\":true}"}`、`browser_network {"action":"auth","username":"user","password":"pass"}`、`browser_network {"action":"offline"}`（`{"action":"offline","offline":false}` 恢复）。限制：HAR 作用域为单 page、默认最多 5000 条、二进制响应体 base64、不做 HAR 保留期清理（归 M6）；规则/凭据/仿真状态挂在当前 Context 会话内，重启失效；SW 与离线/限速时序敏感，建议独立隔离 Context 测试并在结束恢复 neutral。Win7 真机与 4GB 内存结论仍待 `SPEC-019` 发布门禁复验。
 
    **配置与产物边界**：
    - 本地路径默认白名单根为 `DownloadsDir()`：`<LocalDataDir>\\browser-downloads`；`browser.allowed_local_paths` 只追加额外根目录（相对路径相对 `LocalDataDir()`，也可填绝对路径）。相对输出路径以第一项（默认 `DownloadsDir()`）为基准。所有读写路径都会规范化并拒绝 `..`、相似前缀、符号链接/目录联接逃逸；已有目标文件不会被覆盖。

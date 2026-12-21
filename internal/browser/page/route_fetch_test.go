@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"win7harness/internal/browser/core"
 )
@@ -557,5 +558,103 @@ func TestRouteFetchEnableFailureDoesNotStopFanout(t *testing.T) {
 	routeAssertEnable(t, enable[0], "/api/**")
 	if got := len(c.Routes()); got != 1 {
 		t.Fatalf("规则应已入注册表：%d", got)
+	}
+}
+
+// ---- 非 Context owned 的附加页（Manager.CorePage/AttachPage）归属引擎隐式 Context ----
+
+func TestAttachPageOwnerContextFanout(t *testing.T) {
+	e, tr := newRouteTestEngine(t)
+	ctx := context.Background()
+	tr.mu.Lock()
+	targets := []Target{
+		{ID: "tab-1", Type: "page", URL: "http://example.test/one", WSUrl: "ws://tab-1"},
+		{ID: "tab-2", Type: "page", URL: "http://example.test/two", WSUrl: "ws://tab-2"},
+	}
+	for _, tg := range targets {
+		tr.targets[tg.ID] = tg
+	}
+	tr.mu.Unlock()
+
+	p1raw, err := e.AttachPage(ctx, "tab-1")
+	if err != nil {
+		t.Fatalf("AttachPage tab-1: %v", err)
+	}
+	p1 := p1raw.(*Page)
+	oc := p1.OwnerContext()
+	if oc == nil {
+		t.Fatal("附加页应归属到引擎隐式 Context，不能为 nil")
+	}
+	if oc.Options().Isolated {
+		t.Fatal("附加页隐式 Context 不应是隔离 Context")
+	}
+	// 同一引擎的第二个附加页共享同一隐式 Context。
+	p2raw, err := e.AttachPage(ctx, "tab-2")
+	if err != nil {
+		t.Fatalf("AttachPage tab-2: %v", err)
+	}
+	if p2raw.(*Page).OwnerContext() != oc {
+		t.Fatal("多个附加页应共享同一隐式 Context")
+	}
+	conn1, conn2 := tr.connAt(0), tr.connAt(1)
+
+	// 在隐式 Context 上注册规则：两张附加页都应收到 Fetch.enable 扇出。
+	if err := oc.AddRoute(ctx, core.RouteRule{Pattern: "/api/**", Action: core.RouteActionBlock}); err != nil {
+		t.Fatalf("AddRoute: %v", err)
+	}
+	for i, conn := range []*protoConn{conn1, conn2} {
+		enable := conn.callsBy("Fetch.enable")
+		if len(enable) != 1 {
+			t.Fatalf("附加页 #%d 应收到 1 次 Fetch.enable，实际 %d", i+1, len(enable))
+		}
+		routeAssertEnable(t, enable[0], "/api/**")
+	}
+
+	// Auth 与网络仿真同样作用于两张附加页。
+	if err := oc.SetHTTPAuth(ctx, core.AuthCredential{Username: "u", Password: "p"}); err != nil {
+		t.Fatalf("SetHTTPAuth: %v", err)
+	}
+	for i, conn := range []*protoConn{conn1, conn2} {
+		enable := conn.callsBy("Fetch.enable")
+		routeAssertEnableAuth(t, enable[len(enable)-1], true)
+		if got := len(conn.callsBy("Network.emulateNetworkConditions")); got != 0 {
+			t.Fatalf("未设置限速不应提前下发仿真：附加页 #%d 调用 %d 次", i+1, got)
+		}
+	}
+	if err := oc.SetNetworkConditions(ctx, core.NetworkConditions{Latency: 250 * time.Millisecond, DownloadThroughput: 64000, UploadThroughput: 32000}); err != nil {
+		t.Fatalf("SetNetworkConditions: %v", err)
+	}
+	for i, conn := range []*protoConn{conn1, conn2} {
+		calls := conn.callsBy("Network.emulateNetworkConditions")
+		if len(calls) != 1 {
+			t.Fatalf("附加页 #%d 应收到 1 次 emulateNetworkConditions，实际 %d", i+1, len(calls))
+		}
+		if got := calls[0].Params["latency"]; got != float64(250) {
+			t.Fatalf("附加页 #%d latency=%v，期望 250", i+1, got)
+		}
+	}
+
+	// 规则生效后新附加的页面自动对齐 Fetch 与网络状态。
+	tr.mu.Lock()
+	tr.targets["tab-3"] = Target{ID: "tab-3", Type: "page", URL: "http://example.test/three", WSUrl: "ws://tab-3"}
+	tr.mu.Unlock()
+	if _, err := e.AttachPage(ctx, "tab-3"); err != nil {
+		t.Fatalf("AttachPage tab-3: %v", err)
+	}
+	conn3 := tr.connAt(2)
+	if got := conn3.callsBy("Fetch.enable"); len(got) != 1 {
+		t.Fatalf("后附加页应自动收到 Fetch.enable，实际 %d", len(got))
+	} else {
+		routeAssertEnableAuth(t, got[0], true)
+	}
+	if got := conn3.callsBy("Network.emulateNetworkConditions"); len(got) != 1 {
+		t.Fatalf("后附加页应自动收到网络仿真，实际 %d", len(got))
+	}
+
+	// 引擎关闭不得关闭非 owned 的用户标签页（不调用 Target.closeTarget）。
+	_ = e.Close(ctx)
+	_, _, closed, _, _, _, _ := tr.snapshot()
+	if len(closed) != 0 {
+		t.Fatalf("关闭引擎不应 Target.closeTarget 附加页，实际 %v", closed)
 	}
 }

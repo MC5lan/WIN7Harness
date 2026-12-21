@@ -34,10 +34,12 @@ func permTarget(name string, args map[string]interface{}, workDir string) string
 		return core.ResolvePath(workDir, tools.Get(args, "path"))
 	case "browser_open":
 		return strings.TrimSpace(tools.Get(args, "url"))
-	case "browser_act":
+	case "browser_act", "browser_har", "browser_network":
 		act := strings.TrimSpace(tools.Get(args, "action"))
-		if id := tools.GetInt(args, "element", 0); id > 0 {
-			return fmt.Sprintf("%s:#%d", act, id)
+		if name == "browser_act" {
+			if id := tools.GetInt(args, "element", 0); id > 0 {
+				return fmt.Sprintf("%s:#%d", act, id)
+			}
 		}
 		return act
 	case "desktop_mouse", "desktop_clipboard", "desktop_uia":

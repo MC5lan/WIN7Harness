@@ -828,6 +828,36 @@ func (p *Page) ExportHAR(ctx context.Context, opt core.HARExportOptions) (core.H
 	return result, nil
 }
 
+// HARLog 返回已停止录制（或已关闭页面遗留）的 HAR 文档与摘要，供工具 list 查询。
+// 仍在录制时返回结构化错误（不隐式停止，避免 list 改变录制状态）。
+func (p *Page) HARLog(ctx context.Context) (core.HAR, core.HARSummary, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return core.HAR{}, core.HARSummary{}, core.NewCanceled("har", "", err)
+		}
+	}
+	if p == nil {
+		return core.HAR{}, core.HARSummary{}, core.NewHarFailed("har", "浏览器页面未初始化", nil)
+	}
+	if err := p.requireCapability("har", "HAR 采集与导出", core.CapabilityHAR); err != nil {
+		return core.HAR{}, core.HARSummary{}, err
+	}
+	if p.har == nil {
+		return core.HAR{}, core.HARSummary{}, core.NewHarFailed("har", "HAR 尚未开始录制，无请求日志", nil)
+	}
+	p.har.mu.Lock()
+	state := p.har.state
+	p.har.mu.Unlock()
+	switch state {
+	case harIdle:
+		return core.HAR{}, core.HARSummary{}, core.NewHarFailed("har", "HAR 尚未开始录制，无请求日志", nil)
+	case harRecording, harStopping:
+		return core.HAR{}, core.HARSummary{}, core.NewHarFailed("har", "HAR 正在录制中，请先 stop 再查询请求日志", nil)
+	}
+	doc, summary, err := p.har.snapshot()
+	return doc, summary, err
+}
+
 // harEnableSessions 对 root session 与全部 OOPIF 子 session 启用 Network 域。
 func (p *Page) harEnableSessions(ctx context.Context) {
 	if p == nil {

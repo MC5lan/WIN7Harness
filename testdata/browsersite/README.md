@@ -23,7 +23,8 @@ go run ./cmd/browsersite -addr 127.0.0.1:18080 -alt 127.0.0.1:18081
 | `animated.html` | 动画稳定性 | `#mover` 800ms 位移；`#static-btn`；`window.__animationDone` |
 | `blocked.html` | 遮挡 | `#overlay` 覆盖 `#target`；`window.__removeOverlay()` |
 | `auth.html` | Basic Auth | `/auth/basic`、`/auth/check`；`#auth-check` `#auth-check-creds` |
-| `api.html` | M4 网络事件最小桩（SPEC-049 探测；`/api/*` 端点由 SPEC-056 扩展） | 加载时 fetch `/auth/check`（omit credentials）、`/sw.js`、`/download/big.bin?size=4096` 并读完响应体；`#cross-frame` 指向 `{{ALT_ORIGIN}}/oopif-child.html`（OOPIF 载体）；`#api-refresh`；`window.__apiState` `window.__apiStatus` `window.__callApi()` |
+| `api.html` | M4 网络事件与 API 桩（SPEC-049/056） | 加载时 fetch `/auth/check`（omit credentials）、`/sw.js`、`/download/big.bin?size=4096`、`/api/data` 并读完响应体；`#cross-frame` 指向 `{{ALT_ORIGIN}}/oopif-child.html`（OOPIF 载体）；`#api-refresh`；`window.__apiState` `window.__apiStatus` `window.__callApi()` |
+| `secure.html` | 敏感字段脱敏 E2E（SPEC-056 AC-3） | 加载时带 `Authorization` fetch `/secure`（响应含 `Set-Cookie` 与 token/secret 字段）；`#secure-status`；`window.__secureState` `window.__secureStatus` |
 | `sw.html` | Service Worker | `#sw-register` `#sw-unregister`；`window.__swState` |
 | `canvas.html` | 画布像素 | `#board`；`window.__canvasPixel(x,y)` |
 | `popup.html` | 新标签 | `#open-popup` → `window.open('/form.html?from=popup')` |
@@ -40,9 +41,13 @@ go run ./cmd/browsersite -addr 127.0.0.1:18080 -alt 127.0.0.1:18081
 | `GET /auth/basic` | 无凭据 401 + `WWW-Authenticate: Basic realm="browsersite"`；`user`/`pass` 通过后返回受保护页 |
 | `GET /auth/check` | 同上，成功返回 `{"ok":true}` |
 | `GET\|POST /api/echo` | 回显 `{method,url,headers(仅 X-*),body}`（CORS 全开，OPTIONS 预检 204）；SPEC-052 真机冒烟与 SPEC-056 api fixture 的最小种子 |
+| `GET\|POST /api/data` | 返回 JSON `{ok,source,method,url,headers(仅 X-*),body,items[2]}`（CORS 全开，OPTIONS 204）；未知 `/api/*` 返回 404 JSON |
+| `GET /api/large?size=N` | 返回 N 字节纯文本（默认 1200 KiB，>1MiB，供 HAR 截断断言；上限 4 MiB） |
+| `GET /secure` | 需 `Authorization`（否则 401）；成功返回 `Set-Cookie: session_secret=…` 与 `{ok,user,token,api_secret}` 测试敏感字段（HAR 脱敏零明文断言） |
 | `GET /download/big.bin?size=N` | 流式返回 N 字节（默认 20971520，上限 64MB），`Content-Disposition: attachment` |
 | `POST /upload` | multipart 回显 `{"ok":true,"files":[{"name","size"}]}`；请求体超过 32MB 返回 413 |
-| `GET /sw.js` | 最小 Service Worker 脚本 |
+| `GET /sw.js` | 最小 Service Worker 脚本；拦截 `/sw-marker` 返回 `sw-hit`（绕过 SW/注销后由网络返回 `network-hit`） |
+| `GET /sw-marker` | 返回 `network-hit`，供 SW bypass/unregister 行为断言 |
 | `GET /favicon.ico` | 204，避免控制台 404 噪音 |
 
 ## 约束

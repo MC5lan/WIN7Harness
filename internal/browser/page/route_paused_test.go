@@ -272,10 +272,10 @@ func TestRoutePausedContinueRewriteParams(t *testing.T) {
 		w1.Params["postData"] != base64.StdEncoding.EncodeToString([]byte("a=1")) || routeHeaderValue(t, w1, "X-Test") != "1" {
 		t.Fatalf("改写参数异常：%+v", w1.Params)
 	}
-	// 只设置 URL 的改写：其余字段不出现在参数里。
+	// 只设置 URL 的改写：相对路径按原请求 URL 解析成绝对 URL，其余字段不出现在参数里。
 	routeEmitPaused(conn, "w2", "https://t.test/partial/y", "GET", "XHR")
 	w2 := routeWaitCall(t, conn, "Fetch.continueRequest", "w2")
-	if w2.Params["url"] != "/p" {
+	if w2.Params["url"] != "https://t.test/p" {
 		t.Fatalf("部分改写 url 异常：%+v", w2.Params)
 	}
 	for _, key := range []string{"method", "headers", "postData"} {
