@@ -495,7 +495,7 @@ function ensureAssistant(){
   b.appendChild(assistantEl.text);
   // 等第一个 token 时显示「思考中…」占位，避免出现「空气泡」。
   const th=document.createElement('div');th.className='thinking';th.setAttribute('role','status');
-  th.innerHTML='<span class="thinking-label">思考中…</span><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+  th.innerHTML='<span class="thinking-label">思考中…</span>';
   b.appendChild(th);assistantEl.thinking=th;
   return assistantEl
 }

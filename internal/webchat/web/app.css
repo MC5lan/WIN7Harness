@@ -4660,7 +4660,7 @@
 .msg.user .msg-actions button:hover { border-color: transparent; background: var(--surface-sunken); color: var(--text-primary); }
 .msg.steer .bubble { border-left: 0; border-color: var(--accent-border); background: var(--accent-soft); }
 
-/* 首字响应前：思考中… + 三个轻点 */
+/* 首字响应前：思考中… */
 .thinking {
   display: inline-flex;
   align-items: center;
@@ -4671,8 +4671,6 @@
   line-height: var(--lh-control);
 }
 .thinking-label { white-space: nowrap; }
-.thinking-dots { display: inline-flex; align-items: center; gap: 4px; }
-.thinking i { width: 5px; height: 5px; background: var(--text-tertiary); }
 
 /* 插话 / 排队：低噪音控件与紧凑队列卡 */
 .steermode {
