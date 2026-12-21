@@ -114,17 +114,17 @@ func caseBrowserM5StorageReuse(e *env) (Status, string, string) {
 
 	c2Raw, err := eng.NewContext(ctx, bwcore.ContextOptions{Isolated: true, StorageState: state})
 	if err != nil {
-		return StatusFail, "导入 StorageState 创建 Context 失败：" + clipStr(err.Error(), 200), "检查 StorageState 校验、Cookie 导入与 DOMStorage 挂起逻辑"
+		return StatusFail, "导入 StorageState 创建 Context 失败：" + clipStr(err.Error(), 200), "检查 StorageState 校验、Cookie 导入与 localStorage 挂起逻辑"
 	}
 	defer func() { _ = c2Raw.Close(context.Background()) }()
 	cp2, err := c2Raw.NewPage(ctx, bwcore.PageOptions{URL: srv.URL + "/", WaitUntil: bwcore.WaitUntilLoad})
 	if err != nil {
-		return StatusFail, "导入 StorageState 后打开页面失败：" + clipStr(err.Error(), 200), "检查首 page 导航前 localStorage 应用（DOMStorage）"
+		return StatusFail, "导入 StorageState 后打开页面失败：" + clipStr(err.Error(), 200), "检查新页导航时 localStorage 初始化脚本注入"
 	}
 	p2 := cp2.(*page.Page)
 	var gotLocal string
 	if err := p2.EvalJS(ctx, "localStorage.getItem('w7h_st_token') || ''", &gotLocal); err != nil || gotLocal != "storage-ok" {
-		return StatusFail, fmt.Sprintf("导入后 localStorage=%q（err=%v）", gotLocal, err), "检查 DOMStorage.setDOMStorageItem 与 origin 匹配"
+		return StatusFail, fmt.Sprintf("导入后 localStorage=%q（err=%v）", gotLocal, err), "检查 Page.addScriptToEvaluateOnNewDocument 初始化脚本与 origin 匹配"
 	}
 	cookies2, err := any(c2Raw).(bwcore.CookieStore).GetCookies(ctx)
 	if err != nil {
@@ -201,7 +201,7 @@ func caseBrowserM5EmulationPermissions(e *env) (Status, string, string) {
 		return StatusFail, fmt.Sprintf("userAgent=%q（err=%v）", ua, err), "检查 Emulation.setUserAgentOverride"
 	}
 	if err := p.EvalJS(ctx, "navigator.language", &lang); err != nil || lang != "zh-CN" {
-		return StatusFail, fmt.Sprintf("navigator.language=%q（err=%v），期望 zh-CN", lang, err), "检查 Emulation.setLocaleOverride"
+		return StatusFail, fmt.Sprintf("navigator.language=%q（err=%v），期望 zh-CN", lang, err), "检查 Locale 推导 acceptLanguage 与 Emulation.setUserAgentOverride"
 	}
 	if err := p.EvalJS(ctx, "Intl.DateTimeFormat().resolvedOptions().timeZone", &tz); err != nil || tz != "Asia/Shanghai" {
 		return StatusFail, fmt.Sprintf("timeZone=%q（err=%v），期望 Asia/Shanghai", tz, err), "检查 Emulation.setTimezoneOverride"

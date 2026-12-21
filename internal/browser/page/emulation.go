@@ -146,11 +146,19 @@ func mediaCommand(colorScheme, reducedMotion string) emulationCommand {
 	return emulationCommand{method: "Emulation.setEmulatedMedia", params: map[string]interface{}{"features": features}}
 }
 
+func effectiveAcceptLanguage(acceptLanguage, locale string) string {
+	if acceptLanguage != "" {
+		return acceptLanguage
+	}
+	return locale
+}
+
 func emulationCommandsForSnapshot(snap emulationSnapshot) []emulationCommand {
 	cmds := make([]emulationCommand, 0, 10)
 	cmds = append(cmds, viewportCommands(snap.viewport)...)
-	if snap.userAgent != "" || snap.acceptLanguage != "" || snap.platform != "" {
-		cmds = append(cmds, userAgentCommand(snap.userAgent, snap.acceptLanguage, snap.platform))
+	acceptLanguage := effectiveAcceptLanguage(snap.acceptLanguage, snap.locale)
+	if snap.userAgent != "" || acceptLanguage != "" || snap.platform != "" {
+		cmds = append(cmds, userAgentCommand(snap.userAgent, acceptLanguage, snap.platform))
 	}
 	if snap.locale != "" {
 		cmds = append(cmds, emulationCommand{method: "Emulation.setLocaleOverride", params: map[string]interface{}{"locale": snap.locale}})
@@ -290,8 +298,9 @@ func (c *Context) SetUserAgent(ctx context.Context, userAgent, acceptLanguage, p
 	c.emulation.userAgent = userAgent
 	c.emulation.acceptLanguage = acceptLanguage
 	c.emulation.platform = platform
+	locale := c.emulation.locale
 	c.emulation.mu.Unlock()
-	return c.applyEmulationCommands(ctx, "set_user_agent", []emulationCommand{userAgentCommand(userAgent, acceptLanguage, platform)})
+	return c.applyEmulationCommands(ctx, "set_user_agent", []emulationCommand{userAgentCommand(userAgent, effectiveAcceptLanguage(acceptLanguage, locale), platform)})
 }
 
 // SetGeolocation 运行时更新地理位置（nil 清除 override）。
@@ -354,8 +363,14 @@ func (c *Context) SetLocale(ctx context.Context, locale string) error {
 	c.emulation.mu.Lock()
 	c.emulation.locale = locale
 	c.emulation.mu.Unlock()
-	cmd := emulationCommand{method: "Emulation.setLocaleOverride", params: map[string]interface{}{"locale": locale}}
-	return c.applyEmulationCommands(ctx, "set_locale", []emulationCommand{cmd})
+	snap := c.emulation.snapshot()
+	// Chromium 的 setLocaleOverride 只影响 ICU/Intl；navigator.language 与 Accept-Language
+	// 依赖 setUserAgentOverride 的 acceptLanguage（现有文档需重新加载才刷新 navigator.language）。
+	cmds := []emulationCommand{
+		userAgentCommand(snap.userAgent, effectiveAcceptLanguage(snap.acceptLanguage, snap.locale), snap.platform),
+		{method: "Emulation.setLocaleOverride", params: map[string]interface{}{"locale": locale}},
+	}
+	return c.applyEmulationCommands(ctx, "set_locale", cmds)
 }
 
 // SetEmulatedMedia 运行时更新颜色方案/减少动画覆盖；两者为空发送空 features 复位。

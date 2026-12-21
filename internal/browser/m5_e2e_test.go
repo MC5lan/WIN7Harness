@@ -427,14 +427,28 @@ func TestM5E2EDeviceAndLocaleEmulation(t *testing.T) {
 	}
 	st = m5ReadEmuState(t, ctx, p)
 	if !strings.Contains(st.UserAgent, "M5-RUNTIME-UA/2.0") || st.Platform != "Linux x86_64" ||
-		st.Language != "en-US" || st.Timezone != "UTC" ||
-		st.ColorScheme != "light" || st.ReducedMotion != "no-preference" {
+		st.Timezone != "UTC" || st.ColorScheme != "light" || st.ReducedMotion != "no-preference" {
 		t.Fatalf("运行时仿真更新未生效：%+v", st)
+	}
+	var intlLocale string
+	if err := p.EvalJS(ctx, "Intl.DateTimeFormat().resolvedOptions().locale", &intlLocale); err != nil || intlLocale != "en-US" {
+		t.Fatalf("运行时 SetLocale 未即时更新 Intl locale：%q err=%v", intlLocale, err)
 	}
 	if status, headers := m5EchoFetch(t, p, "/m5/echo"); status != 200 ||
 		!strings.Contains(strings.ToLower(headers["accept-language"]), "en-us") ||
 		!strings.Contains(headers["user-agent"], "M5-RUNTIME-UA/2.0") {
 		t.Fatalf("/m5/echo 运行时头更新未生效：status=%d headers=%+v", status, headers)
+	}
+	// 已加载文档的 navigator.language 缓存至重载；重载后应继承运行时 UA/locale/viewport/timezone。
+	if err := p.Reload(ctx, pwcore.GotoOptions{WaitUntil: pwcore.WaitUntilLoad}); err != nil {
+		t.Fatalf("Reload: %v", err)
+	}
+	m4WaitJSState(t, p, "window.__emuState ? 'ready' : ''", "ready", 15*time.Second)
+	st = m5ReadEmuState(t, ctx, p)
+	if !strings.Contains(st.UserAgent, "M5-RUNTIME-UA/2.0") || st.Platform != "Linux x86_64" ||
+		st.Language != "en-US" || st.Timezone != "UTC" ||
+		st.InnerWidth != 500 || st.InnerHeight != 400 || math.Abs(st.DPR-1) > 0.01 {
+		t.Fatalf("重载后运行时仿真未生效：%+v", st)
 	}
 	if err := emu.SetGeolocation(ctx, &pwcore.Geolocation{Latitude: 40.7128, Longitude: -74.006, Accuracy: 20}); err != nil {
 		t.Fatalf("SetGeolocation: %v", err)

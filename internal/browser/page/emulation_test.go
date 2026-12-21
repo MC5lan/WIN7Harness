@@ -282,6 +282,68 @@ func TestEmulationRuntimeSettersResetsAndValidation(t *testing.T) {
 	}
 }
 
+func TestEmulationLocaleDerivesAcceptLanguage(t *testing.T) {
+	ctx := context.Background()
+	_, tr, c := newEmulationTestContext(t, core.ContextOptions{Locale: "zh-CN", UserAgent: "LUA/1.0"})
+	_, conn := m5NewPage(t, c, tr)
+	ua := conn.callsBy("Emulation.setUserAgentOverride")
+	if len(ua) != 1 || emuParam(t, ua[0], "userAgent") != "LUA/1.0" || emuParam(t, ua[0], "acceptLanguage") != "zh-CN" {
+		t.Fatalf("仅 Locale 应推导 acceptLanguage：%+v", ua)
+	}
+	if calls := conn.callsBy("Emulation.setLocaleOverride"); len(calls) != 1 || emuParam(t, calls[0], "locale") != "zh-CN" {
+		t.Fatalf("setLocaleOverride 参数异常：%+v", calls)
+	}
+
+	// 显式 AcceptLanguage 优先于 Locale。
+	_, tr2, c2 := newEmulationTestContext(t, core.ContextOptions{Locale: "zh-CN", AcceptLanguage: "en-US,en;q=0.9"})
+	_, conn2 := m5NewPage(t, c2, tr2)
+	ua2 := conn2.callsBy("Emulation.setUserAgentOverride")
+	if len(ua2) != 1 || emuParam(t, ua2[0], "acceptLanguage") != "en-US,en;q=0.9" {
+		t.Fatalf("显式 AcceptLanguage 应优先：%+v", ua2)
+	}
+
+	// 运行时 SetLocale 同步更新 acceptLanguage；清空 locale 复位。
+	if err := c.SetLocale(ctx, "en-US"); err != nil {
+		t.Fatalf("SetLocale: %v", err)
+	}
+	ua = conn.callsBy("Emulation.setUserAgentOverride")
+	if len(ua) != 2 || emuParam(t, ua[1], "userAgent") != "LUA/1.0" || emuParam(t, ua[1], "acceptLanguage") != "en-US" {
+		t.Fatalf("运行时 SetLocale 未同步 acceptLanguage：%+v", ua)
+	}
+	if err := c.SetLocale(ctx, ""); err != nil {
+		t.Fatalf("SetLocale clear: %v", err)
+	}
+	ua = conn.callsBy("Emulation.setUserAgentOverride")
+	if len(ua) != 3 || emuParam(t, ua[2], "userAgent") != "LUA/1.0" {
+		t.Fatalf("清空 locale 应保留 UA 并复位 acceptLanguage：%+v", ua)
+	}
+	if _, has := ua[2].Params["acceptLanguage"]; has {
+		t.Fatalf("清空 locale 后不应带 acceptLanguage：%+v", ua[2].Params)
+	}
+	if calls := conn.callsBy("Emulation.setLocaleOverride"); len(calls) != 3 || emuParam(t, calls[2], "locale") != "" {
+		t.Fatalf("清空 locale 应下发空 setLocaleOverride：%+v", calls)
+	}
+
+	// 运行时 SetUserAgent 的显式 acceptLanguage 优先于 Locale。
+	_, tr3, c3 := newEmulationTestContext(t, core.ContextOptions{Locale: "zh-CN"})
+	_, conn3 := m5NewPage(t, c3, tr3)
+	if err := c3.SetUserAgent(ctx, "", "en-US,en;q=0.9", ""); err != nil {
+		t.Fatalf("SetUserAgent: %v", err)
+	}
+	ua3 := conn3.callsBy("Emulation.setUserAgentOverride")
+	if len(ua3) != 2 || emuParam(t, ua3[1], "acceptLanguage") != "en-US,en;q=0.9" || emuParam(t, ua3[1], "userAgent") != "" {
+		t.Fatalf("SetUserAgent 显式 acceptLanguage 应优先：%+v", ua3)
+	}
+	// 空 acceptLanguage 回落 Locale。
+	if err := c3.SetUserAgent(ctx, "UA3", "", "Win32"); err != nil {
+		t.Fatalf("SetUserAgent empty acceptLanguage: %v", err)
+	}
+	ua3 = conn3.callsBy("Emulation.setUserAgentOverride")
+	if len(ua3) != 3 || emuParam(t, ua3[2], "acceptLanguage") != "zh-CN" || emuParam(t, ua3[2], "platform") != "Win32" {
+		t.Fatalf("SetUserAgent 空 acceptLanguage 应回落 Locale：%+v", ua3)
+	}
+}
+
 func TestEmulationValidationCapabilityAndClosed(t *testing.T) {
 	ctx := context.Background()
 	// ContextOptions 校验失败返回 invalid_emulation 且不留 Context/无 CDP。
