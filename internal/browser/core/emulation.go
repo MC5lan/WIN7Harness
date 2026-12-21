@@ -6,6 +6,7 @@ import (
 	"math"
 	"strings"
 	"time"
+	_ "time/tzdata"
 )
 
 // EmulationController 是 Context 级运行时仿真的可选扩展接口（SPEC-061，M5-07..M5-10）。

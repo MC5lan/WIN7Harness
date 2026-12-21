@@ -3,7 +3,7 @@ package page
 import (
 	"bytes"
 	"context"
-	"fmt"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"sort"
@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"win7harness/internal/browser/core"
+	"win7harness/internal/browser/redact"
 )
 
 const (
@@ -98,52 +99,87 @@ func rootConnForPage(p *Page) Conn {
 	return p.conn
 }
 
-func storageCDPCall(ctx context.Context, conn Conn, method string, params interface{}) error {
+func localStorageInitScriptSource(origin string, items []core.KeyValue) (string, error) {
+	values := map[string]string{}
+	for _, kv := range items {
+		values[kv.Name] = kv.Value
+	}
+	raw, err := json.Marshal(map[string]interface{}{"origin": origin, "items": values})
+	if err != nil {
+		return "", err
+	}
+	return "(function(){try{var d=" + string(raw) + ";if(window.location.origin!==d.origin){return;}for(var k in d.items){if(Object.prototype.hasOwnProperty.call(d.items,k)){window.localStorage.setItem(k,d.items[k]);}}}catch(e){}})();", nil
+}
+
+func installStorageInitScript(ctx context.Context, conn Conn, origin string, items []core.KeyValue) (string, error) {
 	if conn == nil {
-		return core.NewStorageFailed("storage", "页面连接不可用", nil)
+		return "", core.NewStorageFailed("import_storage_state", "页面连接不可用", nil)
+	}
+	source, err := localStorageInitScriptSource(origin, items)
+	if err != nil {
+		return "", core.NewStorageFailed("import_storage_state", "构造 localStorage 初始化脚本失败", err)
+	}
+	var res struct {
+		Identifier string `json:"identifier"`
 	}
 	callCtx, cancel := context.WithTimeout(ctx, storageCDPTimeout)
 	defer cancel()
-	if err := conn.Call(callCtx, method, params, nil); err != nil {
-		return core.NewStorageFailed("storage", "CDP "+method+" 失败", err)
+	if err := conn.Call(callCtx, "Page.addScriptToEvaluateOnNewDocument", map[string]interface{}{"source": source}, &res); err != nil {
+		return "", core.NewStorageFailed("import_storage_state", "CDP Page.addScriptToEvaluateOnNewDocument 失败", err)
+	}
+	return res.Identifier, nil
+}
+
+func removeStorageInitScript(conn Conn, identifier string) {
+	if conn == nil || identifier == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), storageCDPTimeout)
+	defer cancel()
+	if err := conn.Call(ctx, "Page.removeScriptToEvaluateOnNewDocument", map[string]interface{}{"identifier": identifier}, nil); err != nil {
+		logf("browser: 移除 localStorage 初始化脚本失败（storage_failed，已忽略）: %s", redact.Text(err.Error()))
+	}
+}
+
+func storageSetItemsExpr(items []core.KeyValue) string {
+	values := map[string]string{}
+	for _, kv := range items {
+		values[kv.Name] = kv.Value
+	}
+	raw, _ := json.Marshal(values)
+	return "(function(){var m=" + string(raw) + ";for(var k in m){if(Object.prototype.hasOwnProperty.call(m,k)){window.localStorage.setItem(k,m[k]);}}return true;})()"
+}
+
+func setLocalStorageOnPage(ctx context.Context, p *Page, items []core.KeyValue) error {
+	if p == nil || p.conn == nil {
+		return core.NewStorageFailed("import_storage_state", "页面连接不可用", nil)
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	callCtx, cancel := context.WithTimeout(ctx, storageCDPTimeout)
+	defer cancel()
+	if err := p.conn.Eval(callCtx, storageSetItemsExpr(items), nil); err != nil {
+		return core.NewStorageFailed("import_storage_state", "写入页面 localStorage 失败", err)
 	}
 	return nil
 }
 
-// applyOriginsLocalStorage 通过 DOMStorage 把各 origin 的 localStorage 写入当前 Context 的页面会话。
-func applyOriginsLocalStorage(ctx context.Context, conn Conn, origins map[string][]core.KeyValue, clearExisting bool) error {
+func (c *Context) storePendingOrigins(origins map[string][]core.KeyValue) {
 	if len(origins) == 0 {
-		return nil
+		return
 	}
-	if err := storageCDPCall(ctx, conn, "DOMStorage.enable", nil); err != nil {
-		return err
+	c.storage.mu.Lock()
+	if c.storage.pending == nil {
+		c.storage.pending = map[string][]core.KeyValue{}
 	}
-	list := make([]string, 0, len(origins))
-	for origin := range origins {
-		list = append(list, origin)
-	}
-	sort.Strings(list)
-	for _, origin := range list {
-		storageID := map[string]interface{}{"securityOrigin": origin, "isLocalStorage": true}
-		if clearExisting {
-			if err := storageCDPCall(ctx, conn, "DOMStorage.clear", map[string]interface{}{"storageId": storageID}); err != nil {
-				return err
-			}
+	for origin, items := range origins {
+		if len(items) == 0 {
+			continue
 		}
-		items := append([]core.KeyValue(nil), origins[origin]...)
-		sort.SliceStable(items, func(i, j int) bool { return items[i].Name < items[j].Name })
-		for _, kv := range items {
-			params := map[string]interface{}{
-				"storageId": storageID,
-				"key":       kv.Name,
-				"value":     kv.Value,
-			}
-			if err := storageCDPCall(ctx, conn, "DOMStorage.setDOMStorageItem", params); err != nil {
-				return err
-			}
-		}
+		c.storage.pending[origin] = cloneKeyValues(items)
 	}
-	return nil
+	c.storage.mu.Unlock()
 }
 
 func (c *Context) applyPendingStorageToPage(ctx context.Context, p *Page) error {
@@ -151,24 +187,58 @@ func (c *Context) applyPendingStorageToPage(ctx context.Context, p *Page) error 
 		return nil
 	}
 	c.storage.mu.Lock()
-	if len(c.storage.pending) == 0 {
-		c.storage.mu.Unlock()
-		return nil
-	}
 	pending := clonePendingOrigins(c.storage.pending)
 	c.storage.mu.Unlock()
+	if len(pending) == 0 {
+		return nil
+	}
 	conn := rootConnForPage(p)
 	if conn == nil {
 		return core.NewStorageFailed("import_storage_state", "页面连接不可用", nil)
 	}
-	if err := applyOriginsLocalStorage(ctx, conn, pending, true); err != nil {
-		return err
-	}
-	c.storage.mu.Lock()
+	origins := make([]string, 0, len(pending))
 	for origin := range pending {
-		delete(c.storage.pending, origin)
+		origins = append(origins, origin)
 	}
-	c.storage.mu.Unlock()
+	sort.Strings(origins)
+	remaining := make(map[string]string, len(origins))
+	for _, origin := range origins {
+		items := pending[origin]
+		if len(items) == 0 {
+			continue
+		}
+		id, err := installStorageInitScript(ctx, conn, origin, items)
+		if err != nil {
+			for _, existing := range remaining {
+				removeStorageInitScript(conn, existing)
+			}
+			return err
+		}
+		remaining[origin] = id
+	}
+	if len(remaining) == 0 {
+		return nil
+	}
+	var mu sync.Mutex
+	p.On("load", func(ev core.Event) {
+		origin, ok := pageOriginFromURL(ev.URL)
+		if !ok {
+			return
+		}
+		mu.Lock()
+		id, found := remaining[origin]
+		if found {
+			delete(remaining, origin)
+		}
+		mu.Unlock()
+		if !found {
+			return
+		}
+		removeStorageInitScript(conn, id)
+		c.storage.mu.Lock()
+		delete(c.storage.pending, origin)
+		c.storage.mu.Unlock()
+	})
 	return nil
 }
 
@@ -212,7 +282,8 @@ func (c *Context) ExportStorageState(ctx context.Context) (*core.StorageState, e
 }
 
 // ImportStorageState 把 Cookie 与 localStorage 导入当前 Context（SPEC-060）。
-// 已存在页面时经 DOMStorage 写入；尚无页面时 localStorage 挂起，在首个 NewPage 导航前生效。
+// 已有页面位于对应 origin 时直接写入 localStorage；尚无页面的 origin 挂起，
+// 由后续新建页面的 Page.addScriptToEvaluateOnNewDocument 在文档脚本执行前写入。
 func (c *Context) ImportStorageState(ctx context.Context, state *core.StorageState) error {
 	if ctx == nil {
 		ctx = context.Background()
@@ -236,25 +307,32 @@ func (c *Context) ImportStorageState(ctx context.Context, state *core.StorageSta
 	if len(origins) == 0 {
 		return nil
 	}
-	var conn Conn
+	// 找到当前 origin 匹配的页面用于直接写入；其余 origin 挂起。
+	originPages := map[string]*Page{}
 	for _, p := range c.liveRoutePages() {
-		if rc := rootConnForPage(p); rc != nil {
-			conn = rc
-			break
+		origin, ok := pageOriginFromURL(p.currentURL())
+		if !ok {
+			continue
+		}
+		if _, exists := originPages[origin]; !exists {
+			originPages[origin] = p
 		}
 	}
-	if conn == nil {
-		c.storage.mu.Lock()
-		if c.storage.pending == nil {
-			c.storage.pending = map[string][]core.KeyValue{}
+	pending := map[string][]core.KeyValue{}
+	for origin, items := range origins {
+		if len(items) == 0 {
+			continue
 		}
-		for origin, items := range origins {
-			c.storage.pending[origin] = items
+		if p := originPages[origin]; p != nil {
+			if err := setLocalStorageOnPage(ctx, p, items); err != nil {
+				return err
+			}
+			continue
 		}
-		c.storage.mu.Unlock()
-		return nil
+		pending[origin] = items
 	}
-	return applyOriginsLocalStorage(ctx, conn, origins, true)
+	c.storePendingOrigins(pending)
+	return nil
 }
 
 func (c *Context) auditStorageStateFile(start time.Time, result core.AuditResult, err error) {
@@ -441,8 +519,4 @@ func (c *Context) LoadStorageStateFile(ctx context.Context, rawPath string, opt 
 	}
 	c.auditStorageStateFile(start, core.AuditResultAllowed, nil)
 	return state, nil
-}
-
-func storageStateErrorf(op, format string, args ...interface{}) error {
-	return core.NewStorageFailed(op, fmt.Sprintf(format, args...), nil)
 }

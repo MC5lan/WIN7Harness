@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"win7harness/internal/browser/core"
 )
@@ -89,43 +90,64 @@ func TestStorageStateExportImportAndPending(t *testing.T) {
 		t.Fatalf("初始 StorageState Cookie 导入参数异常：%+v", setCalls)
 	}
 	pB, connB := m5NewPage(t, cB, tr2)
-	_ = pB
-	// 首个页面收到 DOMStorage clear + set（pending 在导航前应用）。
-	if got := len(connB.callsBy("DOMStorage.enable")); got != 1 {
-		t.Fatalf("新页应收到 1 次 DOMStorage.enable，实际 %d", got)
+	// 首个页面创建时注入 localStorage 初始化脚本（导航时在文档脚本执行前写入）。
+	addScripts := connB.callsBy("Page.addScriptToEvaluateOnNewDocument")
+	if len(addScripts) != 1 {
+		t.Fatalf("新页应收到 1 次 Page.addScriptToEvaluateOnNewDocument，实际 %d", len(addScripts))
 	}
-	if got := len(connB.callsBy("DOMStorage.clear")); got != 1 {
-		t.Fatalf("新页应收到 1 次 DOMStorage.clear，实际 %d", got)
+	source, _ := addScripts[0].Params["source"].(string)
+	if !strings.Contains(source, "http://app.test") || !strings.Contains(source, "secret-token-value") || !strings.Contains(source, "localStorage.setItem") {
+		t.Fatalf("初始化脚本内容异常：%s", source)
 	}
-	setItems := connB.callsBy("DOMStorage.setDOMStorageItem")
-	if len(setItems) != 1 {
-		t.Fatalf("新页应收到 1 次 DOMStorage.setDOMStorageItem，实际 %d", len(setItems))
+	// 页面加载后移除脚本并清空对应 pending origin。
+	pB.emit(core.Event{Type: "load", PageID: pB.ID(), URL: "http://app.test/page"})
+	deadline := time.Now().Add(2 * time.Second)
+	for len(connB.callsBy("Page.removeScriptToEvaluateOnNewDocument")) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("页面 load 后未移除 localStorage 初始化脚本：%+v", connB.snapshot())
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
-	sid, _ := setItems[0].Params["storageId"].(map[string]interface{})
-	if sid["securityOrigin"] != "http://app.test" || sid["isLocalStorage"] != true ||
-		setItems[0].Params["key"] != "token" || setItems[0].Params["value"] != "secret-token-value" {
-		t.Fatalf("DOMStorage 参数异常：storageId=%+v params=%+v", sid, setItems[0].Params)
-	}
-	// 第二个页面不应重复收到挂起写入。
+	// 第二个页面不应重复注入脚本。
 	pB2, connB2 := m5NewPage(t, cB, tr2)
 	_ = pB2
-	if got := len(connB2.callsBy("DOMStorage.setDOMStorageItem")); got != 0 {
-		t.Fatalf("pending 应在首 page 清空，第二页调用 %d 次", got)
+	if got := len(connB2.callsBy("Page.addScriptToEvaluateOnNewDocument")); got != 0 {
+		t.Fatalf("pending 应在首 page load 后清空，第二页注入 %d 次", got)
 	}
 
-	// 运行时 ImportStorageState 写到已有页 root session 并更新 Cookie。
+	// 运行时 ImportStorageState：已有页 origin 匹配时直接写 localStorage，并更新 Cookie。
+	connB.url = "http://runtime.test/page"
+	beforeEval := len(connB.callsBy("Runtime.evaluate"))
 	if err := cB.ImportStorageState(ctx, &core.StorageState{
 		Cookies: []core.Cookie{{Name: "new", Value: "v", Domain: "app.test"}},
 		Origins: []core.OriginStorage{{Origin: "http://runtime.test", LocalStorage: []core.KeyValue{{Name: "k", Value: "v"}}}},
 	}); err != nil {
 		t.Fatalf("ImportStorageState: %v", err)
 	}
-	if got := len(connB.callsBy("DOMStorage.setDOMStorageItem")); got != 2 {
-		t.Fatalf("已有页应再收到 1 次 DOMStorage.setDOMStorageItem，实际共 %d", got)
+	evals := connB.callsBy("Runtime.evaluate")
+	if len(evals) < beforeEval+1 {
+		t.Fatalf("已有页应收到 localStorage 写入脚本，实际新增 %d", len(evals)-beforeEval)
+	}
+	lastExpr, _ := evals[len(evals)-1].Params["expression"].(string)
+	if !strings.Contains(lastExpr, "\"k\":\"v\"") || !strings.Contains(lastExpr, "localStorage.setItem") {
+		t.Fatalf("localStorage 写入脚本内容异常：%s", lastExpr)
 	}
 	setCalls = tr2.browserCallsBy("Storage.setCookies")
 	if len(setCalls) != 2 || setCalls[1].Params["browserContextId"] != "ctx-1" {
 		t.Fatalf("运行时导入 Cookie 参数异常：%+v", setCalls)
+	}
+	// 运行时导入无匹配页 origin：挂起到下一个新页。
+	if err := cB.ImportStorageState(ctx, &core.StorageState{Origins: []core.OriginStorage{{Origin: "http://later.test", LocalStorage: []core.KeyValue{{Name: "later", Value: "ok"}}}}}); err != nil {
+		t.Fatalf("ImportStorageState later: %v", err)
+	}
+	pB3, connB3 := m5NewPage(t, cB, tr2)
+	_ = pB3
+	addLate := connB3.callsBy("Page.addScriptToEvaluateOnNewDocument")
+	if len(addLate) != 1 {
+		t.Fatalf("后续 origin 应在下一个新页注入脚本，实际 %d", len(addLate))
+	}
+	if src, _ := addLate[0].Params["source"].(string); !strings.Contains(src, "http://later.test") || !strings.Contains(src, "later\"") {
+		t.Fatalf("后续 origin 初始化脚本异常：%s", src)
 	}
 
 	// 非法 StorageState 零副作用。

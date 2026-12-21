@@ -148,6 +148,9 @@ func (c *m5Conn) Call(ctx context.Context, method string, params interface{}, ou
 	if hook != nil {
 		return hook(method, call.Params, out)
 	}
+	if method == "Page.addScriptToEvaluateOnNewDocument" && out != nil {
+		return m5JSON(out, map[string]interface{}{"identifier": "script-1"})
+	}
 	return nil
 }
 
