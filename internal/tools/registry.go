@@ -163,6 +163,16 @@ var defaultToolMeta = map[string]Tool{
 	"browser_downloads":    {Category: "network", Effects: EffectRead | EffectWrite, ReadOnly: false, Trust: "project"},
 	"browser_har":          {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: false, Trust: "external"},
 	"browser_network":      {Category: "network", Effects: EffectRead | EffectNetwork | EffectExec, ReadOnly: false, Trust: "external"},
+	"browser_context":      {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: true, Trust: "external"},
+	"browser_find":         {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: true, Trust: "external"},
+	"browser_expect":       {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: true, Trust: "external"},
+	"browser_upload":       {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: false, Trust: "external"},
+	"browser_download":     {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: false, Trust: "project"},
+	"browser_pdf":          {Category: "network", Effects: EffectRead | EffectWrite | EffectNetwork, ReadOnly: false, Trust: "project"},
+	"browser_storage":      {Category: "network", Effects: EffectRead | EffectWrite | EffectNetwork, ReadOnly: false, Trust: "external"},
+	"browser_emulate":      {Category: "network", Effects: EffectRead | EffectNetwork, ReadOnly: false, Trust: "external"},
+	"browser_trace":        {Category: "network", Effects: EffectRead | EffectWrite | EffectNetwork, ReadOnly: false, Trust: "external"},
+	"browser_run":          {Category: "network", Effects: EffectRead | EffectWrite | EffectExec | EffectNetwork, ReadOnly: false, Trust: "project"},
 	"history_search":       {Category: "history", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "external"},
 	"memory_list":          {Category: "memory", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "model-notes"},
 	"memory_search":        {Category: "memory", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "model-notes"},
@@ -462,6 +472,32 @@ func NeedsApproval(name string, args map[string]interface{}) bool {
 	if name == "browser_network" {
 		return true
 	}
+	// M7 高层工具按 action 细分审批（SPEC-076）。
+	switch name {
+	case "browser_context":
+		return strings.EqualFold(strings.TrimSpace(Get(args, "action")), "create") &&
+			strings.TrimSpace(Get(args, "storage_state")) != ""
+	case "browser_upload", "browser_pdf":
+		return true
+	case "browser_download":
+		return !strings.EqualFold(strings.TrimSpace(Get(args, "action")), "list")
+	case "browser_storage":
+		return browserStorageNeedsApproval(strings.ToLower(strings.TrimSpace(Get(args, "action"))))
+	case "browser_emulate":
+		return !strings.EqualFold(strings.TrimSpace(Get(args, "action")), "list_devices")
+	case "browser_trace":
+		a := strings.ToLower(strings.TrimSpace(Get(args, "action")))
+		switch a {
+		case "trace_export", "video_export", "visual_approve":
+			return true
+		case "visual_compare":
+			return strings.TrimSpace(Get(args, "diff_path")) != ""
+		}
+		return false
+	case "browser_run":
+		a := strings.ToLower(strings.TrimSpace(Get(args, "action")))
+		return a == "" || a == "run"
+	}
 	if name == "desktop_clipboard" {
 		a := strings.ToLower(strings.TrimSpace(Get(args, "action")))
 		return a != "" && a != "get" && a != "get_image" && a != "get_files"
@@ -474,6 +510,15 @@ func NeedsApproval(name string, args map[string]interface{}) bool {
 		return desktopBatchNeedsApproval(args)
 	}
 	return HasEffect(name, EffectWrite|EffectExec)
+}
+
+func browserStorageNeedsApproval(action string) bool {
+	switch action {
+	case "get_cookies", "get_local", "get_session", "export_state":
+		return false
+	default:
+		return true
+	}
 }
 
 // desktopBatchNeedsApproval 汇总批量桌面动作的审批需求：任一步需要审批（或参数无法解析）即要求审批。

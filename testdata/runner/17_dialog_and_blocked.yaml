@@ -1,0 +1,27 @@
+name: 17_dialog_and_blocked
+tags: [ui]
+steps:
+  - goto: "${base_url}/dialog.html"
+  - action: click
+    locator: "#btn-alert"
+  - expect: text
+    locator: "#dialog-result"
+    match: contains
+    value: "alert="
+  - action: click
+    locator: "#btn-confirm"
+  - expect: text
+    locator: "#dialog-result"
+    match: contains
+    value: "confirm=false"
+  - goto: "${base_url}/blocked.html"
+  - action: click
+    locator: "#overlay"
+  - expect: text
+    locator: "#blocked-status"
+    value: "遮罩已移除"
+  - action: click
+    locator: "#target"
+  - expect: text
+    locator: "#blocked-status"
+    value: "target clicked"

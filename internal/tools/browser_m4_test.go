@@ -35,15 +35,15 @@ func TestBrowserM4ToolsRegisteredAndMetadata(t *testing.T) {
 			t.Fatalf("%s Schema 缺少 type=object", name)
 		}
 	}
-	// 旧 7 个 + 新 2 个 = 9 个浏览器工具。
+	// 旧 7 个 + M4 2 个 + M7 10 个 = 19 个浏览器工具（ADR-012 更新旧 9/11 预估口径）。
 	count := 0
 	for n := range builtinNames {
 		if strings.HasPrefix(n, "browser_") {
 			count++
 		}
 	}
-	if count != 9 {
-		t.Fatalf("浏览器工具总数=%d，期望 9", count)
+	if count != 19 {
+		t.Fatalf("浏览器工具总数=%d，期望 19", count)
 	}
 
 	cases := []struct {

@@ -1,0 +1,22 @@
+name: 01_navigate_expect
+tags: [smoke, navigation]
+steps:
+  - name: 打开表单页
+    goto: "${base_url}/form.html"
+  - expect: url
+    match: contains
+    value: "/form.html"
+  - expect: visible
+    locator: "#form-title"
+  - expect: text
+    locator: "#form-title"
+    value: "fixture 表单"
+  - expect: attached
+    locator: "#name"
+  - expect: count
+    locator: "input[name=color]"
+    count: 3
+  - expect: hidden
+    locator: "#hover-menu"
+  - expect: detached
+    locator: "#not-present-m7"

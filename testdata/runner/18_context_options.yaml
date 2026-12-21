@@ -1,0 +1,30 @@
+name: 18_context_options
+tags: [emulation]
+context:
+  viewport: {width: 400, height: 360, device_scale_factor: 1, mobile: false, has_touch: false}
+  locale: en-US
+  timezone: UTC
+  color_scheme: dark
+  reduced_motion: reduce
+steps:
+  - goto: "${base_url}/emulation.html"
+  - expect: text
+    locator: "#emu-state"
+    match: contains
+    value: "\"language\":\"en-US\""
+  - expect: text
+    locator: "#emu-state"
+    match: contains
+    value: "\"timezone\":\"UTC\""
+  - expect: text
+    locator: "#emu-state"
+    match: contains
+    value: "\"innerWidth\":400"
+  - expect: text
+    locator: "#emu-state"
+    match: contains
+    value: "\"colorScheme\":\"dark\""
+  - expect: text
+    locator: "#emu-state"
+    match: contains
+    value: "\"reducedMotion\":\"reduce\""

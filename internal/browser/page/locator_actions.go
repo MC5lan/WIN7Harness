@@ -1115,6 +1115,82 @@ func (l *Locator) Text(ctx context.Context) (string, error) {
 	return text, err
 }
 
+// Value 返回匹配元素的当前值（M7，SPEC-072）。只要求 attached。
+func (l *Locator) Value(ctx context.Context) (string, error) {
+	var value string
+	err := l.perform(ctx, "value", core.ActionOptions{}, locator.Requirement{AttachedOnly: true, SkipScroll: true}, func(_ context.Context, _ locatorRoute, _ locator.Spec, _ int, m locator.Match) error {
+		value = m.Value
+		return nil
+	})
+	return value, err
+}
+
+// FindAll 按选择器返回全部匹配摘要（M7，SPEC-076，供 browser_find 使用）。
+func (p *Page) FindAll(ctx context.Context, selector string, limit int) ([]core.ElementMatch, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, core.NewCanceled("find", selector, err)
+	}
+	if p == nil {
+		return nil, core.NewClosed("find", "页面")
+	}
+	if err := p.checkOpen("find"); err != nil {
+		return nil, err
+	}
+	l := &Locator{page: p, raw: selector}
+	if err := l.checkScopeSupport("find"); err != nil {
+		return nil, err
+	}
+	sel, err := l.parse()
+	if err != nil {
+		return nil, err
+	}
+	spec := locator.SpecOf(sel)
+	route, err := l.route(ctx, &spec)
+	if err != nil {
+		return nil, err
+	}
+	regular, closed, err := l.findMatches(ctx, route, spec)
+	if err != nil {
+		return nil, err
+	}
+	matches := regular
+	if len(closed) > 0 {
+		matches = closedMatchList(closed)
+	}
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	if len(matches) > limit {
+		matches = matches[:limit]
+	}
+	out := make([]core.ElementMatch, 0, len(matches))
+	for i, m := range matches {
+		out = append(out, core.ElementMatch{
+			Index:          i,
+			Tag:            m.Tag,
+			Text:           m.Text,
+			Value:          m.Value,
+			ID:             m.ID,
+			TestID:         m.TestID,
+			Name:           m.Name,
+			Type:           m.Type,
+			Placeholder:    m.Placeholder,
+			Role:           m.Role,
+			StableSelector: m.StableSel,
+			Checked:        m.Checked,
+			Visible:        m.Visible,
+			Enabled:        m.Enabled,
+		})
+	}
+	return out, nil
+}
+
 // Attribute 返回属性值（只要求 attached）。
 func (l *Locator) Attribute(ctx context.Context, name string) (string, bool, error) {
 	var (

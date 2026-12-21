@@ -1,0 +1,23 @@
+name: 19_tags_vars_fixture
+tags: [vars, fixture]
+fixture:
+  path_part: form.html
+  title_want: "fixture 表单"
+vars:
+  page_url: "${base_url}/${path_part}"
+  expected_title: "${title_want}"
+  password: "M7-VAR-SECRET"
+steps:
+  - goto: "${page_url}"
+  - expect: url
+    match: contains
+    value: "${path_part}"
+  - expect: text
+    locator: "#form-title"
+    value: "${expected_title}"
+  - action: fill
+    locator: "#pwd"
+    value: "${password}"
+  - expect: value
+    locator: "#pwd"
+    value: "${password}"

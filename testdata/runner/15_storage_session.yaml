@@ -1,0 +1,16 @@
+name: 15_storage_session
+tags: [storage]
+steps:
+  - goto: "${base_url}/form.html"
+  - storage:
+      session_set: {m7_sess: "sess-1"}
+  - expect_storage:
+      session: {m7_sess: "sess-1"}
+  - storage:
+      session_set: {m7_sess: "sess-2"}
+  - expect_storage:
+      session: {m7_sess: "sess-2"}
+  - storage:
+      clear_session: true
+  - expect_storage:
+      absent_session: [m7_sess]

@@ -1,0 +1,19 @@
+name: 06_press_key
+tags: [form]
+steps:
+  - goto: "${base_url}/form.html"
+  - action: focus
+    locator: "#name"
+  - action: type
+    locator: "#name"
+    value: "typed"
+  - expect: value
+    locator: "#name"
+    value: "typed"
+  - action: press
+    locator: "#name"
+    key: "Enter"
+  - expect: text
+    locator: "#event-log"
+    match: contains
+    value: "keydown"

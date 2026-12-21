@@ -103,6 +103,14 @@ const (
 	CodeVisualFailed Code = "visual_failed"
 	// CodeInvalidVisual：视觉回归选项、阈值、审批参数或 PNG 校验无效（M6，SPEC-065）。
 	CodeInvalidVisual Code = "invalid_visual"
+	// CodeInvalidScenario：Runner 场景 YAML/JSON 解析、字段校验或变量展开无效（M7，SPEC-072）。
+	CodeInvalidScenario Code = "invalid_scenario"
+	// CodeScenarioFailed：Runner 场景执行失败（非断言或聚合失败，M7，SPEC-072）。
+	CodeScenarioFailed Code = "scenario_failed"
+	// CodeExpectationFailed：断言不匹配（M7，SPEC-072）。
+	CodeExpectationFailed Code = "expectation_failed"
+	// CodeRunnerFailed：Runner 内部/报告/CLI 装配失败（M7，SPEC-072）。
+	CodeRunnerFailed Code = "runner_failed"
 )
 
 // PwError 是浏览器内核的统一错误载体。
@@ -729,6 +737,73 @@ func NewInvalidVisual(op, reason string) *PwError {
 		Op:    op,
 		Cause: errors.New(reason),
 		Hint:  "检查 selector、baseline/diff 路径、阈值范围与审批人",
+	}
+}
+
+// NewInvalidScenario 构造场景解析/校验错误（M7）。
+func NewInvalidScenario(op, reason string) *PwError {
+	if reason == "" {
+		reason = "场景定义无效"
+	}
+	return &PwError{
+		Kind:  CodeInvalidScenario,
+		Op:    op,
+		Cause: errors.New(reason),
+		Hint:  "检查 YAML/JSON 语法、字段名、步骤组合、变量引用与分片参数",
+	}
+}
+
+// NewScenarioFailed 构造场景执行失败错误（M7）。
+func NewScenarioFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "场景执行失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeScenarioFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "查看步骤错误/断言详情与 HTML 报告中的失败证据（screenshot/trace/HAR）",
+	}
+}
+
+// NewExpectationFailed 构造断言失败错误（M7）。
+func NewExpectationFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "断言未满足"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeExpectationFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查 locator、期望值、match 模式与 timeout_ms；必要时先等待元素状态",
+	}
+}
+
+// NewRunnerFailed 构造 Runner 内部/报告/CLI 装配错误（M7）。
+func NewRunnerFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "Runner 执行失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeRunnerFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查报告目录权限、引擎配置/白名单与场景输入",
 	}
 }
 

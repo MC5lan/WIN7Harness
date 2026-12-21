@@ -1,0 +1,19 @@
+name: 08_shadow_open_closed
+tags: [shadow]
+steps:
+  - goto: "${base_url}/shadow.html"
+  - expect: visible
+    locator: "#shadow-open-btn"
+  - expect: text
+    locator: "#shadow-open-text"
+    value: "open-root"
+  - action: click
+    locator: "#shadow-open-btn"
+  - expect: text
+    locator: "#shadow-status"
+    value: "open root clicked"
+  - action: click
+    locator: "closed=#shadow-closed-btn"
+  - expect: text
+    locator: "#shadow-status"
+    value: "closed root clicked"

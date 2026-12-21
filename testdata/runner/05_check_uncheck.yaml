@@ -1,0 +1,18 @@
+name: 05_check_uncheck
+tags: [form]
+steps:
+  - goto: "${base_url}/form.html"
+  - action: check
+    locator: "#agree"
+  - expect: text
+    locator: "#event-log"
+    match: contains
+    value: "agree"
+  - action: uncheck
+    locator: "#agree"
+  - action: check
+    locator: "#subscribe"
+  - expect: text
+    locator: "#event-log"
+    match: contains
+    value: "subscribe"

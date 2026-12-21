@@ -1,0 +1,11 @@
+name: 20_trace_flow
+tags: [trace, network]
+steps:
+  - goto: "${base_url}/trace.html"
+  - expect: visible
+    locator: "#trace-title"
+  - action: click
+    locator: "#trace-action"
+  - expect: text
+    locator: "#trace-status"
+    value: "done"

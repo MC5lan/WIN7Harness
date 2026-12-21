@@ -144,12 +144,23 @@ type Manager struct {
 	guardMode      string
 	guardBlockPost bool
 	guardHosts     []string
+
+	// M7 命名隔离 Context/Page（SPEC-072/076）。m7Mu 独立于 m.mu，避免与浏览器操作互锁。
+	m7Mu       sync.Mutex
+	m7Contexts map[string]*m7ContextEntry
+	m7Seq      int
 }
 
 var (
 	defaultMgrOnce sync.Once
 	defaultMgr     *Manager
 )
+
+// NewIsolatedManager 创建使用独立 user-data-dir 的 Manager（M7 browser_run 使用），
+// 避免与当前活动自动化浏览器争抢同一 profile 锁；调用方负责 CloseAll 与清理 profileDir。
+func NewIsolatedManager(profileDir string) *Manager {
+	return &Manager{stopIdle: make(chan struct{}), profileDirOverride: profileDir}
+}
 
 // Default 返回全局浏览器管理器单例。
 func Default() *Manager {
@@ -245,6 +256,11 @@ func (m *Manager) closeAutomationLocked() {
 	}
 	m.coreBaseURL = ""
 	m.coreMu.Unlock()
+
+	m.m7Mu.Lock()
+	m.m7Contexts = nil
+	m.m7Seq = 0
+	m.m7Mu.Unlock()
 }
 
 // CloseAutomation 关闭后台自动化浏览器进程（不影响手动登录窗口）。

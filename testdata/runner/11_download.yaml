@@ -1,0 +1,9 @@
+name: 11_download
+tags: [download, m3]
+steps:
+  - goto: "${base_url}/download.html"
+  - action: download
+    locator: "#dl-small"
+    file_name: "small.bin"
+    size: 1024
+    directory: "${report.dir}/downloads"
