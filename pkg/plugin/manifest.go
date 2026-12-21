@@ -110,7 +110,7 @@ type Manifest struct {
 	Settings      []SettingField       `json:"settings,omitempty"`
 }
 
-// permissions 是首版允许的权限白名单（docs/plugin-spec.md §4）。
+// permissions 是首版允许的权限白名单（插件规范已迁至官方插件仓库 zarakane1337-arch/WIN7Harness-Official-Plugins）。
 var permissionSet = map[string]bool{
 	"process.exec": true,
 	"fs.read":      true,

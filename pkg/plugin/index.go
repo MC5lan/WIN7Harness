@@ -44,28 +44,24 @@ const (
 
 // DefaultIndexURL 是官方插件索引；构建可用 -ldflags -X 覆盖。
 // 用户可显式配置私有源地址；空值不会触发联网。
-var DefaultIndexURL = "https://raw.githubusercontent.com/MC5lan/WIN7Harness/main/registry/index.json"
+var DefaultIndexURL = "https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/index.json"
 
 // MirrorDownloadURL 把官方 GitHub raw 下载地址换成 Gitee 镜像地址。
 // 非官方地址返回空：调用方只对可映射的地址做回退，不会把私有源发到镜像。
+// 插件生态迁移至独立官方插件仓库后国内镜像暂缓，待新 Gitee 镜像仓库建立后恢复；当前始终返回空。
 func MirrorDownloadURL(raw string) string {
-	raw = strings.TrimSpace(raw)
-	const gh = "https://raw.githubusercontent.com/MC5lan/WIN7Harness/"
-	const gitee = "https://raw.giteeusercontent.com/mc5lan/WIN7Harness/raw/"
-	if len(raw) > len(gh) && strings.EqualFold(raw[:len(gh)], gh) {
-		return gitee + raw[len(gh):]
-	}
 	return ""
 }
 
 // DefaultIndexMirrorURL 是官方索引的国内镜像；只在默认源网络失败时尝试。
 // 内容仍必须通过同一把官方 Ed25519 公钥验签。
-var DefaultIndexMirrorURL = "https://raw.giteeusercontent.com/mc5lan/WIN7Harness/raw/main/registry/index.json"
+// 国内镜像暂缓，待新 Gitee 镜像仓库建立后补；当前为空表示不启用镜像回退。
+var DefaultIndexMirrorURL = ""
 
 // OfficialIndexPubkey 是官方索引公钥（base64 原始 32 字节）。
 // 对应私钥只保存在本机 keys/ 或发布密钥库中，不提交到仓库。
 // 校验失败或为空时，官方索引不会被信任；私有源公钥仍可显式导入。
-var OfficialIndexPubkey = "n30MknF8uH8aYiy3p7lqrhXuthDnOpM2oQBsUpMLqlQ="
+var OfficialIndexPubkey = "H4n6JOUBpbBP31G+P6QGX2VK2L3iKuPl8WfHGtSRiC4="
 
 // Index 是市场索引的顶层结构。
 type Index struct {

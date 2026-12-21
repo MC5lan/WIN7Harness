@@ -3,9 +3,11 @@
 package webchat
 
 import (
+	"fmt"
 	"runtime"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/jchv/go-webview2"
 
@@ -115,7 +117,9 @@ func TestMainCloseProcInterceptsThenAllowsExit(t *testing.T) {
 		return win32.DefWindowProc(h, msg, w, l)
 	})
 
-	clsName := "Win7HarnessCloseToTrayTestWnd"
+	// 窗口类名唯一：RegisterClass 对已注册类名会失败（忽略返回值），
+	// 导致 -count>1 时复用到上一轮创建的旧 WndProc，断言永远等不到新回调。
+	clsName := fmt.Sprintf("Win7HarnessCloseToTrayTestWnd_%d", time.Now().UnixNano())
 	cls, _ := syscall.UTF16PtrFromString(clsName)
 	wc := win32.WNDCLASSEX{
 		LpfnWndProc:   origProc,

@@ -87,6 +87,9 @@ func pacProxyFunc() func(*http.Request) (*url.URL, error) {
 		if req == nil || req.URL == nil {
 			return nil, nil
 		}
+		if isLoopbackHost(req.URL.Hostname()) {
+			return nil, nil
+		}
 		key := strings.ToLower(req.URL.Scheme + "://" + req.URL.Host)
 		now := time.Now()
 		pacMu.Lock()

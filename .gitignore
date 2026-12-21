@@ -8,8 +8,6 @@
 *.syso
 *.zip
 release/*.zip
-# 官方插件包由索引固定整包哈希，必须入库
-!registry/plugins/*.zip
 
 # WebView2 Fixed Version 运行时（由 scripts/fetch_webview2.ps1 下载）
 /third_party/webview2/runtime/
@@ -55,9 +53,6 @@ release/SHA256SUMS-*.txt
 # 本机隔离测试实例（含本机配置/会话，绝不提交）
 /testrun/
 
-# 示例构建输出（含本机生成的私钥/ZIP）
-/docs/examples/build/
-
 # WASM 测试模块的 Rust 构建目录
 /internal/pluginwasm/testdata/*/target/
 
@@ -76,14 +71,6 @@ probe-run/
 
 #chace
 /.gocache/
-plugins/*/plugin.sig.json
-
-# submissioncheck 本地/CI 报告
-/submission-report.json
-
-# asr-vosk 第三方运行时与模型（由 fetch.ps1 下载，不进仓库）
-/plugins/asr-vosk/vendor/
-/plugins/asr-vosk/out/
 
 # 审查备份（不入库）
 .review-backup/

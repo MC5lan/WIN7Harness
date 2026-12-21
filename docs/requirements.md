@@ -1,7 +1,7 @@
 # WIN7 Harness 插件系统需求
 
 > 状态：**M1（SPEC-001 ~ SPEC-006）已实现**；**M2 索引/缓存/验签（SPEC-007）、市场浏览/安装（SPEC-008）、依赖检查（SPEC-009）、运行时检测（SPEC-010）、升级/回滚（SPEC-011）、错误模型（SPEC-012）已完成**；**M4 工具链/示例（SPEC-013）已完成**；**M5 Win7 双架构实机验证（SPEC-014）已通过**。
-> 本文定义“做什么”；包格式与接口见 [`plugin-spec.md`](plugin-spec.md)，关键取舍见 [`decisions.md`](decisions.md)。
+> 本文定义“做什么”；包格式与接口见官方插件仓库 <https://github.com/zarakane1337-arch/WIN7Harness-Official-Plugins>（原 `plugin-spec.md` 已随插件生态迁出），关键取舍见 [`decisions.md`](decisions.md)。
 
 ## 1. 目标与范围
 

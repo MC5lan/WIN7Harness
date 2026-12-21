@@ -26,7 +26,7 @@
 </p>
 
 > [!NOTE]
-> **项目状态：v1.0.0，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
+> **项目状态：v1.1.0，活跃维护。** 中文是主文档，English README 见 [README.en.md](README.en.md)。
 > 使用 **MIT License**，可个人/商业使用、修改与私有部署；商业支持见 [COMMERCIAL.md](COMMERCIAL.md)。
 > 支持 Win7 SP1 x64 原生与 WOW64、Windows 10/11；原生 32 位 Win7 不在验证基线内。详见 [兼容性](docs/COMPATIBILITY.md)。
 > **安全**：Win7 与 Go 1.20 均已停止上游安全更新，高风险环境请使用隔离 VM / 低权限用户；见 [SECURITY.md](SECURITY.md) 与 [已知限制](docs/known-limitations.md)。
@@ -39,14 +39,14 @@
 
 | 系统 | 安装包 | 便携包 |
 | :--- | :--- | :--- |
-| **64 位 Windows 7** | [`WIN7Harness-v1.0.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.0.0/WIN7Harness-v1.0.0-amd64-Setup.exe) | [`WIN7Harness-v1.0.0-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.0.0/WIN7Harness-v1.0.0-amd64-win7.zip) |
-| **32 位 Windows 7** | [`WIN7Harness-v1.0.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.0.0/WIN7Harness-v1.0.0-386-Setup.exe) | [`WIN7Harness-v1.0.0-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.0.0/WIN7Harness-v1.0.0-386-win7.zip) |
+| **64 位 Windows 7** | [`WIN7Harness-v1.1.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-amd64-Setup.exe) | [`WIN7Harness-v1.1.0-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-amd64-win7.zip) |
+| **32 位 Windows 7** | [`WIN7Harness-v1.1.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-386-Setup.exe) | [`WIN7Harness-v1.1.0-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-386-win7.zip) |
 
-每个安装包只包含**对应架构**的 exe 与 WebView2 运行时（amd64 带 x64，386 带 x86），没有双架构合并包。下载后建议核对 [`SHA256SUMS.txt`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.0.0/SHA256SUMS.txt)，完整资产见 [v1.0.0 Release](https://github.com/MC5lan/WIN7Harness/releases/tag/v1.0.0)。
+每个安装包只包含**对应架构**的 exe 与 WebView2 运行时（amd64 带 x64，386 带 x86），没有双架构合并包。下载后建议核对 [`SHA256SUMS.txt`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/SHA256SUMS.txt)，完整资产见 [v1.1.0 Release](https://github.com/MC5lan/WIN7Harness/releases/tag/v1.1.0)。
 
 ### Gitee（国内镜像）
 
-[Gitee Release v1.0.0](https://gitee.com/mc5lan/WIN7Harness/releases/tag/v1.0.0) 提供 80 MB 分片安装包与 `WIN7Harness-Gitee-Downloader.exe`（自动识别架构、下载分片、校验 SHA-256 并启动安装）；源码与 tag 同步在 [Gitee 仓库](https://gitee.com/mc5lan/WIN7Harness)。
+[Gitee Release v1.1.0](https://gitee.com/mc5lan/WIN7Harness/releases/tag/v1.1.0) 提供 80 MB 分片安装包与 `WIN7Harness-Gitee-Downloader.exe`（自动识别架构、下载分片、校验 SHA-256 并启动安装）；源码与 tag 同步在 [Gitee 仓库](https://gitee.com/mc5lan/WIN7Harness)。
 
 ---
 
@@ -89,8 +89,8 @@
 | [文档索引](docs/README.md) | 当前文档与历史版本化文档入口 |
 | [架构](docs/ARCHITECTURE.md) | 分层、Agent 状态机、工具/权限、数据目录、更新 |
 | [兼容性](docs/COMPATIBILITY.md) | Win7/Go/WebView2、安全沙箱、已知限制、验证 |
-| [插件规范](docs/plugin-spec.md) | 插件包、清单、签名、索引与生命周期 |
-| [官方插件索引](registry/README.md) | 签名索引、信任根、构建/签名/上架流程 |
+| [插件规范](https://github.com/zarakane1337-arch/WIN7Harness-Official-Plugins) | 插件包、清单、签名、索引与生命周期（已迁至官方插件仓库） |
+| [官方插件索引](https://github.com/zarakane1337-arch/WIN7Harness-Official-Plugins) | 签名索引、信任根、构建/签名/上架流程（已迁至官方插件仓库） |
 | [插件 SPEC](docs/specs/index.md) | 插件与浏览器核心票据、覆盖表与实现状态 |
 | [WebView2 UI](docs/webview2-ui.md) | 页面结构、探针、Win7 验证与打包 |
 | [发布流程](docs/release-process.md) | 版本、tag、签名、Gitee 镜像与分片 |

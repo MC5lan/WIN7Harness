@@ -1,7 +1,7 @@
 # 插件系统架构决策记录（ADR）
 
-> 状态：M1/M2/M3 决策已落地；官方静态索引已上线（`registry/`），registry 托管服务/审核后台已由 SPEC-030 交付（`cmd/registryserve`；ADR-009 原“后续另建”项已落地，见 ADR-015）。
-> 需求见 [`requirements.md`](requirements.md)，包格式见 [`plugin-spec.md`](plugin-spec.md)。
+> 状态：M1/M2/M3 决策已落地；插件源码、官方静态索引（原 `registry/`）、发布工具与审核后台（原 `cmd/registryserve` + `internal/registryservice`，ADR-015）已整体迁至独立官方插件仓库 `zarakane1337-arch/WIN7Harness-Official-Plugins`，本仓库只保留客户端插件运行时（`pkg/plugin/` 等）。
+> 需求见 [`requirements.md`](requirements.md)；包格式见官方插件仓库 <https://github.com/zarakane1337-arch/WIN7Harness-Official-Plugins>（原 `plugin-spec.md` 已随插件生态迁出）。
 > 每条 ADR 记录背景、决策和后果；后续变更应追加新 ADR，不直接改写历史结论。
 
 <a id="ADR-001" name="ADR-001"></a>

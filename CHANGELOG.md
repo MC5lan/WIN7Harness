@@ -4,7 +4,13 @@
 
 从 1.0.0 起版本线重新起算：此前 3.x 及更早的发布记录已随 1.0.0 发布删除。
 
-## [Unreleased]
+## [1.1.0] - 2026-12-21
+
+### 插件市场迁移至独立官方插件仓库（2026-12-21）
+
+- **插件生态剥离**：插件源码（`plugins/`）、官方签名索引与信任根（`registry/`）、发布/校验工具（`cmd/pluginsign`、`cmd/plugincheck`、`cmd/submissioncheck`、`cmd/registryadmin`、`cmd/registryserve`、`internal/registryservice`、`scripts/build-registry.ps1`）以及插件文档/示例（`docs/plugin-development.md`、`docs/plugin-spec.md`、`docs/plugin-review-checklist.md`、`docs/examples/`）整体迁至独立官方插件仓库 `zarakane1337-arch/WIN7Harness-Official-Plugins`；本仓库保留客户端插件运行时（`pkg/plugin/`、`cmd/plugine2e/`、`cmd/pluginctl/`、`cmd/pluginchat/`、`cmd/marketprobe/` 等）。
+- **客户端指向切换**：`pkg/plugin.DefaultIndexURL` 改为官方插件仓库索引地址 `https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/index.json`；`DefaultIndexMirrorURL` 置空、`MirrorDownloadURL` 暂关闭（国内 Gitee 镜像待新镜像仓库建立后恢复）；`OfficialIndexPubkey` 随官方索引密钥轮换更新。
+- **breaking**：旧版客户端的插件市场在主仓库 `registry/` 移除后失效（拉不到索引/插件包），请通过自更新升级到新版恢复。
 
 ### 浏览器核心稳定性与录屏基线（2026-12-21）
 
@@ -25,6 +31,7 @@
 - **MCP 客户端并发与取消**：改为每连接一个常驻读协程按响应 id 分发，多个工具调用可并发在途（不再持锁串行）；单次调用超时/上下文取消只删除该 pending 请求并向服务端发送 `notifications/cancelled`，不再标记连接关闭或杀掉多会话共享的 MCP 子进程；读取失败/显式 Close 才唤醒全部在途请求；支持服务端主动 `ping` 请求应答；`Boot` 改为并行启动握手并保持按配置顺序注册工具预算。
 - **斜杠命令补齐**：实现 `/undo`（按当前会话快照撤销最近一次文件改动）、`/compact`（调用引擎压缩并立即落盘）、`/plan [on|off]`（切换只读计划模式，同时同步所有会话运行时引擎的 `PlanMode` 与 Policy；新建引擎也按 `PermMode=plan` 初始化 PlanMode）与 `/goal <目标>`（启动后台目标收敛循环、无参数回看结果）；修复关闭自动验证时目标收敛永不达成、被误判 stalled 的问题；`/` 候选与帮助、GUIDE 同步更新。
 - **日志/诊断/崩溃脱敏与运行期轮转**：新增 `core.RedactText` 统一脱敏常见凭据（`sk-`/`AIza`/`ghp_`/`github_pat_`/`xox`/`AKIA`/JWT、Bearer、Authorization/key=value、JSON 敏感字段、URL userinfo/query），`Logf` 写盘/内存队列、`LogTail`/`RecentLogs`、崩溃报告明细与日志尾部、诊断包 `logs.txt`/`crash.txt` 均经过脱敏；`config.redacted.json` 的 API Key 改为完全打码；`Logf` 运行期超过 2MB 自动轮转 `harness.log.1`，不再只在启动时检查。
+- **代理绕过与本地网桥修复**：`internal/llm` 的代理绕过列表支持 WinINET 风格的 `*` 通配符（如 `127.*`、`192.168.*`、`*.corp.example`），并对回环地址（含 PAC 解析路径）强制直连，修复本机系统代理启用时本地模型/测试服务被误送上游代理、请求取消无法传播的问题；`internal/netbridge` 本机 HTTP 代理桥对非 407 响应显式下发 `Connection: close`，修复客户端复用已被桥关闭的连接导致紧随其后的 `POST` 偶发 `EOF`。
 
 ### 数据层与性能
 
@@ -79,6 +86,7 @@
 ### 诊断与文档
 
 - 诊断页自检结果下方显示本机 OCR 引擎（tesseract）是否可用；`read_image` 的 `ocr` 用法与 `lsp` 语言服务器用法补入 GUIDE。
+- **`build.sh` 打包修复**：`build/setup.bat` 改为按 UTF-8 读写（原按 ASCII 解码含中文注释的模板会抛 `UnicodeDecodeError`、中断后续打包），并补齐 ZIP 清单内 `GUIDE.md` 的复制；`build.sh` 可完整产出便携 ZIP。
 
 ## [1.0.0] - 2026-12-16
 

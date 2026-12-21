@@ -1,20 +1,11 @@
 package plugin
 
 import (
-	"context"
-	"crypto/sha256"
+	"crypto/ed25519"
 	"encoding/base64"
-	"encoding/hex"
-	"net/http"
-	"net/http/httptest"
 	"net/url"
-	"os"
-	"path"
-	"path/filepath"
 	"strings"
 	"testing"
-
-	"win7harness/internal/core"
 )
 
 func TestOfficialIndexDefaults(t *testing.T) {
@@ -32,113 +23,31 @@ func TestOfficialIndexDefaults(t *testing.T) {
 	}
 }
 
-// TestOfficialTrustFilesMatch 保证仓库里的信任根与内置公钥一致。
+// TestOfficialTrustFilesMatch 保证内置官方信任根与默认索引指向独立官方插件仓库。
+// 官方索引、信任根与示例包已迁往 zarakane1337-arch/WIN7Harness-Official-Plugins，
+// 本仓库不再持有 registry/ 下的文件，只校验客户端内置值本身。
 func TestOfficialTrustFilesMatch(t *testing.T) {
-	root := filepath.Join("..", "..", "registry", "trust")
-	pub, err := os.ReadFile(filepath.Join(root, "index.pub"))
+	// a) 内置公钥必须是合法的 32 字节 Ed25519 公钥（base64 原始字节）。
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(OfficialIndexPubkey))
 	if err != nil {
-		t.Fatalf("读取 index.pub 失败：%v", err)
+		t.Fatalf("OfficialIndexPubkey 不是合法 base64：%v", err)
 	}
-	if got := strings.TrimSpace(string(pub)); got != OfficialIndexPubkey {
-		t.Fatalf("registry/trust/index.pub=%q，内置公钥=%q", got, OfficialIndexPubkey)
+	if len(raw) != ed25519.PublicKeySize {
+		t.Fatalf("OfficialIndexPubkey 解码后长度=%d，期望 %d 字节 Ed25519 公钥", len(raw), ed25519.PublicKeySize)
 	}
-	keysRaw, err := os.ReadFile(filepath.Join(root, "index.keys"))
-	if err != nil {
-		t.Fatalf("读取 index.keys 失败：%v", err)
+	if ed25519.PublicKey(raw).Equal(ed25519.PublicKey(make([]byte, ed25519.PublicKeySize))) {
+		t.Fatal("OfficialIndexPubkey 不能全零")
 	}
-	want := OfficialIndexKeyID + "=" + OfficialIndexPubkey
-	found := false
-	for _, line := range strings.Split(strings.ReplaceAll(string(keysRaw), "\r\n", "\n"), "\n") {
-		if strings.TrimSpace(line) == want {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Fatalf("registry/trust/index.keys 缺少 %q", want)
-	}
-}
 
-func TestCommittedOfficialIndex(t *testing.T) {
-	root := filepath.Join("..", "..", "registry")
-	raw, err := os.ReadFile(filepath.Join(root, "index.json"))
+	// b) 默认索引地址必须指向官方插件仓库。
+	u, err := url.Parse(DefaultIndexURL)
 	if err != nil {
-		t.Fatalf("读取官方索引失败：%v", err)
+		t.Fatalf("DefaultIndexURL 解析失败：%v", err)
 	}
-	sigRaw, err := os.ReadFile(filepath.Join(root, "index.sig.json"))
-	if err != nil {
-		t.Fatalf("读取官方索引签名失败：%v", err)
+	if u.Scheme != "https" || !strings.EqualFold(u.Host, "raw.githubusercontent.com") {
+		t.Fatalf("DefaultIndexURL=%q，应指向 raw.githubusercontent.com", DefaultIndexURL)
 	}
-	sig, err := ParseIndexSignature(sigRaw)
-	if err != nil {
-		t.Fatalf("解析官方索引签名失败：%v", err)
-	}
-	keyID, err := VerifyIndexSignature(raw, sig, map[string]string{OfficialIndexKeyID: OfficialIndexPubkey})
-	if err != nil {
-		t.Fatalf("官方索引验签失败：%v", err)
-	}
-	if keyID != OfficialIndexKeyID {
-		t.Fatalf("keyID=%q", keyID)
-	}
-	idx, warnings, err := ParseIndex(raw)
-	if err != nil {
-		t.Fatalf("解析官方索引失败：%v", err)
-	}
-	if len(warnings) != 0 {
-		t.Fatalf("官方索引有警告：%v", warnings)
-	}
-	for _, p := range idx.Plugins {
-		for _, v := range p.Versions {
-			u, err := url.Parse(v.Download)
-			if err != nil || path.Base(u.Path) == "" {
-				t.Fatalf("%s 下载地址无效：%q", p.ID, v.Download)
-			}
-			zipPath := filepath.Join(root, "plugins", path.Base(u.Path))
-			data, err := os.ReadFile(zipPath)
-			if err != nil {
-				t.Fatalf("读取 %s 失败：%v", zipPath, err)
-			}
-			sum := sha256.Sum256(data)
-			if got := hex.EncodeToString(sum[:]); got != v.SHA256 {
-				t.Fatalf("%s 官方包 SHA256=%s，索引=%s", p.ID, got, v.SHA256)
-			}
-			if int64(len(data)) != v.Size {
-				t.Fatalf("%s 官方包大小=%d，索引=%d", p.ID, len(data), v.Size)
-			}
-		}
-	}
-}
-
-// TestCommittedOfficialIndexFetch 用真实官方索引/签名走客户端 HTTP 拉取与验签路径。
-func TestCommittedOfficialIndexFetch(t *testing.T) {
-	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
-	root := filepath.Join("..", "..", "registry")
-	raw, err := os.ReadFile(filepath.Join(root, "index.json"))
-	if err != nil {
-		t.Fatalf("读取官方索引失败：%v", err)
-	}
-	sigRaw, err := os.ReadFile(filepath.Join(root, "index.sig.json"))
-	if err != nil {
-		t.Fatalf("读取官方索引签名失败：%v", err)
-	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("/index.json", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(raw) })
-	mux.HandleFunc("/index.sig.json", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(sigRaw) })
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-
-	opts := DefaultIndexOptions()
-	opts.URL = srv.URL + "/index.json"
-	opts.HTTPClient = srv.Client()
-	opts.Keys = map[string]string{OfficialIndexKeyID: OfficialIndexPubkey}
-	idx, st, err := FetchIndex(context.Background(), &core.Config{}, opts)
-	if err != nil {
-		t.Fatalf("FetchIndex: %v", err)
-	}
-	if !st.Verified || st.KeyID != OfficialIndexKeyID || st.Count == 0 {
-		t.Fatalf("status=%+v", st)
-	}
-	if idx == nil || len(idx.Plugins) == 0 {
-		t.Fatalf("index=%+v", idx)
+	if !strings.HasPrefix(u.Path, "/zarakane1337-arch/WIN7Harness-Official-Plugins/") {
+		t.Fatalf("DefaultIndexURL=%q，未指向官方插件仓库 zarakane1337-arch/WIN7Harness-Official-Plugins", DefaultIndexURL)
 	}
 }

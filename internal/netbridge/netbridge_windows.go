@@ -336,6 +336,10 @@ func (s *Server) handleHTTP(c net.Conn, br *bufio.Reader, req *http.Request) {
 			return
 		}
 		if resp.StatusCode != http.StatusProxyAuthRequired {
+			// 本机桥每条连接只转发一次请求、写完即关闭（serve 的 defer c.Close）。
+			// 必须显式告知客户端 Connection: close，否则上游响应带 keep-alive
+			// 时客户端会复用已被关闭的连接，紧随其后的 POST 直接报 EOF。
+			resp.Close = true
 			if err := resp.Write(c); err != nil {
 				resp.Body.Close()
 				return

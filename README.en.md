@@ -24,7 +24,7 @@
 </p>
 
 > [!NOTE]
-> **Status: v1.0.0, actively maintained.** Chinese is the primary documentation language; this file is the English entry point.
+> **Status: v1.1.0, actively maintained.** Chinese is the primary documentation language; this file is the English entry point.
 > **MIT licensed**; commercial support: [COMMERCIAL.md](COMMERCIAL.md).
 > Runs on Win7 SP1 x64 (native and WOW64) and Windows 10/11; native 32-bit Win7 is outside the validation baseline. See [compatibility](docs/COMPATIBILITY.md).
 > **Security**: Windows 7 and Go 1.20 no longer receive upstream security updates. Run high-risk workloads in an isolated VM or under a dedicated low-privilege user; see [SECURITY.md](SECURITY.md) and [known limitations](docs/known-limitations.md).
@@ -37,14 +37,14 @@
 
 | Platform | Installer | Portable |
 | :--- | :--- | :--- |
-| **Windows 7 x64** | [`WIN7Harness-v1.0.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.0.0/WIN7Harness-v1.0.0-amd64-Setup.exe) | [`WIN7Harness-v1.0.0-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.0.0/WIN7Harness-v1.0.0-amd64-win7.zip) |
-| **Windows 7 x86** | [`WIN7Harness-v1.0.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.0.0/WIN7Harness-v1.0.0-386-Setup.exe) | [`WIN7Harness-v1.0.0-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.0.0/WIN7Harness-v1.0.0-386-win7.zip) |
+| **Windows 7 x64** | [`WIN7Harness-v1.1.0-amd64-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-amd64-Setup.exe) | [`WIN7Harness-v1.1.0-amd64-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-amd64-win7.zip) |
+| **Windows 7 x86** | [`WIN7Harness-v1.1.0-386-Setup.exe`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-386-Setup.exe) | [`WIN7Harness-v1.1.0-386-win7.zip`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-386-win7.zip) |
 
-Each installer contains only the matching EXE and WebView2 runtime; there is no combined dual-architecture package. Verify downloads against [`SHA256SUMS.txt`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.0.0/SHA256SUMS.txt); full asset list: [v1.0.0 release](https://github.com/MC5lan/WIN7Harness/releases/tag/v1.0.0).
+Each installer contains only the matching EXE and WebView2 runtime; there is no combined dual-architecture package. Verify downloads against [`SHA256SUMS.txt`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/SHA256SUMS.txt); full asset list: [v1.1.0 release](https://github.com/MC5lan/WIN7Harness/releases/tag/v1.1.0).
 
 ### Gitee (China mirror)
 
-[Gitee Release v1.0.0](https://gitee.com/mc5lan/WIN7Harness/releases/tag/v1.0.0) provides 80 MB split parts plus `WIN7Harness-Gitee-Downloader.exe` (detects the architecture, downloads parts, verifies SHA-256 and starts the installer). Source and tags are mirrored at [gitee.com/mc5lan/WIN7Harness](https://gitee.com/mc5lan/WIN7Harness).
+[Gitee Release v1.1.0](https://gitee.com/mc5lan/WIN7Harness/releases/tag/v1.1.0) provides 80 MB split parts plus `WIN7Harness-Gitee-Downloader.exe` (detects the architecture, downloads parts, verifies SHA-256 and starts the installer). Source and tags are mirrored at [gitee.com/mc5lan/WIN7Harness](https://gitee.com/mc5lan/WIN7Harness).
 
 ---
 
@@ -85,8 +85,8 @@ Useful commands: `/help`, `/doctor`, `/status`, `/context`, `/model`, `/dir`, `/
 | [Docs index](docs/README.md) | Current and historical documentation entry points |
 | [Architecture](docs/ARCHITECTURE.md) | Layers, agent state machine, tools/policy, data directories, updates |
 | [Compatibility](docs/COMPATIBILITY.md) | Win7/Go/WebView2, sandboxing, known limitations, validation |
-| [Plugin spec](docs/plugin-spec.md) | Package, manifest, signature, index and lifecycle |
-| [Official plugin index](registry/README.md) | Signed index, trust root, build/sign/review flow |
+| [Plugin spec](https://github.com/zarakane1337-arch/WIN7Harness-Official-Plugins) | Package, manifest, signature, index and lifecycle (moved to the official plugins repository) |
+| [Official plugin index](https://github.com/zarakane1337-arch/WIN7Harness-Official-Plugins) | Signed index, trust root, build/sign/review flow (moved to the official plugins repository) |
 | [Plugin SPECs](docs/specs/index.md) | Plugin and browser-core tickets, coverage and status |
 | [WebView2 UI](docs/webview2-ui.md) | Page structure, probes, Win7 validation and packaging |
 | [Release process](docs/release-process.md) | Versioning, tags, signatures and Gitee mirror |

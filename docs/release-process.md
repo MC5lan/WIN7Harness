@@ -82,25 +82,18 @@ go run ./cmd/bench `
 插件功能改动至少额外跑：
 
 ```powershell
-go test ./pkg/plugin ./internal/webchat ./cmd/plugincheck -count=1
-go run ./cmd/plugincheck -index docs\examples\index.json `
-  -packages docs\examples -keys docs\examples\keys\index.keys -offline
+go test ./pkg/plugin ./internal/webchat -count=1
 ```
 
 Win7 发布前还应在完整包上跑双架构自检、UI 探针和插件生命周期/离线用例，并归档到
 `docs/win7-plugin-validation-<date>.md`；模板和 AC 对照见 `docs/specs/SPEC-014-win7-validation.md`。
 
-如果本次改动涉及 `registry/index.json`、`registry/plugins/` 或官方索引密钥，必须先重建并重签：
+插件源码、官方签名索引（`registry/index.json` / `index.sig.json`）、信任根与发布工具已迁至独立官方插件仓库
+`zarakane1337-arch/WIN7Harness-Official-Plugins`，索引重建/签名/校验在那里进行，不再属于本仓库发布流程。
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build-registry.ps1 `
-  -Go C:\go1.20.14\bin\go.exe
-go run ./cmd/plugincheck -index registry\index.json `
-  -packages registry\plugins -keys registry\trust\index.keys -offline
-```
-
-确认默认索引 URL（`plugin.DefaultIndexURL`）、内置公钥（`OfficialIndexPubkey`）和
-`registry/trust/index.pub` 三处一致；`go test ./pkg/plugin -run TestOfficial` 会兜底检查。
+如果本次改动涉及官方索引密钥轮换，必须同步更新本仓库 `pkg/plugin/index.go` 的 `OfficialIndexPubkey`（以及必要的
+`DefaultIndexURL`）；`go test ./pkg/plugin -run TestOfficial` 会兜底校验内置公钥为合法 32 字节 Ed25519 公钥、
+默认索引地址指向官方插件仓库。
 
 ## 3. 打 tag
 

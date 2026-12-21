@@ -32,7 +32,7 @@ https://github.com/MC5lan/WIN7Harness/security/advisories/new
 
 - 插件以当前用户权限运行，`permissions` 只是告知，不是沙箱；只安装可信来源。
 - 清单签名只覆盖 `harness-plugin.json`；整包代码依赖索引 SHA256、市场审核和用户判断。本地无索引安装会标记“整包未校验”。
-- 市场索引必须带 `index.sig.json`；私有源公钥要显式导入。官方静态索引已上线（`registry/`）；托管 registry 服务与审核后台见 `docs/decisions.md` ADR-015，病毒扫描引擎与审核 SLA 仍属运营配置。
+- 市场索引必须带 `index.sig.json`；私有源公钥要显式导入。官方静态索引、信任根与审核工具已迁至官方插件仓库 `zarakane1337-arch/WIN7Harness-Official-Plugins`（原 `registry/` 托管服务/审核后台见 `docs/decisions.md` ADR-015），病毒扫描引擎与审核 SLA 仍属运营配置。
 - 浏览器自动化使用独立 `browser-profile` 和域名白名单；登录态/下载文件仍可能含敏感信息，不要公开回传整个目录。
 
 ## 部署安全基线

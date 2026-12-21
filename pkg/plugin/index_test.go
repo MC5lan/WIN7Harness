@@ -440,14 +440,15 @@ func TestFetchIndexSignatureRules(t *testing.T) {
 }
 
 func TestMirrorDownloadURL(t *testing.T) {
-	in := "https://raw.githubusercontent.com/MC5lan/WIN7Harness/main/registry/plugins/pdf-tools-0.2.0.zip"
-	want := "https://raw.giteeusercontent.com/mc5lan/WIN7Harness/raw/main/registry/plugins/pdf-tools-0.2.0.zip"
-	if got := MirrorDownloadURL(in); got != want {
-		t.Fatalf("got=%q want %q", got, want)
-	}
-	for _, other := range []string{"", "https://example.com/x.zip", "https://raw.githubusercontent.com/other/repo/main/x.zip"} {
-		if got := MirrorDownloadURL(other); got != "" {
-			t.Errorf("MirrorDownloadURL(%q)=%q，应返回空", other, got)
+	// 国内镜像暂缓：新官方仓库地址与任何其他地址都返回空（不回退到镜像）。
+	for _, in := range []string{
+		"https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/plugins/pdf-tools-0.2.0.zip",
+		"",
+		"https://example.com/x.zip",
+		"https://raw.githubusercontent.com/other/repo/main/x.zip",
+	} {
+		if got := MirrorDownloadURL(in); got != "" {
+			t.Errorf("MirrorDownloadURL(%q)=%q，应返回空", in, got)
 		}
 	}
 }
