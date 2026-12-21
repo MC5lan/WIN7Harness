@@ -18,8 +18,8 @@
 | ① | M5 范围 | FR-5.1（Cookie / localStorage / sessionStorage / storageState / 登录态复用）与 FR-5.2（设备、UA、语言、时区、地理位置、颜色方案、CPU/网络限速、权限）全部落地，覆盖 M5-01..M5-13；**不新增面向模型的 `browser_*` 工具**（`browser_storage`/`browser_emulate` 仍归 M7 冻结预算 11 个工具）；只交付 Go core API、fixture、E2E、selftest 与文档 | §1.1、§3 |
 | ② | 引擎范围 | 仅 Chromium 109 实现；新增 `CapabilityStorage` 与 `CapabilityEmulation` 并入 `CapabilitiesM5`，仅由 `chromium109` 声明；WebView2/未声明引擎对全部 M5 能力与 `ContextOptions` 新字段返回 `unsupported_capability`（fail closed，SPEC-041 模式） | §1.2、§3 WP0 |
 | ③ | 登录态策略 | 持久 profile 只给登录窗口；业务上下文一律临时隔离 Context + `StorageState`。`StorageState` 支持内存导入/导出与文件保存/加载：默认 Playwright storageState JSON，另支持 Cookie JSON 与 Netscape Cookie 文件；文件保存/加载受本地路径白名单、防覆盖、只读策略与审计约束；默认明文（文档明确警示敏感），可选 Windows DPAPI 加密（非 Windows 请求加密返回 `unsupported_capability`）；DPAPI 不改变跨机器可移植性（密文仅当前 Windows 用户可解） | §3 WP2 |
-| ④ | 存储 API | Context 级可选扩展 `CookieStore`（`GetCookies/SetCookies/DeleteCookies/ClearCookies`，基于 browser-level `Storage.*` + `browserContextId` 作用于当前 Context，无页也可用）；Context 级可选扩展 `StorageStateManager`（`ExportStorageState/ImportStorageState/SaveStorageStateFile/LoadStorageStateFile`）；Page 级可选扩展 `WebStoragePage`（当前顶层 origin 的 localStorage/sessionStorage 读取/写入/删除/清空）。导入 Cookie 立即生效，localStorage 对已有页经 DOMStorage 写入、无页时挂起至首个 `NewPage` 导航前写入；状态内容（Cookie/值/token）不进入日志/审计/错误消息 | §3 WP1/WP2 |
-| ⑤ | 仿真 API | `ContextOptions` 扩展 `UserAgent/AcceptLanguage/Platform/Geolocation/ColorScheme/ReducedMotion/CPUThrottlingRate`（原 `Viewport/Locale/TimezoneID` 一并在 M5 实现）；新增 Context 级可选扩展 `EmulationController`（`SetViewport/SetUserAgent/SetGeolocation/SetTimezone/SetLocale/SetEmulatedMedia/SetCPUThrottlingRate`），创建时应用到新页、运行时更新现有页 root session 与后续新页；网络限速复用 M4 `NetworkEmulator`（`Network.emulateNetworkConditions`）不再造第二套；设备预设提供 `iphone-13`、`pixel-5`、`win7-small` | §3 WP3 |
+| ④ | 存储 API | Context 级可选扩展 `CookieStore`（`GetCookies/SetCookies/DeleteCookies/ClearCookies`，基于 browser-level `Storage.*` + `browserContextId` 作用于当前 Context，无页也可用）；Context 级可选扩展 `StorageStateManager`（`ExportStorageState/ImportStorageState/SaveStorageStateFile/LoadStorageStateFile`）；Page 级可选扩展 `WebStoragePage`（当前顶层 origin 的 localStorage/sessionStorage 读取/写入/删除/清空）。导入 Cookie 立即生效，localStorage 对 origin 匹配的已有页直接 JS 写入，无匹配页/无页的 origin 挂起并在新页导航时经 `Page.addScriptToEvaluateOnNewDocument` 在文档脚本执行前写入；状态内容（Cookie/值/token）不进入日志/审计/错误消息 | §3 WP1/WP2 |
+| ⑤ | 仿真 API | `ContextOptions` 扩展 `UserAgent/AcceptLanguage/Platform/Geolocation/ColorScheme/ReducedMotion/CPUThrottlingRate`（原 `Viewport/Locale/TimezoneID` 一并在 M5 实现）；新增 Context 级可选扩展 `EmulationController`（`SetViewport/SetUserAgent/SetGeolocation/SetTimezone/SetLocale/SetEmulatedMedia/SetCPUThrottlingRate`），创建时应用到新页、运行时更新现有页 root session 与后续新页；`AcceptLanguage` 为空时由 `Locale` 推导 `acceptLanguage`，运行时 `SetLocale` 同步刷新 `acceptLanguage` 覆盖（`Intl` 即时生效，已加载文档 `navigator.language` 随重载/新页刷新）；网络限速复用 M4 `NetworkEmulator`（`Network.emulateNetworkConditions`）不再造第二套；设备预设提供 `iphone-13`、`pixel-5`、`win7-small` | §3 WP3 |
 | ⑥ | 权限策略 | 默认拒绝；`ContextOptions.Permissions` 在 Context 创建时显式授予；Context 级可选扩展 `PermissionManager`（`GrantPermissions(origin 可空)/ResetPermissions`）。支持名称：`geolocation`、`notifications`、`clipboard-read`（映射 `clipboardReadWrite`）、`clipboard-write`（映射 `clipboardSanitizedWrite`）；未知名称/非法 origin 返回 `permission_failed` 且零 CDP 副作用 | §3 WP4 |
 | ⑦ | 只读与安全 | Cookie/Storage/Emulation/Permission 的上下文配置 API 在只读模式允许（用于登录态准备与复现环境，不直接修改目标站数据）；`StorageState` 文件保存/加载属于本地文件动作，沿用 SPEC-042 策略（白名单、规范化、链接逃逸、防覆盖、审计，只读模式拒绝）；审计只记录动作/结果/错误码，不记录 Cookie 值、localStorage 值、Geolocation 或密文；`ContextOptions.StorageState` 内存导入在只读模式允许 | §3 WP1–WP4、§7 |
 | ⑧ | 能力矩阵与验收环境 | M5 关键 CDP 方法在 Chromium 109 协议清单中均已声明；以真实 Chromium 109.0.5414.0 的 M5 E2E（GitHub Actions `e2e-browser`）作为实测证据，回填 `docs/browser-core-decisions.md` 的 M5 实测补充证据；Win7 SP1 真机结论 `deferred: release gate`（ADR-006/SPEC-019）；20 轮 `-race` 稳定性压测沿用既有未验证项说明 | §6、§8 |
@@ -164,7 +164,8 @@ M5 全部能力走新增 `CapabilitiesM5` 与可选扩展接口；关闭能力�
 | 风险 | 触发信号 | 处置 |
 | --- | --- | --- |
 | `Storage.setCookies`/`getCookies` 在 109 browser-level 行为与预期不符 | M5 E2E 失败 | 回退到 page root session 的 `Network.*Cookies` + 临时页；按票据修并在 decisions 记证据 |
-| `DOMStorage` 在 about:blank 上对跨 origin 设置失败 | 导入首 page 后 localStorage 未生效 | 改用临时隐藏 page 导航到 origin 后设置（或用 page root session `Storage` 级 API），并补 E2E |
+| `DOMStorage` 在 about:blank 上对跨 origin 设置失败 | 导入首 page 后 localStorage 未生效 | 首跑真机已命中（`DOMStorage.clear` 报 `Security origin cannot access local storage`）；已按 `a809620` 改为匹配 origin 页面直接 JS 写入 + 无匹配页/无页挂起 `Page.addScriptToEvaluateOnNewDocument` 初始化脚本，load 后移除脚本并清 pending，由 E2E 验证 |
+| `Emulation.setLocaleOverride` 只影响 ICU，不改变 `navigator.language` | 设置 `Locale` 后导航语言仍为默认 `en-US` / 运行时更新后页面语言未刷新 | `AcceptLanguage` 为空时由 `Locale` 推导 `acceptLanguage` 下发 `setUserAgentOverride`；运行时 `SetLocale` 同步下发 `setUserAgentOverride` 与 `setLocaleOverride`；已加载文档需重载/新页刷新 `navigator.language`（`37f5941`，E2E/ST85 验证） |
 | 仿真参数对 OOPIF 不生效或 CDP 拒绝 | 子 frame 断言失败/日志错误 | 明确 root session 作用域并写入限制；必要时在子 session 补发且忽略不支持错误，不静默降级 |
 | 凭据/状态进入日志或错误文本 | NFR-6 grep 命中 | 生成/错误路径全走固定文案或 `redact.Text`，测试断言日志零 Cookie/localStorage 值 |
 | storageState 与持久 profile 混用 | 登录态漂移 | 文档明确持久 profile 只给登录窗口，业务用临时 Context + StorageState；不提供默认 profile 自动导入 |
@@ -220,3 +221,13 @@ python scripts/check.py
 ## 9. 待确认问题
 
 - 无阻断问题。DPAPI 加密默认关闭（敏感文件默认明文，文档警示）；若用户希望默认加密可后续追加新行调整默认，不影响既有文件读取。
+
+---
+
+## 10. 执行结果（2026-12-21 回填）
+
+- 范围交付：SPEC-058..064 全部 `done`（core 可选扩展接口、CookieStore、WebStoragePage/StorageState/DPAPI、EmulationController/预设、PermissionManager、fixture `emulation.html` + `/m5/echo`、三组 `TestM5E2E*`、ST84/ST85 自检总 85）；未新增面向模型的 `browser_*` 工具（仍为 9 个）。
+- 真机 CI（`CI-20261221-03`）：`.github/workflows/ci.yml` 在 `0ea7cc7` 以最小增量纳入 `TestM5E2E`；最终 run `50719940810`（head `37f5941`，Chromium 109.0.5414.0 revision 1070054）8/8 job success，`E2E 通过：162 个用例，0 skip`，三组 M5 E2E PASS（3.10s/2.86s/2.93s），staged Chromium selftest `PASS=84 FAIL=0 SKIP=1 TOTAL=85`（唯一 skip 为 ST16），无 Chromium `selftest (windows)` `PASS=76 FAIL=0 SKIP=9 TOTAL=85`，`browser_smoke=pass version=109.0.5414.0`。
+- 首跑修复（均已在实现记录留痕）：`a809620`（localStorage 导入改初始化脚本、`emulation.html` CSS 防 shrink-to-fit、内嵌 `time/tzdata`）；`37f5941`（`Locale` 推导 `acceptLanguage`、运行时 `SetLocale` 同步 `setUserAgentOverride`，E2E 按 `Intl` 即时/重载后 `navigator.language` 语义断言）。
+- 文档：SPEC-058..064、索引、ADR-010/M5 实测证据、GUIDE/CHANGELOG/known-limitations/requirements/README/win7-validation/webchat 计数均已同步。
+- 未验证：`TestM5E2E -race -count=20` 20 轮稳定性压测未执行；Win7 SP1 真机归 `SPEC-019` release gate（`deferred: release gate`），不宣称 Win7 达标。

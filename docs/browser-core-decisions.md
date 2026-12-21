@@ -318,6 +318,39 @@ M6 实测帧率与磁盘占用（1080p、60s）。
 
 ---
 
+## ADR-010 M5 存储态与仿真口径：仅 Chromium 109、Context 级可选扩展、storageState 显式文件与权限默认拒绝
+
+### 背景
+
+M5 需要交付 Cookie/localStorage/sessionStorage 读写、storageState 保存/加载与登录态复用、设备/UA/语言/时区/地理位置/颜色方案/CPU 仿真与权限授予/重置（FR-5.1/5.2、M5-01..M5-13）。`Context` 接口已在 M1/M2 冻结，`ContextOptions` 已有 `StorageState/Viewport/Permissions/Locale/TimezoneID` 预留字段（M2 AC-7 拒绝）；M5 的实现口径记录于 `docs/browser-core-m5-plan.md` §0，并固化跨里程碑有效部分于本 ADR。
+
+### 决策
+
+| 议题 | 决策 |
+| --- | --- |
+| 引擎范围 | 仅 Chromium 109 实现；新增 `CapabilityStorage`/`CapabilityEmulation` 并入 `CapabilitiesM5`，仅由 `chromium109` 声明；WebView2/未声明引擎 fail closed（`unsupported_capability`） |
+| 接口形态 | 不改冻结 `Context` 签名，新增可选扩展 `CookieStore`、`StorageStateManager`、`EmulationController`、`PermissionManager`（Context 级）与 `WebStoragePage`（Page 级）；`ContextOptions` 仅追加字段（UserAgent/AcceptLanguage/Platform/Geolocation/ColorScheme/ReducedMotion/CPUThrottlingRate 等）；新增可选传输接口 `BrowserCaller` 承载 browser-level `Storage.*`/`Browser.grantPermissions` |
+| 登录态策略 | 持久 profile 只给登录窗口；业务 Context 用临时隔离 Context + StorageState。storageState 显式导出/加载：默认 Playwright JSON，另支持 Cookie JSON/Netscape；Cookie 用 `Storage.*` + `browserContextId` 作用当前 Context；localStorage 对已有匹配 origin 直接 JS 写入，无匹配页/无页 origin 经 `Page.addScriptToEvaluateOnNewDocument` 在文档脚本执行前注入 |
+| 敏感数据与 DPAPI | 凭据/状态值不进入日志、审计或错误消息；storageState 文件默认明文（文档警示敏感），可选 Windows DPAPI 加密（`Encrypt=true`，仅当前用户/机器可解；非 Windows `unsupported_capability`） |
+| 文件策略 | storageState 文件保存/加载复用 SPEC-042 `LocalPathPolicy`（白名单、链接逃逸、防覆盖、读路径限制）与 `LocalFileStorageState` 审计；只读模式下文件保存/加载拒绝（`read_only`），内存 StorageState 与上下文配置 API（Cookie/WebStorage/仿真/权限）允许 |
+| 仿真/权限 | 仿真参数经 ContextOptions 在创建时下发 root session 并在新页继承，运行时 `EmulationController` 更新已有页 root session 与后续新页；网络限速复用 M4 `NetworkEmulator`；设备预设固定 3 个（`iphone-13`/`pixel-5`/`win7-small`）；权限默认拒绝，仅显式 `Permissions`/`GrantPermissions` 才发 `Browser.grantPermissions`，`ResetPermissions` 复位，名称仅支持 geolocation/notifications/clipboard-read/clipboard-write |
+| 工具范围 | 不新增模型工具（`browser_storage`/`browser_emulate` 仍归 M7 冻结预算 11 个）；旧 7 个与 M4 两工具不变 |
+
+### 理由
+
+1. 可选扩展接口与能力位沿用 M2–M4 先例，避免改冻结接口签名，同时保持 WebView2 fail closed。
+2. Cookie 用 browser-level `Storage.*` + `browserContextId` 可在无页面时导入并在多 Context 间严格隔离；localStorage 用 `addScriptToEvaluateOnNewDocument` 对齐浏览器"文档脚本前可见"语义，规避 about:blank 会话上 `DOMStorage` 的 origin 访问限制（真机首跑已验证）。
+3. storageState 文件按敏感资料治理：白名单/防覆盖/审计复用既有统一门禁，DPAPI 作为 Windows 可选增强；不把凭据写入日志/审计，避免 NFR-6 风险。
+4. 权限默认拒绝与 4 个白名单映射限制攻击面；仿真只作用于 root session，限制明确写入文档。
+
+### 后果
+
+- M5 拆票顺序为 SPEC-058 契约 → SPEC-059 Cookie → SPEC-060 StorageState/DPAPI → SPEC-061 仿真 → SPEC-062 权限 → SPEC-063 fixture/E2E → SPEC-064 收尾，见 `docs/browser-core-m5-plan.md` §3。
+- 仿真作用于 top-level root session，OOPIF 子 session 不单独补发；完整 device registry 与全量权限枚举不在 M5 范围。
+- Win7 SP1 真机结论仍 `deferred: release gate`（ADR-006/SPEC-019）；20 轮 `-race` 压测不作为已达成声明。
+
+---
+
 ## M3 实测补充证据（2026-12-17，Chromium 109）
 
 > 不修改既有 ADR 原文，仅追加 M3 实现与实测依据。
@@ -358,3 +391,24 @@ M6 实测帧率与磁盘占用（1080p、60s）。
   - `ServiceWorker.enable` + `ServiceWorker.workerRegistrationUpdated`（scope=http://127.0.0.1:18080/）可达；`ServiceWorker.unregister` 后 getRegistrations()=0。
   - **AC-2 结论**：12 个方法 + 3 个事件全部 supported，无缺方法项、无降级路径。
 - **三条实测发现（SPEC-051..055 设计输入）**：① `Fetch.enable` 需显式传 `handleAuthRequests:true` 才发 `authRequired` 事件（SPEC-053）；② Chrome 把成功应答过的 Basic 凭据缓存在 profile 认证缓存，同 realm 不再触发挑战，109 无清除命令（SPEC-053）；③ `ServiceWorker.unregister` 参数名为 `scopeURL`（SPEC-054）。另 `Network.getResponseBody` 在页面未消费响应体时可能返回 No data found——SPEC-051 读取时机需在请求完成后，`Fetch` 响应阶段拦截 + `Fetch.getResponseBody` 为可用回退（SPEC-052）。
+
+---
+
+## M5 实测补充证据（2026-12-21，Chromium 109）
+
+> 不修改既有 ADR 原文，仅追加 M5（SPEC-058..064）实现与实测依据；ADR-010 的存储态/仿真口径以本补充证据为最终真机校验结果。本轮未重新生成 `docs/cdp-capability-matrix.{json,md}`（M5 用到的方法通过真实 E2E/ST84/ST85 间接验证可用，矩阵状态仍以既有声明/实测为准）。
+
+- **实测条件**：GitHub Actions `e2e (chromium109, windows)`（windows runner，Chromium 109.0.5414.0，revision 1070054，缓存恢复 `third_party/chromium109/runtime/1070054/x64/chrome.exe`，`W7H_REQUIRE_BROWSER=1` 零 Skip 门禁）；最终 run `50719940810`（run_number 441，head `37f5941`，e2e job 03:16:04Z–03:20:13Z）。本地 Windows 开发机无 Chromium 109 运行时/CGO，仅执行单测、假传输测试、双架构构建与 skip 路径。Win7 SP1 真机尚未验证，结论不覆盖 release gate。
+- **E2E 结果（真实 Chromium 109.0.5414.0）**：
+  - `E2E 通过：162 个用例，0 skip`（含 M4 五组回归与新增三组 M5 E2E）。
+  - `TestM5E2EStorageStateReuse` **PASS 3.10s**：`Storage.setCookies/getCookies/clearCookies` + `browserContextId` 在隔离 Context 生效；`document.cookie` 与 `/m5/echo` 的 Cookie 头可见；`WebStoragePage` localStorage/sessionStorage CRUD；`ExportStorageState`/`ImportStorageState` 跨 Context 复用（Cookie + localStorage）；明文与 Windows DPAPI 文件保存/加载（密文不含明文、往返一致）、越界路径与覆盖拒绝；Context C 隔离不泄漏；Context D 从 DPAPI 文件导入生效。ST84 真机通过。
+  - `TestM5E2EDeviceAndLocaleEmulation` **PASS 2.86s**：Viewport 400×300 DPR2 mobile/touch 下 `innerWidth/innerHeight/DPR/touch` 生效且 PNG 截图解码为 800×600；UA/platform/Locale（`zh-CN`，无显式 `AcceptLanguage` 时由 `Locale` 推导）/Timezone `Asia/Shanghai`/ColorScheme dark/ReducedMotion reduce 在 `__emuState` 生效；`/m5/echo` 返回 `accept-language` 含 zh-cn 与 UA；geolocation 权限 granted 且坐标 31.2304/121.4737；运行时 `SetViewport`/`SetUserAgent`/`SetLocale`/`SetTimezone`/`SetEmulatedMedia`/`SetGeolocation`/`SetCPUThrottlingRate` 生效与复位，`SetLocale("en-US")` 后 `Intl.DateTimeFormat().resolvedOptions().locale` 立即为 `en-US` 且重载后 `navigator.language` 为 `en-US`、UA/viewport/timezone 继承，`/m5/echo` 运行时 `accept-language` 含 en-us；`ResetPermissions` 后 `navigator.permissions` 回到 `prompt`；M4 离线/恢复回归通过。
+  - `TestM5E2EDevicePresetsAndIsolation` **PASS 2.93s**：`iphone-13`/`pixel-5`/`win7-small` 预设的 viewport/DPR/UA/platform/touch 在真实 Chromium 生效；StorageState 与 Permissions 不跨 Context 泄漏。
+  - 既有回归：M4 五组 E2E 全部 PASS（HAR 3.09s、Route+Mock/改写 3.10s、Auth 5.23s、SW/离线/限速 5.81s、只读 2.71s）；`TestBrowser` 旧工具回归 PASS。
+- **自检结果**：CI `selftest (windows)` job（无 Chromium 109）ST84/ST85 `[跳过]`、`PASS=76 FAIL=0 SKIP=9 TOTAL=85`；run `50719940810` 的 Win7 脚本步骤 staged Chromium 109 实跑 selftest `selftest: ran=True exit=0 PASS=84 FAIL=0 SKIP=1 TOTAL=85`（唯一 skip 为未配置模型的 ST16，ST84/ST85 真机通过），`browser_smoke=pass version=109.0.5414.0 (file_version)`、`smoke_ok=True`（PNG 1280x800，29087 字节，356ms）。
+- **真机迭代发现与修复（均为测试/仿真语义问题，无降级路径）**：
+  1. `DOMStorage.clear` 在 about:blank 页面会话报 `Security origin cannot access local storage`（首轮 run `50715689260`，`TestM5E2EStorageStateReuse`/ST84）→ 放弃 DOMStorage 方案：匹配 origin 的已有页直接 JS 写入，无匹配页/无页按 origin 挂起 `Page.addScriptToEvaluateOnNewDocument` 初始化脚本，在导航文档脚本执行前写入 localStorage，load 后 `Page.removeScriptToEvaluateOnNewDocument` 并清 pending（`a809620`）。
+  2. 移动仿真下 `emulation.html` 的长 JSON `<pre>` 行触发 shrink-to-fit，使 `innerWidth/innerHeight` 放大 4 倍（400→1600、390→1560）→ fixture CSS 宽度/换行/overflow 约束（`a809620`）。
+  3. CI 独立二进制无系统 zoneinfo 时 `time.LoadLocation("Asia/Shanghai")` 失败 → `core/emulation.go` 空白导入 `time/tzdata`（`a809620`）。
+  4. Chromium 109 的 `Emulation.setLocaleOverride` 只更新 ICU 默认 locale（`Intl`/`Date`），不改变 `navigator.language`/`navigator.languages`；后者由 `Emulation.setUserAgentOverride` 的 `acceptLanguage` 在文档创建时读取并由 `NavigatorLanguage` 缓存，运行时覆盖不刷新已加载文档缓存（二轮 run `50717795687` 的 `TestM5E2EDeviceAndLocaleEmulation` 2.54s 失败与 ST85 失败）→ `AcceptLanguage` 为空时由 `Locale` 推导 `acceptLanguage`（显式 `AcceptLanguage` 优先），运行时 `SetLocale` 依次下发 `setUserAgentOverride`（当前 UA/platform + 有效 acceptLanguage）与 `setLocaleOverride`，清空 locale 时复位覆盖；E2E 改为断言 `Intl` 即时 `en-US`、请求头即时更新、重载后 `navigator.language` 为 `en-US`（`37f5941`）。
+- **限制与未验证**：仿真仅作用于 top-level root session（OOPIF 子 session 不单独补发）；运行时 `SetLocale` 后已加载页面的 `navigator.language` 需重载/新页刷新；storageState 默认明文、DPAPI 仅 Windows 当前用户/机器可解；权限仅 4 个映射名、默认拒绝；`TestM5E2E -race -count=20` 20 轮稳定性压测未执行；Win7 SP1 x64/x86 真机未验证（`deferred: release gate`，SPEC-019/ADR-006）；未宣称 4GB 内存目标达标。

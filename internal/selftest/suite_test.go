@@ -20,10 +20,10 @@ func TestRunSuite(t *testing.T) {
 	})
 	t.Log("\n" + rep.Text())
 
-	// 当前套件 83 项。这里要求至少 70，防止后续误删/禁用用例导致
-	// “自检全绿”但覆盖面悄悄缩水；精确数量由各版本注册测试断言（cases_v132_test.go 断言 83）。
+	// 当前套件 85 项。这里要求至少 70，防止后续误删/禁用用例导致
+	// “自检全绿”但覆盖面悄悄缩水；精确数量由各版本注册测试断言（cases_v133_test.go 断言 85）。
 	if rep.Total() < 70 {
-		t.Fatalf("用例数 %d，少于预期的 70（当前套件约 83 项）", rep.Total())
+		t.Fatalf("用例数 %d，少于预期的 70（当前套件约 85 项）", rep.Total())
 	}
 	for _, c := range rep.Cases {
 		if c.Status == StatusFail {

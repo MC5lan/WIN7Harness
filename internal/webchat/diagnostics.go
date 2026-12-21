@@ -27,7 +27,7 @@ type doctorForm struct {
 	ModelsOnly bool   `json:"models_only"`
 }
 
-// diagnostics runs the same offline 83-case suite as selftest_run. It is
+// diagnostics runs the same offline 85-case suite as selftest_run. It is
 // synchronous because the suite takes a few seconds and the WebView page shows
 // a disabled button while waiting.
 func (b *Backend) diagnostics() (map[string]interface{}, error) {
