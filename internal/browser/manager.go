@@ -628,13 +628,20 @@ func (m *Manager) InspectTarget(ctx context.Context, cfg core.BrowserConfig, req
 		return ElementInfo{}, false, errors.New("浏览器自动化尚未启用，请先到「设置 → 浏览器自动化」开启")
 	}
 	m.mu.Lock()
-	conn, err := m.ensureConnLocked(ctx, cfg)
+	_, err := m.ensureConnLocked(ctx, cfg)
 	m.mu.Unlock()
 	if err != nil {
 		return ElementInfo{}, false, err
 	}
+	// 守卫与执行共用 Manager 活动 core.Page：M7 命名隔离 Context/Page 切换后，
+	// 旧 legacy m.conn 可能仍指向其它目标，不能用于读取当前页面。
+	cp, err := m.CorePage(ctx, cfg)
+	if err != nil {
+		return ElementInfo{}, false, err
+	}
+	ev := evalAdapter{p: cp}
 	var curURL string
-	if err := conn.Eval(ctx, "location.href", &curURL); err == nil {
+	if err := ev.Eval(ctx, "location.href", &curURL); err == nil {
 		curURL = strings.TrimSpace(curURL)
 		if curURL != "" && curURL != "about:blank" {
 			if _, err := CheckURL(curURL, cfg.AllowedHosts); err != nil {
@@ -653,7 +660,7 @@ func (m *Manager) InspectTarget(ctx context.Context, cfg core.BrowserConfig, req
 	// selector 时会出现"检查安全元素、动作点提交按钮"。
 	req = normalizeActRequest(req)
 	if req.ElementID <= 0 && strings.TrimSpace(req.Selector) != "" {
-		return m.inspectSelector(ctx, conn, req)
+		return m.inspectSelector(ctx, ev, req)
 	}
 
 	var targetExpr string
@@ -700,7 +707,7 @@ func (m *Manager) InspectTarget(ctx context.Context, cfg core.BrowserConfig, req
   };
 })()`, refExpr, targetExpr, req.ElementID)
 		var el ElementInfo
-		if err := conn.Eval(ctx, js, &el); err != nil {
+		if err := ev.Eval(ctx, js, &el); err != nil {
 			return ElementInfo{}, false, err
 		}
 		if el.Tag == "" {
@@ -732,16 +739,16 @@ func (m *Manager) InspectTarget(ctx context.Context, cfg core.BrowserConfig, req
 //   - 多匹配：与动作一致，直接报严格模式（动作本身也会失败，不会静默点第一个）；
 //   - 没有匹配：fail closed，不伪造"非写操作"。否则元素稍后出现时，
 //     动作会在没有确认的情况下点到写操作按钮。
-func (m *Manager) inspectSelector(ctx context.Context, conn *CDPConn, req ActRequest) (ElementInfo, bool, error) {
+func (m *Manager) inspectSelector(ctx context.Context, ev locator.Evaluator, req ActRequest) (ElementInfo, bool, error) {
 	sel, err := locator.Parse(req.Selector)
 	if err != nil {
 		return ElementInfo{}, false, err
 	}
-	if _, err := locator.Ensure(ctx, conn); err != nil {
+	if _, err := locator.Ensure(ctx, ev); err != nil {
 		return ElementInfo{}, false, err
 	}
 	spec := locator.SpecOf(sel)
-	res, err := locator.FindAll(ctx, conn, spec)
+	res, err := locator.FindAll(ctx, ev, spec)
 	if err != nil {
 		return ElementInfo{}, false, err
 	}
@@ -752,7 +759,7 @@ func (m *Manager) inspectSelector(ctx context.Context, conn *CDPConn, req ActReq
 		return ElementInfo{}, false, pwcore.NewStrictMode("inspect", req.Selector, len(res.Matches))
 	}
 	var el ElementInfo
-	if err := locator.DescribeTarget(ctx, conn, spec, 0, &el); err != nil {
+	if err := locator.DescribeTarget(ctx, ev, spec, 0, &el); err != nil {
 		return ElementInfo{}, false, err
 	}
 	if el.Tag == "" {

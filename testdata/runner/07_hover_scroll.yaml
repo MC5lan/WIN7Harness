@@ -7,8 +7,9 @@ steps:
   - expect: visible
     locator: "#hover-menu"
   - action: scroll
-    locator: "html"
-    direction: bottom
+    locator: "#far-spacer"
+    direction: down
+    amount: 100
   - action: click
     locator: "#far-btn"
   - expect: text

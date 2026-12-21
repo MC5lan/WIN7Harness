@@ -110,6 +110,8 @@ func allCases() []testCase {
 		{"ST85", "浏览器核心 M5 仿真与权限冒烟", "平台", caseBrowserM5EmulationPermissions},
 		{"ST86", "浏览器核心 M6 Trace 与视觉回归冒烟", "平台", caseBrowserM6TraceAndVisual},
 		{"ST87", "浏览器核心 M6 录屏与失败自动归档冒烟", "平台", caseBrowserM6ScreencastAndFailureArchive},
+		{"ST88", "浏览器核心 M7 Runner 与报告冒烟", "平台", caseBrowserM7RunnerSmoke},
+		{"ST89", "浏览器核心 M7 高层工具流程冒烟", "平台", caseBrowserM7ToolsSmoke},
 	}
 }
 
