@@ -35,13 +35,20 @@ func (l *Locator) perform(ctx context.Context, op string, act core.ActionOptions
 		Meta:     act.Meta,
 	}
 	started := false
-	err := l.doPerform(ctx, op, act, req, fn, func(route locatorRoute) {
-		ev.TargetID, ev.FrameID = route.targetID, route.frameID
+	var traceToken *traceActionToken
+	emitStart := func(hasRoute bool, route locatorRoute) {
+		if hasRoute {
+			ev.TargetID, ev.FrameID = route.targetID, route.frameID
+		}
 		obs.OnAction(ev)
+		traceToken = l.page.traceActionStart(ev)
+	}
+	err := l.doPerform(ctx, op, act, req, fn, func(route locatorRoute) {
+		emitStart(true, route)
 		started = true
 	})
 	if !started {
-		obs.OnAction(ev)
+		emitStart(false, locatorRoute{})
 	}
 	ev.Phase = core.PhaseActionEnd
 	ev.Duration = time.Since(start)
@@ -51,6 +58,7 @@ func (l *Locator) perform(ctx context.Context, op string, act core.ActionOptions
 		ev.ErrorCode = core.CodeUnknown
 	}
 	obs.OnAction(ev)
+	l.page.traceActionEnd(traceToken, ev)
 	if err != nil && !act.SkipFailureArtifacts {
 		// 只对最终失败抓一次；select 试探等中间失败必须传 SkipFailureArtifacts。
 		err = l.page.withFailureArtifacts(op, l.raw, err)
@@ -954,7 +962,9 @@ func (l *Locator) Wait(ctx context.Context, state core.WaitState, opt core.Actio
 		return err
 	}
 	obs := l.page.engine.opts.Observer
-	obs.OnAction(core.ActionEvent{Phase: core.PhaseActionStart, Action: "wait", StepName: opt.StepName, Selector: l.raw, TargetID: route.targetID, PageID: l.page.target.ID, FrameID: route.frameID, Meta: opt.Meta})
+	startEv := core.ActionEvent{Phase: core.PhaseActionStart, Action: "wait", StepName: opt.StepName, Selector: l.raw, TargetID: route.targetID, PageID: l.page.target.ID, FrameID: route.frameID, Meta: opt.Meta}
+	obs.OnAction(startEv)
+	traceToken := l.page.traceActionStart(startEv)
 
 	var lastErr error
 	for {
@@ -998,6 +1008,8 @@ func (l *Locator) Wait(ctx context.Context, state core.WaitState, opt core.Actio
 		code = pe.Code()
 	}
 	obs.OnAction(core.ActionEvent{Phase: core.PhaseActionEnd, Action: "wait", StepName: opt.StepName, Selector: l.raw, TargetID: route.targetID, PageID: l.page.target.ID, FrameID: route.frameID, Duration: time.Since(start), ErrorCode: code, Meta: opt.Meta})
+	endEv := core.ActionEvent{Phase: core.PhaseActionEnd, Action: "wait", StepName: opt.StepName, Selector: l.raw, TargetID: route.targetID, PageID: l.page.target.ID, FrameID: route.frameID, Duration: time.Since(start), ErrorCode: code, Meta: opt.Meta}
+	l.page.traceActionEnd(traceToken, endEv)
 	return lastErr
 }
 

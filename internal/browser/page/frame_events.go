@@ -254,8 +254,9 @@ func (p *Page) handleFrameEvent(s *frameSession, method string, raw json.RawMess
 		return
 	}
 	if strings.HasPrefix(method, "Network.") {
-		// root session 与 OOPIF 子 session 的 Network 事件统一从这里进入 HAR 采集器。
+		// root session 与 OOPIF 子 session 的 Network 事件统一从这里进入 HAR/Trace 采集器。
 		p.harObserve(s, method, raw)
+		p.traceObserveNetwork(s, method, raw)
 		return
 	}
 	if method == "Page.fileChooserOpened" {
@@ -477,8 +478,8 @@ func (p *Page) startFrameSession(s *frameSession) {
 	p.frames.mu.Unlock()
 	p.noteFrameSessionReady(s)
 	_ = s.conn.Call(ctx, "Page.setLifecycleEventsEnabled", map[string]bool{"enabled": true}, nil)
-	if p.har.isRecording() {
-		// 录制期间新挂载的 OOPIF session 补启用 Network 域（SPEC-051）。
+	if p.har.isRecording() || (p.trace != nil && p.trace.isRecording()) {
+		// 录制期间新挂载的 OOPIF session 补启用 Network 域（SPEC-051/SPEC-066）。
 		_ = s.conn.Call(ctx, "Network.enable", nil, nil)
 	}
 	if oc := p.ownerContext(); oc != nil {

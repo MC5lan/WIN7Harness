@@ -261,7 +261,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/e2e | Out-Null
           $log = "dist/e2e/e2e.jsonl"
           go test ./internal/browser/... ./internal/tools -count=1 -timeout 20m -v -json `
-            -run 'TestCoreE2E|TestFailureArtifacts|TestRealChromium109Open|TestLaunch|TestFormatSnapshot|TestSnapshot|TestFixtures|TestBrowser|TestPerf|TestM2|TestM3E2EUpload|TestM3E2EDownload|TestM3E2EPDF|TestM3E2EScreenshot|TestM3E2ERegression|TestM4HARSmoke|TestM4RouteSmoke|TestM4E2E|TestM5E2E' |
+            -run 'TestCoreE2E|TestFailureArtifacts|TestRealChromium109Open|TestLaunch|TestFormatSnapshot|TestSnapshot|TestFixtures|TestBrowser|TestPerf|TestM2|TestM3E2EUpload|TestM3E2EDownload|TestM3E2EPDF|TestM3E2EScreenshot|TestM3E2ERegression|TestM4HARSmoke|TestM4RouteSmoke|TestM4E2E|TestM5E2E|TestM6E2E' |
             Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -311,7 +311,10 @@ jobs:
             'TestM4E2EReadOnlyPolicy',
             'TestM5E2EStorageStateReuse',
             'TestM5E2EDeviceAndLocaleEmulation',
-            'TestM5E2EDevicePresetsAndIsolation'
+            'TestM5E2EDevicePresetsAndIsolation',
+            'TestM6E2ETraceAndViewer',
+            'TestM6E2EScreencastAndVideo',
+            'TestM6E2EVisualRegressionAndFailureArchive'
           )
           $passed = @($events | Where-Object { $_.Action -eq 'pass' -and $_.Test } | ForEach-Object { $_.Test })
           $missing = @($required | Where-Object { $passed -notcontains $_ })

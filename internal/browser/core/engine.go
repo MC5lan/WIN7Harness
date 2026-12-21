@@ -64,6 +64,12 @@ const (
 	CapabilityStorage
 	// CapabilityEmulation：设备/UA/语言/时区/地理位置/媒体/CPU 仿真与权限授予（M5，SPEC-058）。
 	CapabilityEmulation
+	// CapabilityTrace：Trace 采集、脱敏、zip 与查看器，以及失败自动归档扩展（M6，SPEC-065）。
+	CapabilityTrace
+	// CapabilityVideo：Page.startScreencast 帧捕获与可选 WebM 编码（M6，SPEC-065）。
+	CapabilityVideo
+	// CapabilityVisual：locator clip 截图、baseline/diff/阈值与审批流程（M6，SPEC-065）。
+	CapabilityVisual
 	// CapabilitiesM2 是 M2 可选能力对应的引擎能力集。
 	CapabilitiesM2 = CapabilityContextIsolation | CapabilityOOPIF | CapabilityClosedShadow
 	// CapabilitiesM3 是 M3 已声明可选能力集。
@@ -72,6 +78,8 @@ const (
 	CapabilitiesM4 = CapabilityHAR | CapabilityRoute | CapabilityAuth | CapabilityNetworkEmulation
 	// CapabilitiesM5 是 M5 已声明可选能力集（存储态与仿真；SPEC-058 定义）。
 	CapabilitiesM5 = CapabilityStorage | CapabilityEmulation
+	// CapabilitiesM6 是 M6 已声明可选能力集（Trace、录屏与视觉回归；SPEC-065 定义）。
+	CapabilitiesM6 = CapabilityTrace | CapabilityVideo | CapabilityVisual
 )
 
 // Has 报告当前位集是否包含 want 中的全部能力。

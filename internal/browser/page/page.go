@@ -82,6 +82,8 @@ type Page struct {
 	downloadNotify        chan struct{}
 	droppedDownloadEvents int64
 	har                   *harRecorder
+	trace                 *traceRecorder
+	screencast            *screencastRecorder
 	fallbackRoot          string
 	fallbackDir           string
 	fallbackGen           uint64
@@ -112,6 +114,8 @@ func newPage(e *Engine, t Target, conn Conn, opener string, owned bool) *Page {
 		p.frames = newFrameRegistry(t.ID, conn)
 	}
 	p.har = newHARRecorder(p)
+	p.trace = newTraceRecorder(p)
+	p.screencast = newScreencastRecorder(p)
 	p.touch()
 	return p
 }
@@ -189,6 +193,7 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 		if strings.HasPrefix(method, "Network.") {
 			// 无 frameRegistry 的旧页级直连：Network 事件只从这里经过。
 			p.harObserve(nil, method, raw)
+			p.traceObserveNetwork(nil, method, raw)
 		} else if method == "Fetch.requestPaused" {
 			// 无 frameRegistry 的旧页级直连：Fetch 拦截事件走同一分发（SPEC-052）。
 			p.routeObservePaused(nil, raw)
@@ -197,6 +202,8 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 		}
 	}
 	switch method {
+	case "Page.screencastFrame":
+		p.screencastObserveFrame(raw)
 	case "Page.loadEventFired":
 		p.mu.Lock()
 		url := p.url
@@ -424,6 +431,7 @@ func (p *Page) OnDialog(fn func(DialogInfo) DialogDecision) (unsubscribe func())
 }
 
 func (p *Page) emit(ev core.Event) {
+	p.traceObserveEvent(ev)
 	select {
 	case p.queue <- ev:
 	default:
@@ -523,6 +531,12 @@ func (p *Page) markClosed(reason string) {
 		p.invalidateHandles(reason, nil)
 		if p.har != nil {
 			p.har.stopOnClose()
+		}
+		if p.trace != nil {
+			p.trace.stopOnClose()
+		}
+		if p.screencast != nil {
+			p.screencast.stopOnClose()
 		}
 		close(p.done)
 		_ = p.conn.Close()

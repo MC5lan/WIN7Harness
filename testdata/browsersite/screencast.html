@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: screencast</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0b1020; }
+  #sc-stage { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #102040; }
+  #sc-box {
+    position: absolute; left: 20px; top: 40px; width: 80px; height: 50px;
+    background: #ff5252; will-change: transform;
+  }
+</style>
+</head>
+<body>
+<div id="sc-stage"><div id="sc-box"></div></div>
+<script>
+window.__scReady = true;
+window.__scDone = false;
+window.__scFrames = 0;
+window.__scReset = function () { window.__scFrames = 0; window.__scDone = false; };
+(function () {
+  var box = document.getElementById('sc-box');
+  var start = performance.now();
+  function tick(ts) {
+    var now = (typeof ts === 'number') ? ts : performance.now();
+    var t = now - start;
+    if (t >= 700) window.__scDone = true;
+    var phase = (t % 1400) / 1400;
+    var x = Math.round(phase * 220);
+    var y = Math.round(phase * 80);
+    box.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+    var r = Math.round(80 + phase * 160);
+    var g = Math.round(82 + (1 - phase) * 110);
+    var b = Math.round(82 + phase * 120);
+    box.style.backgroundColor = 'rgb(' + r + ',' + g + ',' + b + ')';
+    window.__scFrames++;
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

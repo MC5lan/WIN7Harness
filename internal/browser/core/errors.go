@@ -91,6 +91,18 @@ const (
 	CodeEmulationFailed Code = "emulation_failed"
 	// CodePermissionFailed：权限授予/重置失败或权限名无效（SPEC-058）。
 	CodePermissionFailed Code = "permission_failed"
+	// CodeTraceFailed：Trace 采集、停止、快照或导出失败（M6，SPEC-065）。
+	CodeTraceFailed Code = "trace_failed"
+	// CodeInvalidTrace：Trace 选项、路径或文档校验无效（M6，SPEC-065）。
+	CodeInvalidTrace Code = "invalid_trace"
+	// CodeVideoFailed：Screencast 帧捕获、导出或 WebM 编码失败（M6，SPEC-065）。
+	CodeVideoFailed Code = "video_failed"
+	// CodeInvalidVideo：Screencast 选项、导出路径或 WebM 参数无效（M6，SPEC-065）。
+	CodeInvalidVideo Code = "invalid_video"
+	// CodeVisualFailed：视觉回归截图、baseline 读取/写入或像素比较失败（M6，SPEC-065）。
+	CodeVisualFailed Code = "visual_failed"
+	// CodeInvalidVisual：视觉回归选项、阈值、审批参数或 PNG 校验无效（M6，SPEC-065）。
+	CodeInvalidVisual Code = "invalid_visual"
 )
 
 // PwError 是浏览器内核的统一错误载体。
@@ -624,6 +636,99 @@ func NewPermissionFailed(op, reason string, cause error) *PwError {
 		Op:    op,
 		Cause: cause,
 		Hint:  "仅支持 geolocation/notifications/clipboard-read/clipboard-write，并检查 origin 与 Context 状态",
+	}
+}
+
+// NewTraceFailed 构造 Trace 采集/停止/导出失败错误（M6）。
+func NewTraceFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "Trace 操作失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeTraceFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查 Trace 录制状态（start/stop）、页面状态与白名单输出目录后重试",
+	}
+}
+
+// NewInvalidTrace 构造 Trace 选项/路径/文档校验错误（M6）。
+func NewInvalidTrace(op, reason string) *PwError {
+	if reason == "" {
+		reason = "Trace 参数或文档无效"
+	}
+	return &PwError{
+		Kind:  CodeInvalidTrace,
+		Op:    op,
+		Cause: errors.New(reason),
+		Hint:  "检查 TraceOptions、事件/步骤上限与导出路径",
+	}
+}
+
+// NewVideoFailed 构造 Screencast/WebM 操作失败错误（M6）。
+func NewVideoFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "录屏操作失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeVideoFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查录屏状态、Chromium 109 startScreencast、帧数量与（可选）外部 ffmpeg",
+	}
+}
+
+// NewInvalidVideo 构造 Screencast/WebM 参数错误（M6）。
+func NewInvalidVideo(op, reason string) *PwError {
+	if reason == "" {
+		reason = "录屏参数无效"
+	}
+	return &PwError{
+		Kind:  CodeInvalidVideo,
+		Op:    op,
+		Cause: errors.New(reason),
+		Hint:  "检查录屏格式/质量/尺寸/帧上限与 WebM 所需 FFmpegPath",
+	}
+}
+
+// NewVisualFailed 构造视觉回归操作失败错误（M6）。
+func NewVisualFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "视觉回归操作失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeVisualFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查 locator、baseline 是否存在且为合法 PNG、白名单路径与审批流程",
+	}
+}
+
+// NewInvalidVisual 构造视觉回归参数/阈值错误（M6）。
+func NewInvalidVisual(op, reason string) *PwError {
+	if reason == "" {
+		reason = "视觉回归参数无效"
+	}
+	return &PwError{
+		Kind:  CodeInvalidVisual,
+		Op:    op,
+		Cause: errors.New(reason),
+		Hint:  "检查 selector、baseline/diff 路径、阈值范围与审批人",
 	}
 }
 

@@ -33,6 +33,9 @@ go run ./cmd/browsersite -addr 127.0.0.1:18080 -alt 127.0.0.1:18081
 | `table.html` | 表格导出回归 | `#bugs`（4 列 5 行）+ `#pagination`（含"下一页"） |
 | `context.html` | Context 隔离（Cookie / localStorage / cache / 权限） | `#ctx-value` `#ctx-write-cookie` `#ctx-write-local` `#ctx-write-both` `#ctx-refresh` `#ctx-cookie` `#ctx-local` `#ctx-permission`；`window.__contextProbe`（`writeCookie`/`writeLocal`/`writeBoth`/`refresh`/`snapshot`） |
 | `emulation.html` | M5 仿真（viewport/DPR/touch/UA/语言/时区/媒体/权限/地理位置） | `<meta name="viewport">`；`#emu-box` 120×80；`window.__emuState` `window.__emuRefresh()` `window.__emuPermission(name)` `window.__emuGeo()`（返回 Promise） |
+| `trace.html` | M6 Trace 采集与脱敏（动作/console/网络/DOM 敏感值，SPEC-070） | `#trace-action`、`#trace-pw`/`#trace-input`/`#trace-ta` 固定测试秘密值、`#trace-status`；点击后输出含 Authorization 的 console 并带 `token` 请求 `/m5/echo`；`window.__traceState` `window.__traceFetched` `window.__traceReady` |
+| `visual.html` | M6 视觉回归（稳定整数像素布局，1px 位移检出） | `#visual-target` 160×100（left:40/top:30）、内部 `#visual-mark` 40×24（left:20/top:38）；`window.__visualShift(px)` 精确移动内部标记 `left += px`、`window.__visualShiftNow()`、`window.__visualReady` |
+| `screencast.html` | M6 录屏帧捕获（rAF 持续动画，SPEC-070） | `#sc-box` 经 `transform`/背景色每帧变化；`window.__scReady` `window.__scFrames` `window.__scDone`（≥700ms 置真）`window.__scReset()` |
 | `sensitive.html` | 敏感日志与失败产物脱敏（SPEC-047） | password/input/textarea 固定秘密值、`console.log('Authorization: Bearer …')`；`window.__sensitiveReady` |
 
 ## 服务端端点

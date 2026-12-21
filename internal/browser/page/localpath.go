@@ -489,6 +489,10 @@ func validLocalActionAccess(action core.LocalFileAction, access core.LocalFileAc
 		return access == core.LocalFileWrite
 	case core.LocalFileStorageState:
 		return access == core.LocalFileRead || access == core.LocalFileWrite
+	case core.LocalFileTrace, core.LocalFileVideo, core.LocalFileVisualDiff:
+		return access == core.LocalFileWrite
+	case core.LocalFileVisualBaseline:
+		return access == core.LocalFileRead || access == core.LocalFileWrite
 	default:
 		return false
 	}
@@ -745,6 +749,14 @@ func artifactKindAction(kind core.ArtifactKind) (core.LocalFileAction, bool) {
 		return core.LocalFileScreenshot, true
 	case core.ArtifactHAR:
 		return core.LocalFileHAR, true
+	case core.ArtifactTrace:
+		return core.LocalFileTrace, true
+	case core.ArtifactVideo:
+		return core.LocalFileVideo, true
+	case core.ArtifactBaseline:
+		return core.LocalFileVisualBaseline, true
+	case core.ArtifactDiff:
+		return core.LocalFileVisualDiff, true
 	default:
 		return "", false
 	}

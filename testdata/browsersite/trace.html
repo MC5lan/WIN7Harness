@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>fixture: trace</title>
+<style>
+  body { margin: 0; padding: 12px; font: 14px/1.5 monospace; background: #f7f9fb; color: #1f2933; }
+  input, textarea, button { display: block; margin: 6px 0; font: inherit; }
+  #trace-status { white-space: pre-wrap; word-break: break-all; background: #eef2f6; padding: 8px; max-width: 720px; }
+</style>
+</head>
+<body>
+<h1 id="trace-title">fixture trace</h1>
+<input id="trace-pw" type="password" value="TRACE-PASSWORD-SECRET-M6">
+<input id="trace-input" name="q" value="TRACE-INPUT-SECRET-M6">
+<textarea id="trace-ta">TRACE-TEXTAREA-SECRET-M6</textarea>
+<button id="trace-action" type="button">触发 Trace 动作</button>
+<pre id="trace-status">idle</pre>
+<script>
+window.__traceReady = true;
+window.__traceState = 'idle';
+window.__traceFetched = false;
+document.getElementById('trace-action').addEventListener('click', function () {
+  window.__traceState = 'clicked';
+  document.getElementById('trace-status').textContent = 'clicked';
+  console.log('Authorization: Bearer TRACE-CONSOLE-SECRET-M6');
+  fetch('/m5/echo?token=TRACE-URL-SECRET-M6', {
+    headers: { 'Authorization': 'Bearer TRACE-HEADER-SECRET-M6' }
+  }).then(function (r) {
+    return r.text();
+  }).then(function () {
+    window.__traceFetched = true;
+    window.__traceState = 'done';
+    document.getElementById('trace-status').textContent = 'done';
+  }).catch(function () {
+    window.__traceFetched = true;
+    window.__traceState = 'error';
+    document.getElementById('trace-status').textContent = 'error';
+  });
+});
+</script>
+</body>
+</html>

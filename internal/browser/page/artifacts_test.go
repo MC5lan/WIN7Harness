@@ -49,6 +49,11 @@ func (c *artifactConn) Eval(ctx context.Context, expr string, out interface{}) e
 
 func (c *artifactConn) Call(ctx context.Context, method string, params interface{}, out interface{}) error {
 	if method == "Page.captureScreenshot" {
+		if callParams, ok := params.(map[string]interface{}); ok {
+			c.protoConn.mu.Lock()
+			c.protoConn.calls = append(c.protoConn.calls, protoCall{Method: method, Params: callParams})
+			c.protoConn.mu.Unlock()
+		}
 		if c.failScreenshot != nil {
 			return c.failScreenshot
 		}

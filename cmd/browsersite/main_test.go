@@ -18,6 +18,7 @@ var pages = []string{
 	"oopif.html", "slow.html", "animated.html", "blocked.html", "auth.html",
 	"sw.html", "canvas.html", "popup.html", "dialog.html", "table.html",
 	"frame.html", "longpoll.html", "context.html", "sensitive.html", "api.html", "secure.html", "emulation.html",
+	"trace.html", "visual.html", "screencast.html",
 }
 
 func siteRoot(t *testing.T) string {
@@ -623,4 +624,29 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n]
+}
+
+func TestM6FixturePages(t *testing.T) {
+	h := newTestHandler(t, "http://127.0.0.1:18081")
+	for page, wants := range map[string][]string{
+		"trace.html":      {`id="trace-action"`, "TRACE-PASSWORD-SECRET-M6", "TRACE-CONSOLE-SECRET-M6", "/m5/echo?token=TRACE-URL-SECRET-M6"},
+		"visual.html":     {`id="visual-target"`, `id="visual-mark"`, "__visualShift", "__visualReady"},
+		"screencast.html": {`id="sc-box"`, "__scDone", "__scFrames", "requestAnimationFrame"},
+	} {
+		rec := get(t, h, "/"+page)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status=%d", page, rec.Code)
+		}
+		body := rec.Body.String()
+		for _, want := range wants {
+			if !strings.Contains(body, want) {
+				t.Fatalf("%s 缺少 %q", page, want)
+			}
+		}
+		for _, external := range []string{"http://", "https://", "//cdn"} {
+			if strings.Contains(body, external) {
+				t.Fatalf("%s 不应引用外网资源 %q", page, external)
+			}
+		}
+	}
 }
