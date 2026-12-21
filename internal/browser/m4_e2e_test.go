@@ -241,10 +241,22 @@ func toJSON(v interface{}) string {
 
 func m4WaitJSState(t *testing.T, p *page.Page, expr, want string, timeout time.Duration) {
 	t.Helper()
-	got := m4WaitEval(t, p, expr, timeout)
-	if got != want {
-		t.Fatalf("表达式 %q = %q，期望 %q", expr, got, want)
+	deadline := time.Now().Add(timeout)
+	var last string
+	for time.Now().Before(deadline) {
+		var v interface{}
+		ectx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		err := p.EvalJS(ectx, expr, &v)
+		cancel()
+		if err == nil && v != nil {
+			last = strings.TrimSpace(strings.Trim(strings.TrimSpace(toJSON(v)), `"`))
+			if last == want {
+				return
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
+	t.Fatalf("等待表达式 %q = %q 超时（最后值 %q）", expr, want, last)
 }
 
 // m4Fetch 在页面内执行 fetch 并等待结果写入 window.__m4Probe。
@@ -482,7 +494,7 @@ func TestM4E2ERouteMockAndRewrite(t *testing.T) {
 
 	t.Run("rewrite", func(t *testing.T) {
 		rule := pwcore.RouteRule{
-			Pattern: "**/api/data", Action: pwcore.RouteActionContinue,
+			Pattern: "**/api/data*", Action: pwcore.RouteActionContinue,
 			Rewrite: &pwcore.RewriteOptions{
 				URL:      "/api/echo",
 				Method:   "POST",
