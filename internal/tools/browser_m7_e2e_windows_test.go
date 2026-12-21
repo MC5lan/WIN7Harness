@@ -333,6 +333,9 @@ func TestBrowserM7E2E(t *testing.T) {
 
 	// 10) 视觉回归：capture / approve / compare（160x100 稳定元素）。
 	m7MustTool(t, ctx, "browser_open", map[string]interface{}{"url": srv.URL + "/visual.html"})
+	m7MustTool(t, ctx, "browser_expect", map[string]interface{}{"assertion": "visible", "locator": "#visual-target"})
+	// load 事件可能早于首帧绘制，等浏览器完成一次绘制再捕获 baseline，避免截图抖动。
+	m7MustTool(t, ctx, "browser_act", map[string]interface{}{"action": "wait", "ms": float64(200)})
 	res = m7MustTool(t, ctx, "browser_trace", map[string]interface{}{"action": "visual_capture", "locator": "#visual-target"})
 	if !strings.Contains(res.Output, "width=160") || !strings.Contains(res.Output, "height=100") {
 		t.Fatalf("visual_capture 输出异常：%s", res.Output)
