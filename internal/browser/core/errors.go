@@ -75,6 +75,10 @@ const (
 	CodeScreenshotFailed Code = "screenshot_failed"
 	// CodeHarFailed：网络采集、HAR 生成、校验或导出失败（SPEC-051，SPEC-049 附录 B）。
 	CodeHarFailed Code = "har_failed"
+	// CodeRouteFailed：Fetch 路由注册、清除或拦截执行失败（SPEC-052，SPEC-049 附录 B）。
+	CodeRouteFailed Code = "route_failed"
+	// CodeRoutePatternInvalid：路由规则的 pattern 或参数无效（SPEC-052，SPEC-049 附录 B）。
+	CodeRoutePatternInvalid Code = "route_pattern_invalid"
 )
 
 // PwError 是浏览器内核的统一错误载体。
@@ -479,6 +483,37 @@ func NewHarFailed(op, reason string, cause error) *PwError {
 		Op:    op,
 		Cause: cause,
 		Hint:  "检查 HAR 录制状态（是否已 start/stop）、CDP 响应体可用性与白名单输出目录后重试",
+	}
+}
+
+// NewRouteFailed 构造 Fetch 路由注册、清除或拦截执行失败的包装错误（SPEC-052）。
+func NewRouteFailed(op, reason string, cause error) *PwError {
+	if reason == "" {
+		reason = "路由操作失败"
+	}
+	if cause == nil {
+		cause = errors.New(reason)
+	} else {
+		cause = fmt.Errorf("%s: %w", reason, cause)
+	}
+	return &PwError{
+		Kind:  CodeRouteFailed,
+		Op:    op,
+		Cause: cause,
+		Hint:  "检查路由规则状态、CDP Fetch 调用与页面 session 后重试",
+	}
+}
+
+// NewRoutePatternInvalid 构造路由规则 pattern 或参数无效错误（SPEC-052）。
+func NewRoutePatternInvalid(op, reason string) *PwError {
+	if reason == "" {
+		reason = "路由规则无效"
+	}
+	return &PwError{
+		Kind:  CodeRoutePatternInvalid,
+		Op:    op,
+		Cause: errors.New(reason),
+		Hint:  "检查路由 pattern（glob）、action 与 fulfill/rewrite 参数",
 	}
 }
 

@@ -267,6 +267,70 @@ func TestFaviconHasNoNoise(t *testing.T) {
 	}
 }
 
+// SPEC-052/056 的 /api/echo：回显 method/url/X-* 头/postData，CORS 允许跨源。
+func TestAPIEcho(t *testing.T) {
+	h := newTestHandler(t, "http://127.0.0.1:18081")
+
+	// GET：回显 method 与 url。
+	rec := get(t, h, "/api/echo")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/echo status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if aco := rec.Header().Get("Access-Control-Allow-Origin"); aco != "*" {
+		t.Fatalf("缺少 CORS 头: %q", aco)
+	}
+	var got struct {
+		Method  string            `json:"method"`
+		URL     string            `json:"url"`
+		Headers map[string]string `json:"headers"`
+		Body    string            `json:"body"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("解析 JSON 失败: %v body=%s", err, rec.Body.String())
+	}
+	if got.Method != "GET" || got.URL != "/api/echo" || got.Body != "" {
+		t.Fatalf("GET 回显异常: %+v", got)
+	}
+
+	// POST：回显自定义 X-* 头与 postData。
+	req := httptest.NewRequest(http.MethodPost, "/api/echo", strings.NewReader(`{"rewritten":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Rewrite", "1")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/echo status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("解析 JSON 失败: %v body=%s", err, rec.Body.String())
+	}
+	if got.Method != "POST" || got.Body != `{"rewritten":true}` {
+		t.Fatalf("POST 回显异常: %+v", got)
+	}
+	if got.Headers["X-Rewrite"] != "1" {
+		t.Fatalf("X-Rewrite 头未回显: %+v", got.Headers)
+	}
+
+	// OPTIONS 预检：204 + CORS 头。
+	req = httptest.NewRequest(http.MethodOptions, "/api/echo", nil)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("OPTIONS 预检应 204，实际 %d", rec.Code)
+	}
+	if aco := rec.Header().Get("Access-Control-Allow-Origin"); aco != "*" {
+		t.Fatalf("预检缺少 CORS 头: %q", aco)
+	}
+
+	// 其它方法 405。
+	req = httptest.NewRequest(http.MethodDelete, "/api/echo", nil)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("DELETE 应 405，实际 %d", rec.Code)
+	}
+}
+
 func TestStaticRejectsTraversalAndMethods(t *testing.T) {
 	h := newTestHandler(t, "http://127.0.0.1:18081")
 	// ServeMux 会对含 ".." 的路径先做 301 清洗，其后仍落到 404；

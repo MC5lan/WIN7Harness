@@ -39,6 +39,7 @@ go run ./cmd/browsersite -addr 127.0.0.1:18080 -alt 127.0.0.1:18081
 | :--- | :--- |
 | `GET /auth/basic` | 无凭据 401 + `WWW-Authenticate: Basic realm="browsersite"`；`user`/`pass` 通过后返回受保护页 |
 | `GET /auth/check` | 同上，成功返回 `{"ok":true}` |
+| `GET\|POST /api/echo` | 回显 `{method,url,headers(仅 X-*),body}`（CORS 全开，OPTIONS 预检 204）；SPEC-052 真机冒烟与 SPEC-056 api fixture 的最小种子 |
 | `GET /download/big.bin?size=N` | 流式返回 N 字节（默认 20971520，上限 64MB），`Content-Disposition: attachment` |
 | `POST /upload` | multipart 回显 `{"ok":true,"files":[{"name","size"}]}`；请求体超过 32MB 返回 413 |
 | `GET /sw.js` | 最小 Service Worker 脚本 |

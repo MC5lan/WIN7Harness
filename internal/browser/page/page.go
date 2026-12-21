@@ -42,6 +42,8 @@ type Page struct {
 	frames *frameRegistry
 	opener string
 	owned  bool
+	// ownerCtx 是页面所属的 Context；仅 Context.NewPage 路径设置，供 Fetch 拦截扇出（SPEC-052）。
+	ownerCtx *Context
 
 	mu          sync.Mutex
 	url         string
@@ -183,9 +185,14 @@ func (p *Page) handleEvent(method string, raw json.RawMessage) {
 		if method == "Page.frameNavigated" {
 			return
 		}
-	} else if strings.HasPrefix(method, "Network.") {
-		// 无 frameRegistry 的旧页级直连：Network 事件只从这里经过。
-		p.harObserve(nil, method, raw)
+	} else {
+		if strings.HasPrefix(method, "Network.") {
+			// 无 frameRegistry 的旧页级直连：Network 事件只从这里经过。
+			p.harObserve(nil, method, raw)
+		} else if method == "Fetch.requestPaused" {
+			// 无 frameRegistry 的旧页级直连：Fetch 拦截事件走同一分发（SPEC-052）。
+			p.routeObservePaused(nil, raw)
+		}
 	}
 	switch method {
 	case "Page.loadEventFired":

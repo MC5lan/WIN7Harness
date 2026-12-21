@@ -672,6 +672,8 @@ type Context struct {
 	// browserContextID 为空表示默认持久 Context（user-data-dir）；非空为临时隔离 Context。
 	browserContextID string
 	downloadScope    *downloadScope
+	// routes 是 Context 级路由注册表（SPEC-052）；零值可用。
+	routes routeRegistry
 
 	mu           sync.Mutex
 	pages        []core.Page
@@ -770,6 +772,11 @@ func (c *Context) NewPage(ctx context.Context, opt core.PageOptions) (core.Page,
 	c.mu.Unlock()
 	// 页面关闭后刷新 Context 的空闲计时，避免把"刚关完页"的空壳立刻回收。
 	p.setOnClose(c.touch)
+	p.setOwnerContext(c)
+	// 注册表非空：新页自动对齐 Fetch 拦截（SPEC-052 AC-2；新页尚无 OOPIF，仅 root session）。
+	if c.routeCount() > 0 {
+		c.fetchEnableConns(ctx, pageSessionConns(p), c.fetchEnableParams())
+	}
 
 	if opt.URL != "" {
 		want := opt.WaitUntil
@@ -845,6 +852,9 @@ func (c *Context) shutdown(ctx context.Context, reason string, dispose bool) err
 	c.pages = nil
 	contextID := c.browserContextID
 	c.mu.Unlock()
+
+	// 关停路由消费循环（排空未决事件并放行，不留挂死请求与 goroutine）。
+	c.stopRouteConsumer()
 
 	for _, p := range pages {
 		if pg, ok := p.(*Page); ok {

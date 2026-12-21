@@ -109,6 +109,7 @@ func run(addr, altAddr, rootFlag string) error {
 	fmt.Printf("  同源   %s/  （fixture 页面见 testdata/browsersite/README.md）\n", mainOrigin)
 	fmt.Printf("  跨域   %s/  （oopif.html 的 iframe 目标）\n", altOrigin)
 	fmt.Printf("  auth   %s/auth/basic  (%s/%s)\n", mainOrigin, fixtureUser, fixturePass)
+	fmt.Printf("  echo   GET|POST %s/api/echo（回显 method/url/X-* 头/body，SPEC-052/056）\n", mainOrigin)
 	fmt.Printf("  上传   POST %s/upload\n", mainOrigin)
 	fmt.Printf("  下载   %s/download/big.bin?size=%d\n", mainOrigin, defaultDownload)
 	fmt.Println("Ctrl+C 退出")
@@ -229,6 +230,7 @@ func newHandler(cfg siteConfig) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/auth/basic", handleAuthBasic)
 	mux.HandleFunc("/auth/check", handleAuthCheck)
+	mux.HandleFunc("/api/echo", handleAPIEcho)
 	mux.HandleFunc("/download/big.bin", handleDownload)
 	mux.HandleFunc("/upload", handleUpload)
 	mux.HandleFunc("/sw.js", handleServiceWorker)
@@ -309,6 +311,44 @@ func handleAuthCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = io.WriteString(w, `{"ok":true}`)
+}
+
+// handleAPIEcho 把收到的 method/url/自定义 X-* 头/postData 原样回显为 JSON
+// （SPEC-052 真机冒烟与 SPEC-056 api fixture 套件的最小种子端点）。
+//
+// CORS 全开：跨域 iframe（oopif-child.html）内的请求可直接访问本端点。
+func handleAPIEcho(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Test, X-Mock, X-Rewrite, X-Custom")
+	if r.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		w.Header().Set("Allow", "GET, POST, OPTIONS")
+		http.Error(w, "只支持 GET/POST", http.StatusMethodNotAllowed)
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		http.Error(w, "读取请求体失败", http.StatusInternalServerError)
+		return
+	}
+	// 只回显自定义 X-* 头，避免把 Cookie/Authorization 之类敏感头写进 fixture 响应。
+	headers := map[string]string{}
+	for name, values := range r.Header {
+		if strings.HasPrefix(strings.ToLower(name), "x-") {
+			headers[name] = strings.Join(values, ",")
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"method":  r.Method,
+		"url":     r.URL.String(),
+		"headers": headers,
+		"body":    string(body),
+	})
 }
 
 func handleDownload(w http.ResponseWriter, r *http.Request) {

@@ -512,6 +512,14 @@ func TestM3E2EScreenshot(t *testing.T) {
 					t.Fatalf("SaveUserArtifact screenshot: %v", err)
 				}
 				userRoot := eng.Options().AllowedLocalPaths[0]
+				// SaveUserArtifact 的规范根经 EvalSymlinks 归一为真实长路径
+				// （localpath.go resolveExistingRoot：Windows 8.3 短名如 CI runner 的
+				// RUNNER~1 会被解析成长名，产品行为已由
+				// TestLocalPathPolicyWindowsShortLongAliases 锁定）；期望路径需做
+				// 同款归一，否则只在含 8.3 别名的环境（GitHub runner）假红。
+				if resolved, err := filepath.EvalSymlinks(userRoot); err == nil {
+					userRoot = filepath.Clean(resolved)
+				}
 				wantPath := filepath.Join(userRoot, targetRel)
 				if record.Kind != pwcore.ArtifactScreenshot || !filepath.IsAbs(record.Path) || record.Path != wantPath {
 					t.Fatalf("截图产物记录异常：%+v，期望路径 %q", record, wantPath)

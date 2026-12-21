@@ -33,6 +33,16 @@ type GuardInstaller interface {
 	InstallGuard(policy func() (mode string, blockPost bool, allowed []string), onBlocked func(string)) error
 }
 
+// RouteClaimSetter 由装配层实现：路由管线活跃时既有 Fetch guard 对该连接让位（SPEC-052）。
+//
+// 背景是单所有者仲裁：同一 session 上 guard 与路由管线都会处理
+// Fetch.requestPaused，若 guard 抢先 continueRequest，路由的
+// failRequest/fulfillRequest/改写会因 Invalid state 失败。claim 返回 true
+// 时 guard 让位；false 时 guard 继续按只读/白名单语义处置。
+type RouteClaimSetter interface {
+	SetRouteClaim(claim func() bool)
+}
+
 // Transport 提供目标的发现、建连与创建/关闭。
 type Transport interface {
 	Targets(ctx context.Context) ([]Target, error)
