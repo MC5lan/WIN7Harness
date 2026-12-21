@@ -39,7 +39,7 @@ func m6ShotPNG(t *testing.T, w, h int, dx, dy int) []byte {
 
 func TestCaptureLocatorClipParamsAndErrors(t *testing.T) {
 	ctx := context.Background()
-	root := t.TempDir()
+	root := normalizeExistingPathTree(t.TempDir())
 	p, conn := m6NewProtoPage(t, root, core.EngineOptions{})
 	conn.shot = m6ShotPNG(t, 20, 40, -1, -1)
 
@@ -73,7 +73,7 @@ func TestCaptureLocatorClipParamsAndErrors(t *testing.T) {
 	}
 
 	// 多匹配严格模式错误保留原错误码。
-	p2, conn2 := m6NewProtoPage(t, t.TempDir(), core.EngineOptions{})
+	p2, conn2 := m6NewProtoPage(t, normalizeExistingPathTree(t.TempDir()), core.EngineOptions{})
 	conn2.matches = append(conn2.matches, protoMatch(conn2.rect))
 	conn2.shot = m6ShotPNG(t, 20, 40, -1, -1)
 	if _, err := p2.CaptureLocator(ctx, "#dup"); !core.IsCode(err, core.CodeStrictMode) {
@@ -87,7 +87,7 @@ func TestCaptureLocatorClipParamsAndErrors(t *testing.T) {
 	}
 
 	// 缺 CapabilityVisual fail closed 且零截图调用。
-	p3, conn3 := m6NewProtoPage(t, t.TempDir(), core.EngineOptions{}, core.CapabilitiesM2|core.CapabilitiesM3)
+	p3, conn3 := m6NewProtoPage(t, normalizeExistingPathTree(t.TempDir()), core.EngineOptions{}, core.CapabilitiesM2|core.CapabilitiesM3)
 	before := len(conn3.callsBy("Page.captureScreenshot"))
 	if _, err := p3.CaptureLocator(ctx, "#go"); !core.IsCode(err, core.CodeUnsupported) {
 		t.Fatalf("缺 CapabilityVisual 应 unsupported：%v", err)
@@ -101,14 +101,14 @@ func TestCaptureLocatorClipParamsAndErrors(t *testing.T) {
 	if _, err := p.CaptureLocator(cctx, "#go"); !core.IsCode(err, core.CodeCanceled) {
 		t.Fatalf("取消应 canceled：%v", err)
 	}
-	p4, _ := m6NewProtoPage(t, t.TempDir(), core.EngineOptions{})
+	p4, _ := m6NewProtoPage(t, normalizeExistingPathTree(t.TempDir()), core.EngineOptions{})
 	p4.markClosed("测试关闭")
 	if _, err := p4.CaptureLocator(ctx, "#go"); !core.IsCode(err, core.CodeDetached) {
 		t.Fatalf("关闭页应 detached：%v", err)
 	}
 
 	// 截图 CDP 失败 -> visual_failed。
-	p5, conn5 := m6NewProtoPage(t, t.TempDir(), core.EngineOptions{})
+	p5, conn5 := m6NewProtoPage(t, normalizeExistingPathTree(t.TempDir()), core.EngineOptions{})
 	conn5.failScreenshot = errors.New("screenshot cdp boom")
 	if _, err := p5.CaptureLocator(ctx, "#go"); !core.IsCode(err, core.CodeVisualFailed) {
 		t.Fatalf("截图失败应 visual_failed：%v", err)
@@ -121,7 +121,7 @@ func TestCaptureLocatorClipParamsAndErrors(t *testing.T) {
 
 func TestVisualCompareApproveWorkflowAndAudit(t *testing.T) {
 	ctx := context.Background()
-	root := t.TempDir()
+	root := normalizeExistingPathTree(t.TempDir())
 	p, conn := m6NewProtoPage(t, root, core.EngineOptions{})
 	pngA := m6ShotPNG(t, 20, 40, -1, -1)
 	pngB := m6ShotPNG(t, 20, 40, 3, 5)
@@ -241,7 +241,7 @@ func TestVisualCompareApproveWorkflowAndAudit(t *testing.T) {
 	if _, err := p.ApproveBaseline(ctx, core.VisualApproveOptions{Selector: "#go", BaselinePath: dirBaseline, Approver: "alice"}); !core.IsCode(err, core.CodeVisualFailed) {
 		t.Fatalf("baseline 目标为目录应 visual_failed：%v", err)
 	}
-	outside := filepath.Join(t.TempDir(), "base.png")
+	outside := filepath.Join(normalizeExistingPathTree(t.TempDir()), "base.png")
 	if _, err := p.ApproveBaseline(ctx, core.VisualApproveOptions{Selector: "#go", BaselinePath: outside, Approver: "alice"}); !core.IsCode(err, core.CodePathNotAllowed) {
 		t.Fatalf("白名单外审批应 path_not_allowed：%v", err)
 	}
@@ -287,7 +287,7 @@ func TestVisualCompareApproveWorkflowAndAudit(t *testing.T) {
 	}
 
 	// 只读引擎拒绝 baseline 读/写。
-	roRoot := t.TempDir()
+	roRoot := normalizeExistingPathTree(t.TempDir())
 	pRO, _ := m6NewProtoPage(t, roRoot, core.EngineOptions{ReadOnly: true})
 	if _, err := pRO.ApproveBaseline(ctx, core.VisualApproveOptions{Selector: "#go", BaselinePath: filepath.Join(roRoot, "ro.png"), Approver: "alice"}); !core.IsCode(err, core.CodeReadOnly) {
 		t.Fatalf("只读审批应 read_only：%v", err)
@@ -299,7 +299,7 @@ func TestVisualCompareApproveWorkflowAndAudit(t *testing.T) {
 
 func TestVisualOptionsCapabilityAndCanceled(t *testing.T) {
 	ctx := context.Background()
-	root := t.TempDir()
+	root := normalizeExistingPathTree(t.TempDir())
 	p, _ := m6NewProtoPage(t, root, core.EngineOptions{})
 
 	for _, tc := range []core.VisualCompareOptions{
@@ -326,7 +326,7 @@ func TestVisualOptionsCapabilityAndCanceled(t *testing.T) {
 	if _, err := p.ApproveBaseline(cctx, core.VisualApproveOptions{Selector: "#go", BaselinePath: "a.png", Approver: "alice"}); !core.IsCode(err, core.CodeCanceled) {
 		t.Fatalf("取消 ApproveBaseline 应 canceled：%v", err)
 	}
-	p2, _ := m6NewProtoPage(t, t.TempDir(), core.EngineOptions{}, core.CapabilitiesM2|core.CapabilitiesM3)
+	p2, _ := m6NewProtoPage(t, normalizeExistingPathTree(t.TempDir()), core.EngineOptions{}, core.CapabilitiesM2|core.CapabilitiesM3)
 	if _, err := p2.CaptureLocator(ctx, "#go"); !core.IsCode(err, core.CodeUnsupported) {
 		t.Fatalf("缺 CapabilityVisual Capture 应 unsupported：%v", err)
 	}
@@ -336,7 +336,7 @@ func TestVisualOptionsCapabilityAndCanceled(t *testing.T) {
 	if _, err := p2.ApproveBaseline(ctx, core.VisualApproveOptions{Selector: "#go", BaselinePath: "a.png", Approver: "alice"}); !core.IsCode(err, core.CodeUnsupported) {
 		t.Fatalf("缺 CapabilityVisual Approve 应 unsupported：%v", err)
 	}
-	p3, _ := m6NewProtoPage(t, t.TempDir(), core.EngineOptions{})
+	p3, _ := m6NewProtoPage(t, normalizeExistingPathTree(t.TempDir()), core.EngineOptions{})
 	p3.markClosed("测试关闭")
 	if _, err := p3.CompareVisual(ctx, core.VisualCompareOptions{Selector: "#go", BaselinePath: "a.png"}); !core.IsCode(err, core.CodeDetached) {
 		t.Fatalf("关闭页 Compare 应 detached：%v", err)

@@ -44,7 +44,7 @@ func TestM6LocalFileActionsMappingAndReadOnly(t *testing.T) {
 		}
 	}
 
-	root := t.TempDir()
+	root := normalizeExistingPathTree(t.TempDir())
 	roEngine := newProtoEngine(core.EngineOptions{ReadOnly: true, AllowedLocalPaths: []string{root}}.Normalize(), m6AllCaps())
 	for _, action := range []core.LocalFileAction{core.LocalFileTrace, core.LocalFileVideo, core.LocalFileVisualDiff} {
 		if _, err := roEngine.localPathDecision(action, core.LocalFileWrite, filepath.Join(root, "out.bin")); !core.IsCode(err, core.CodeReadOnly) {
@@ -61,7 +61,7 @@ func TestM6LocalFileActionsMappingAndReadOnly(t *testing.T) {
 	if _, err := inEngine.localPathDecision(core.LocalFileTrace, core.LocalFileRead, filepath.Join(root, "trace.zip")); err == nil || core.IsCode(err, core.CodePathNotAllowed) == false {
 		t.Fatalf("错误访问方向应被拒绝：%v", err)
 	}
-	outside := filepath.Join(t.TempDir(), "outside.zip")
+	outside := filepath.Join(normalizeExistingPathTree(t.TempDir()), "outside.zip")
 	if _, err := inEngine.localPathDecision(core.LocalFileTrace, core.LocalFileWrite, outside); !core.IsCode(err, core.CodePathNotAllowed) {
 		t.Fatalf("白名单外 trace 应 path_not_allowed：%v", err)
 	}

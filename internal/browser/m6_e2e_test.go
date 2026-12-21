@@ -323,17 +323,16 @@ func TestM6E2EVisualRegressionAndFailureArchive(t *testing.T) {
 	if w, h := m6E2EPNGSize(t, cap.PNG); w != 160 || h != 100 {
 		t.Fatalf("元素 PNG 尺寸=%dx%d，期望 160x100", w, h)
 	}
-	baseRel := filepath.Join("visual", "base.png")
-	if _, err := vr.CompareVisual(ctx, pwcore.VisualCompareOptions{Selector: "#visual-target", BaselinePath: baseRel}); !pwcore.IsCode(err, pwcore.CodeVisualFailed) {
+	basePath := filepath.Join(exportRoot, "visual", "base.png")
+	if _, err := vr.CompareVisual(ctx, pwcore.VisualCompareOptions{Selector: "#visual-target", BaselinePath: basePath}); !pwcore.IsCode(err, pwcore.CodeVisualFailed) {
 		t.Fatalf("baseline 缺失应 visual_failed：%v", err)
 	}
 	baseRes, err := vr.ApproveBaseline(ctx, pwcore.VisualApproveOptions{
-		Selector: "#visual-target", BaselinePath: baseRel, Approver: "m6-e2e", Note: "initial",
+		Selector: "#visual-target", BaselinePath: basePath, Approver: "m6-e2e", Note: "initial",
 	})
 	if err != nil {
 		t.Fatalf("ApproveBaseline create: %v", err)
 	}
-	basePath := filepath.Join(exportRoot, "visual", "base.png")
 	if baseRes.Path != basePath || baseRes.Replaced || baseRes.Width != 160 || baseRes.Height != 100 || baseRes.ApprovedBy != "m6-e2e" {
 		t.Fatalf("首次审批结果异常：%+v", baseRes)
 	}
@@ -342,7 +341,7 @@ func TestM6E2EVisualRegressionAndFailureArchive(t *testing.T) {
 		t.Fatalf("读取 baseline：%v", err)
 	}
 	match, err := vr.CompareVisual(ctx, pwcore.VisualCompareOptions{
-		Selector: "#visual-target", BaselinePath: baseRel, DiffPath: filepath.Join("visual", "diff-match.png"),
+		Selector: "#visual-target", BaselinePath: basePath, DiffPath: filepath.Join(exportRoot, "visual", "diff-match.png"),
 	})
 	if err != nil || !match.Matched || match.DiffPixels != 0 || match.DiffWritten {
 		t.Fatalf("baseline 比对匹配失败：res=%+v err=%v", match, err)
@@ -351,14 +350,13 @@ func TestM6E2EVisualRegressionAndFailureArchive(t *testing.T) {
 	if err := p.EvalJS(ctx, "window.__visualShift(1)", &off); err != nil || off != 1 {
 		t.Fatalf("__visualShift(1) 失败：off=%d err=%v", off, err)
 	}
-	diffRel := filepath.Join("visual", "diff-1px.png")
+	diffPath := filepath.Join(exportRoot, "visual", "diff-1px.png")
 	mis, err := vr.CompareVisual(ctx, pwcore.VisualCompareOptions{
-		Selector: "#visual-target", BaselinePath: baseRel, DiffPath: diffRel,
+		Selector: "#visual-target", BaselinePath: basePath, DiffPath: diffPath,
 	})
 	if err != nil {
 		t.Fatalf("CompareVisual mismatch: %v", err)
 	}
-	diffPath := filepath.Join(exportRoot, "visual", "diff-1px.png")
 	if mis.Matched || mis.DiffPixels <= 0 || !mis.DiffWritten || mis.DiffPath != diffPath {
 		t.Fatalf("1px 改动未检出：%+v", mis)
 	}
@@ -371,7 +369,7 @@ func TestM6E2EVisualRegressionAndFailureArchive(t *testing.T) {
 		t.Fatalf("compare 不应修改 baseline：%v", rerr)
 	}
 	baseRes2, err := vr.ApproveBaseline(ctx, pwcore.VisualApproveOptions{
-		Selector: "#visual-target", BaselinePath: baseRel, Approver: "m6-e2e", Note: "approve shifted",
+		Selector: "#visual-target", BaselinePath: basePath, Approver: "m6-e2e", Note: "approve shifted",
 	})
 	if err != nil {
 		t.Fatalf("ApproveBaseline update: %v", err)
@@ -379,7 +377,7 @@ func TestM6E2EVisualRegressionAndFailureArchive(t *testing.T) {
 	if !baseRes2.Replaced || baseRes2.PreviousSHA256 != baseRes.SHA256 || baseRes2.SHA256 == baseRes.SHA256 {
 		t.Fatalf("二次审批更新异常：%+v", baseRes2)
 	}
-	afterApprove, err := vr.CompareVisual(ctx, pwcore.VisualCompareOptions{Selector: "#visual-target", BaselinePath: baseRel})
+	afterApprove, err := vr.CompareVisual(ctx, pwcore.VisualCompareOptions{Selector: "#visual-target", BaselinePath: basePath})
 	if err != nil || !afterApprove.Matched {
 		t.Fatalf("二次审批后应匹配：res=%+v err=%v", afterApprove, err)
 	}

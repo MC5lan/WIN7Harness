@@ -193,12 +193,11 @@ func (p *Page) StartTrace(ctx context.Context, opt core.TraceOptions) error {
 		p.trace = newTraceRecorder(p)
 	}
 	title := ""
-	if tctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond); true {
-		if got, terr := p.Title(tctx); terr == nil {
-			title = redact.Text(got)
-		}
-		cancel()
+	titleCtx, cancelTitle := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	if got, terr := p.Title(titleCtx); terr == nil {
+		title = redact.Text(got)
 	}
+	cancelTitle()
 	now := time.Now()
 	r := p.trace
 	r.mu.Lock()

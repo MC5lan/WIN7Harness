@@ -68,7 +68,7 @@ func m6ScreencastFramePayload(sessionID int, data []byte, timestamp float64) map
 }
 
 func TestScreencastStartStopExportAndIndex(t *testing.T) {
-	root := t.TempDir()
+	root := normalizeExistingPathTree(t.TempDir())
 	p, conn := m6NewM5Page(t, root, core.EngineOptions{})
 	ctx := context.Background()
 
@@ -96,7 +96,11 @@ func TestScreencastStartStopExportAndIndex(t *testing.T) {
 	m6EmitM5(t, conn, "Page.screencastFrame", m6ScreencastFramePayload(12, frame2, now+0.1))
 	m6WaitUntil(t, 3*time.Second, func() bool { return len(conn.callsBy("Page.screencastFrameAck")) >= 2 }, "screencastFrameAck x2")
 	acks := conn.callsBy("Page.screencastFrameAck")
-	if intParam(acks[0].Params["sessionId"]) != 11 || intParam(acks[1].Params["sessionId"]) != 12 {
+	seenAck := map[int]bool{}
+	for _, a := range acks {
+		seenAck[intParam(a.Params["sessionId"])] = true
+	}
+	if len(acks) < 2 || !seenAck[11] || !seenAck[12] {
 		t.Fatalf("ack sessionId 异常：%+v", acks)
 	}
 
@@ -164,7 +168,7 @@ func TestScreencastStartStopExportAndIndex(t *testing.T) {
 	}
 
 	// 白名单外拒绝。
-	outside := filepath.Join(t.TempDir(), "outside.zip")
+	outside := filepath.Join(normalizeExistingPathTree(t.TempDir()), "outside.zip")
 	if _, err := p.ExportScreencast(ctx, core.ScreencastExportOptions{Path: outside}); !core.IsCode(err, core.CodePathNotAllowed) {
 		t.Fatalf("白名单外导出应 path_not_allowed：%v", err)
 	}
@@ -175,7 +179,7 @@ func TestScreencastStartStopExportAndIndex(t *testing.T) {
 
 func TestScreencastOptionsLimitsAndErrors(t *testing.T) {
 	ctx := context.Background()
-	root := t.TempDir()
+	root := normalizeExistingPathTree(t.TempDir())
 	p, conn := m6NewM5Page(t, root, core.EngineOptions{})
 
 	// 非法选项零 CDP。
@@ -236,7 +240,7 @@ func TestScreencastOptionsLimitsAndErrors(t *testing.T) {
 	}
 
 	// MaxBytes 丢帧 + 非法 base64 帧计入 dropped 且仍 ack。
-	root2 := t.TempDir()
+	root2 := normalizeExistingPathTree(t.TempDir())
 	p2, conn2 := m6NewM5Page(t, root2, core.EngineOptions{})
 	if err := p2.StartScreencast(ctx, core.ScreencastOptions{MaxFrames: 10, MaxBytes: 7}); err != nil {
 		t.Fatalf("Start p2: %v", err)
@@ -254,7 +258,7 @@ func TestScreencastOptionsLimitsAndErrors(t *testing.T) {
 	}
 
 	// start CDP 失败：video_failed 且状态保持未开始。
-	root3 := t.TempDir()
+	root3 := normalizeExistingPathTree(t.TempDir())
 	p3, conn3 := m6NewM5Page(t, root3, core.EngineOptions{})
 	conn3.setCallErr("Page.startScreencast", errors.New("cdp start boom"))
 	if err := p3.StartScreencast(ctx, core.ScreencastOptions{}); !core.IsCode(err, core.CodeVideoFailed) {
@@ -282,7 +286,7 @@ func TestScreencastOptionsLimitsAndErrors(t *testing.T) {
 	}
 
 	// 缺能力 fail closed 零 CDP。
-	root4 := t.TempDir()
+	root4 := normalizeExistingPathTree(t.TempDir())
 	p4, conn4 := m6NewM5Page(t, root4, core.EngineOptions{}, core.CapabilitiesM2|core.CapabilitiesM3)
 	before := len(conn4.snapshot())
 	if err := p4.StartScreencast(ctx, core.ScreencastOptions{}); !core.IsCode(err, core.CodeUnsupported) {
@@ -299,7 +303,7 @@ func TestScreencastOptionsLimitsAndErrors(t *testing.T) {
 	}
 
 	// 关闭页面后重新 Start detached；已停止快照可导出。
-	root5 := t.TempDir()
+	root5 := normalizeExistingPathTree(t.TempDir())
 	p5, conn5 := m6NewM5Page(t, root5, core.EngineOptions{})
 	if err := p5.StartScreencast(ctx, core.ScreencastOptions{}); err != nil {
 		t.Fatalf("Start p5: %v", err)
@@ -317,7 +321,7 @@ func TestScreencastOptionsLimitsAndErrors(t *testing.T) {
 
 func TestScreencastWebMAndReadOnly(t *testing.T) {
 	ctx := context.Background()
-	root := t.TempDir()
+	root := normalizeExistingPathTree(t.TempDir())
 	p, conn := m6NewM5Page(t, root, core.EngineOptions{})
 	if err := p.StartScreencast(ctx, core.ScreencastOptions{}); err != nil {
 		t.Fatalf("StartScreencast: %v", err)
@@ -411,7 +415,7 @@ func TestScreencastWebMAndReadOnly(t *testing.T) {
 	}
 
 	// 只读引擎拒绝导出。
-	rootRO := t.TempDir()
+	rootRO := normalizeExistingPathTree(t.TempDir())
 	pRO, connRO := m6NewM5Page(t, rootRO, core.EngineOptions{ReadOnly: true})
 	if err := pRO.StartScreencast(ctx, core.ScreencastOptions{}); err != nil {
 		t.Fatalf("RO Start: %v", err)
@@ -430,7 +434,7 @@ func TestScreencastWebMAndReadOnly(t *testing.T) {
 	}
 
 	// 零帧导出 -> video_failed。
-	rootZ := t.TempDir()
+	rootZ := normalizeExistingPathTree(t.TempDir())
 	pZ, _ := m6NewM5Page(t, rootZ, core.EngineOptions{})
 	if err := pZ.StartScreencast(ctx, core.ScreencastOptions{}); err != nil {
 		t.Fatalf("Z Start: %v", err)

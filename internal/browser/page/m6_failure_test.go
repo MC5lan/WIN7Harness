@@ -42,7 +42,7 @@ func TestFailureArtifactsM6AutoArchiveMinimalAndOldEngineUnchanged(t *testing.T)
 	t.Cleanup(func() { traceStepSettleDelay = old })
 
 	// 旧 M2 引擎保持既有行为（不生成 trace/har/video）。
-	oldRoot := t.TempDir()
+	oldRoot := normalizeExistingPathTree(t.TempDir())
 	oldPage, oldConn := newArtifactPage(t, oldRoot)
 	oldConn.matches = nil
 	oldArts, _ := triggerArtifactFailure(t, oldPage)
@@ -56,7 +56,7 @@ func TestFailureArtifactsM6AutoArchiveMinimalAndOldEngineUnchanged(t *testing.T)
 	}
 
 	// M6 引擎失败：自动写入 screenshot/dom/trace.zip/har.har。
-	root := t.TempDir()
+	root := normalizeExistingPathTree(t.TempDir())
 	artRoot := filepath.Join(root, "failures")
 	p, conn := m6NewProtoPage(t, root, core.EngineOptions{ArtifactsDir: artRoot, ArtifactsRetentionDays: 3})
 	conn.matches = nil
@@ -163,7 +163,7 @@ func TestFailureArtifactsM6ActiveSnapshotsDoNotStopRecordings(t *testing.T) {
 	t.Cleanup(func() { traceStepSettleDelay = old })
 
 	ctx := context.Background()
-	root := t.TempDir()
+	root := normalizeExistingPathTree(t.TempDir())
 	artRoot := filepath.Join(root, "failures")
 	p, conn := m6NewProtoPage(t, root, core.EngineOptions{ArtifactsDir: artRoot, ArtifactsRetentionDays: 3})
 	conn.shot = m6TestPNG(t, 10, 10, color.NRGBA{R: 50, G: 60, B: 70, A: 255})
@@ -281,7 +281,7 @@ func TestFailureArtifactsM6StoppedSnapshotsAndBestEffortError(t *testing.T) {
 	ctx := context.Background()
 
 	// 已停止的 Trace/HAR/Screencast 也能被归档。
-	root := t.TempDir()
+	root := normalizeExistingPathTree(t.TempDir())
 	artRoot := filepath.Join(root, "failures")
 	p, conn := m6NewProtoPage(t, root, core.EngineOptions{ArtifactsDir: artRoot, ArtifactsRetentionDays: 3})
 	if err := p.StartTrace(ctx, core.TraceOptions{}); err != nil {
@@ -326,7 +326,7 @@ func TestFailureArtifactsM6StoppedSnapshotsAndBestEffortError(t *testing.T) {
 	}
 
 	// 单类归档失败只写 *_error：破坏活动 Trace 文档（步骤索引不连续），HAR 仍成功，原错误保持。
-	root2 := t.TempDir()
+	root2 := normalizeExistingPathTree(t.TempDir())
 	artRoot2 := filepath.Join(root2, "failures")
 	p2, _ := m6NewProtoPage(t, root2, core.EngineOptions{ArtifactsDir: artRoot2, ArtifactsRetentionDays: 3})
 	if err := p2.StartTrace(ctx, core.TraceOptions{}); err != nil {
@@ -369,7 +369,7 @@ func TestFailureArtifactsM6StoppedSnapshotsAndBestEffortError(t *testing.T) {
 
 func TestHARLiveSnapshotKeepsRecording(t *testing.T) {
 	ctx := context.Background()
-	root := t.TempDir()
+	root := normalizeExistingPathTree(t.TempDir())
 	p, conn := m6NewProtoPage(t, root, core.EngineOptions{})
 	if err := p.StartHAR(ctx, core.HAROptions{SkipBodies: true}); err != nil {
 		t.Fatalf("StartHAR: %v", err)
@@ -404,7 +404,7 @@ func TestHARLiveSnapshotKeepsRecording(t *testing.T) {
 		t.Fatalf("停止后 HAR 数据异常：doc=%+v err=%v", doc.Log, err)
 	}
 	// liveSnapshot 未启动时返回错误。
-	p2, _ := m6NewProtoPage(t, t.TempDir(), core.EngineOptions{})
+	p2, _ := m6NewProtoPage(t, normalizeExistingPathTree(t.TempDir()), core.EngineOptions{})
 	if _, _, err := p2.har.liveSnapshot(); !core.IsCode(err, core.CodeHarFailed) {
 		t.Fatalf("未启动 liveSnapshot 应 har_failed：%v", err)
 	}

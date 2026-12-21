@@ -145,7 +145,7 @@ func m6EmitNetFinished(conn *protoConn, requestID string, length float64) {
 }
 
 func TestTraceLifecycleCapabilityAndErrors(t *testing.T) {
-	root := t.TempDir()
+	root := normalizeExistingPathTree(t.TempDir())
 	p, _ := m6NewProtoPage(t, root, core.EngineOptions{})
 	ctx := context.Background()
 
@@ -168,7 +168,7 @@ func TestTraceLifecycleCapabilityAndErrors(t *testing.T) {
 	if _, err := p.ExportTrace(ctx, core.TraceExportOptions{}); !core.IsCode(err, core.CodeInvalidTrace) {
 		t.Fatalf("空导出路径应 invalid_trace：%v", err)
 	}
-	outside := filepath.Join(t.TempDir(), "outside.zip")
+	outside := filepath.Join(normalizeExistingPathTree(t.TempDir()), "outside.zip")
 	if _, err := p.ExportTrace(ctx, core.TraceExportOptions{Path: outside}); !core.IsCode(err, core.CodePathNotAllowed) {
 		t.Fatalf("白名单外导出应 path_not_allowed：%v", err)
 	}
@@ -205,7 +205,7 @@ func TestTraceLifecycleCapabilityAndErrors(t *testing.T) {
 	}
 
 	// 未 start 即 stop、取消 ctx。
-	root2 := t.TempDir()
+	root2 := normalizeExistingPathTree(t.TempDir())
 	p2, _ := m6NewProtoPage(t, root2, core.EngineOptions{})
 	if _, err := p2.StopTrace(ctx); !core.IsCode(err, core.CodeTraceFailed) {
 		t.Fatalf("未 start 即 stop 应 trace_failed：%v", err)
@@ -226,7 +226,7 @@ func TestTraceLifecycleCapabilityAndErrors(t *testing.T) {
 	}
 
 	// 缺能力 fail closed 且零额外 CDP。
-	root3 := t.TempDir()
+	root3 := normalizeExistingPathTree(t.TempDir())
 	p3, conn3 := m6NewProtoPage(t, root3, core.EngineOptions{}, core.CapabilitiesM2|core.CapabilitiesM3)
 	before := len(conn3.snapshot())
 	if err := p3.StartTrace(ctx, core.TraceOptions{}); !core.IsCode(err, core.CodeUnsupported) {
@@ -243,8 +243,8 @@ func TestTraceLifecycleCapabilityAndErrors(t *testing.T) {
 	}
 
 	// 已关闭页面：开始后关闭仍可导出已停止快照；关闭后重新 start detached。
-	p4, _ := m6NewProtoPage(t, t.TempDir(), core.EngineOptions{})
-	root4 := t.TempDir()
+	p4, _ := m6NewProtoPage(t, normalizeExistingPathTree(t.TempDir()), core.EngineOptions{})
+	root4 := normalizeExistingPathTree(t.TempDir())
 	p4.engine.opts.AllowedLocalPaths = []string{root4}
 	if err := p4.StartTrace(ctx, core.TraceOptions{}); err != nil {
 		t.Fatalf("StartTrace p4: %v", err)
@@ -258,7 +258,7 @@ func TestTraceLifecycleCapabilityAndErrors(t *testing.T) {
 	}
 
 	// 只读引擎拒绝显式导出。
-	root5 := t.TempDir()
+	root5 := normalizeExistingPathTree(t.TempDir())
 	p5, _ := m6NewProtoPage(t, root5, core.EngineOptions{ReadOnly: true})
 	if err := p5.StartTrace(ctx, core.TraceOptions{}); err != nil {
 		t.Fatalf("StartTrace p5: %v", err)
@@ -279,7 +279,7 @@ func TestTraceCollectsStepsEventsNetworkAndRedaction(t *testing.T) {
 	traceStepSettleDelay = 0
 	t.Cleanup(func() { traceStepSettleDelay = old })
 
-	root := t.TempDir()
+	root := normalizeExistingPathTree(t.TempDir())
 	p, conn := m6NewProtoPage(t, root, core.EngineOptions{})
 	conn.url = "http://example.test/page?token=url-secret-123"
 	conn.title = "Trace 页面 Authorization: Bearer title-secret-000"
@@ -420,7 +420,7 @@ func TestTraceFailedStepAndSkipSnapshots(t *testing.T) {
 	traceStepSettleDelay = 0
 	t.Cleanup(func() { traceStepSettleDelay = old })
 
-	root := t.TempDir()
+	root := normalizeExistingPathTree(t.TempDir())
 	p, conn := m6NewProtoPage(t, root, core.EngineOptions{})
 	ctx := context.Background()
 	if err := p.StartTrace(ctx, core.TraceOptions{}); err != nil {
@@ -463,7 +463,7 @@ func TestTraceFailedStepAndSkipSnapshots(t *testing.T) {
 	}
 
 	// SkipScreenshots/SkipDOM 生效。
-	root2 := t.TempDir()
+	root2 := normalizeExistingPathTree(t.TempDir())
 	p2, _ := m6NewProtoPage(t, root2, core.EngineOptions{})
 	if err := p2.StartTrace(ctx, core.TraceOptions{SkipScreenshots: true, SkipDOM: true}); err != nil {
 		t.Fatalf("StartTrace p2: %v", err)
@@ -488,7 +488,7 @@ func TestTraceLimitsDropNewAndTruncate(t *testing.T) {
 	traceStepSettleDelay = 0
 	t.Cleanup(func() { traceStepSettleDelay = old })
 
-	root := t.TempDir()
+	root := normalizeExistingPathTree(t.TempDir())
 	p, conn := m6NewProtoPage(t, root, core.EngineOptions{})
 	ctx := context.Background()
 	if err := p.StartTrace(ctx, core.TraceOptions{MaxEvents: 2, MaxSteps: 1, MaxNetworkEntries: 1, SkipScreenshots: true, SkipDOM: true}); err != nil {
