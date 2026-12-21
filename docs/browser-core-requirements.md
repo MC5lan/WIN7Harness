@@ -258,7 +258,7 @@
 | --- | --- | --- | --- |
 | Q1 | ~~Chromium 109 精确 build 号~~ **已关闭**：官方快照 revision `1070054` = `109.0.5414.0`（M109 分支点 `1070088` 之前最后一个可用 x64 构建）；`109.0.5414.120/.121` 是 Chrome stable，官方不提供其独立 chromium 二进制 | 复现性与矩阵可比性 | 已写入 `third_party/chromium109/README.md` 与 fetch 脚本 |
 | Q2 | ~~是否单独发布 `chromium109-x86`~~ **已关闭**：官方快照桶无 `Win_x86`，32 位 Win7 走 WebView2 | 包体 | 见 ADR-008 |
-| Q3 | `Locator` 是否直接暴露给模型（作为 11 个 Agent 工具之一）还是只做内部实现 | M7 工具 schema | 建议：M1 只内部，M7 经 `browser_find/act` 间接暴露 |
-| Q4 | 上传/下载白名单目录默认值 | 安全与易用 | 建议：默认 `DownloadsDir()` + 用户配置追加 |
-| Q5 | trace/HAR 保留天数 | 磁盘占用 | 建议：默认 7 天，可配置 |
-| Q6 | 是否需要把 fixture 测试站做成 `cmd/browsersite` 长期产品（供 selftest 复用） | 维护成本 | 建议：是，selftest 可直接调用 |
+| Q3 | ~~`Locator` 是否直接暴露给模型（作为 11 个 Agent 工具之一）还是只做内部实现~~ **已关闭（2026-12-21）**：不直接暴露 `Locator` 对象；M7 通过 `browser_find`（ref/nth 元素引用）、`browser_expect`、`browser_act` 等高层工具间接暴露；M7-08 实际新增 10 个工具、复用旧 `browser_act`/`browser_network`（总数 19，ADR-012 更新旧 11 个/9-11 预估口径） | M7 工具 schema | 已落地，见 `docs/browser-core-m7-plan.md` §0、ADR-012 与 SPEC-076 |
+| Q4 | ~~上传/下载白名单目录默认值~~ **已关闭（2026-12-21）**：默认 `DownloadsDir()` 为白名单主根并允许 `browser.allowed_local_paths` 追加；相对输出路径以第一项为基准；显式路径均走规范化/防覆盖/只读/审计策略 | 安全与易用 | 已落地，见 SPEC-042/043/044 与 ADR-009/011 |
+| Q5 | ~~trace/HAR 保留天数~~ **已关闭（2026-12-21）**：失败自动归档中的 trace/HAR/video 随失败产物目录按 `browser.artifacts_retention_days` 清理（默认 3 天，可配置，负数表示不自动清理）；用户显式导出的 trace/HAR/baseline/diff 产物由用户自行管理，不做自动清理（显式 HAR 导出按需白名单落盘） | 磁盘占用 | 已落地（默认 3 天，替代原建议 7 天），见 `docs/browser-core-m6-plan.md` §0 与 ADR-011 |
+| Q6 | ~~是否需要把 fixture 测试站做成 `cmd/browsersite` 长期产品（供 selftest 复用）~~ **已关闭（2026-12-21）**：保留 `cmd/browsersite` 为长期 fixture 站，供 M2–M7 E2E、`win7_validation.ps1 -BrowserSmoke` 与页面清单回归复用；selftest 内嵌最小 `httptest` 页面（不直接启动 `cmd/browsersite`），共享 fixture 约定与断言口径 | 维护成本 | `cmd/browsersite/main_test.go` 页面清单测试与 README 维护；新增页面同步清单 |

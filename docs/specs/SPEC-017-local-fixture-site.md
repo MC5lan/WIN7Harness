@@ -95,5 +95,5 @@ go test ./cmd/browsersite/... -count=1
 ### 未决问题
 
 - [ ] 是否需要 HTTPS（自签）端口以覆盖 `IgnoreCertErrors` 现有行为 — 建议 M5 前再加
-- [ ] 是否把该命令纳入 `selftest` 常规 case（Q6）
+- [x] 是否把该命令纳入 `selftest` 常规 case（Q6，2026-12-21 关闭）：保留 `cmd/browsersite` 为长期 fixture 站供 E2E/`win7_validation.ps1 -BrowserSmoke` 使用；selftest 使用内嵌 `httptest` 最小页面，不直接启动该命令
 - [ ] Chromium 109 上 `127.0.0.1` 注册 Service Worker 的行为待 SPEC-016 联调确认（现代 Chrome 将 127.0.0.1 视为可信来源，可注册）

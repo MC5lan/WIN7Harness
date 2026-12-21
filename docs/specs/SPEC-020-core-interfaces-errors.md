@@ -147,7 +147,7 @@ go vet ./internal/browser/core/...
 
 ### 未决问题
 
-- [ ] `Locator` 是否对 `internal/tools` 暴露为独立工具（Q3）— 本票按"不暴露"设计
+- [x] `Locator` 是否对 `internal/tools` 暴露为独立工具（Q3，2026-12-21 关闭）— 不直接暴露 Locator 对象；M7 经 `browser_find`/`browser_expect`/`browser_act` 等高层工具间接暴露元素引用（见 ADR-012/SPEC-076）
 - [ ] `Wait` 的语义（等待条件枚举）是否在 M1 就需要 `networkidle` — 现只定义 `attached/visible/hidden/detached` 四态
 ## 修订（2026-12-12 复查）
 
