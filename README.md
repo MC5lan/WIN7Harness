@@ -53,6 +53,16 @@ WIN7 Harness 把现代 AI 编程智能体带到 **Windows 7 SP1**。单一 Go �
 
 ---
 
+## 插件市场
+
+官方插件市场托管在独立仓库 **[WIN7Harness-Official-Plugins](https://github.com/zarakane1337-arch/WIN7Harness-Official-Plugins)**，客户端默认读取已签名的官方索引：
+
+- 官方索引：`https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/index.json`
+- 镜像索引：`https://github.tbap.top/https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/index.json`
+- 插件仓库：`https://github.com/zarakane1337-arch/WIN7Harness-Official-Plugins`
+
+---
+
 ## 快速开始
 
 1. 下载并安装对应架构的安装包（或运行小分发包）。

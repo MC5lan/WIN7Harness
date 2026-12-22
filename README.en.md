@@ -53,6 +53,16 @@ Each installer contains only the matching architecture's executable and WebView2
 
 ---
 
+## Plugin marketplace
+
+The official plugin marketplace lives in the separate **[WIN7Harness-Official-Plugins](https://github.com/zarakane1337-arch/WIN7Harness-Official-Plugins)** repository. The client reads the signed official index by default:
+
+- Official index: `https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/index.json`
+- Mirror index: `https://github.tbap.top/https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/index.json`
+- Plugin repository: `https://github.com/zarakane1337-arch/WIN7Harness-Official-Plugins`
+
+---
+
 ## Quick start
 
 1. Download and install the installer matching your architecture (or run the small downloader).
