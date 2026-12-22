@@ -19,7 +19,7 @@ WebView2 Fixed 109 UI
           ├─ internal/office/{common,xlsx,docx,pptx,vsdx} 纯 Go 高标准 OOXML 引擎与质检/探测
           ├─ internal/browser WebView2 CDP 自动化宿主、白名单、登录态与受控下载
           ├─ pkg/plugin 插件包/清单/索引/验签/依赖/生命周期
-          ├─ internal/update 更新清单、签名、GitHub/gh-proxy 镜像源、下载/替换
+          ├─ internal/update 更新清单、签名、GitHub/多线镜像源（github.akams.cn 列表）、下载/替换
           ├─ internal/session 会话索引、轮次日志、快照/撤销、checkpoint
           └─ internal/core 配置、路径、存储基座与通用基础
 ```
@@ -66,7 +66,7 @@ WebView2 Fixed 109 UI
 
 ## 4. 更新与发布
 
-- Release 产物：分架构 exe、Setup、便携 ZIP、小分发包 `WIN7Harness-Downloader.exe`（自动识别架构并从 gh-proxy 镜像站下载 Setup）、`latest.json`、`SHA256SUMS.txt`；国内下载经 gh-proxy 镜像站前缀访问 GitHub Release 资产。
+- Release 产物：分架构 exe、Setup、便携 ZIP、小分发包 `WIN7Harness-Downloader.exe`（自动识别架构并从多线镜像站下载 Setup）、`latest.json`、`SHA256SUMS.txt`；国内下载经多线镜像前缀（github.tbap.top 优先）访问 GitHub Release 资产。
 - 更新清单只接受 Ed25519 `signature_v2`；v1 signature 兼容已移除。
 - 发布前运行 `go run ./cmd/evalrun`（base pass@1）与 `go test ./...`。
 - 详细流程见 [release-process.md](release-process.md)。

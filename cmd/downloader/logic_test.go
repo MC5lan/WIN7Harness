@@ -35,16 +35,19 @@ func TestArchFor(t *testing.T) {
 
 func TestDownloadCandidatesMirrorFirst(t *testing.T) {
 	c := downloadCandidates("1.2.3", "amd64", "")
-	if len(c) != 2 {
+	if len(c) != len(defaultMirrorPrefixes)+1 {
 		t.Fatalf("candidates=%+v", c)
 	}
 	wantAsset := "WIN7Harness-v1.2.3-amd64-Setup.exe"
 	wantDirect := "https://github.com/MC5lan/WIN7Harness/releases/download/v1.2.3/" + wantAsset
-	if c[0].URL != "https://gh-proxy.com/"+wantDirect || !c[0].mirror {
-		t.Fatalf("第一候选应为镜像站：%+v", c[0])
+	for i, prefix := range defaultMirrorPrefixes {
+		if c[i].URL != prefix+wantDirect || !c[i].mirror || !strings.Contains(c[i].Label, "镜像站") {
+			t.Fatalf("第 %d 候选应为镜像站 %s：%+v", i+1, prefix, c[i])
+		}
 	}
-	if c[1].URL != wantDirect || c[1].mirror {
-		t.Fatalf("第二候选应为 GitHub 直连：%+v", c[1])
+	last := c[len(c)-1]
+	if last.URL != wantDirect || last.mirror {
+		t.Fatalf("最后候选应为 GitHub 直连：%+v", last)
 	}
 
 	over := downloadCandidates("1.2.3", "386", "http://127.0.0.1:9000/v1.2.3/")
@@ -59,12 +62,12 @@ func withTestEndpoints(t *testing.T, mirror, direct http.Handler) {
 	t.Cleanup(ms.Close)
 	ds := httptest.NewServer(direct)
 	t.Cleanup(ds.Close)
-	oldMirror, oldBase, oldRepo := defaultMirrorPrefix, githubBase, releaseRepo
-	defaultMirrorPrefix = ms.URL + "/"
+	oldMirror, oldBase, oldRepo := defaultMirrorPrefixes, githubBase, releaseRepo
+	defaultMirrorPrefixes = []string{ms.URL + "/"}
 	githubBase = ds.URL
 	releaseRepo = "repo"
 	t.Cleanup(func() {
-		defaultMirrorPrefix, githubBase, releaseRepo = oldMirror, oldBase, oldRepo
+		defaultMirrorPrefixes, githubBase, releaseRepo = oldMirror, oldBase, oldRepo
 	})
 }
 

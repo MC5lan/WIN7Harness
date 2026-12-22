@@ -16,10 +16,16 @@ import (
 )
 
 // 便于测试覆盖；正式构建固定使用默认值。
+// 镜像域名来自 github.akams.cn 的可用代理列表，按顺序尝试后回退 GitHub 直连。
 var (
-	defaultMirrorPrefix = "https://gh-proxy.com/"
-	githubBase          = "https://github.com"
-	releaseRepo         = "MC5lan/WIN7Harness"
+	defaultMirrorPrefixes = []string{
+		"https://github.tbap.top/",
+		"https://gh.dpik.top/",
+		"https://github-proxy.memory-echoes.cn/",
+		"https://gh-proxy.com/",
+	}
+	githubBase  = "https://github.com"
+	releaseRepo = "MC5lan/WIN7Harness"
 )
 
 // archFor 按 Windows 环境变量识别宿主架构：WOW64 下 386 进程也能识别出 x64。
@@ -55,10 +61,12 @@ func downloadCandidates(version, arch, baseOverride string) []downloadSource {
 		return []downloadSource{{URL: b + "/" + asset, Label: "自定义源"}}
 	}
 	gh := fmt.Sprintf("%s/%s/releases/download/v%s", strings.TrimRight(githubBase, "/"), releaseRepo, version)
-	return []downloadSource{
-		{URL: defaultMirrorPrefix + gh + "/" + asset, Label: "镜像站 gh-proxy.com", mirror: true},
-		{URL: gh + "/" + asset, Label: "GitHub 直连"},
+	sources := make([]downloadSource, 0, len(defaultMirrorPrefixes)+1)
+	for _, prefix := range defaultMirrorPrefixes {
+		host := strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(prefix, "https://"), "http://"), "/")
+		sources = append(sources, downloadSource{URL: prefix + gh + "/" + asset, Label: "镜像站 " + host, mirror: true})
 	}
+	return append(sources, downloadSource{URL: gh + "/" + asset, Label: "GitHub 直连"})
 }
 
 // Progress 下载阶段进度快照（由调用方序列化/绘制）。

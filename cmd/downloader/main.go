@@ -1,7 +1,7 @@
 //go:build windows
 
 // Command downloader 是 WIN7 Harness 的小分发包：自动识别系统架构，
-// 从 gh-proxy 镜像站下载对应架构安装包，校验 SHA-256 后启动安装程序。
+// 从多镜像站（github.akams.cn 列表）下载对应架构安装包，校验 SHA-256 后启动安装程序。
 package main
 
 import (

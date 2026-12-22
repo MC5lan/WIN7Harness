@@ -5,10 +5,10 @@
 //	UPDATE_PRIVATE_KEY=<base64> go run ./tools/make_manifest \
 //	  -version 1.38.2 -dist dist -out dist/latest.json
 //
-// 资产下载地址默认生成 gh-proxy.com 镜像前缀（客户端仍保留直连 GitHub 兜底），
+// 资产下载地址默认生成镜像站点前缀（github.tbap.top，候选镜像见 internal/core/mirror.go）（客户端仍保留直连 GitHub 兜底），
 // 也可用 -base-url 覆盖为其它镜像基址，签名公钥不变：
 //
-//	... -base-url https://gh-proxy.com/https://github.com/OWNER/REPO/releases/download/v1.38.2
+//	... -base-url https://github.tbap.top/https://github.com/OWNER/REPO/releases/download/v1.38.2
 //
 // 私钥只从环境变量读取（-key-from-env 指定变量名），不落盘、不出现在命令行，
 // 避免进程列表与构建日志泄漏。签名必须走 update.SignUpdateManifest，保证与
@@ -40,7 +40,7 @@ func main() {
 	keyEnv := flag.String("key-from-env", "UPDATE_PRIVATE_KEY", "存放 base64 私钥的环境变量名")
 	notesPath := flag.String("notes", "", "发布说明文件（可选）")
 	pageURL := flag.String("page-url", "", "发布页面 URL（默认指向对应 tag）")
-	baseURL := flag.String("base-url", "", "资产下载基址（默认 GitHub Releases 的 gh-proxy 镜像前缀，可覆盖）")
+	baseURL := flag.String("base-url", "", "资产下载基址（默认 GitHub Releases 的首选镜像前缀，可覆盖）")
 	repo := flag.String("repo", "MC5lan/WIN7Harness", "GitHub 仓库 owner/name")
 	validDays := flag.Int("valid-days", 180, "清单有效期天数；0 表示不过期")
 	minVersion := flag.String("min-version", "", "允许升级的最低当前版本（空表示不限制）")

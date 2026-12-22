@@ -98,7 +98,7 @@ let saveQueue=Promise.resolve();
 let genStartAt=0, firstTokenAt=0, genChars=0, genTok=0, runtimeMenuOpen=false;
 let dragSessionId='', dragSessionGroup='', sessionDragMovedAt=0;
 let heroCache=null, heroCacheAt=0, heroLoading=false;
-// 热力图收起状态以内存为准，lsSet 只尽力持久化（SetHtml 环境 localStorage 可能不可用）。
+// 热力图收起状态以内存为准，lsSet 只尽力持久化。
 // 默认收起：只有显式存过 '0'（展开）才展示全年网格，避免空态一次性渲染 52×7 个节点。
 let heroActCollapsed=lsGet('win7h.hero.act.collapsed')!=='0';
 let sideCollapsed=lsGet('win7h.side.collapsed')==='1';
@@ -107,7 +107,7 @@ let drawerCollapsed=lsGet('win7h.drawer.collapsed')==='1';
 if(drawerCollapsed)document.body.classList.add('drawer-collapsed');
 let railExpanded=lsGet('win7h.rail.expanded')==='1';
 if(railExpanded)document.body.classList.add('rail-expanded');
-// SetHtml 环境下 localStorage 可能不可用/不持久：折叠状态以内存对象为准，lsSet 只是尽力持久化。
+// localStorage 异常时：折叠状态以内存对象为准，lsSet 只是尽力持久化。
 let collapsedGroups=groupCollapsedMap();
 let pwdMode='unlock', pwdAfterSave=false, pwdVisible=false, paletteOpen=false, paletteItems=[], paletteIndex=0;
 let groupID='', defaultGroup=lsGet('win7h.default.group'), contextCache=null, assistSeq=0, assistMode='', assistItems=[], assistIndex=0, assistStart=0, mentions=[];
@@ -3611,7 +3611,7 @@ async function toggleVoiceInput(){
  if(voiceStream){await stopVoiceInput(true);return}
  if(!voiceSupported()){voiceMsg(t('当前环境不支持麦克风'),'bad');return}
  let eng={};try{eng=await window.voiceEngine()||{}}catch(_){}
- if(!eng.id){openToolSheet('extensions');setMsgTo('pluginServiceMsg',t('请先安装语音插件并设为引擎'),'bad');return}
+ if(!eng.id||eng.enabled===false){openToolSheet('extensions');setMsgTo('pluginServiceMsg',t('请先安装并启用语音插件'),'bad');return}
  try{
   voiceStream=await navigator.mediaDevices.getUserMedia({audio:true});
   const AC=window.AudioContext||window.webkitAudioContext;
@@ -3914,7 +3914,7 @@ function updateCardHTML(){
   const u=updateInfo||{},p=appSettings||{};
   const repo=String(p.update_repo||'').trim()||'MC5lan/WIN7Harness';
   const gh='https://github.com/'+repo;
-  const mirror='https://gh-proxy.com/'+gh;
+  const mirror='https://github.tbap.top/'+gh;
   let primary='';
   if(u.staged&&u.install_dir_writable!==false){
     primary=u.confirmInstall

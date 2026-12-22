@@ -13,7 +13,7 @@
 - `WIN7Harness-v<ver>-386-Setup.exe`：32 位安装包（只带 386 exe + x86 WebView2）
 - `WIN7Harness-v<ver>-amd64-win7.zip`：64 位便携包（amd64 exe + x64 WebView2 + 说明文件）
 - `WIN7Harness-v<ver>-386-win7.zip`：32 位便携包（386 exe + x86 WebView2 + 说明文件）
-- `WIN7Harness-Downloader.exe`：约 5 MB 小分发包（386 构建，x64 走 WOW64）；自动识别系统架构，从 gh-proxy 镜像站下载对应 Setup 并校验注入的 SHA-256，失败回退 GitHub 直连，界面与主程序同风格
+- `WIN7Harness-Downloader.exe`：约 5 MB 小分发包（386 构建，x64 走 WOW64）；自动识别系统架构，从多线镜像站下载对应 Setup 并校验注入的 SHA-256，失败回退 GitHub 直连，界面与主程序同风格
 - `latest.json`：自更新清单（Ed25519 签名）
 - `SHA256SUMS.txt`：所有产物的 SHA256
 
@@ -133,25 +133,33 @@ v1 `signature` 与 v2 `signature_v2`。正式构建（注入公钥）的 v2.1+ �
 缺少 `UPDATE_PUBKEY` 或 `UPDATE_PRIVATE_KEY` 时构建会**故意失败**，
 不要通过删除 `REQUIRE_SIGNED` 或跳过签名来绕过。
 
-## 5. 镜像站（gh-proxy.com）
+## 5. 镜像站（github.akams.cn 代理列表）
 
 本仓库已全面弃用 Gitee（同步工作流、分片脚本与 Gitee 引导下载器均已移除），国内下载统一改走
-`https://gh-proxy.com/` 前缀镜像：把原始 GitHub 地址直接接在前缀后面即可，例如
-`https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v<ver>/WIN7Harness-amd64.exe`。
+GitHub 前缀镜像。当前客户端内置以下候选（域名来自 `github.akams.cn` 导航站列出的可用代理），
+按顺序尝试，全部失败后回退 GitHub 直连：
+
+1. `https://github.tbap.top/`
+2. `https://gh.dpik.top/`
+3. `https://github-proxy.memory-echoes.cn/`
+4. `https://gh-proxy.com/`（保留为最后备用）
+
+用法：把原始 GitHub 地址直接接在前缀后面，例如
+`https://github.tbap.top/https://github.com/MC5lan/WIN7Harness/releases/download/v<ver>/WIN7Harness-amd64.exe`。
+注意 `github.akams.cn` 本身是代理导航站（页面里列出的平台名才是可用前缀代理），直接拼接 GitHub 路径会返回 404。
+清华 TUNA、中科大、南大、SJTUG 等国内高校镜像站主要镜像发行版软件包 / PyPI / npm 等，不代理任意 GitHub Release/raw 仓库；
+本项目发布资产未被高校镜像收录，因此不适合作为更新/插件下载源。
 
 客户端已全链路适配，发布侧无需额外上传：
 
-1. **软件更新**：`internal/update` 对清单、GitHub API、`SHA256SUMS.txt`、`latest.json` 与更新包
-   都按“镜像优先、GitHub 直连兜底”尝试；`internal/core.GitHubMirrorCandidates` 统一生成候选地址。
-2. **更新清单**：`tools/make_manifest` 生成 `latest.json` 时默认把资产 URL 写成 gh-proxy 镜像前缀；
-   Release workflow 的签名清单步骤不需要改动。客户端校验 Ed25519 签名与 SHA256，不依赖镜像站可信。
-3. **插件市场**：官方插件索引与插件包（`raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/...`
-   与同仓库 Release 资产）默认镜像优先、直连兜底；插件整包 SHA256、`index.sig.json` 与作者公钥校验不变。
-   私有源地址不会发往镜像站。
-4. **README / 更新卡**：下载表提供 gh-proxy 镜像链接；更新卡提供「镜像站」外链。
+1. **软件更新**：`internal/core.GitHubMirrorCandidates` 为 GitHub 地址生成多镜像候选链，`internal/update` 对清单、GitHub API、`SHA256SUMS.txt`、`latest.json` 与更新包按“多镜像优先、GitHub 直连兜底”逐个尝试；`api.github.com` 因部分代理共享出口触发匿名 API 限流，优先尝试实测可用的 `gh-proxy.com`。
+2. **更新清单**：`tools/make_manifest` 生成 `latest.json` 时默认把资产 URL 写成首选镜像 `github.tbap.top` 前缀；Release workflow 的签名清单步骤不需要改动。客户端校验 Ed25519 签名与 SHA256，不依赖镜像站可信。
+3. **插件市场**：官方插件索引与插件包（`raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/...` 与同仓库 Release 资产）默认按同一组镜像顺序尝试、直连兜底；插件整包 SHA256、`index.sig.json` 与作者公钥校验不变。私有源地址不会发往镜像站。
+4. **小分发包**：`WIN7Harness-Downloader.exe` 内置同一组镜像前缀，按顺序下载对应架构 Setup，全部失败回退 GitHub 直连。
+5. **README / 更新卡**：下载表与更新卡提供镜像链接 / 「镜像站」外链。
 
 注意：镜像站是第三方前缀代理，可用性与速度不受本仓库控制；官方源仍是 GitHub Release，镜像故障时
-客户端会自动回退 GitHub 直连，必要时也可在设置里手动填写清单/索引地址或导入本地更新包。
+客户端会自动回退下一个镜像或 GitHub 直连，必要时也可在设置里手动填写清单/索引地址或导入本地更新包。
 
 ## 6. 验证 `/update`
 
@@ -165,7 +173,7 @@ v1 `signature` 与 v2 `signature_v2`。正式构建（注入公钥）的 v2.1+ �
 也可以直接检查地址（镜像优先）：
 
 ```bash
-curl -sI https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/latest/download/latest.json
+curl -sI https://github.tbap.top/https://github.com/MC5lan/WIN7Harness/releases/latest/download/latest.json
 curl -sI https://github.com/MC5lan/WIN7Harness/releases/latest/download/latest.json
 ```
 

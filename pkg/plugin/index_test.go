@@ -440,7 +440,7 @@ func TestFetchIndexSignatureRules(t *testing.T) {
 }
 
 func TestMirrorDownloadURL(t *testing.T) {
-	const mirrorPrefix = "https://gh-proxy.com/"
+	const mirrorPrefix = core.GitHubMirrorPrefix
 	const officialRaw = "https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/plugins/pdf-tools-0.2.0.zip"
 	if got := MirrorDownloadURL(officialRaw); got != mirrorPrefix+officialRaw {
 		t.Errorf("MirrorDownloadURL(%q)=%q，期望镜像前缀映射", officialRaw, got)
@@ -448,6 +448,14 @@ func TestMirrorDownloadURL(t *testing.T) {
 	const officialRelease = "https://github.com/zarakane1337-arch/WIN7Harness-Official-Plugins/releases/download/v1.0.0/pdf-tools.zip"
 	if got := MirrorDownloadURL(officialRelease); got != mirrorPrefix+officialRelease {
 		t.Errorf("MirrorDownloadURL(%q)=%q，期望镜像前缀映射", officialRelease, got)
+	}
+	// 官方包的完整候选链：多镜像优先、原始 GitHub 地址最后兜底；非官方地址返回 nil。
+	urls := MirrorDownloadURLs(officialRaw)
+	if len(urls) != len(core.GitHubMirrorPrefixes)+1 || urls[0] != mirrorPrefix+officialRaw || urls[len(urls)-1] != officialRaw {
+		t.Errorf("MirrorDownloadURLs(%q)=%v", officialRaw, urls)
+	}
+	if got := MirrorDownloadURLs("https://example.com/x.zip"); got != nil {
+		t.Errorf("非官方地址不应返回镜像候选：%v", got)
 	}
 	// 非官方仓库/非 GitHub 地址不映射，避免把私有源或第三方地址发给镜像站。
 	for _, in := range []string{

@@ -34,8 +34,8 @@ var testProbeJS string
 //go:embed web/logo.png
 var logoPNG []byte
 
-// renderIndexHTML 把拆分后的 CSS/JS 和一次性 nonce 注入模板。这样开发时能分别
-// 读文件、运行时仍是单个 SetHtml，不需要为 WebView 起本地 HTTP 服务。
+// renderIndexHTML 把拆分后的 CSS/JS 和一次性 nonce 注入模板，运行时由
+// localPageServer 通过 http://127.0.0.1 提供（可信来源，麦克风 API 可用）。
 // logo.png 与 build/win7harness.ico 同源（tools/gen_icon.go 画的是同一张图），
 // 所以界面里的品牌标记和窗口/任务栏图标完全一致；CSP 只放行 data: 图片，因此内联。
 func renderIndexHTML() string {

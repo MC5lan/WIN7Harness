@@ -135,6 +135,61 @@ func (b *Backend) pluginServiceList() []map[string]interface{} {
 	return out
 }
 
+// autoSelectPluginServicesLocked 在启用插件后，为尚未绑定（或绑定已失效）的服务
+// 自动选中该插件。调用方必须持有 pluginMu。
+func (b *Backend) autoSelectPluginServicesLocked(id string) {
+	if b == nil || b.cfg == nil {
+		return
+	}
+	rec, ok := plugin.Find(b.cfg, id)
+	if !ok || !rec.Enabled {
+		return
+	}
+	m, err := plugin.ManifestFor(rec)
+	if err != nil {
+		return
+	}
+	if b.cfg.PluginServices == nil {
+		b.cfg.PluginServices = map[string]string{}
+	}
+	changed := false
+	for _, name := range m.Provides {
+		if _, ok := plugin.LookupService(name); !ok {
+			continue
+		}
+		if b.cfg.PluginServices[name] == id {
+			continue
+		}
+		if cur, found := plugin.Find(b.cfg, b.cfg.PluginServices[name]); found && cur.Enabled {
+			continue
+		}
+		b.cfg.PluginServices[name] = id
+		changed = true
+	}
+	if !changed {
+		return
+	}
+	if err := b.cfg.Save(); err != nil {
+		core.Logf("webchat: 自动选择服务引擎保存失败：%v", err)
+		return
+	}
+	core.PublishConfig(b.cfg)
+}
+
+// autoSelectPluginServices 在启动时补齐未绑定的服务，兼容升级前已启用插件的老配置。
+func (b *Backend) autoSelectPluginServices() {
+	if b == nil || b.cfg == nil {
+		return
+	}
+	b.pluginMu.Lock()
+	defer b.pluginMu.Unlock()
+	for _, rec := range b.cfg.Plugins {
+		if rec.Enabled {
+			b.autoSelectPluginServicesLocked(rec.ID)
+		}
+	}
+}
+
 // pluginServiceSet 设置某类服务的默认插件；id 为空表示清除。
 func (b *Backend) pluginServiceSet(service, id string) (map[string]interface{}, error) {
 	if b.cfg == nil {

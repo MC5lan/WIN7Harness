@@ -48,7 +48,7 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
 | 64 位 Windows 7 | `WIN7Harness-v<版本>-amd64-Setup.exe` | `WIN7Harness-v<版本>-amd64-win7.zip` |
 | 32 位 Windows 7 | `WIN7Harness-v<版本>-386-Setup.exe` | `WIN7Harness-v<版本>-386-win7.zip` |
 
-- **不确定架构 / 访问 GitHub 不稳定**：下载约 5 MB 的小分发包 `WIN7Harness-Downloader.exe`。它会自动识别 32/64 位架构，从 gh-proxy 镜像站下载对应的 Setup 安装包并校验 SHA-256，然后自动启动安装向导；下载失败会自动回退 GitHub 直连。
+- **不确定架构 / 访问 GitHub 不稳定**：下载约 5 MB 的小分发包 `WIN7Harness-Downloader.exe`。它会自动识别 32/64 位架构，从多线镜像站（github.akams.cn 代理列表，github.tbap.top 优先）下载对应的 Setup 安装包并校验 SHA-256，然后自动启动安装向导；下载失败会自动回退 GitHub 直连。
 - 每个包只带**对应架构**的 exe 与 WebView2，不要混用。
 - 安装包约 150 MB，安装后约 0.5–0.9 GB；请预留空间。
 - 完整包不是单文件：便携模式必须复制整个程序目录（含 `WebView2`），不能只复制 exe。
@@ -126,7 +126,7 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
 
 - 左侧：侧栏开关（窄窗或桌面端收起态）、紧凑“新会话”按钮（收起态）、会话标题、当前工作区按钮。
 - 右侧：命令/跳转按钮（文字“命令/跳转” + `Ctrl+K` 键帽，点击或按 `Ctrl+K` 打开全局命令 / 跳转面板；窄窗 ≤760px 隐藏文字只留图标与键帽）、任务看板、通知铃铛。全屏与主题切换不再占用顶栏：全屏用 `F11` 或命令面板「切换全屏」，主题在设置页「外观与交互」或命令面板「切换主题」。原“对话/用量/工作区”页签已移除（用量/工作区从设置页或命令面板进入）。
-- 桌面端可用图标轨右侧固定锚点的面板按钮只收起 248px 会话列（52px 图标轨保留，按钮位置不变）；**`Ctrl+B`** 则收起/展开整个左侧双栏。收起与分组折叠状态以内存态为准（同一次运行内保持），并尽力写入 `localStorage` 持久化——WebView2 `SetHtml` 环境下 `localStorage` 不保证跨重启保留，重启后可能恢复默认展开。收起后顶栏出现展开按钮与“新会话”快捷按钮。窄窗（≤760px）仍是抽屉逻辑。
+- 桌面端可用图标轨右侧固定锚点的面板按钮只收起 248px 会话列（52px 图标轨保留，按钮位置不变）；**`Ctrl+B`** 则收起/展开整个左侧双栏。收起与分组折叠状态以内存态为准（同一次运行内保持），并尽力写入 `localStorage` 持久化。收起后顶栏出现展开按钮与“新会话”快捷按钮。窄窗（≤760px）仍是抽屉逻辑。
 
 ### 3.3 对话区
 
@@ -636,7 +636,7 @@ rounds: 8
 
 设置 → 诊断与关于 → 更新卡片（更新源等选项也在同一页）：
 
-- 更新源：GitHub Releases / 签名清单；两者对 GitHub 地址均默认走 gh-proxy.com 镜像站优先、直连兜底（清单、SHA256SUMS、更新包都适用），签名与 SHA256 校验不变。纯内网/离线模式可跳过联网检查，并直接点“导入本地更新包”选择 `.exe` 或 `.zip` 离线升级。
+- 更新源：GitHub Releases / 签名清单；两者对 GitHub 地址均默认走多线镜像站（github.tbap.top / gh.dpik.top / github-proxy.memory-echoes.cn / gh-proxy.com 依次尝试）、GitHub 直连兜底（清单、SHA256SUMS、更新包都适用），签名与 SHA256 校验不变。纯内网/离线模式可跳过联网检查，并直接点“导入本地更新包”选择 `.exe` 或 `.zip` 离线升级。
 - 检查更新、自动下载、安装并重启。
 - 程序目录不可写时，会提示改用新版安装包。
 - 更新包会校验 SHA256/签名；失败时替换脚本会回滚。
@@ -795,7 +795,7 @@ dist/browser-run.exe testdata/runner/01_navigate_expect.yaml `
 
 1. **本地 ZIP**：填本地插件包路径 → 预览（名称、版本、作者、权限、启动命令、依赖、验签状态）→ 确认安装。安装后默认禁用。
 2. **启用**：再次确认权限和“不是沙箱”。插件以当前用户权限运行；`permissions` 是告知，不是运行时拦截。WASM 插件会在安装预览和启用确认里列出能力（读写工作区、HTTP 白名单、清单 `mcp.env` 声明的环境变量键），需要勾选或确认。
-3. **市场 / 私有源**：默认索引指向官方插件仓库 `zarakane1337-arch/WIN7Harness-Official-Plugins` 的 `registry/index.json`（签名公钥内置），打开扩展页会自动检查一次；索引必须带 `index.sig.json` 签名，安装时还会校验整包 SHA256、作者公钥和 `min_app_version`。当前官方市场已发布 `csv-tools`、`hash-verify`、`image-tools`、`json-tools`、`log-analyzer`、`pdf-tools`、`text-encode` 7 个插件（`example-echo` 已 yank，仅作市场链路冒烟）；私有源填地址和 `key_id=BASE64` 公钥后点“保存并检查”。默认索引与官方插件包走 `https://gh-proxy.com/` 镜像站优先、GitHub 直连兜底（官方公钥与整包 SHA256 校验不变；私有源地址不会发往镜像站）；也可手动填写私有源地址与 `key_id=BASE64` 公钥后点“保存并检查”。
+3. **市场 / 私有源**：默认索引指向官方插件仓库 `zarakane1337-arch/WIN7Harness-Official-Plugins` 的 `registry/index.json`（签名公钥内置），打开扩展页会自动检查一次；索引必须带 `index.sig.json` 签名，安装时还会校验整包 SHA256、作者公钥和 `min_app_version`。当前官方市场已发布 `csv-tools`、`hash-verify`、`image-tools`、`json-tools`、`log-analyzer`、`pdf-tools`、`text-encode` 7 个插件（`example-echo` 已 yank，仅作市场链路冒烟）；私有源填地址和 `key_id=BASE64` 公钥后点“保存并检查”。默认索引与官方插件包走多线镜像站（`https://github.tbap.top/` 优先，依次回退） 、GitHub 直连兜底（官方公钥与整包 SHA256 校验不变；私有源地址不会发往镜像站）；也可手动填写私有源地址与 `key_id=BASE64` 公钥后点“保存并检查”。
 4. **升级 / 回滚**：同 ID 只允许一个启用版本；升级保留上一版，失败可回滚到上一版。
 5. **依赖**：预览提示依赖不满足时，可点「安装缺失依赖」：按依赖顺序安装缺失插件并启用；失败会回滚本次新增。版本冲突、跨索引源或依赖环仍会拒绝。
 6. **运行中限制**：有会话或后台任务运行时，启停、升级、回滚、卸载会被拒绝；等任务结束后再操作。

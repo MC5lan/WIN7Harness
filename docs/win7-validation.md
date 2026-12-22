@@ -73,7 +73,7 @@ powershell -ExecutionPolicy Bypass -File C:\win7val\win7_validation.ps1 `
 
 ### WebView2 UI 探针（可选）
 
-`scripts\win7_ui_probe.ps1` 会启动产品 exe、载入页面内置的 `test_probe.js`，等待页面把当前标准 343 项 UI 检查结果写到报告（断网错误横幅场景再加 1 项；每次运行会清理 `out\data-<exe>` 保证未配置初始状态），并输出 `webview2-ui-probe-*.json/md`：
+`scripts\win7_ui_probe.ps1` 会启动产品 exe、载入页面内置的 `test_probe.js`，等待页面把当前标准 344 项 UI 检查结果写到报告（断网错误横幅场景再加 1 项；每次运行会清理 `out\data-<exe>` 保证未配置初始状态），并输出 `webview2-ui-probe-*.json/md`：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `

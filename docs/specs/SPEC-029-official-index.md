@@ -45,7 +45,7 @@ SPEC-007/008 已经能读取、缓存、验签和安装市场索引，但官方�
 ## 技术说明
 
 - 默认索引：`https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/index.json`
-- 镜像索引：`https://gh-proxy.com/https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/index.json`（2026-12-22 起替换原 Gitee 镜像，镜像优先、直连兜底）
+- 镜像索引：`https://github.tbap.top/https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/index.json`（2026-12-23 起改用 github.akams.cn 代理列表的多线镜像，github.tbap.top 优先、直连兜底；2026-12-22 起替换原 Gitee 镜像）
 - 私钥只放本机 `keys/registry-index.key` / `keys/registry-example-author.key`，`.gitignore` 已排除。
 - 官方索引公钥指纹：`296bd9c246bfdbc9`；示例作者指纹：`53a98e414547a526`。
 - `registry/index.json` 必须保持 LF：`.gitattributes` 已设 `*.json text eol=lf`，签名按原始字节校验。

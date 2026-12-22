@@ -482,7 +482,7 @@ func (a *app) startDownload() {
 		return
 	}
 	a.phase = "connecting"
-	a.source = "镜像站 gh-proxy.com"
+	a.source = "镜像站 github.tbap.top"
 	a.done, a.total, a.speed = 0, 0, 0
 	a.detail, a.errText = "正在连接下载源…", ""
 	a.tick = 0
@@ -735,7 +735,7 @@ func (a *app) draw(dc win32.HDC, w, h int32) {
 	}
 
 	// 卡片底行：下载源 / 百分比
-	footLine := "镜像站 gh-proxy.com 优先 · 失败自动切换 GitHub 直连"
+	footLine := "镜像站 github.tbap.top 等多线优先 · 失败自动切换 GitHub 直连"
 	switch s.phase {
 	case "existing", "launched":
 		footLine = "SHA-256 校验通过 · " + filepath.Base(s.file)

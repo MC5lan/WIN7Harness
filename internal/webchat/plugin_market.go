@@ -180,10 +180,29 @@ func (b *Backend) pluginMarketRefresh() (map[string]interface{}, error) {
 		opts := plugin.DefaultIndexOptions()
 		opts.Keys = keys
 		targets := []string{target}
-		// 官方默认源走镜像优先、直连兜底；私有源不把地址发给第三方镜像。
+		// 官方默认源走多镜像优先、直连兜底；私有源不把地址发给第三方镜像。
 		if target == strings.TrimSpace(plugin.DefaultIndexURL) {
+			mirrors := make([]string, 0, len(core.GitHubMirrorPrefixes))
 			if mirror := strings.TrimSpace(plugin.DefaultIndexMirrorURL); mirror != "" && mirror != target {
-				targets = []string{mirror, target}
+				mirrors = append(mirrors, mirror)
+			}
+			for _, cand := range core.GitHubMirrorCandidates(target) {
+				if cand == target {
+					continue
+				}
+				dup := false
+				for _, existing := range mirrors {
+					if existing == cand {
+						dup = true
+						break
+					}
+				}
+				if !dup {
+					mirrors = append(mirrors, cand)
+				}
+			}
+			if len(mirrors) > 0 {
+				targets = append(mirrors, target)
 			}
 		}
 		var idx *plugin.Index
@@ -572,14 +591,13 @@ func dependencySummary(deps []plugin.Dependency) string {
 // 它卡住时尽快回退到原始 GitHub 地址，而不是让用户等满整个下载超时。
 const pluginMarketFirstAttemptTimeout = 3 * time.Minute
 
-// fetchMarketPackage 依次尝试镜像地址与原始地址，
+// fetchMarketPackage 依次尝试多镜像地址与原始 GitHub 地址，
 // 返回写入的字节数与整包 SHA256。
 func (b *Backend) fetchMarketPackage(tmp *os.File, p plugin.IndexPlugin, v plugin.IndexVersion) (int64, string, error) {
-	urls := make([]string, 0, 2)
-	if mirror := plugin.MirrorDownloadURL(v.Download); mirror != "" && mirror != v.Download {
-		urls = append(urls, mirror)
+	urls := plugin.MirrorDownloadURLs(v.Download)
+	if len(urls) == 0 {
+		urls = []string{v.Download}
 	}
-	urls = append(urls, v.Download)
 	var lastErr error
 	for i, u := range urls {
 		timeout := pluginMarketDownloadTimeout

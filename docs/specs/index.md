@@ -163,3 +163,4 @@
 | 2026-12-15 | SPEC-031 补 WASM 能力授予 UI 与能力调用预算：`PluginConfig.disabled_caps`、扩展页逐项授予/撤销、`--max-host-calls`（默认 10000，超出返回 -6）；wazero v1.6 仍无指令级燃料 API，纯计算靠墙钟超时。`pluginctl` 本地 CLI 与 registry 审核后台按现状确认已落地，清理过期文档 |
 | 2026-12-18 | SPEC-031 收口 done：wazero 升级到 v1.7.3（Go 1.20、零传递依赖）并实现函数调用预算（`--max-wasm-calls` 默认 2,000,000，0 关闭监听；超限终止并报“函数调用预算超限”）；WASM 插件支持 `mcp.args`/`mcp.env` 透传；写前备份（含新建文件 manifest）由 MCP 调用层导入会话 `/undo` 快照；修复 wasm-host module 参数须位于 flags 之后的问题。dev gate 测试与双架构构建通过；Win7 SP1 v1.7.3 真机复验归 SPEC-019 release gate |
 | 2026-12-22 | 全面弃用 Gitee 镜像：删除 Gitee 同步工作流/分片脚本/引导下载器与 README Gitee 入口；软件更新与官方插件索引/插件包统一改走 `https://gh-proxy.com/` 前缀镜像（镜像优先、GitHub 直连兜底），签名与 SHA256 校验不变，私有源不外发 |
+| 2026-12-23 | 镜像站从单一 gh-proxy.com 切换为 github.akams.cn 代理列表多线回退（github.tbap.top → gh.dpik.top → github-proxy.memory-echoes.cn → gh-proxy.com → GitHub 直连）；更新/插件/下载器全链路同步；高校镜像站不代理任意 GitHub Release/raw，不适用 |

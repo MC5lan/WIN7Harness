@@ -211,6 +211,9 @@ func (b *Backend) togglePlugin(id string, enabled bool) (map[string]interface{},
 		return nil, err
 	}
 	if enabled {
+		b.pluginMu.Lock()
+		b.autoSelectPluginServicesLocked(id)
+		b.pluginMu.Unlock()
 		if rec, ok := plugin.Find(b.cfg, id); ok {
 			if m, merr := plugin.ManifestFor(rec); merr == nil {
 				core.Logf("webchat: 插件启动 %s %s：%s %s（权限：%s）",

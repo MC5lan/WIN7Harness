@@ -36,7 +36,7 @@
 
 ### 小分发包（推荐首次安装，约 5 MB）
 
-[`WIN7Harness-Downloader.exe`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-Downloader.exe)（[GitHub 直连](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-Downloader.exe)）会自动识别系统架构（amd64 / 386），从 gh-proxy 镜像站下载对应架构的 Setup 安装包，校验 SHA-256 后自动启动安装向导；界面与主程序保持同一套设计风格，单文件即可运行。
+[`WIN7Harness-Downloader.exe`](https://github.tbap.top/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-Downloader.exe)（[GitHub 直连](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-Downloader.exe)）会自动识别系统架构（amd64 / 386），从多线镜像站下载对应架构的 Setup 安装包，校验 SHA-256 后自动启动安装向导；界面与主程序保持同一套设计风格，单文件即可运行。
 
 ### GitHub（推荐，单文件）
 
@@ -47,16 +47,16 @@
 
 每个安装包只包含**对应架构**的 exe 与 WebView2 运行时（amd64 带 x64，386 带 x86），没有双架构合并包。下载后建议核对 [`SHA256SUMS.txt`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/SHA256SUMS.txt)，完整资产见 [v1.1.0 Release](https://github.com/MC5lan/WIN7Harness/releases/tag/v1.1.0)。
 
-### 镜像站（gh-proxy，国内推荐）
+### 镜像站（github.akams.cn 列表，国内推荐）
 
-访问 GitHub 不稳定时，可通过 `https://gh-proxy.com/` 前缀镜像下载同一 Release 资产（签名与 SHA256 校验不变，已全面替代原 Gitee 镜像）：
+访问 GitHub 不稳定时，可通过镜像前缀下载同一 Release 资产（优先 `https://github.tbap.top/`，候选域名来自 github.akams.cn 代理列表，客户端自动按多线顺序回退；签名与 SHA256 校验不变，已全面替代原 Gitee 镜像。github.akams.cn 本身是导航页，不支持直接拼路径）：
 
 | 系统 | 安装包（镜像） | 便携包（镜像） |
 | :--- | :--- | :--- |
-| **64 位 Windows 7** | [`WIN7Harness-v1.1.0-amd64-Setup.exe`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-amd64-Setup.exe) | [`WIN7Harness-v1.1.0-amd64-win7.zip`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-amd64-win7.zip) |
-| **32 位 Windows 7** | [`WIN7Harness-v1.1.0-386-Setup.exe`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-386-Setup.exe) | [`WIN7Harness-v1.1.0-386-win7.zip`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-386-win7.zip) |
+| **64 位 Windows 7** | [`WIN7Harness-v1.1.0-amd64-Setup.exe`](https://github.tbap.top/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-amd64-Setup.exe) | [`WIN7Harness-v1.1.0-amd64-win7.zip`](https://github.tbap.top/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-amd64-win7.zip) |
+| **32 位 Windows 7** | [`WIN7Harness-v1.1.0-386-Setup.exe`](https://github.tbap.top/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-386-Setup.exe) | [`WIN7Harness-v1.1.0-386-win7.zip`](https://github.tbap.top/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-386-win7.zip) |
 
-校验文件：[`SHA256SUMS.txt`（镜像）](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/SHA256SUMS.txt)。软件内自动更新与官方插件市场同样默认镜像优先、GitHub 直连兜底。
+校验文件：[`SHA256SUMS.txt`（镜像）](https://github.tbap.top/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/SHA256SUMS.txt)。软件内自动更新与官方插件市场同样默认镜像优先、GitHub 直连兜底。
 
 ---
 

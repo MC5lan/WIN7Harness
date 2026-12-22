@@ -67,4 +67,26 @@ func TestPluginSettingsAndServices(t *testing.T) {
 	if _, err := b.pluginServiceSet(plugin.AudioTranscribe.Name, "ghost"); err == nil {
 		t.Fatal("未安装的插件应被拒绝")
 	}
+
+	// 启用插件时若服务尚未绑定或绑定已失效，应自动选中该插件。
+	cfg.PluginServices = map[string]string{}
+	cfg.Plugins[0].Enabled = true
+	b.pluginMu.Lock()
+	b.autoSelectPluginServicesLocked(id)
+	b.pluginMu.Unlock()
+	if cfg.PluginServices[plugin.AudioTranscribe.Name] != id {
+		t.Fatalf("auto selected=%v", cfg.PluginServices)
+	}
+	cfg.PluginServices[plugin.AudioTranscribe.Name] = "disabled-other"
+	b.pluginMu.Lock()
+	b.autoSelectPluginServicesLocked(id)
+	b.pluginMu.Unlock()
+	if cfg.PluginServices[plugin.AudioTranscribe.Name] != id {
+		t.Fatalf("stale binding should be replaced: %v", cfg.PluginServices)
+	}
+	cfg.PluginServices = nil
+	b.autoSelectPluginServices()
+	if cfg.PluginServices[plugin.AudioTranscribe.Name] != id {
+		t.Fatalf("startup auto bind=%v", cfg.PluginServices)
+	}
 }

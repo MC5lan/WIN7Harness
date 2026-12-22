@@ -6,12 +6,26 @@
 
 ## [1.1.0] - 2026-12-21
 
+### 语音输入麦克风权限修复（2026-12-23）
+
+- **根因**：主界面此前通过 `WebView2.SetHtml` 载入，页面 origin 为 `null`（`about:blank`）且 `isSecureContext=false`，Chromium 隐藏 `navigator.mediaDevices`，导致安装并启用语音输入插件后点击麦克风仍提示“当前环境不支持麦克风”。实测 Chromium 启动参数无法把 `about:blank` 标为安全来源。
+- **修复**：新增 `internal/webchat/local_page_windows.go`，在 `127.0.0.1` 随机端口 + 一次性随机 token 路径上提供主界面 HTML，`Run()` 改用 `w.Navigate` 打开该回环地址；页面属于安全上下文，`mediaDevices.getUserMedia`、`AudioContext` 与 `localStorage` 恢复正常。`nav_guard_windows.go` 只额外放行这一精确本地 URL（及其 query/hash），其余顶层导航仍硬拦截；退出时关闭本地服务。
+- **插件服务自动绑定**：启用声明了服务契约的插件时，若该类服务尚未选择引擎或原选择已失效，自动把该插件设为默认服务引擎；启动时也会补齐升级前已启用但未绑定的服务。语音按钮在引擎未安装或未启用时分别给出明确提示。
+- **验证**：新增回环页面与导航守卫测试；`test_probe.js` 新增 `voice-secure-context`（`isSecureContext`、回环 origin、`mediaDevices.getUserMedia`、`AudioContext`、`#micBtn`），检查数 343→344；宿主机 WebView2 Fixed 109 探针 amd64 与 386 均 **344 项 / 0 failures**，`internal/webchat` 全量测试通过。
+
+### 镜像站切换至 github.akams.cn 代理列表（2026-12-23）
+
+- **多线镜像回退**：`internal/core/mirror.go` 改为按 `github.tbap.top` → `gh.dpik.top` → `github-proxy.memory-echoes.cn` → `gh-proxy.com` 顺序尝试（候选域名来自 `github.akams.cn` 导航站；该站本身是导航页、不支持直接拼路径），最后回退 GitHub 直连；`api.github.com` 因共享出口匿名限流问题优先走实测可用的 `gh-proxy.com`。
+- **全链路同步**：`internal/update` 更新清单/API/校验文件/更新包、官方插件索引与插件包（`MirrorDownloadURLs` 多候选）、`tools/make_manifest` 默认镜像地址、`WIN7Harness-Downloader.exe` 镜像候选与界面文案、更新卡「镜像站」外链全部切换；README/GUIDE/发布文档同步说明，`gh-proxy.com` 保留为最后备用镜像。
+- **实测与评估**：`github.tbap.top` / `gh.dpik.top` 下载 Release 大文件约 120–190 KB/s（原 `gh-proxy.com` 约 33–38 KB/s），raw 插件索引/signature 与 `latest.json` 均可用；`github.akams.cn` 直接前缀请求返回 404。清华 TUNA、中科大、南大、SJTUG 等高校镜像站只镜像常见发行版/包仓库，不代理任意 GitHub Release/raw，且未收录本项目资产，不适用。
+
+
 ### 镜像站下载与全面弃用 Gitee（2026-12-22）
 
-- **全面弃用 Gitee**：删除 `.github/workflows/gitee-sync.yml`、`scripts/sync-gitee-release.{ps1,sh}` 与 `cmd/giteebootstrap`（含 Gitee 引导下载器源码及 CA 证书）；Release workflow 不再构建/上传 `WIN7Harness-Gitee-Downloader.exe`；README/README.en/GUIDE/发布文档移除 Gitee 徽章与下载入口，改列 gh-proxy 镜像下载链接。
-- **软件更新走镜像站**：新增 `internal/core/mirror.go`（`GitHubMirrorURL` / `GitHubMirrorCandidates`，仅映射 github.com / raw.githubusercontent.com / api.github.com 的 https 地址，私有/第三方地址不映射）；`internal/update` 对清单、GitHub API、`SHA256SUMS.txt`、`latest.json` 与更新包统一按“镜像优先、GitHub 直连兜底”请求，HTTPFetcher 超时 15 秒→30 秒；`tools/make_manifest` 默认生成 gh-proxy 镜像资产 URL。
-- **插件市场走镜像站**：`pkg/plugin.DefaultIndexMirrorURL` 指向 gh-proxy 官方索引地址，`MirrorDownloadURL` 只映射官方插件仓库 raw / Release 下载地址（非官方与私有地址返回空）；`pluginMarketRefresh` 与 `fetchMarketPackage` 改为镜像优先、直连兜底，`index.sig.json` 验签、整包 SHA256 与私有源不外发保持不变。
-- **小分发包 `WIN7Harness-Downloader.exe`**：新增 `cmd/downloader`（386 单文件，约 5 MB）：win32 GDI 自绘 Studio 风格界面（品牌珊瑚色、圆角卡片、进度条/状态点/按钮悬停），按 `PROCESSOR_ARCHITEW6432`/`PROCESSOR_ARCHITECTURE` 自动识别 amd64/386，从 gh-proxy 镜像站下载对应架构 Setup（失败自动回退 GitHub 直连），流式进度 + SHA-256 校验通过后自动启动安装向导，支持 `-download-only`/`-dir`/`-arch`/`-base-url` 参数；`build-release.ps1` 在安装包生成后自动注入版本与双架构 Setup SHA-256 构建并随 Release 上传；新增逻辑单测（架构识别、候选顺序、镜像优先/直连回退、SHA-256 校验失败清理、构建参数校验）。
+- **全面弃用 Gitee**：删除 `.github/workflows/gitee-sync.yml`、`scripts/sync-gitee-release.{ps1,sh}` 与 `cmd/giteebootstrap`（含 Gitee 引导下载器源码及 CA 证书）；Release workflow 不再构建/上传 `WIN7Harness-Gitee-Downloader.exe`；README/README.en/GUIDE/发布文档移除 Gitee 徽章与下载入口，改列镜像站下载链接。
+- **软件更新走镜像站**：新增 `internal/core/mirror.go`（`GitHubMirrorURL` / `GitHubMirrorCandidates`，仅映射 github.com / raw.githubusercontent.com / api.github.com 的 https 地址，私有/第三方地址不映射）；`internal/update` 对清单、GitHub API、`SHA256SUMS.txt`、`latest.json` 与更新包统一按“镜像优先、GitHub 直连兜底”请求，HTTPFetcher 超时 15 秒→30 秒；`tools/make_manifest` 默认生成镜像站资产 URL。
+- **插件市场走镜像站**：`pkg/plugin.DefaultIndexMirrorURL` 指向 github.tbap.top 官方索引地址（多镜像回退），`MirrorDownloadURL` 只映射官方插件仓库 raw / Release 下载地址（非官方与私有地址返回空）；`pluginMarketRefresh` 与 `fetchMarketPackage` 改为镜像优先、直连兜底，`index.sig.json` 验签、整包 SHA256 与私有源不外发保持不变。
+- **小分发包 `WIN7Harness-Downloader.exe`**：新增 `cmd/downloader`（386 单文件，约 5 MB）：win32 GDI 自绘 Studio 风格界面（品牌珊瑚色、圆角卡片、进度条/状态点/按钮悬停），按 `PROCESSOR_ARCHITEW6432`/`PROCESSOR_ARCHITECTURE` 自动识别 amd64/386，从多镜像站下载对应架构 Setup（失败自动回退 GitHub 直连），流式进度 + SHA-256 校验通过后自动启动安装向导，支持 `-download-only`/`-dir`/`-arch`/`-base-url` 参数；`build-release.ps1` 在安装包生成后自动注入版本与双架构 Setup SHA-256 构建并随 Release 上传；新增逻辑单测（架构识别、候选顺序、镜像优先/直连回退、SHA-256 校验失败清理、构建参数校验）。
 - **前端/测试/文档**：更新卡「Gitee 镜像」按钮改为「镜像站」外链；新增 `internal/core/mirror_test.go`、`internal/update/mirror_test.go` 与插件镜像单测；GUIDE/README/docs 同步镜像站说明。
 
 ### 中英文界面语言切换（2026-12-22）
@@ -38,7 +52,7 @@
 ### 插件市场迁移至独立官方插件仓库（2026-12-21）
 
 - **插件生态剥离**：插件源码（`plugins/`）、官方签名索引与信任根（`registry/`）、发布/校验工具（`cmd/pluginsign`、`cmd/plugincheck`、`cmd/submissioncheck`、`cmd/registryadmin`、`cmd/registryserve`、`internal/registryservice`、`scripts/build-registry.ps1`）以及插件文档/示例（`docs/plugin-development.md`、`docs/plugin-spec.md`、`docs/plugin-review-checklist.md`、`docs/examples/`）整体迁至独立官方插件仓库 `zarakane1337-arch/WIN7Harness-Official-Plugins`；本仓库保留客户端插件运行时（`pkg/plugin/`、`cmd/plugine2e/`、`cmd/pluginctl/`、`cmd/pluginchat/`、`cmd/marketprobe/` 等）。
-- **客户端指向切换**：`pkg/plugin.DefaultIndexURL` 改为官方插件仓库索引地址 `https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/index.json`；`DefaultIndexMirrorURL` 与 `MirrorDownloadURL` 改走 gh-proxy 镜像站（见下方「镜像站下载」）；`OfficialIndexPubkey` 随官方索引密钥轮换更新。
+- **客户端指向切换**：`pkg/plugin.DefaultIndexURL` 改为官方插件仓库索引地址 `https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/index.json`；`DefaultIndexMirrorURL` 与 `MirrorDownloadURL` 改走多镜像站（见下方「镜像站下载」）；`OfficialIndexPubkey` 随官方索引密钥轮换更新。
 - **breaking**：旧版客户端的插件市场在主仓库 `registry/` 移除后失效（拉不到索引/插件包），请通过自更新升级到新版恢复。
 
 ### 浏览器核心稳定性与录屏基线（2026-12-21）

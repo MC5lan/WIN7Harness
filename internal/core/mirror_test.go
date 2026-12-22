@@ -25,19 +25,34 @@ func TestGitHubMirrorURL(t *testing.T) {
 }
 
 func TestGitHubMirrorCandidates(t *testing.T) {
-	mirror := GitHubMirrorPrefix + "https://github.com/owner/repo/releases/download/v1/x.exe"
-	if got := GitHubMirrorCandidates("https://github.com/owner/repo/releases/download/v1/x.exe"); !reflect.DeepEqual(got, []string{
-		mirror,
-		"https://github.com/owner/repo/releases/download/v1/x.exe",
-	}) {
-		t.Errorf("GitHub 地址候选顺序错误：%v", got)
+	orig := "https://github.com/owner/repo/releases/download/v1/x.exe"
+	want := make([]string, 0, len(GitHubMirrorPrefixes)+1)
+	for _, p := range GitHubMirrorPrefixes {
+		want = append(want, p+orig)
 	}
-	if got := GitHubMirrorCandidates(mirror); !reflect.DeepEqual(got, []string{
-		mirror,
-		"https://github.com/owner/repo/releases/download/v1/x.exe",
-	}) {
-		t.Errorf("镜像地址应回落原始地址：%v", got)
+	want = append(want, orig)
+	if got := GitHubMirrorCandidates(orig); !reflect.DeepEqual(got, want) {
+		t.Errorf("GitHub 地址候选顺序错误：\n got=%v\nwant=%v", got, want)
 	}
+
+	firstMirror := GitHubMirrorPrefix + orig
+	got := GitHubMirrorCandidates(firstMirror)
+	if len(got) != len(want) || got[0] != firstMirror || got[len(got)-1] != orig {
+		t.Errorf("镜像地址应保留自身并回落其余候选：%v", got)
+	}
+
+	// API 地址把实测可用的 gh-proxy.com 放在最前；原始地址始终最后。
+	api := "https://api.github.com/repos/owner/repo/releases/latest"
+	apiGot := GitHubMirrorCandidates(api)
+	if apiGot[0] != "https://gh-proxy.com/"+api || apiGot[len(apiGot)-1] != api {
+		t.Errorf("API 候选顺序错误：%v", apiGot)
+	}
+	for i := 1; i < len(apiGot)-1; i++ {
+		if apiGot[i] == "https://gh-proxy.com/"+api {
+			t.Errorf("gh-proxy 不应重复出现：%v", apiGot)
+		}
+	}
+
 	for _, u := range []string{"https://example.com/x.exe", "http://github.com/x", ""} {
 		if got := GitHubMirrorCandidates(u); u == "" {
 			if got != nil {

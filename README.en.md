@@ -34,7 +34,7 @@
 
 ### Small downloader (recommended for first install, ~5 MB)
 
-[`WIN7Harness-Downloader.exe`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-Downloader.exe) ([direct GitHub](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-Downloader.exe)) auto-detects your Windows architecture (amd64 / 386), downloads the matching Setup installer from the gh-proxy mirror, verifies its SHA-256, and launches the installer wizard. Its UI shares the main app's visual style and it runs as a single file.
+[`WIN7Harness-Downloader.exe`](https://github.tbap.top/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-Downloader.exe) ([direct GitHub](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-Downloader.exe)) auto-detects your Windows architecture (amd64 / 386), downloads the matching Setup installer from the multi-mirror chain, verifies its SHA-256, and launches the installer wizard. Its UI shares the main app's visual style and it runs as a single file.
 
 ### GitHub (recommended, single file)
 
@@ -45,16 +45,16 @@
 
 Each installer contains only the matching EXE and WebView2 runtime; there is no combined dual-architecture package. Verify downloads against [`SHA256SUMS.txt`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/SHA256SUMS.txt); full asset list: [v1.1.0 release](https://github.com/MC5lan/WIN7Harness/releases/tag/v1.1.0).
 
-### Mirror (gh-proxy, recommended in mainland China)
+### Mirror (github.akams.cn proxy list, recommended in mainland China)
 
-If GitHub is slow or unreachable, prefix the release URL with `https://gh-proxy.com/` (same assets, same SHA256 and signature verification; this fully replaces the former Gitee mirror):
+If GitHub is slow or unreachable, prefix the release URL with a mirror from the github.akams.cn proxy list (preferred: `https://github.tbap.top/`; the app tries mirrors in order and falls back to GitHub direct; same assets, same SHA256 and signature verification; github.akams.cn itself is a directory page, not a prefix proxy):
 
 | Platform | Installer (mirror) | Portable (mirror) |
 | :--- | :--- | :--- |
-| **Windows 7 x64** | [`WIN7Harness-v1.1.0-amd64-Setup.exe`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-amd64-Setup.exe) | [`WIN7Harness-v1.1.0-amd64-win7.zip`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-amd64-win7.zip) |
-| **Windows 7 x86** | [`WIN7Harness-v1.1.0-386-Setup.exe`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-386-Setup.exe) | [`WIN7Harness-v1.1.0-386-win7.zip`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-386-win7.zip) |
+| **Windows 7 x64** | [`WIN7Harness-v1.1.0-amd64-Setup.exe`](https://github.tbap.top/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-amd64-Setup.exe) | [`WIN7Harness-v1.1.0-amd64-win7.zip`](https://github.tbap.top/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-amd64-win7.zip) |
+| **Windows 7 x86** | [`WIN7Harness-v1.1.0-386-Setup.exe`](https://github.tbap.top/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-386-Setup.exe) | [`WIN7Harness-v1.1.0-386-win7.zip`](https://github.tbap.top/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-386-win7.zip) |
 
-Checksums: [`SHA256SUMS.txt` (mirror)](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/SHA256SUMS.txt). In-app updates and the official plugin marketplace also prefer the mirror and fall back to direct GitHub.
+Checksums: [`SHA256SUMS.txt` (mirror)](https://github.tbap.top/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/SHA256SUMS.txt). In-app updates and the official plugin marketplace also prefer the mirror and fall back to direct GitHub.
 
 ---
 

@@ -46,17 +46,32 @@ const (
 // 用户可显式配置私有源地址；空值不会触发联网。
 var DefaultIndexURL = "https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/index.json"
 
-// MirrorDownloadURL 把官方插件仓库的 GitHub 下载地址换成镜像站地址。
+// isOfficialPluginAssetURL 判断是否官方插件仓库可公开映射到镜像站的下载地址。
+func isOfficialPluginAssetURL(raw string) bool {
+	raw = strings.TrimSpace(raw)
+	lower := strings.ToLower(raw)
+	return strings.HasPrefix(lower, "https://raw.githubusercontent.com/zarakane1337-arch/win7harness-official-plugins/") ||
+		strings.HasPrefix(lower, "https://github.com/zarakane1337-arch/win7harness-official-plugins/releases/download/")
+}
+
+// MirrorDownloadURL 把官方插件仓库的 GitHub 下载地址换成首选镜像站地址。
 // 非官方仓库地址返回空：调用方只对可映射的地址走镜像，不会把私有源发到第三方。
 func MirrorDownloadURL(raw string) string {
 	raw = strings.TrimSpace(raw)
-	lower := strings.ToLower(raw)
-	official := strings.HasPrefix(lower, "https://raw.githubusercontent.com/zarakane1337-arch/win7harness-official-plugins/") ||
-		strings.HasPrefix(lower, "https://github.com/zarakane1337-arch/win7harness-official-plugins/releases/download/")
-	if !official {
+	if !isOfficialPluginAssetURL(raw) {
 		return ""
 	}
 	return core.GitHubMirrorURL(raw)
+}
+
+// MirrorDownloadURLs 返回官方插件资源的完整候选地址链（多镜像优先、原始 GitHub 兜底）。
+// 非官方仓库地址返回 nil。
+func MirrorDownloadURLs(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if !isOfficialPluginAssetURL(raw) {
+		return nil
+	}
+	return core.GitHubMirrorCandidates(raw)
 }
 
 // DefaultIndexMirrorURL 是官方索引的镜像站地址（镜像优先、直连兜底）。

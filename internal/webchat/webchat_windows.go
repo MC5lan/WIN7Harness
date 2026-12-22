@@ -146,6 +146,7 @@ func Run(cfg *core.Config, opt Options) int {
 		workDir:    workDir(cfg),
 		store:      newSessionStore(),
 	}
+	b.autoSelectPluginServices()
 	b.bind()
 	startTray(win32.HWND(uintptr(w.Window())), b)
 	defer stopTray()
@@ -177,8 +178,15 @@ func Run(cfg *core.Config, opt Options) int {
 			w.Dispatch(func() { w.Eval(testProbeJS) })
 		})
 	}
-	installNavigationGuard(w, b.openExternalURL)
-	w.SetHtml(renderIndexHTML())
+	pages, err := startLocalPageServer(renderIndexHTML())
+	if err != nil {
+		core.Logf("webchat: 启动本地页面服务失败：%v", err)
+		win32.MsgBox(0, "本地界面服务启动失败。\n\n"+err.Error(), appTitle, win32.MB_ICONERROR|win32.MB_OK)
+		return 1
+	}
+	defer pages.Close()
+	installNavigationGuard(w, pages.URL(), b.openExternalURL)
+	w.Navigate(pages.URL())
 	b.initEngine()
 	b.syncRemoteSettings()
 	// 更新替换脚本会等待这个标记；延迟到窗口/页面/引擎都初始化后再写。

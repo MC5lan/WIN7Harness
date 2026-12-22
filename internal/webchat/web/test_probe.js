@@ -1315,6 +1315,20 @@
     check('i18n-switch', false, String(e));
   }
 
+  const voiceCtxProbe = {
+    secure: window.isSecureContext === true,
+    origin: location.origin,
+    protocol: location.protocol,
+    mediaDevices: !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function'),
+    audioContext: typeof (window.AudioContext || window.webkitAudioContext) === 'function',
+    supported: typeof voiceSupported === 'function' && voiceSupported(),
+    micBtn: !!$('micBtn')
+  };
+  check('voice-secure-context', voiceCtxProbe.supported && voiceCtxProbe.secure
+    && voiceCtxProbe.protocol === 'http:' && /^http:\/\/127\.0\.0\.1:\d+$/.test(voiceCtxProbe.origin)
+    && voiceCtxProbe.mediaDevices && voiceCtxProbe.audioContext && voiceCtxProbe.micBtn,
+    JSON.stringify(voiceCtxProbe));
+
   const buttons = Array.from(document.querySelectorAll('button')).filter(b => !b.disabled);
   check('button-probe-count', buttons.length > 0, buttons.length);
   check('ui-errors', errors.length === 0, errors.join(' | '));

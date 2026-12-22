@@ -352,6 +352,7 @@ var I18N_EN = {
   '退出全屏': 'Exit fullscreen',
   '当前环境不支持麦克风': 'Microphone is not supported here',
   '请先安装语音插件并设为引擎': 'Install a voice plugin and set it as the engine first',
+  '请先安装并启用语音插件': 'Install and enable a voice plugin first',
   '停止并转写': 'Stop & transcribe',
   '录音中，点击停止…最长 2 分钟': 'Recording, click to stop… up to 2 minutes',
   '麦克风不可用：': 'Microphone unavailable: ',
