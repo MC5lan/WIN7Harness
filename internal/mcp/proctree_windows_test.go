@@ -91,7 +91,15 @@ func TestClientKillTreeKillsProcessTree(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	pids := waitPIDs(t, filepath.Join(dir, "pids.txt"), 15*time.Second)
+	// CI 高负载下 PowerShell 启动可能超过 15 秒；超时失败时必须先收掉整棵
+	// 进程树再让 t.TempDir 清理，否则 ping/powershell 会锁住临时目录。
+	t.Cleanup(func() {
+		if cmd.Process != nil && cmd.ProcessState == nil {
+			_ = killProcessTreePS(cmd.Process.Pid)
+			_ = cmd.Wait()
+		}
+	})
+	pids := waitPIDs(t, filepath.Join(dir, "pids.txt"), 45*time.Second)
 	defer killTestPIDs(pids)
 
 	c := &Client{cmd: cmd}

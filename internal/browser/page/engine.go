@@ -323,13 +323,10 @@ func (e *Engine) attachedContext() *Context {
 }
 
 // adoptAttachedPage 把外部附加页纳入本 Context 的路由与仿真扇出集合。
-// 返回是否真的收养：页面已归属其他 Context 时跳过，避免覆盖 runner Context 的归属。
+// 返回是否真的收养：页面已归属其他 Context 时跳过，避免覆盖 runner Context 的归属；
+// 归属判定、写入与成员登记在同一对锁内完成，避免与 NewPage 接管交错。
 func (c *Context) adoptAttachedPage(p *Page) bool {
 	if c == nil || p == nil {
-		return false
-	}
-	if owner := p.ownerContext(); owner != nil && owner != c {
-		logf("browser: 跳过 adopt，页面已归属其他 Context（target=%s）", p.ID())
 		return false
 	}
 	c.mu.Lock()
@@ -337,6 +334,14 @@ func (c *Context) adoptAttachedPage(p *Page) bool {
 		c.mu.Unlock()
 		return false
 	}
+	p.mu.Lock()
+	if owner := p.ownerCtx; owner != nil && owner != c {
+		p.mu.Unlock()
+		c.mu.Unlock()
+		logf("browser: 跳过 adopt，页面已归属其他 Context（target=%s）", p.ID())
+		return false
+	}
+	p.ownerCtx = c
 	found := false
 	for _, cp := range c.pages {
 		if cp == p {
@@ -347,9 +352,18 @@ func (c *Context) adoptAttachedPage(p *Page) bool {
 	if !found {
 		c.pages = append(c.pages, p)
 	}
+	p.mu.Unlock()
 	c.mu.Unlock()
-	p.setOwnerContext(c)
 	return true
+}
+
+// claimOwner 把页面归属切换到 c 并返回原归属；调用方负责从旧 Context 摘除引用。
+func (p *Page) claimOwner(c *Context) *Context {
+	p.mu.Lock()
+	prev := p.ownerCtx
+	p.ownerCtx = c
+	p.mu.Unlock()
+	return prev
 }
 
 func (e *Engine) maxContexts() int {
@@ -681,6 +695,9 @@ func (e *Engine) dialAndRegisterWithScope(ctx context.Context, t Target, opener 
 		}
 		existing.touch()
 		e.mu.Unlock()
+		if err := existing.waitStarted(ctx); err != nil {
+			return nil, err
+		}
 		return existing, nil
 	}
 	if e.closed {
@@ -723,6 +740,9 @@ func (e *Engine) dialAndRegisterWithScope(ctx context.Context, t Target, opener 
 		}
 		e.mu.Unlock()
 		_ = conn.Close()
+		if err := existing.waitStarted(ctx); err != nil {
+			return nil, err
+		}
 		return existing, nil
 	}
 	// 建连成功后再次校验容量：并发建连可能已经占满配额，不能静默突破上限。
@@ -907,8 +927,8 @@ func (c *Context) NewPage(ctx context.Context, opt core.PageOptions) (core.Page,
 		return nil, err
 	}
 	// 收口：反向时序下 adopt 可能已把页面挂到别的 Context（如 attachedContext），
-	// 先摘除再继续，避免旧 Context 残留 stale 页面导致错误扇出。
-	if prev := p.ownerContext(); prev != nil && prev != c {
+	// 原子认领归属后摘除旧引用，避免旧 Context 残留 stale 页面导致错误扇出。
+	if prev := p.claimOwner(c); prev != nil && prev != c {
 		prev.removePage(p)
 	}
 
@@ -924,7 +944,6 @@ func (c *Context) NewPage(ctx context.Context, opt core.PageOptions) (core.Page,
 	c.mu.Unlock()
 	// 页面关闭后刷新 Context 的空闲计时，避免把"刚关完页"的空壳立刻回收。
 	p.setOnClose(c.touch)
-	p.setOwnerContext(c)
 	// 导入的 storageState 中 localStorage 在首个页面导航前写入（SPEC-060）。
 	if err := c.applyPendingStorageToPage(ctx, p); err != nil {
 		_ = p.Close(ctx)

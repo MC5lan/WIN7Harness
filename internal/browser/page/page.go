@@ -45,6 +45,8 @@ type Page struct {
 	// ownerCtx 是页面所属的 Context；仅 Context.NewPage 路径设置，供 Fetch 拦截扇出（SPEC-052）。
 	ownerCtx *Context
 
+	startOnce   sync.Once
+	startDone   chan struct{}
 	mu          sync.Mutex
 	url         string
 	title       string
@@ -101,6 +103,7 @@ func newPage(e *Engine, t Target, conn Conn, opener string, owned bool) *Page {
 		owned:           owned,
 		url:             t.URL,
 		handlers:        map[string][]core.EventHandler{},
+		startDone:       make(chan struct{}),
 		queue:           make(chan core.Event, 1024),
 		done:            make(chan struct{}),
 		inflight:        map[string]bool{},
@@ -146,6 +149,26 @@ func (p *Page) installGuard(conn Conn) {
 }
 
 func (p *Page) start() {
+	p.startOnce.Do(func() {
+		defer close(p.startDone)
+		p.runStart()
+	})
+}
+
+// waitStarted 等待 start 完成 CDP 域启用与帧树就绪。
+func (p *Page) waitStarted(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	select {
+	case <-p.startDone:
+		return nil
+	case <-ctx.Done():
+		return core.NewCanceled("attach_page", "等待页面初始化", ctx.Err())
+	}
+}
+
+func (p *Page) runStart() {
 	p.conn.OnEvent(p.handleEvent)
 	p.installGuard(p.conn)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

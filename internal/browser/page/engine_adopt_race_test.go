@@ -80,9 +80,8 @@ func gatedNetworkEnableConn() (conn *protoConn, entered chan struct{}, release f
 	return conn, entered, release
 }
 
-// T1a：discovery 先注册页面并卡在 p.start()，Context.NewPage 抢先接管 owner。
-// 修复前 discovery 的 adoptAttachedPage 会把 owner 覆盖成 attachedContext，
-// 导致 requestPaused 落到无规则 Context 被静默 continueRequest 放行。
+// T1a：discovery 先注册页面并卡在 p.start()，Context.NewPage 必须等待 start 完成，
+// 不能把帧树/域尚未就绪的页面交给调用方；随后接管时 owner 不得被 adopt 覆盖。
 func TestEngineAdoptRaceDiscoveryFirstKeepsRunnerOwner(t *testing.T) {
 	conn, entered, release := gatedNetworkEnableConn()
 	defer release()
@@ -97,6 +96,13 @@ func TestEngineAdoptRaceDiscoveryFirstKeepsRunnerOwner(t *testing.T) {
 		t.Fatalf("NewContext: %v", err)
 	}
 	runner := c.(*Context)
+
+	if err := runner.AddRoute(ctx, core.RouteRule{
+		Pattern: "**/api/data", Action: core.RouteActionFulfill,
+		Fulfill: &core.FulfillOptions{ResponseCode: 201, Body: []byte(`{"ok":true}`)},
+	}); err != nil {
+		t.Fatalf("AddRoute: %v", err)
+	}
 
 	// 扮演 discovery：owned=false 调 dialAndRegister，p.start() 卡在 Network.enable。
 	dialDone := make(chan error, 1)
@@ -115,24 +121,40 @@ func TestEngineAdoptRaceDiscoveryFirstKeepsRunnerOwner(t *testing.T) {
 		t.Fatal("discovery 尚未把 race-1 注册进 e.pages")
 	}
 
-	// 主流程 Context.NewPage 复用 discovery 创建的同一 Page 对象。
-	np, err := runner.NewPage(ctx, core.PageOptions{})
-	if err != nil {
-		t.Fatalf("NewPage: %v", err)
+	// 主流程 Context.NewPage 复用 discovery 创建的页面：在 start 完成前不得返回。
+	type newPageResult struct {
+		page core.Page
+		err  error
 	}
-	if np.(*Page) != p {
-		t.Fatal("NewPage 应复用 discovery 已注册的同一 Page 对象")
-	}
-
-	if err := runner.AddRoute(ctx, core.RouteRule{
-		Pattern: "**/api/data", Action: core.RouteActionFulfill,
-		Fulfill: &core.FulfillOptions{ResponseCode: 201, Body: []byte(`{"ok":true}`)},
-	}); err != nil {
-		t.Fatalf("AddRoute: %v", err)
+	npCh := make(chan newPageResult, 1)
+	go func() {
+		np, err := runner.NewPage(ctx, core.PageOptions{})
+		npCh <- newPageResult{page: np, err: err}
+	}()
+	select {
+	case res := <-npCh:
+		if res.err == nil && res.page != nil {
+			_ = res.page.Close(context.Background())
+		}
+		t.Fatal("NewPage 在页面 start 完成前返回（帧树/域尚未就绪）")
+	case <-time.After(300 * time.Millisecond):
 	}
 
 	// 放行 gate：discovery 的 p.start() 完成并走到 adoptAttachedPage。
 	release()
+	var res newPageResult
+	select {
+	case res = <-npCh:
+	case <-time.After(3 * time.Second):
+		t.Fatal("NewPage 在 start 完成后仍未返回")
+	}
+	if res.err != nil {
+		t.Fatalf("NewPage: %v", res.err)
+	}
+	np := res.page
+	if len(conn.callsBy("Page.setLifecycleEventsEnabled")) == 0 {
+		t.Fatal("NewPage 返回时 start 尚未完成（CDP 域与帧树未就绪）")
+	}
 	select {
 	case err := <-dialDone:
 		if err != nil {
@@ -141,9 +163,14 @@ func TestEngineAdoptRaceDiscoveryFirstKeepsRunnerOwner(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("discovery dialAndRegister 未返回")
 	}
-
+	if np.(*Page) != p {
+		t.Fatal("NewPage 应复用 discovery 已注册的同一 Page 对象")
+	}
 	if got := p.ownerContext(); got != runner {
 		t.Fatalf("页面 owner 应保持为 runner Context，实际被覆盖为 %p（期望 %p）", got, runner)
+	}
+	if attached := e.attachedContext(); attached != nil && containsPage(attached.Pages(), p) {
+		t.Fatal("attachedContext 不应残留已接管页面的 stale 引用")
 	}
 
 	routeEmitPaused(conn, "r1", "http://example.test/api/data", "GET", "XHR")
