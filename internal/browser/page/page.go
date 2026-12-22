@@ -74,7 +74,7 @@ type Page struct {
 	uploadMu              sync.Mutex
 	chooserWaitMu         sync.Mutex
 	chooserWait           *fileChooserWait
-	downloadScope         *downloadScope
+	downloadScope         atomic.Pointer[downloadScope]
 	downloadMu            sync.Mutex
 	downloadStates        map[string]*downloadState
 	deniedDownloads       map[string]struct{}
@@ -108,11 +108,11 @@ func newPage(e *Engine, t Target, conn Conn, opener string, owned bool) *Page {
 		done:            make(chan struct{}),
 		inflight:        map[string]bool{},
 		handles:         map[*ElementHandle]struct{}{},
-		downloadScope:   defaultDownloadScope(e),
 		downloadStates:  map[string]*downloadState{},
 		deniedDownloads: map[string]struct{}{},
 		downloadNotify:  make(chan struct{}, 1),
 	}
+	p.downloadScope.Store(defaultDownloadScope(e))
 	if _, ok := conn.(FrameSessionConn); ok {
 		p.frames = newFrameRegistry(t.ID, conn)
 	}

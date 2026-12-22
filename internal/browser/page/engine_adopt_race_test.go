@@ -2,6 +2,7 @@ package page
 
 import (
 	"context"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -29,6 +30,28 @@ func (t *adoptRaceTransport) NewTarget(ctx context.Context, rawURL string) (Targ
 		return t.newTargetOverride()
 	}
 	return t.limitTransport.NewTarget(ctx, rawURL)
+}
+
+// adoptScopeTransport 在 adoptRaceTransport 基础上实现 ContextTransport，
+// 让隔离 Context 的 NewPage 命中预先由 discovery 注册的同一目标。
+type adoptScopeTransport struct {
+	*adoptRaceTransport
+	newTargetIn Target
+	browserCtx  string
+}
+
+func (t *adoptScopeTransport) CreateBrowserContext(context.Context) (string, error) {
+	return t.browserCtx, nil
+}
+
+func (t *adoptScopeTransport) BrowserContexts(context.Context) ([]string, error) {
+	return []string{t.browserCtx}, nil
+}
+
+func (t *adoptScopeTransport) DisposeBrowserContext(context.Context, string) error { return nil }
+
+func (t *adoptScopeTransport) NewTargetIn(context.Context, string, string) (Target, error) {
+	return t.newTargetIn, nil
 }
 
 // newAdoptRaceTransport 预置单个页面目标 targetID；Dial 固定返回 conn（若提供）。
@@ -179,6 +202,54 @@ func TestEngineAdoptRaceDiscoveryFirstKeepsRunnerOwner(t *testing.T) {
 		t.Fatalf("fulfillRequest responseCode 应为 201：%+v", call.Params)
 	}
 	routeAssertNoCall(t, conn, "Fetch.continueRequest", "r1")
+}
+
+// discovery 先注册页面时只挂默认下载作用域；Context.NewPage 接管后必须补挂
+// 隔离 Context 的作用域，否则 Browser.setDownloadBehavior 会落到默认上下文。
+func TestEngineDiscoveryFirstPageInheritsRunnerDownloadScope(t *testing.T) {
+	conn := newProtoConn()
+	target := Target{ID: "race-dl", Type: "page", URL: "about:blank", WSUrl: "ws://race-dl"}
+	tr := &adoptScopeTransport{
+		adoptRaceTransport: newAdoptRaceTransport(target.ID, conn),
+		newTargetIn:        target,
+		browserCtx:         "ctx-dl",
+	}
+	e := newAdoptRaceEngine(tr)
+	root := normalizeExistingPathTree(t.TempDir())
+	e.opts.AllowedLocalPaths = []string{root}
+	t.Cleanup(func() { _ = e.Close(context.Background()) })
+
+	ctx := context.Background()
+	p, err := e.dialAndRegister(ctx, target, "", false)
+	if err != nil {
+		t.Fatalf("discovery dialAndRegister: %v", err)
+	}
+	runnerRaw, err := e.NewContext(ctx, core.ContextOptions{Isolated: true})
+	if err != nil {
+		t.Fatalf("NewContext: %v", err)
+	}
+	runner := runnerRaw.(*Context)
+
+	np, err := runner.NewPage(ctx, core.PageOptions{})
+	if err != nil {
+		t.Fatalf("NewPage: %v", err)
+	}
+	if np.(*Page) != p {
+		t.Fatal("NewPage 应复用 discovery 已注册的同一 Page 对象")
+	}
+	if p.getDownloadScope() != runner.downloadScope {
+		t.Fatalf("接管后页面未挂上 runner Context 的下载作用域：got=%p want=%p", p.getDownloadScope(), runner.downloadScope)
+	}
+	if err := p.ConfigureDownload(ctx, core.DownloadOptions{Directory: filepath.Join(root, "downloads")}); err != nil {
+		t.Fatalf("ConfigureDownload: %v", err)
+	}
+	calls := conn.callsBy("Browser.setDownloadBehavior")
+	if len(calls) == 0 {
+		t.Fatal("未调用 Browser.setDownloadBehavior")
+	}
+	if got, _ := calls[len(calls)-1].Params["browserContextId"].(string); got != "ctx-dl" {
+		t.Fatalf("下载行为未绑定隔离 browserContextId：got=%q params=%+v", got, calls[len(calls)-1].Params)
+	}
 }
 
 // containsPage 判断页面切片中是否包含指定页面。

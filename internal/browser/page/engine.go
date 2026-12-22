@@ -693,10 +693,19 @@ func (e *Engine) dialAndRegisterWithScope(ctx context.Context, t Target, opener 
 		if owned && !existing.owned {
 			existing.owned = true
 		}
+		// discovery 建页时只挂了默认下载作用域；接管时补挂 runner Context 的
+		// 隔离作用域，否则 Browser.setDownloadBehavior 会作用于默认上下文。
+		rebound := owned && scope != nil && existing.getDownloadScope() != scope
+		if rebound {
+			existing.setDownloadScope(scope)
+		}
 		existing.touch()
 		e.mu.Unlock()
 		if err := existing.waitStarted(ctx); err != nil {
 			return nil, err
+		}
+		if rebound {
+			existing.reconcileDownloadScopeAfterStart()
 		}
 		return existing, nil
 	}
@@ -723,7 +732,7 @@ func (e *Engine) dialAndRegisterWithScope(ctx context.Context, t Target, opener 
 	}
 	p := newPage(e, t, conn, opener, owned)
 	if scope != nil {
-		p.downloadScope = scope
+		p.setDownloadScope(scope)
 	}
 
 	e.mu.Lock()
@@ -738,10 +747,17 @@ func (e *Engine) dialAndRegisterWithScope(ctx context.Context, t Target, opener 
 		if owned && !existing.owned {
 			existing.owned = true
 		}
+		rebound := owned && scope != nil && existing.getDownloadScope() != scope
+		if rebound {
+			existing.setDownloadScope(scope)
+		}
 		e.mu.Unlock()
 		_ = conn.Close()
 		if err := existing.waitStarted(ctx); err != nil {
 			return nil, err
+		}
+		if rebound {
+			existing.reconcileDownloadScopeAfterStart()
 		}
 		return existing, nil
 	}
@@ -769,10 +785,10 @@ func (e *Engine) dialAndRegisterWithScope(ctx context.Context, t Target, opener 
 	}
 	openerPage := e.pages[opener]
 	if scope == nil && openerPage != nil {
-		scope = openerPage.downloadScope
+		scope = openerPage.getDownloadScope()
 	}
 	if scope != nil {
-		p.downloadScope = scope
+		p.setDownloadScope(scope)
 	}
 	e.pages[t.ID] = p
 	e.known[t.ID] = true

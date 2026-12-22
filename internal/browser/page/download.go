@@ -121,8 +121,29 @@ func defaultDownloadScope(e *Engine) *downloadScope {
 	return e.downloadDefault
 }
 
+func (p *Page) getDownloadScope() *downloadScope {
+	if p == nil {
+		return nil
+	}
+	return p.downloadScope.Load()
+}
+
+func (p *Page) setDownloadScope(scope *downloadScope) {
+	if p == nil || scope == nil {
+		return
+	}
+	p.downloadScope.Store(scope)
+}
+
+func (p *Page) downloadBrowserContextID() string {
+	if scope := p.getDownloadScope(); scope != nil {
+		return scope.browserContextID
+	}
+	return ""
+}
+
 func (p *Page) downloadConfiguration() (method, dir string) {
-	scope := p.downloadScope
+	scope := p.getDownloadScope()
 	if scope == nil {
 		return "", ""
 	}
@@ -163,10 +184,11 @@ func (p *Page) ConfigureDownload(ctx context.Context, opt core.DownloadOptions) 
 	if e.localFilesReadOnly() {
 		return p.readOnlyDownloadErrorLocked(start, opt.FrameID)
 	}
-	if p.downloadScope == nil {
-		p.downloadScope = defaultDownloadScope(e)
+	scope := p.getDownloadScope()
+	if scope == nil {
+		scope = defaultDownloadScope(e)
+		p.setDownloadScope(scope)
 	}
-	scope := p.downloadScope
 
 	policy := e.localPathPolicy()
 	roots := policy.Roots()
@@ -289,7 +311,7 @@ func (p *Page) ConfigureDownload(ctx context.Context, opt core.DownloadOptions) 
 
 	if method == downloadMethodPage {
 		for _, other := range e.Pages() {
-			if other == nil || other == p || other.downloadScope != scope || other.isClosed() {
+			if other == nil || other == p || other.getDownloadScope() != scope || other.isClosed() {
 				continue
 			}
 			other.downloadMu.Lock()
@@ -312,7 +334,7 @@ func (p *Page) ConfigureDownload(ctx context.Context, opt core.DownloadOptions) 
 }
 
 func (p *Page) applyInheritedDownloadConfig() {
-	if p == nil || p.engine == nil || p.conn == nil || p.downloadScope == nil {
+	if p == nil || p.engine == nil || p.conn == nil || p.getDownloadScope() == nil {
 		return
 	}
 	e := p.engine
@@ -325,10 +347,28 @@ func (p *Page) applyInheritedDownloadConfig() {
 	if method != downloadMethodPage || dir == "" {
 		return
 	}
+	p.downloadMu.Lock()
+	already := sameLocalPath(p.fallbackRoot, dir) && p.fallbackDir != ""
+	p.downloadMu.Unlock()
+	if already {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	if err := p.configurePageFallback(ctx, dir); err != nil {
 		logf("browser: page %s 继承 Context 下载配置失败: %v", p.ID(), err)
+	}
+}
+
+// reconcileDownloadScopeAfterStart 补发 discovery 抢注页面被 runner Context
+// 接管后应生效的下载配置：p.start 可能已用默认作用域完成初始化。
+func (p *Page) reconcileDownloadScopeAfterStart() {
+	if p == nil {
+		return
+	}
+	p.applyInheritedDownloadConfig()
+	if p.engine != nil && p.engine.localFilesReadOnly() {
+		p.enforceReadOnlyDownloadGuard()
 	}
 }
 
@@ -491,8 +531,8 @@ func (p *Page) enforceReadOnlyDownloadGuardLocked() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	params := map[string]interface{}{"behavior": "deny"}
-	if p.downloadScope != nil && p.downloadScope.browserContextID != "" {
-		params["browserContextId"] = p.downloadScope.browserContextID
+	if id := p.downloadBrowserContextID(); id != "" {
+		params["browserContextId"] = id
 	}
 	if err := p.conn.Call(ctx, "Browser.setDownloadBehavior", params, nil); err == nil {
 		return
@@ -530,8 +570,8 @@ func (p *Page) restoreDownloadBehaviorFromStateLocked() {
 			"downloadPath":  dir,
 			"eventsEnabled": true,
 		}
-		if p.downloadScope != nil && p.downloadScope.browserContextID != "" {
-			params["browserContextId"] = p.downloadScope.browserContextID
+		if id := p.downloadBrowserContextID(); id != "" {
+			params["browserContextId"] = id
 		}
 		if err := p.conn.Call(ctx, "Browser.setDownloadBehavior", params, nil); err != nil {
 			logf("browser: page %s 恢复 Browser 下载行为失败: %v", p.ID(), err)
@@ -556,8 +596,8 @@ func (p *Page) restoreDownloadBehaviorFromStateLocked() {
 		}
 	default:
 		params := map[string]interface{}{"behavior": "default"}
-		if p.downloadScope != nil && p.downloadScope.browserContextID != "" {
-			params["browserContextId"] = p.downloadScope.browserContextID
+		if id := p.downloadBrowserContextID(); id != "" {
+			params["browserContextId"] = id
 		}
 		if err := p.conn.Call(ctx, "Browser.setDownloadBehavior", params, nil); err != nil {
 			_ = p.conn.Call(ctx, "Page.setDownloadBehavior", map[string]interface{}{"behavior": "default"}, nil)
@@ -585,8 +625,8 @@ func (p *Page) cancelDeniedDownload(guid string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	params := map[string]interface{}{"guid": guid}
-	if p.downloadScope != nil && p.downloadScope.browserContextID != "" {
-		params["browserContextId"] = p.downloadScope.browserContextID
+	if id := p.downloadBrowserContextID(); id != "" {
+		params["browserContextId"] = id
 	}
 	_ = p.conn.Call(ctx, "Browser.cancelDownload", params, nil)
 }

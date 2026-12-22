@@ -1422,7 +1422,7 @@ func TestDownloadPopupInheritsOpenerScope(t *testing.T) {
 	if err := opener.ConfigureDownload(context.Background(), core.DownloadOptions{}); err != nil {
 		t.Fatalf("opener ConfigureDownload: %v", err)
 	}
-	scope := opener.downloadScope
+	scope := opener.getDownloadScope()
 
 	tr := h.transport
 	tr.mu.Lock()
@@ -1435,7 +1435,7 @@ func TestDownloadPopupInheritsOpenerScope(t *testing.T) {
 		t.Fatalf("dial popup: %v", err)
 	}
 	popup := popupIface
-	if popup.downloadScope != scope {
+	if popup.getDownloadScope() != scope {
 		t.Fatalf("popup 未继承 opener 作用域")
 	}
 	if err := popup.ConfigureDownload(context.Background(), core.DownloadOptions{}); err != nil {
