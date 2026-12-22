@@ -31,9 +31,10 @@ const ApprovalTimeout = 10 * time.Minute
 const MaxApprovalDetail = 1200
 
 type approvalReq struct {
-	info Approval
-	ch   chan bool
-	done bool
+	info   Approval
+	ch     chan bool
+	cancel chan struct{}
+	done   bool
 }
 
 // SetApprovalHub 打开/关闭手机审批。fn 为 nil 表示不参与。
@@ -68,7 +69,8 @@ func (s *Server) AskApproval(title, detail, kind string, timeout time.Duration) 
 			At:     time.Now(),
 			Kind:   kind,
 		},
-		ch: make(chan bool, 1),
+		ch:     make(chan bool, 1),
+		cancel: make(chan struct{}),
 	}
 	s.mu.Lock()
 	if s.approvals == nil {
@@ -79,17 +81,25 @@ func (s *Server) AskApproval(title, detail, kind string, timeout time.Duration) 
 
 	s.PushEvent("ask", "等待确认："+req.info.Title)
 
-	var allow, answered bool
+	var allow, answered, canceled bool
 	select {
 	case v := <-req.ch:
 		allow, answered = v, true
+	case <-req.cancel:
+		canceled = true
 	case <-time.After(timeout):
 	}
 
 	s.mu.Lock()
-	delete(s.approvals, req.info.ID)
+	if cur, ok := s.approvals[req.info.ID]; ok && cur == req {
+		delete(s.approvals, req.info.ID)
+	}
 	s.mu.Unlock()
 
+	if canceled {
+		// 电脑端已先答复或已取消：不污染事件流，也不需要手机再处理。
+		return false, false
+	}
 	if answered {
 		if allow {
 			s.PushEvent("notice", "已在手机上批准："+req.info.Title)
@@ -100,6 +110,21 @@ func (s *Server) AskApproval(title, detail, kind string, timeout time.Duration) 
 		s.PushEvent("notice", "手机未答复，改由电脑确认："+req.info.Title)
 	}
 	return allow, answered
+}
+
+// AbortApprovals 取消当前所有待手机答复的确认（电脑端先答复/超时/服务停止时调用）。
+// 被取消的 AskApproval 返回 (false, false)，不会向事件流写入“未答复”提示。
+func (s *Server) AbortApprovals() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, req := range s.approvals {
+		if req.done {
+			continue
+		}
+		req.done = true
+		delete(s.approvals, id)
+		close(req.cancel)
+	}
 }
 
 // PendingApprovals 当前待处理列表（按时间正序）。
@@ -182,10 +207,13 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 只有翻转 done 成功的一方才能投递：ch 缓冲为 1，
-	// 此时必然空着（done 只会被翻转一次），发送不会阻塞也不会丢。
+	// 持锁发送保证 AbortApprovals 不会在检查 done 与发送之间并发关通道。
 	req.done = true
+	select {
+	case req.ch <- in.Allow:
+	default:
+	}
 	s.mu.Unlock()
-	req.ch <- in.Allow
 	writeJSON(w, 200, map[string]interface{}{"ok": true, "allow": in.Allow})
 }
 

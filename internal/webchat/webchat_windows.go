@@ -180,6 +180,7 @@ func Run(cfg *core.Config, opt Options) int {
 	installNavigationGuard(w, b.openExternalURL)
 	w.SetHtml(renderIndexHTML())
 	b.initEngine()
+	b.syncRemoteSettings()
 	// 更新替换脚本会等待这个标记；延迟到窗口/页面/引擎都初始化后再写。
 	scheduleUpdateHealth(3 * time.Second)
 	if v := strings.TrimSpace(os.Getenv("WIN7H_WEBCHAT_VIEW")); v != "" {
@@ -538,8 +539,14 @@ type Backend struct {
 	diffMu      sync.Mutex
 	diffCh      chan []int
 
-	remoteMu sync.Mutex
-	remote   *remote.Server
+	remoteMu    sync.Mutex
+	remote      *remote.Server
+	remoteSig   string
+	remoteStreamMu    sync.Mutex
+	remoteStreamSID   string
+	remoteStreamKind  string
+	remoteStreamBuf   strings.Builder
+	remoteStreamTimer *time.Timer
 
 	updateMu     sync.Mutex
 	lastUpdate   *update.UpdateCheck
@@ -1623,6 +1630,9 @@ func (b *Backend) confirm(title, detail string) bool {
 	ch := make(chan bool, 1)
 	b.confirmCh = ch
 	b.confirmTool = tool
+	b.remoteMu.Lock()
+	srv := b.remote
+	b.remoteMu.Unlock()
 	b.confirmMu.Unlock()
 
 	b.dispatch("confirmRequest", map[string]interface{}{
@@ -1630,18 +1640,49 @@ func (b *Backend) confirm(title, detail string) bool {
 		"detail": detail,
 		"tool":   tool,
 	})
+
+	// 手机审批（开启且指挥台运行中）：与电脑端弹窗同时等，谁先答复算谁的。
+	var phoneCh chan bool
+	if srv != nil && srv.ApprovalHub() {
+		phoneCh = make(chan bool, 1)
+		titleArg, detailArg := title, detail
+		core.SafeGo("webchat: remote approval", func() {
+			allow, answered := srv.AskApproval(titleArg, detailArg, "confirm", 10*time.Minute)
+			if answered {
+				phoneCh <- allow
+			}
+		})
+	}
+
+	timer := time.NewTimer(10 * time.Minute)
+	defer timer.Stop()
+	var ok bool
 	select {
-	case ok := <-ch:
-		return ok
-	case <-time.After(10 * time.Minute):
+	case ok = <-ch:
+		if srv != nil {
+			srv.AbortApprovals()
+		}
+	case ok = <-phoneCh:
 		b.confirmMu.Lock()
 		if b.confirmCh == ch {
 			b.confirmCh = nil
 			b.confirmTool = ""
 		}
 		b.confirmMu.Unlock()
-		return false
+		b.dispatch("confirmClosed", map[string]interface{}{"by": "remote"})
+	case <-timer.C:
+		b.confirmMu.Lock()
+		if b.confirmCh == ch {
+			b.confirmCh = nil
+			b.confirmTool = ""
+		}
+		b.confirmMu.Unlock()
+		b.dispatch("confirmClosed", map[string]interface{}{"by": "timeout"})
+		if srv != nil {
+			srv.AbortApprovals()
+		}
 	}
+	return ok
 }
 
 // confirmChoice is the richer confirmation path used by the modal. It keeps
@@ -1862,6 +1903,7 @@ func (b *Backend) stopStreamCoalescer() {
 }
 
 func (b *Backend) dispatchStreamDelta(sid, turn, kind, text string) {
+	b.pushRemoteDelta(sid, kind, text)
 	b.dispatch("agentEvent", map[string]interface{}{
 		"kind":       kind,
 		"session_id": sid,
@@ -1889,6 +1931,8 @@ func (b *Backend) emitFor(sid string, ev agent.Event) {
 	} else {
 		b.flushStreamDelta()
 	}
+	b.flushRemoteStream()
+	b.pushRemoteBoundary(sid, ev)
 	core.Logf("webchat: event session=%s kind=%s turn=%s", sid, ev.Kind, ev.TurnID)
 	msg := map[string]interface{}{
 		"kind":       ev.Kind,

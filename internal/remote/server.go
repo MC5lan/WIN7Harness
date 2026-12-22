@@ -89,6 +89,7 @@ type Server struct {
 	cmds      []Command
 	events    []Event
 	seq       int64
+	epoch     string // 本次服务实例标识：重启后变化，手机据此清零事件游标
 	fails     map[string]int
 	locked    map[string]time.Time
 	statusFn  func() Status
@@ -103,6 +104,7 @@ type Server struct {
 	approvals  map[string]*approvalReq
 	approvalOn bool
 	sessDir    string
+	theme      string // 跟随桌面端主题：light / dark / hc
 
 	// v1.29：停止 / 计划 / 设备 / 指标（实现见 v129.go）
 	stopFn       func() (string, bool)
@@ -126,6 +128,7 @@ func NewServer() *Server {
 		fails:     map[string]int{},
 		locked:    map[string]time.Time{},
 		approvals: map[string]*approvalReq{},
+		epoch:     randomToken(),
 		statusFn:  func() Status { return Status{} },
 	}
 }
@@ -135,6 +138,19 @@ func (s *Server) SetSessionDir(dir string) {
 	s.mu.Lock()
 	s.sessDir = dir
 	s.mu.Unlock()
+}
+
+// SetTheme 指定手机端使用的主题（light / dark / hc），与桌面端保持一致。
+func (s *Server) SetTheme(theme string) {
+	s.mu.Lock()
+	s.theme = theme
+	s.mu.Unlock()
+}
+
+func (s *Server) Theme() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.theme
 }
 
 // SessionDir 当前会话目录。
@@ -648,6 +664,9 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	html := indexHTML
+	if theme := s.Theme(); theme == "dark" || theme == "hc" {
+		html = strings.Replace(html, `<html lang="zh-CN">`, `<html lang="zh-CN" data-theme="`+theme+`">`, 1)
+	}
 	if nonce, _ := r.Context().Value(nonceKey{}).(string); nonce != "" {
 		html = strings.Replace(html, "<script>", `<script nonce="`+nonce+`">`, 1)
 	}
@@ -818,11 +837,24 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 				out = append(out, e)
 			}
 		}
+		maxSeq := s.seq
 		s.mu.Unlock()
+		if after > maxSeq {
+			// 服务重启后事件序号归零：立即告知客户端把旧游标清零，别白等一轮长轮询。
+			writeJSON(w, 200, map[string]interface{}{
+				"events":  []Event{},
+				"status":  s.currentStatus(),
+				"max_seq": maxSeq,
+				"epoch":   s.epoch,
+			})
+			return
+		}
 		if len(out) > 0 || time.Now().After(deadline) {
 			writeJSON(w, 200, map[string]interface{}{
-				"events": out,
-				"status": s.currentStatus(),
+				"events":  out,
+				"status":  s.currentStatus(),
+				"max_seq": maxSeq,
+				"epoch":   s.epoch,
 			})
 			return
 		}

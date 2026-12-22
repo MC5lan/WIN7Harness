@@ -4,8 +4,10 @@ package webchat
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
+	"win7harness/internal/agent"
 	"win7harness/internal/core"
 	"win7harness/internal/remote"
 )
@@ -50,6 +52,8 @@ func (b *Backend) startRemote() (map[string]interface{}, error) {
 	cfg := b.cfg
 	srv := remote.NewServer()
 	srv.SetSessionDir(core.SessionsDir())
+	srv.SetApprovalHub(cfg.RemoteApproval)
+	srv.SetTheme(cfg.Theme)
 	srv.SetStatus(func() remote.Status {
 		busy := b.eng != nil && b.eng.Running()
 		note := ""
@@ -59,13 +63,27 @@ func (b *Backend) startRemote() (map[string]interface{}, error) {
 		return remote.Status{Version: core.Version, Model: b.model, WorkDir: b.workDir, Busy: busy, Note: note}
 	})
 	srv.SetSubmit(func(c remote.Command) {
-		b.runGate.Lock()
-		defer b.runGate.Unlock()
-		if b.eng == nil || b.eng.Running() {
-			core.Logf("webchat: remote command ignored (engine busy/unavailable)")
+		rec := b.activeSession()
+		if b.eng == nil || rec == nil {
+			core.Logf("webchat: remote command ignored (engine unavailable)")
+			b.pushRemoteEvent("notice", "模型未配置，手机指令未执行")
 			return
 		}
-		b.eng.Send(c.Text)
+		rt := b.runtimeFor(rec.ID)
+		if rt == nil || rt.eng == nil {
+			core.Logf("webchat: remote command ignored (runtime unavailable)")
+			b.pushRemoteEvent("notice", "电脑端会话尚未就绪，手机指令未执行")
+			return
+		}
+		if rt.eng.Running() {
+			core.Logf("webchat: remote command ignored (engine busy)")
+			b.pushRemoteEvent("notice", "电脑端正在生成中，本条指令未执行，请稍后重发")
+			return
+		}
+		if _, err := b.sendPlainToRuntime(rt, rec.ID, c.Text, "", true); err != nil {
+			core.Logf("webchat: remote command failed: %v", err)
+			b.pushRemoteEvent("notice", "手机指令未执行："+err.Error())
+		}
 	})
 	srv.SetStopHandler(func() (string, bool) {
 		if b.eng == nil || !b.eng.Running() {
@@ -106,6 +124,10 @@ func (b *Backend) startRemote() (map[string]interface{}, error) {
 		if d, ok := devices.Revoke(key); ok {
 			if err := devices.Save(); err != nil {
 				core.Logf("webchat: 保存设备注册表失败：%v", err)
+			}
+			// 吊销必须同时作废本次进程内存里的 token，否则“已下线”的手机还能继续用。
+			if d.Tok != "" {
+				srv.ForgetToken(d.Tok)
 			}
 			return d.Name, true
 		}
@@ -166,19 +188,185 @@ func (b *Backend) startRemote() (map[string]interface{}, error) {
 	}
 	b.remoteMu.Lock()
 	b.remote = srv
+	b.remoteSig = b.remoteListenSig(cfg)
 	b.remoteMu.Unlock()
 	core.Logf("webchat: remote console started at %s", srv.BaseURL())
 	return b.remoteState(), nil
 }
 
 func (b *Backend) stopRemote() (map[string]interface{}, error) {
+	b.flushRemoteStream()
 	b.remoteMu.Lock()
 	srv := b.remote
 	b.remote = nil
+	b.remoteSig = ""
 	b.remoteMu.Unlock()
 	if srv != nil {
+		srv.AbortApprovals()
 		_ = srv.Stop()
 		core.Logf("webchat: remote console stopped")
 	}
 	return b.remoteState(), nil
+}
+
+func (b *Backend) remoteListenSig(cfg *core.Config) string {
+	if cfg == nil {
+		return ""
+	}
+	return fmt.Sprintf("%v|%d|%v", cfg.RemoteLAN, cfg.RemotePort, cfg.RemoteHTTPS)
+}
+
+// syncRemoteSettings 把“启用远程指挥台 / 审批开关 / 监听参数”立即落到运行中的服务。
+// 监听参数变化会导致配对地址变化，需要重启监听；审批开关则热更新。
+func (b *Backend) syncRemoteSettings() {
+	cfg := b.cfg
+	if cfg == nil {
+		return
+	}
+	wantSig := b.remoteListenSig(cfg)
+	b.remoteMu.Lock()
+	srv := b.remote
+	curSig := b.remoteSig
+	enabled := cfg.RemoteEnabled
+	approval := cfg.RemoteApproval
+	b.remoteMu.Unlock()
+	if srv != nil {
+		srv.SetApprovalHub(approval)
+		srv.SetTheme(cfg.Theme)
+	}
+	switch {
+	case !enabled && srv != nil:
+		_, _ = b.stopRemote()
+	case enabled && srv == nil:
+		if _, err := b.startRemote(); err != nil {
+			core.Logf("webchat: 自动启动远程指挥台失败：%v", err)
+		}
+	case enabled && srv != nil && curSig != wantSig:
+		_, _ = b.stopRemote()
+		if _, err := b.startRemote(); err != nil {
+			core.Logf("webchat: 重启远程指挥台失败：%v", err)
+		}
+	}
+}
+
+// remoteSessionActive 只把当前显示会话的事件推到手机，避免后台定时任务刷屏。
+func (b *Backend) remoteSessionActive(sid string) bool {
+	rec := b.activeSession()
+	if rec == nil || sid == "" {
+		return true
+	}
+	return rec.ID == sid
+}
+
+func (b *Backend) pushRemoteEvent(kind, text string) {
+	if strings.TrimSpace(text) == "" && kind != "turn" {
+		return
+	}
+	b.remoteMu.Lock()
+	srv := b.remote
+	b.remoteMu.Unlock()
+	if srv == nil {
+		return
+	}
+	srv.PushEvent(kind, text)
+}
+
+const (
+	remoteStreamFlushDelay = 1200 * time.Millisecond
+	remoteStreamMaxBytes   = 1500
+)
+
+func (b *Backend) takeRemoteStreamLocked() (string, string) {
+	if b.remoteStreamTimer != nil {
+		b.remoteStreamTimer.Stop()
+		b.remoteStreamTimer = nil
+	}
+	kind := b.remoteStreamKind
+	text := b.remoteStreamBuf.String()
+	b.remoteStreamBuf.Reset()
+	b.remoteStreamKind = ""
+	b.remoteStreamSID = ""
+	return kind, text
+}
+
+// pushRemoteDelta 合并流式正文再推给手机：逐 token 推会让手机端变成几十条碎片消息。
+func (b *Backend) pushRemoteDelta(sid, kind, text string) {
+	if kind != "content" || text == "" || !b.remoteSessionActive(sid) {
+		return
+	}
+	b.remoteMu.Lock()
+	has := b.remote != nil
+	b.remoteMu.Unlock()
+	if !has {
+		return
+	}
+	b.remoteStreamMu.Lock()
+	var flushKind, flushText string
+	if b.remoteStreamKind != "" && (b.remoteStreamSID != sid || b.remoteStreamKind != kind) {
+		flushKind, flushText = b.takeRemoteStreamLocked()
+	}
+	if b.remoteStreamKind == "" {
+		b.remoteStreamKind = kind
+		b.remoteStreamSID = sid
+	}
+	b.remoteStreamBuf.WriteString(text)
+	if b.remoteStreamBuf.Len() >= remoteStreamMaxBytes {
+		k, t := b.takeRemoteStreamLocked()
+		if flushText == "" {
+			flushKind, flushText = k, t
+		} else {
+			flushText += t
+		}
+	}
+	if b.remoteStreamKind != "" && b.remoteStreamTimer == nil {
+		b.remoteStreamTimer = time.AfterFunc(remoteStreamFlushDelay, b.flushRemoteStream)
+	}
+	b.remoteStreamMu.Unlock()
+	if flushText != "" {
+		b.pushRemoteEvent(flushKind, flushText)
+	}
+}
+
+func (b *Backend) flushRemoteStream() {
+	b.remoteStreamMu.Lock()
+	kind, text := b.takeRemoteStreamLocked()
+	b.remoteStreamMu.Unlock()
+	if text != "" {
+		b.pushRemoteEvent(kind, text)
+	}
+}
+
+// pushRemoteBoundary 把工具调用、报错与通知推到手机实时流。
+func (b *Backend) pushRemoteBoundary(sid string, ev agent.Event) {
+	if !b.remoteSessionActive(sid) {
+		return
+	}
+	switch ev.Kind {
+	case "turn_start", "turn_end":
+		// 轮次边界标记：手机端据此把上一段流式正文收成独立气泡。
+		b.pushRemoteEvent("turn", "")
+	case "tool_start":
+		name := strings.TrimSpace(ev.Name)
+		if name == "" {
+			name = "工具调用"
+		}
+		if args := strings.TrimSpace(ev.Args); args != "" {
+			if r := []rune(args); len(r) > 300 {
+				args = string(r[:300]) + "…"
+			}
+			name += " " + args
+		}
+		b.pushRemoteEvent("tool", name)
+	case "tool_end":
+		name := strings.TrimSpace(ev.Name)
+		state := "完成"
+		if ev.Err {
+			state = "失败"
+		}
+		b.pushRemoteEvent("tool", name+" "+state)
+	case "error", "budget":
+		b.pushRemoteEvent("err", ev.Text)
+	case "notice":
+		b.pushRemoteEvent("notice", ev.Text)
+	}
 }

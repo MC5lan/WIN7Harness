@@ -16,87 +16,209 @@ const indexHTML = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Win7 Harness 指挥台</title>
 <style>
+:root{
+  color-scheme:light;
+  --surface-page:#FFFFFF;
+  --surface-raised:#FAFBFD;
+  --surface-sunken:#F4F5F7;
+  --surface-overlay:#FFFFFF;
+  --border-subtle:#E5E7EB;
+  --border-strong:#D1D5DB;
+  --text-primary:#111827;
+  --text-secondary:#4B5563;
+  --text-tertiary:#6B7280;
+  --text-on-accent:#FFFFFF;
+  --accent:#D97757;
+  --accent-hover:#C4633F;
+  --accent-soft:#FBF0EB;
+  --accent-border:#EFC9BA;
+  --status-ok:#15803D;
+  --status-ok-soft:#ECFDF3;
+  --status-bad:#DC2626;
+  --status-bad-soft:#FEF2F2;
+  --status-warn:#B45309;
+  --status-warn-soft:#FEF3C7;
+  --shadow-1:0 1px 2px rgba(15,23,42,.05);
+  --shadow-2:0 4px 12px rgba(15,23,42,.07);
+  --shadow-3:0 14px 36px rgba(15,23,42,.12);
+  --font-sans:"Microsoft YaHei","Segoe UI","PingFang SC","Helvetica Neue",Arial,sans-serif;
+  --font-mono:Consolas,"Microsoft YaHei","Courier New",monospace;
+  --r-control:8px;
+  --r-card:10px;
+  --r-panel:12px;
+  --r-pill:999px;
+}
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --surface-page:#121316;
+  --surface-raised:#181A1F;
+  --surface-sunken:#0D0E11;
+  --surface-overlay:#1E2128;
+  --border-subtle:#262932;
+  --border-strong:#353945;
+  --text-primary:#F3F4F6;
+  --text-secondary:#A1A7B5;
+  --text-tertiary:#737A8A;
+  --accent:#E08A6B;
+  --accent-hover:#EDA98F;
+  --accent-soft:#33211A;
+  --accent-border:#5C3628;
+  --status-ok:#4ADE80;
+  --status-ok-soft:#0F291E;
+  --status-bad:#F87171;
+  --status-bad-soft:#2E1618;
+  --status-warn:#FBBF24;
+  --status-warn-soft:#2B210E;
+  --shadow-1:0 1px 2px rgba(0,0,0,.42);
+  --shadow-2:0 4px 14px rgba(0,0,0,.52);
+  --shadow-3:0 16px 40px rgba(0,0,0,.65);
+}
+html[data-theme="hc"]{
+  color-scheme:dark;
+  --surface-page:#000000;
+  --surface-raised:#000000;
+  --surface-sunken:#000000;
+  --surface-overlay:#0A0A0A;
+  --border-subtle:#FFFFFF;
+  --border-strong:#FFFFFF;
+  --text-primary:#FFFFFF;
+  --text-secondary:#E0E0E0;
+  --text-tertiary:#B8B8B8;
+  --text-on-accent:#000000;
+  --accent:#FF9E7A;
+  --accent-hover:#FFB99C;
+  --accent-soft:#3A1F14;
+  --accent-border:#FF9E7A;
+  --status-ok:#40E060;
+  --status-ok-soft:#00200C;
+  --status-bad:#FF4040;
+  --status-bad-soft:#200000;
+  --status-warn:#FFC040;
+  --status-warn-soft:#201800;
+  --shadow-1:none;
+  --shadow-2:none;
+  --shadow-3:none;
+}
 *{box-sizing:border-box}
-body{margin:0;font:15px/1.6 "Microsoft YaHei",sans-serif;background:#1b1d21;color:#e6e8eb;padding-bottom:76px}
-header{padding:10px 14px;background:#202329;border-bottom:1px solid #313641;position:sticky;top:0;z-index:5}
-.h1{font-weight:bold}
-.small{font-weight:normal;color:#a0a6b0;font-size:12px}
-.tabs{display:flex;gap:6px;padding:8px 14px;background:#202329;border-bottom:1px solid #313641}
-.tab{flex:1;text-align:center;padding:8px;border-radius:8px;background:#262a31;color:#a0a6b0;font-size:14px}
-.tab.on{background:#33415c;color:#fff}
-#log{padding:10px 14px}
-.msg{margin:7px 0;padding:8px 10px;border-radius:8px;background:#23262c;white-space:pre-wrap;word-break:break-word}
-.me{background:#27385a}
-.sys{background:#2b2a20;color:#d9c98a}
-.err{background:#3a2328;color:#ffb4be}
-.tool{background:#1f2b26;color:#9fd8b6;font-size:13px}
-#pair{padding:14px}
-#pair input{width:100%;padding:14px;font-size:22px;letter-spacing:6px;text-align:center;background:#23262c;border:1px solid #313641;color:#e6e8eb;border-radius:8px}
-#bar{position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:10px 14px;background:#202329;border-top:1px solid #313641}
-#bar input{flex:1;padding:12px;background:#23262c;border:1px solid #313641;color:#e6e8eb;border-radius:8px;font-size:15px}
-button{padding:12px 18px;background:#4c8dff;color:#fff;border:0;border-radius:8px;font-size:15px}
-button.ghost{background:#3a3f48}
-button.no{background:#8d4c57}
-button:disabled{opacity:.5}
+html,body{margin:0}
+body{font:14px/1.7 var(--font-sans);background:var(--surface-page);color:var(--text-primary);padding-bottom:132px;-webkit-text-size-adjust:100%}
+header{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:50px;padding:8px 16px;background:var(--surface-page);border-bottom:1px solid var(--border-subtle)}
+.brandrow{display:flex;align-items:center;gap:10px;min-width:0}
+.brand{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:8px;background:var(--accent);color:var(--text-on-accent);font-size:15px;font-weight:700;letter-spacing:-.5px}
+.brandtext{min-width:0}
+.h1{font-size:14px;font-weight:600;line-height:1.35;white-space:nowrap}
+.subtitle{font-size:12px;color:var(--text-tertiary);line-height:1.4}
+.conn{display:inline-flex;align-items:center;gap:6px;max-width:56vw;padding:3px 10px;border-radius:var(--r-pill);background:var(--surface-sunken);color:var(--text-secondary);font-size:12px;line-height:1.5;white-space:nowrap;overflow:hidden}
+#st{overflow:hidden;text-overflow:ellipsis}
+.small{font-weight:normal;color:var(--text-secondary);font-size:12px}
+.help{color:var(--text-secondary);font-size:13px;line-height:1.7}
+.tabs{display:flex;gap:2px;margin:12px 16px 0;padding:3px;border-radius:9px;background:var(--surface-sunken)}
+.tab{flex:1;display:flex;align-items:center;justify-content:center;min-height:32px;padding:0 11px;border:1px solid transparent;border-radius:7px;color:var(--text-secondary);font-size:13px;font-weight:500;cursor:pointer;user-select:none}
+.tab.on{background:var(--surface-page);border-color:var(--border-subtle);color:var(--text-primary);box-shadow:var(--shadow-1)}
+#log,#convs,#lines,#plans{min-width:0}
+#log{padding:16px}
+.msg{margin:0 0 12px;padding:10px 12px;border:1px solid var(--border-subtle);border-radius:var(--r-card);background:var(--surface-raised);color:var(--text-primary);font-size:14px;line-height:1.7;white-space:pre-wrap;word-break:break-word;box-shadow:var(--shadow-1)}
+.msg.me{margin-left:auto;width:fit-content;max-width:82%;padding:8px 12px;border-radius:var(--r-card) var(--r-card) 3px var(--r-card);background:var(--surface-sunken);box-shadow:none}
+.msg.sys{border-color:var(--border-subtle);background:var(--surface-sunken);color:var(--text-secondary);font-size:13px;box-shadow:none}
+.msg.err{border-color:var(--status-bad);background:var(--status-bad-soft);color:var(--status-bad);font-size:13px;box-shadow:none}
+.msg.tool{padding:8px 12px;background:var(--surface-sunken);border-color:var(--border-subtle);font-size:13px;box-shadow:none}
+.msg details{margin:0}
+.msg details summary{cursor:pointer;color:var(--accent);font-size:13px;font-weight:500}
+.msg pre{position:relative;margin:8px 0;padding:10px 12px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-sunken);color:var(--text-primary);overflow:auto;font-family:var(--font-mono);font-size:12px;line-height:1.6;white-space:pre}
+.msg pre button.cp{position:absolute;top:6px;right:6px;min-height:24px;padding:0 8px;border:1px solid var(--border-subtle);border-radius:6px;background:var(--surface-page);color:var(--text-secondary);font-size:12px;line-height:1;box-shadow:var(--shadow-1)}
+.msg pre button.cp:hover{color:var(--text-primary);border-color:var(--border-strong)}
+button{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:0 12px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-raised);color:var(--text-primary);font:inherit;font-size:13px;font-weight:500;line-height:1.5;cursor:pointer;white-space:nowrap;transition:background .12s ease,border-color .12s ease,color .12s ease}
+button:hover{background:var(--surface-sunken);border-color:var(--border-strong)}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--text-on-accent);font-weight:500}
+button.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+button.ghost{background:transparent;border-color:transparent;color:var(--text-secondary)}
+button.ghost:hover{background:var(--surface-sunken);border-color:transparent;color:var(--text-primary)}
+button.no{background:var(--surface-page);border-color:var(--border-subtle);color:var(--status-bad)}
+button.no:hover{background:var(--status-bad-soft);border-color:var(--status-bad);color:var(--status-bad)}
+button:focus-visible,.tab:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .hide{display:none!important}
-#ask{position:fixed;left:0;right:0;top:0;z-index:9;background:#3a3320;border-bottom:2px solid #d9c98a;padding:12px 14px}
-#ask .t{font-weight:bold;color:#f0dfa6;margin-bottom:4px}
-#ask .d{white-space:pre-wrap;font-size:13px;color:#ded3ae;max-height:30vh;overflow:auto;margin-bottom:8px}
-#ask .row{display:flex;gap:8px}
-.conv{padding:10px 14px;border-bottom:1px solid #2a2e35}
-.conv .t{font-size:14px}
-.conv .p{font-size:12px;color:#8f96a1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#49c07a;margin-right:6px}
-.dot.off{background:#c05a49}
-#lines{padding:10px 14px}
-#plans{padding:10px 14px}
-.card{background:#23262c;border-radius:8px;padding:10px;margin:8px 0}
-.card .t{font-size:14px;font-weight:bold}
-.card .p{font-size:12px;color:#8f96a1;white-space:pre-wrap;word-break:break-all}
-.card .r{display:flex;gap:8px;margin-top:8px}
-.card .r button{padding:8px 12px;font-size:13px}
-.sec{font-size:13px;color:#a0a6b0;margin:14px 0 4px}
-#stopTip{font-size:12px;color:#d9c98a;position:fixed;bottom:78px;left:14px;right:14px;text-align:center}
-.msg pre{position:relative;margin:8px 0;padding:10px 12px;background:#16191e;border:1px solid #313641;border-radius:6px;overflow:auto;font-family:Consolas,monospace;font-size:13px;line-height:1.5;white-space:pre}
-.msg pre button.cp{position:absolute;top:4px;right:6px;padding:2px 8px;font-size:11px;background:#2b313c;border-radius:4px}
-.msg details{margin:4px 0}
-.msg details summary{cursor:pointer;color:#9fd8b6;font-size:13px}
+#pair{display:flex;justify-content:center;padding:28px 16px 16px}
+.paircard{width:100%;max-width:420px;padding:22px;border:1px solid var(--border-subtle);border-radius:var(--r-panel);background:var(--surface-raised);box-shadow:var(--shadow-2)}
+.paircard .brand{width:42px;height:42px;margin:0 auto 12px;border-radius:11px;font-size:20px}
+.paircard h2{margin:0 0 6px;text-align:center;font-size:16px;font-weight:600;line-height:1.35}
+.paircard .help{margin:0 0 16px;text-align:center}
+#pair input{display:block;width:100%;height:54px;padding:0 12px;border:1px solid var(--border-strong);border-radius:10px;background:var(--surface-page);color:var(--text-primary);font:600 22px/1.2 var(--font-mono);letter-spacing:8px;text-align:center;outline:none}
+#pair input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+#pair input::placeholder{color:var(--text-tertiary);font-weight:400}
+.pairrow{display:flex;align-items:center;gap:12px;margin-top:14px}
+.pairrow button{flex:none;min-width:110px}
+.pairrow .help{flex:1;margin:0}
+#bar{position:fixed;left:0;right:0;bottom:0;z-index:8;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--surface-page);border-top:1px solid var(--border-subtle)}
+.composerbox{padding:10px 10px 8px;border:1px solid var(--border-strong);border-radius:12px;background:var(--surface-overlay);box-shadow:var(--shadow-1);transition:border-color .12s ease,box-shadow .12s ease}
+.composerbox:focus-within{border-color:var(--accent);box-shadow:var(--shadow-1),0 0 0 3px var(--accent-soft)}
+#txt{display:block;width:100%;min-height:44px;max-height:140px;padding:0;border:0;border-radius:0;background:transparent;color:var(--text-primary);font:14px/1.7 var(--font-sans);resize:none;outline:none}
+#txt::placeholder{color:var(--text-tertiary)}
+.composerbar{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:8px}
+.conv{padding:10px 12px;margin-bottom:8px;border:1px solid var(--border-subtle);border-radius:var(--r-card);background:var(--surface-raised);box-shadow:var(--shadow-1);cursor:pointer}
+.conv:hover{border-color:var(--border-strong)}
+.conv .t{font-size:14px;font-weight:500;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv .p{margin-top:2px;font-size:12px;color:var(--text-secondary);line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{display:inline-block;flex:none;width:7px;height:7px;border-radius:50%;background:var(--status-ok)}
+.dot.off{background:var(--status-bad)}
+#convs,#lines{padding:12px 16px}
+#plans{padding:12px 16px 24px}
+.card{padding:12px 14px;margin:0 0 10px;border:1px solid var(--border-subtle);border-radius:var(--r-card);background:var(--surface-raised);box-shadow:var(--shadow-1)}
+.card .t{font-size:14px;font-weight:500;line-height:1.5}
+.card .p{margin-top:4px;font-size:12px;color:var(--text-secondary);line-height:1.6;white-space:pre-wrap;word-break:break-word}
+.card .r{display:flex;gap:8px;margin-top:10px}
+.card .r button{min-height:30px;padding:0 12px;font-size:12px}
+.sec{margin:16px 0 8px;color:var(--text-secondary);font-size:12px;font-weight:500}
+#ask{position:fixed;top:12px;left:12px;right:12px;z-index:20;padding:14px;border:1px solid var(--accent-border);border-radius:var(--r-panel);background:var(--surface-overlay);box-shadow:var(--shadow-3)}
+#ask .t{margin-bottom:4px;color:var(--text-primary);font-size:14px;font-weight:600}
+#ask .d{margin-bottom:10px;max-height:30vh;overflow:auto;color:var(--text-secondary);font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+#ask .row{display:flex;gap:8px;justify-content:flex-end}
+#stopTip{position:fixed;left:50%;bottom:128px;z-index:9;transform:translateX(-50%);max-width:86vw;padding:5px 12px;border:1px solid var(--border-subtle);border-radius:var(--r-pill);background:var(--surface-overlay);color:var(--text-secondary);font-size:12px;line-height:1.5;text-align:center;box-shadow:var(--shadow-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stopTip:empty{display:none}
 #deskSide{display:none}
 @media (min-width:900px){
-  body{padding-bottom:0;height:100vh;display:flex;flex-direction:column}
-  #main{flex:1;display:grid;grid-template-columns:280px 1fr;grid-template-rows:auto 1fr;min-height:0}
-  .tabs{grid-column:2;grid-row:1}
-  #deskSide{display:flex;flex-direction:column;grid-column:1;grid-row:1/3;background:#202329;border-right:1px solid #313641;min-height:0;overflow:auto;padding:10px}
-  #deskSide .ds-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:13px;color:#a0a6b0}
-  #deskSide .ds-head button{padding:6px 10px;font-size:12px}
-  #deskSide .conv{border-radius:6px;margin-bottom:4px;cursor:pointer}
-  #deskSide .conv:hover{background:#282c34}
-  #deskSide .conv.on{background:#33415c}
-  #log,#convs,#lines,#plans{grid-column:2;grid-row:2;overflow:auto;padding:16px 24px}
-  #bar{position:static;grid-column:2;padding:12px 24px}
-  #bar textarea{flex:1;padding:10px 12px;background:#23262c;border:1px solid #313641;color:#e6e8eb;border-radius:8px;font-size:14px;font-family:inherit;resize:none;min-height:44px;max-height:160px}
+  body{height:100vh;display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+  #main{flex:1;display:grid;grid-template-columns:280px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);min-height:0;width:100%}
+  #deskSide{display:flex;flex-direction:column;grid-column:1;grid-row:1/3;min-height:0;overflow:auto;padding:12px;border-right:1px solid var(--border-subtle);background:var(--surface-raised)}
+  #deskSide .ds-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13px;font-weight:600;color:var(--text-primary)}
+  #deskSide .ds-head button{min-height:30px;padding:0 10px;font-size:12px}
+  #deskSide .conv{margin-bottom:4px;padding:8px 10px;border:0;border-radius:8px;background:transparent;box-shadow:none}
+  #deskSide .conv:hover{background:var(--surface-sunken)}
+  #deskSide .conv.on{background:var(--surface-sunken);box-shadow:inset 2px 0 0 var(--accent)}
+  .tabs{grid-column:2;grid-row:1;margin:12px 20px 0}
+  #log,#convs,#lines,#plans{grid-column:2;grid-row:2;width:100%;max-width:820px;margin:0 auto;overflow:auto;padding:16px 20px}
+  #bar{position:static;padding:12px 20px 16px;border-top:0}
+  .composerbox{width:100%;max-width:820px;margin:0 auto}
+  #stopTip{bottom:96px}
 }
 </style>
 </head>
 <body>
 <header>
-  <div class="h1">Win7 Harness 指挥台</div>
-  <div class="small"><span id="dot" class="dot off"></span><span id="st">未连接</span></div>
+  <div class="brandrow">
+    <div class="brand" aria-hidden="true">W</div>
+    <div class="brandtext"><div class="h1">WIN7 Harness</div><div class="subtitle">远程指挥台</div></div>
+  </div>
+  <div class="conn"><span id="dot" class="dot off"></span><span id="st">未连接</span></div>
 </header>
 
 <div id="ask" class="hide">
   <div class="t" id="askTitle">需要确认</div>
   <div class="d" id="askDetail"></div>
   <div class="row">
-    <button id="btnAllow">允许</button>
-    <button id="btnDeny" class="no">拒绝</button>
+    <button id="btnAllow" class="primary" type="button">允许</button>
+    <button id="btnDeny" class="no" type="button">拒绝</button>
   </div>
 </div>
 
 <div id="pair">
-  <p class="small">在电脑上执行 /remote qr 出二维码，扫码即配对；也可手输 6 位配对码</p>
-  <input id="code" inputmode="numeric" maxlength="6" placeholder="000000">
-  <p><button id="btnPair">配对</button> <span class="small" id="pairTip"></span></p>
+  <div class="paircard">
+    <div class="brand" aria-hidden="true">W</div>
+    <h2>配对连接</h2>
+    <p class="help">在电脑上打开「远程指挥台」并启动，用手机扫码即配对；也可手输 6 位配对码。</p>
+    <input id="code" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="off">
+    <div class="pairrow"><button id="btnPair" class="primary" type="button">配对</button><span class="help" id="pairTip"></span></div>
+  </div>
 </div>
 
 <div id="main" class="hide">
@@ -116,18 +238,30 @@ button:disabled{opacity:.5}
 </div>
 
 <div id="bar" class="hide">
-  <textarea id="txt" rows="1" placeholder="让它干点什么…（Ctrl+Enter 发送）"></textarea>
-  <button id="btnSend">发送</button>
-  <button id="btnStop" class="ghost">停止</button>
+  <div class="composerbox">
+    <textarea id="txt" rows="1" placeholder="让它干点什么…（Ctrl+Enter 发送）"></textarea>
+    <div class="composerbar">
+      <button id="btnSend" class="primary" type="button">发送</button>
+      <button id="btnStop" class="ghost" type="button">停止</button>
+    </div>
+  </div>
 </div>
 <div id="stopTip"></div>
 
 <script>
 var tok = localStorage.getItem("harness_token") || "";
 var last = parseInt(localStorage.getItem("harness_seq") || "0", 10) || 0;
+var epoch = localStorage.getItem("harness_epoch") || "";
 var liveAt = true, curConv = "", convTotal = 0, askId = "";
+var livePolling = false, askPolling = false, liveContentEl = null, tipTimer = null;
 function $(id){return document.getElementById(id)}
 function setDot(on){$("dot").className = "dot" + (on?"":" off")}
+function tip(text, ms){
+  var el = $("stopTip"); if(!el) return;
+  if(tipTimer){ clearTimeout(tipTimer); tipTimer = null }
+  el.textContent = text || "";
+  if(text) tipTimer = setTimeout(function(){ el.textContent = ""; tipTimer = null }, ms || 3000);
+}
 function renderMD(el, text){
   var re = new RegExp("\\x60\\x60\\x60([a-zA-Z0-9_-]*)\\n([\\s\\S]*?)\\x60\\x60\\x60", "g");
   var parts = String(text||"").split(re);
@@ -147,7 +281,18 @@ function renderMD(el, text){
     }
   }
 }
-function add(text, cls){
+function renderMsgContent(el, text){
+  el.innerHTML = "";
+  if(String(text||"").indexOf("\x60\x60\x60")>=0){ renderMD(el, text); }
+  else{ var d=document.createElement("div"); d.textContent=text||""; el.appendChild(d); }
+}
+function scrollLog(){
+  var log=$("log");
+  if(liveAt){ log.scrollTop = log.scrollHeight; window.scrollTo(0, document.body.scrollHeight); }
+  while(log.childNodes.length > 300) log.removeChild(log.firstChild);
+}
+function add(text, cls, box){
+  box = box || $("log");
   var d = document.createElement("div");
   d.className = "msg" + (cls?" "+cls:"");
   if(cls==="tool"){
@@ -155,14 +300,31 @@ function add(text, cls){
     var first=(String(text||"").split("\n")[0]||"工具调用").slice(0,80);
     sum.textContent=first; pre.textContent=text;
     det.appendChild(sum); det.appendChild(pre); d.appendChild(det);
-  }else if(String(text||"").indexOf("\x60\x60\x60")>=0){
-    renderMD(d, text);
   }else{
-    d.textContent = text;
+    renderMsgContent(d, text);
   }
-  $("log").appendChild(d);
-  if(liveAt){ $("log").scrollTop = $("log").scrollHeight; window.scrollTo(0, document.body.scrollHeight); }
-  while($("log").childNodes.length > 300) $("log").removeChild($("log").firstChild);
+  box.appendChild(d);
+  if(box===$("log")) scrollLog();
+  return d;
+}
+function addLiveEvent(e){
+  var kind=e.kind||"", text=e.text||"";
+  if(kind==="reasoning") return;
+  if(kind==="turn"){ liveContentEl = null; return; }
+  if(kind==="content"){
+    if(!liveContentEl || liveContentEl.parentNode!==$("log")){
+      liveContentEl = document.createElement("div");
+      liveContentEl.className = "msg";
+      $("log").appendChild(liveContentEl);
+    }
+    liveContentEl.dataset.raw = (liveContentEl.dataset.raw||"") + text;
+    renderMsgContent(liveContentEl, liveContentEl.dataset.raw);
+    scrollLog();
+    return;
+  }
+  liveContentEl = null;
+  var cls = (kind==="err"||kind==="error") ? "err" : (kind==="tool" ? "tool" : ((kind==="notice"||kind==="ask"||kind==="status") ? "sys" : ""));
+  add(text, cls);
 }
 function loadDeskConvs(){
   if(!$("deskConvs")||!tok) return;
@@ -187,7 +349,7 @@ function loadDeskConvs(){
 $("btnDeskNew").onclick=function(){
   api("/api/session/new",{}).then(function(r){
     if(r.error){ add(r.error,"err"); return; }
-    curConv=r.id||""; $("log").innerHTML=""; loadDeskConvs(); setTab("Live");
+    curConv=""; $("log").innerHTML=""; liveContentEl=null; loadDeskConvs(); setTab("Live");
   });
 };
 $("txt").addEventListener("keydown",function(e){
@@ -199,12 +361,20 @@ function api(path, body, method){
     headers: {"Content-Type":"application/json","Authorization":"Bearer "+tok},
     body: body===null?null:JSON.stringify(body||{})
   }).then(function(r){
-    return r.json().catch(function(){return {}}).then(function(j){ j.__status = r.status; return j; });
+    return r.json().catch(function(){return {}}).then(function(j){
+      j.__status = r.status;
+      if(r.status === 401 && path !== "/api/pair" && tok) needPair();
+      return j;
+    });
   });
 }
 function get(path){
   return fetch(path, {headers:{"Authorization":"Bearer "+tok}})
-    .then(function(r){ return r.json().catch(function(){return {}}).then(function(j){ j.__status=r.status; return j; }); });
+    .then(function(r){ return r.json().catch(function(){return {}}).then(function(j){
+      j.__status=r.status;
+      if(r.status === 401 && tok) needPair();
+      return j;
+    }); });
 }
 function showMain(){
   $("pair").className = "hide";
@@ -214,9 +384,11 @@ function showMain(){
 function needPair(){
   localStorage.removeItem("harness_token");
   tok = "";
+  livePolling = false; askPolling = false; liveContentEl = null;
   $("pair").className = "";
   $("main").className = "hide";
   $("bar").className = "hide";
+  $("ask").className = "hide";
   setDot(false);
   $("st").textContent = "需要配对";
 }
@@ -240,21 +412,51 @@ function doPair(code){
 }
 $("btnPair").onclick = function(){ doPair($("code").value.trim()) };
 
+/* ---------- 发送指令 ---------- */
+function sendText(){
+  var box = $("txt"), text = String(box.value || "").trim();
+  if(!text || !tok) return;
+  var btn = $("btnSend"); if(btn) btn.disabled = true;
+  api("/api/send", {text: text}).then(function(j){
+    if(btn) btn.disabled = false;
+    if(j.error){ tip(j.error, 4000); return }
+    box.value = "";
+    liveContentEl = null;
+    add(text, "me");
+  }).catch(function(){
+    if(btn) btn.disabled = false;
+    tip("连不上电脑", 4000);
+  });
+}
+$("btnSend").onclick = sendText;
+
 /* ---------- 实时事件流 ---------- */
 function pollLive(){
-  if(!tok) return;
+  if(!tok){ livePolling = false; return; }
+  livePolling = true;
   fetch("/api/poll?after="+last+"&wait=20", {headers:{"Authorization":"Bearer "+tok}})
     .then(function(r){
       if(r.status === 401){ needPair(); throw new Error("401") }
-      return r.json();
+      return r.json().catch(function(){return {}}).then(function(j){ j.__status = r.status; return j; });
     })
     .then(function(j){
+      if(!tok) return;
+      if(j && j.__status === 429){ setDot(false); setTimeout(pollLive, 2000); return; }
+      if(j && j.max_seq !== undefined && last > j.max_seq){
+        // 电脑端重启/重启指挥台后事件序号从头开始：清掉旧游标，从头接收。
+        last = 0; localStorage.setItem("harness_seq", 0);
+        pollLive();
+        return;
+      }
+      if(j && j.epoch && j.epoch !== epoch){
+        epoch = j.epoch; localStorage.setItem("harness_epoch", epoch);
+        if(last !== 0){ last = 0; localStorage.setItem("harness_seq", 0); pollLive(); return; }
+      }
       setDot(true);
       (j.events||[]).forEach(function(e){
         last = Math.max(last, e.seq);
         localStorage.setItem("harness_seq", last);
-        var cls = e.kind==="notice" ? "sys" : (e.kind==="ask" ? "sys" : "");
-        if(e.kind !== "tool") add(e.text, cls);
+        addLiveEvent(e);
       });
       if(j.status){
         var s = j.status;
@@ -267,9 +469,11 @@ function pollLive(){
 
 /* ---------- 审批 ---------- */
 function pollAsk(){
-  if(!tok) return;
+  if(!tok){ askPolling = false; return; }
+  askPolling = true;
   get("/api/approvals?wait=20").then(function(j){
-    if(j.__status === 401){ return }
+    if(!tok) return;
+    if(j.__status === 401){ needPair(); return }
     var list = j.approvals || [];
     if(list.length > 0){
       var a = list[0];
@@ -289,8 +493,8 @@ function answer(allow){
   var id = askId; askId = "";
   $("ask").className = "hide";
   api("/api/approve", {id: id, allow: allow}).then(function(j){
-    if(j.error) add(j.error, "err");
-  });
+    if(j.error) tip(j.error, 4000);
+  }).catch(function(){ tip("连不上电脑", 4000) });
 }
 $("btnAllow").onclick = function(){ answer(true) };
 $("btnDeny").onclick = function(){ answer(false) };
@@ -305,18 +509,17 @@ function setTab(name){
   $("lines").className = "hide";
   $("plans").className = "hide";
 }
-$("tabLive").onclick = function(){ liveAt = true; setTab("Live") };
-$("tabConvs").onclick = function(){ liveAt = false; setTab("Convs"); loadConvs() };
-$("tabPlans").onclick = function(){ liveAt = false; setTab("Plans"); loadPlans() };
+$("tabLive").onclick = function(){ liveAt = true; curConv = ""; setTab("Live") };
+$("tabConvs").onclick = function(){ liveAt = false; curConv = ""; setTab("Convs"); loadConvs() };
+$("tabPlans").onclick = function(){ liveAt = false; curConv = ""; setTab("Plans"); loadPlans() };
 
 /* ---------- 停止：手机上直接掐掉正在跑的任务 ---------- */
 $("btnStop").onclick = function(){
   $("stopTip").textContent = "正在停止…";
   api("/api/stop", {}).then(function(j){
     if(j.__status === 401){ needPair(); return }
-    $("stopTip").textContent = j.note || (j.stopped ? "已停止" : "当前没有正在跑的任务");
-    setTimeout(function(){ $("stopTip").textContent = "" }, 4000);
-  }).catch(function(){ $("stopTip").textContent = "连不上电脑" });
+    tip(j.note || (j.stopped ? "已停止" : "当前没有正在跑的任务"), 4000);
+  }).catch(function(){ tip("连不上电脑", 4000) });
 };
 
 /* ---------- 计划 tab：定时任务开关 + 设备管理 ---------- */
@@ -355,9 +558,9 @@ function loadPlans(){
 }
 function switchPlan(id, on){
   api("/api/plan", {id: id, on: on}).then(function(j){
-    if(j.note) add(j.note, j.ok ? "sys" : "err");
+    if(j.note) tip(j.note, j.ok ? 3000 : 4000);
     loadPlans();
-  });
+  }).catch(function(){ tip("连不上电脑", 4000) });
 }
 function loadDevices(){
   get("/api/devices").then(function(j){
@@ -387,9 +590,9 @@ function loadDevices(){
       b.onclick = function(){
         if(!confirm("让 " + dv.name + " 下线？它需要重新扫码才能用。")) return;
         api("/api/revoke", {key: dv.id}).then(function(x){
-          if(x.note) add(x.note, x.ok ? "sys" : "err");
+          if(x.note) tip(x.note, x.ok ? 3000 : 4000);
           loadPlans();
-        });
+        }).catch(function(){ tip("连不上电脑", 4000) });
       };
       r.appendChild(b);
       d.appendChild(t); d.appendChild(p); d.appendChild(r);
@@ -417,34 +620,41 @@ function loadConvs(){
     });
   }).catch(function(){ $("convs").innerHTML = '<div class="conv"><div class="p">加载失败</div></div>' });
 }
-function openConv(id){
-  curConv = id; convTotal = 0;
-  $("convs").className = "hide"; $("lines").className = "";
+function convBackLink(){
   $("lines").innerHTML = '<div class="small" style="padding:4px 0"><a href="#" id="backConvs" style="color:#8ab4ff">← 返回会话列表</a></div>';
-  $("backConvs").onclick = function(e){ e.preventDefault(); loadConvs(); };
+  $("backConvs").onclick = function(e){ e.preventDefault(); curConv = ""; loadConvs(); };
+}
+function openConv(id){
+  curConv = id; convTotal = 0; liveContentEl = null;
+  $("convs").className = "hide"; $("log").className = "hide"; $("plans").className = "hide";
+  $("lines").className = ""; $("lines").innerHTML = "";
+  convBackLink();
   fetchConv();
 }
 function fetchConv(){
   if(!curConv) return;
-  get("/api/conv?id="+encodeURIComponent(curConv)+"&from="+convTotal).then(function(j){
-    if(j.__status !== 200){ return }
-    var lines = j.lines || [];
+  var id = curConv;
+  get("/api/conv?id="+encodeURIComponent(id)+"&from="+convTotal).then(function(j){
+    if(j.__status !== 200 || id !== curConv){ return }
     if(j.total < convTotal){ // 会话被截断/重置：清空重来
-      curConv = curConv; convTotal = 0;
-      $("lines").innerHTML = '<div class="small" style="padding:4px 0"><a href="#" id="backConvs2" style="color:#8ab4ff">← 返回会话列表</a></div>';
-      $("backConvs2").onclick = function(e){ e.preventDefault(); loadConvs(); };
+      convTotal = 0;
+      $("lines").innerHTML = "";
+      convBackLink();
+      fetchConv();
       return;
     }
+    var lines = j.lines || [];
     convTotal = j.total;
     lines.forEach(function(l){
       var cls = l.role === "user" ? "me" : (l.err ? "err" : (l.tool ? "tool" : ""));
-      add(l.tool ? ("[工具] " + l.tool) : l.text, cls);
+      add(l.tool ? ("[工具] " + l.tool) : l.text, cls, $("lines"));
     });
-  });
+    if(lines.length && $("lines").className === "") window.scrollTo(0, document.body.scrollHeight);
+  }).catch(function(){});
 }
 function startLoops(){
-  pollLive();
-  pollAsk();
+  if(!livePolling) pollLive();
+  if(!askPolling) pollAsk();
   loadDeskConvs();
 }
 setInterval(function(){ if(curConv) fetchConv() }, 2500);

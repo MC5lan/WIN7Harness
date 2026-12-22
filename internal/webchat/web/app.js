@@ -3928,14 +3928,17 @@ async function renderRemote(){
     const r=await window.remoteState()||{};
     const p=appSettings||{};
     const btn=r.running?`<button data-onclick="remoteAction('remoteStop')">停止指挥台</button>`:`<button class="primary" data-onclick="remoteAction('remoteStart')">启动指挥台</button>`;
-    const info=r.running?`<div class="sgrid"><div class="sfield"><label>地址</label><div class="aboutline">${esc(r.url)}</div></div><div class="sfield"><label>配对码</label><div class="aboutline stat-code" >${esc(r.code)}</div></div><div class="sfield"><label>配对链接</label><div class="aboutline">${esc(r.pair)}</div></div></div><p class="help">手机与电脑需在同一局域网：用手机浏览器打开上面的地址（或扫码），输入配对码即可连接；高危操作仍会回到电脑前的 WebView2 确认框。</p>${qrHTML(r.qr)}`:`<p class="help">当前未启动。配置端口 ${r.port}，监听范围：${r.lan?'局域网':'仅本机'}，协议：${r.https?'HTTPS':'HTTP'}。启动后用手机扫码或打开配对链接即可连接。</p>`;
-    c.innerHTML=`<div class="settings-card"><h2>远程指挥台 <small>${r.running?'运行中':'已停止'}</small></h2>${info}<div class="settings-actions mt12" >${btn}</div></div><div class="settings-card" id="remoteSettingsCard"><h2>连接与监听</h2>${setGroupHTML('',[
+    const confirmHint=p.remote_approval?'已开启手机同步审批：高危确认会同时推到手机，电脑端弹窗照常保留，两边谁先点谁生效。':'高危操作仍会回到电脑前的确认框；可在下方开启“把高危确认同步推到手机”。';
+    const httpsHint=(r.running&&r.https)?'（自签 HTTPS 首次打开会提示“不安全/证书不受信任”，选择继续访问即可）':'';
+    const localWarn=(r.running&&String(r.url||'').indexOf('127.0.0.1')>=0)?'<p class="help txt-bad">当前只监听本机 127.0.0.1，手机扫码或打开链接会连不上；请把“访问范围”改为“局域网（手机可访问）”并保存。</p>':'';
+    const info=r.running?`<div class="sgrid"><div class="sfield"><label>地址</label><div class="aboutline">${esc(r.url)}</div></div><div class="sfield"><label>配对码</label><div class="aboutline stat-code" >${esc(r.code)}</div></div><div class="sfield"><label>配对链接</label><div class="aboutline">${esc(r.pair)}</div></div></div><p class="help">手机与电脑需在同一局域网：用手机浏览器打开上面的地址（或扫码），输入配对码即可连接；${confirmHint}${httpsHint}</p>${localWarn}${qrHTML(r.qr)}`:`<p class="help">当前未启动。配置端口 ${r.port}，监听范围：${r.lan?'局域网':'仅本机'}，协议：${r.https?'HTTPS':'HTTP'}。启动后用手机扫码或打开配对链接即可连接；${confirmHint}</p>`;
+    c.innerHTML=`<div class="settings-card"><h2>远程指挥台 <small>${r.running?'运行中':'已停止'}</small></h2>${info}<div class="settings-actions mt12" >${btn}</div><p id="remoteMsg" class="settings-foot"></p></div><div class="settings-card" id="remoteSettingsCard"><h2>连接与监听</h2>${setGroupHTML('',[
       setRowHTML('端口',`<input id="s_remoteport" type="number" min="1" max="65535" value="${esc(p.remote_port)}">`),
       setRowHTML('访问范围',`<select id="s_remotelan">${selOpts([['0','仅本机 127.0.0.1'],['1','局域网（手机可访问）']],p.remote_lan?'1':'0')}</select>`),
       switchRowHTML('启用远程指挥台','s_remote',p.remote_enabled),
       switchRowHTML('使用自签 HTTPS','s_remotehttps',p.remote_https),
       switchRowHTML('把高危确认同步推到手机','s_remoteapproval',p.remote_approval)
-    ],'默认关闭；打开局域网监听前请确认 Wi-Fi 与防火墙环境。')}<div class="settings-actions mt12"><button class="primary" data-onclick="saveRemoteSettings()">保存远程设置</button><span id="remoteSettingsMsg" class="help"></span></div></div><div class="settings-card"><h2>安全边界</h2><p class="help">远程端只能查看状态、发送一句话、停止任务；不能直接改配置或绕过电脑端审批。</p></div>`;
+    ],'默认关闭；打开局域网监听前请确认 Wi-Fi 与防火墙环境。')}<div class="settings-actions mt12"><button class="primary" data-onclick="saveRemoteSettings()">保存远程设置</button><span id="remoteSettingsMsg" class="help"></span></div></div><div class="settings-card"><h2>安全边界</h2><p class="help">远程端可查看状态与会话、发送指令、停止任务、管理定时计划与已配对设备；开启手机同步审批时，高危确认也可由已配对手机答复；不能直接改配置或调用工具。</p></div>`;
     setMsgTo('remoteMsg','');
   }catch(e){c.innerHTML=stateBlock('error','远程状态读取失败',e)}
 }
@@ -3951,7 +3954,7 @@ async function saveRemoteSettings(){
     appSettings=await window.settings()||appSettings;
     applyState(st||{});
     await renderRemote();
-    setMsgTo('remoteSettingsMsg','已保存；重启指挥台后生效','ok');
+    setMsgTo('remoteSettingsMsg','已保存并已应用','ok');
   }catch(e){setMsgTo('remoteSettingsMsg','保存失败：'+e,'bad')}
 }
 async function remoteAction(name){try{const r=await window[name]();setMsgTo('remoteMsg','');await renderRemote();if(r&&r.running)setMsgTo('remoteMsg','指挥台已启动，配对码：'+r.pair,'ok')}catch(e){setMsgTo('remoteMsg','操作失败：'+e,'bad')}}
@@ -5118,6 +5121,7 @@ window.automationChanged=data=>{if(currentView==='automation')renderAutomationDa
 window.researchChanged=data=>{if(currentView==='settings'&&settingsTab==='research')renderResearchData(data||{})};
 window.researchProgress=p=>{if(currentView==='settings'&&settingsTab==='research')setMsgTo('researchMsg',(p&&p.text)||'')};
 window.confirmRequest=req=>showModal(req&&req.title,req&&req.detail,req&&req.tool);
+window.confirmClosed=()=>{if(modalMode!=='confirm')return;const m=$('modal');if(m&&m.classList.contains('on'))hideModal()};
 window.sessionState=st=>{applyState(st||{});renderHistory(appState.history||[],false);restoreSessionLive(st||{});showView('chat')};
 window.diffRequest=req=>showDiff(req);
 input.addEventListener('keydown',e=>{

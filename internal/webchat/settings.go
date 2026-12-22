@@ -279,6 +279,7 @@ func (b *Backend) applySettingsNow(f settingsForm) (map[string]interface{}, erro
 	}
 	core.SetLowMemory(cfg.LowMemory)
 	core.PublishConfig(cfg)
+	b.syncRemoteSettings()
 	nextEngineSig := engineConfigSignature(cfg, cfg.Provider())
 	if prevEngineSig != nextEngineSig || mcpChanged || b.eng == nil {
 		b.bootMCP(true)
