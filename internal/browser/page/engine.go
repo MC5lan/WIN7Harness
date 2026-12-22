@@ -323,14 +323,19 @@ func (e *Engine) attachedContext() *Context {
 }
 
 // adoptAttachedPage 把外部附加页纳入本 Context 的路由与仿真扇出集合。
-func (c *Context) adoptAttachedPage(p *Page) {
+// 返回是否真的收养：页面已归属其他 Context 时跳过，避免覆盖 runner Context 的归属。
+func (c *Context) adoptAttachedPage(p *Page) bool {
 	if c == nil || p == nil {
-		return
+		return false
+	}
+	if owner := p.ownerContext(); owner != nil && owner != c {
+		logf("browser: 跳过 adopt，页面已归属其他 Context（target=%s）", p.ID())
+		return false
 	}
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
-		return
+		return false
 	}
 	found := false
 	for _, cp := range c.pages {
@@ -344,6 +349,7 @@ func (c *Context) adoptAttachedPage(p *Page) {
 	}
 	c.mu.Unlock()
 	p.setOwnerContext(c)
+	return true
 }
 
 func (e *Engine) maxContexts() int {
@@ -668,6 +674,11 @@ func (e *Engine) dialAndRegister(ctx context.Context, t Target, opener string, o
 func (e *Engine) dialAndRegisterWithScope(ctx context.Context, t Target, opener string, owned bool, scope *downloadScope) (*Page, error) {
 	e.mu.Lock()
 	if existing, ok := e.pages[t.ID]; ok {
+		// discovery 先以 owned=false 抢注、Context.NewPage 后接管时提升归属，
+		// 避免页面被计入非 Context 配额或被 LRU 淘汰。
+		if owned && !existing.owned {
+			existing.owned = true
+		}
 		existing.touch()
 		e.mu.Unlock()
 		return existing, nil
@@ -707,6 +718,9 @@ func (e *Engine) dialAndRegisterWithScope(ctx context.Context, t Target, opener 
 	}
 	if existing, ok := e.pages[t.ID]; ok {
 		// 并发下已经有别的协程接上了，复用它的连接。
+		if owned && !existing.owned {
+			existing.owned = true
+		}
 		e.mu.Unlock()
 		_ = conn.Close()
 		return existing, nil
@@ -751,14 +765,13 @@ func (e *Engine) dialAndRegisterWithScope(ctx context.Context, t Target, opener 
 
 	p.start()
 	if !owned {
-		if oc := e.attachedContext(); oc != nil {
-			oc.adoptAttachedPage(p)
+		if oc := e.attachedContext(); oc != nil && oc.adoptAttachedPage(p) {
 			enableCtx := ctx
 			if enableCtx == nil {
 				enableCtx = context.Background()
 			}
-			if oc.routeInterceptionActive() {
-				oc.fetchEnableConns(enableCtx, pageSessionConns(p), oc.fetchEnableParams())
+			if params, active := oc.fetchEnableSnapshot(); active {
+				oc.fetchEnableConns(enableCtx, pageSessionConns(p), params)
 			}
 			for _, conn := range pageSessionConns(p) {
 				oc.applyNetworkEmulationConn(enableCtx, conn)
@@ -893,6 +906,11 @@ func (c *Context) NewPage(ctx context.Context, opt core.PageOptions) (core.Page,
 		_ = c.engine.tr.CloseTarget(ctx, t.ID)
 		return nil, err
 	}
+	// 收口：反向时序下 adopt 可能已把页面挂到别的 Context（如 attachedContext），
+	// 先摘除再继续，避免旧 Context 残留 stale 页面导致错误扇出。
+	if prev := p.ownerContext(); prev != nil && prev != c {
+		prev.removePage(p)
+	}
 
 	c.mu.Lock()
 	c.creating--
@@ -920,8 +938,8 @@ func (c *Context) NewPage(ctx context.Context, opt core.PageOptions) (core.Page,
 		return nil, err
 	}
 	// 路由或认证管线活跃：新页自动对齐 Fetch 拦截（SPEC-052 AC-2 / SPEC-053）。
-	if c.routeInterceptionActive() {
-		c.fetchEnableConns(ctx, pageSessionConns(p), c.fetchEnableParams())
+	if params, active := c.fetchEnableSnapshot(); active {
+		c.fetchEnableConns(ctx, pageSessionConns(p), params)
 	}
 	// Context 级网络仿真状态对新页生效（SPEC-054）。
 	for _, conn := range pageSessionConns(p) {

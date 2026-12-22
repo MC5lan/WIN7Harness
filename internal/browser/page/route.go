@@ -164,35 +164,37 @@ func pageSessionConns(p *Page) []Conn {
 	return conns
 }
 
-// fetchEnableParams 以当前注册表快照构造 Fetch.enable 参数：
+// fetchEnableSnapshot 在同一把 routes.mu 内同时返回"是否需要接管 Fetch 管线"与 Fetch.enable 参数，
+// 消除 active 判定与参数快照之间的 ClearRoutes 竞态窗口。
+//
 // urlPattern 沿用规则 glob 原样（CDP 只认 * 跨任意字符，语义比本项目 glob 宽松，
 // 精确过滤由客户端 matcher 兜底）；handleAuthRequests 归 SPEC-053。
-func (c *Context) fetchEnableParams() map[string]interface{} {
+func (c *Context) fetchEnableSnapshot() (params map[string]interface{}, active bool) {
 	c.routes.mu.Lock()
+	defer c.routes.mu.Unlock()
+	active = len(c.routes.entries) > 0 || c.routes.authSet
 	if c.routes.authSet {
 		// 认证自动应答需要全局拦截 authRequired（patterns=*，路由匹配仍由客户端 matcher 兜底）。
-		c.routes.mu.Unlock()
 		return map[string]interface{}{
 			"patterns":           []map[string]interface{}{{"urlPattern": "*"}},
 			"handleAuthRequests": true,
-		}
+		}, active
 	}
 	patterns := make([]map[string]interface{}, 0, len(c.routes.entries))
 	for _, e := range c.routes.entries {
 		patterns = append(patterns, map[string]interface{}{"urlPattern": e.rule.Pattern})
 	}
-	c.routes.mu.Unlock()
 	return map[string]interface{}{
 		"patterns":           patterns,
 		"handleAuthRequests": false,
-	}
+	}, active
 }
 
 // fetchEnableAllSessions 对全部 page 的 root + OOPIF session 逐 conn 发 Fetch.enable。
 //
 // 单个 conn 失败只记 route_failed 脱敏日志并继续，不中断其余扇出。
 func (c *Context) fetchEnableAllSessions(ctx context.Context) {
-	params := c.fetchEnableParams()
+	params, _ := c.fetchEnableSnapshot()
 	for _, p := range c.liveRoutePages() {
 		c.fetchEnableConns(ctx, pageSessionConns(p), params)
 	}
@@ -222,10 +224,14 @@ func (c *Context) fetchEnableConns(ctx context.Context, conns []Conn, params map
 
 // fetchEnableConn 给单个新 session（新建 page 的 root 或新挂载 OOPIF）补发 Fetch 拦截。
 func (c *Context) fetchEnableConn(ctx context.Context, conn Conn) {
-	if c == nil || conn == nil || !c.routeInterceptionActive() {
+	if c == nil || conn == nil {
 		return
 	}
-	c.fetchEnableConns(ctx, []Conn{conn}, c.fetchEnableParams())
+	params, active := c.fetchEnableSnapshot()
+	if !active {
+		return
+	}
+	c.fetchEnableConns(ctx, []Conn{conn}, params)
 }
 
 // routeRuleMutates 判断规则是否会改写请求或应答（只读模式下 deny 的判据）。
