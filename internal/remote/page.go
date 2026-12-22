@@ -197,39 +197,39 @@ button:focus-visible,.tab:focus-visible,input:focus-visible,textarea:focus-visib
 <header>
   <div class="brandrow">
     <div class="brand" aria-hidden="true">W</div>
-    <div class="brandtext"><div class="h1">WIN7 Harness</div><div class="subtitle">远程指挥台</div></div>
+    <div class="brandtext"><div class="h1">WIN7 Harness</div><div class="subtitle" data-en="Remote Console">远程指挥台</div></div>
   </div>
-  <div class="conn"><span id="dot" class="dot off"></span><span id="st">未连接</span></div>
+  <div class="conn"><span id="dot" class="dot off"></span><span id="st" data-en="Disconnected">未连接</span></div>
 </header>
 
 <div id="ask" class="hide">
-  <div class="t" id="askTitle">需要确认</div>
+  <div class="t" id="askTitle" data-en="Confirmation needed">需要确认</div>
   <div class="d" id="askDetail"></div>
   <div class="row">
-    <button id="btnAllow" class="primary" type="button">允许</button>
-    <button id="btnDeny" class="no" type="button">拒绝</button>
+    <button id="btnAllow" class="primary" type="button" data-en="Allow">允许</button>
+    <button id="btnDeny" class="no" type="button" data-en="Deny">拒绝</button>
   </div>
 </div>
 
 <div id="pair">
   <div class="paircard">
     <div class="brand" aria-hidden="true">W</div>
-    <h2>配对连接</h2>
-    <p class="help">在电脑上打开「远程指挥台」并启动，用手机扫码即配对；也可手输 6 位配对码。</p>
+    <h2 data-en="Pair device">配对连接</h2>
+    <p class="help" data-en="Open and start Remote Console on your PC, then scan the QR code with your phone; you can also enter the 6-digit pairing code.">在电脑上打开「远程指挥台」并启动，用手机扫码即配对；也可手输 6 位配对码。</p>
     <input id="code" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="off">
-    <div class="pairrow"><button id="btnPair" class="primary" type="button">配对</button><span class="help" id="pairTip"></span></div>
+    <div class="pairrow"><button id="btnPair" class="primary" type="button" data-en="Pair">配对</button><span class="help" id="pairTip"></span></div>
   </div>
 </div>
 
 <div id="main" class="hide">
   <aside id="deskSide">
-    <div class="ds-head"><b>会话列表</b><button id="btnDeskNew" type="button">新会话</button></div>
+    <div class="ds-head"><b data-en="Chats">会话列表</b><button id="btnDeskNew" type="button" data-en="New chat">新会话</button></div>
     <div id="deskConvs"></div>
   </aside>
   <div class="tabs">
-    <div class="tab on" id="tabLive">实时</div>
-    <div class="tab" id="tabConvs">会话</div>
-    <div class="tab" id="tabPlans">计划</div>
+    <div class="tab on" id="tabLive" data-en="Live">实时</div>
+    <div class="tab" id="tabConvs" data-en="Chats">会话</div>
+    <div class="tab" id="tabPlans" data-en="Plans">计划</div>
   </div>
   <div id="log"></div>
   <div id="convs" class="hide"></div>
@@ -239,17 +239,41 @@ button:focus-visible,.tab:focus-visible,input:focus-visible,textarea:focus-visib
 
 <div id="bar" class="hide">
   <div class="composerbox">
-    <textarea id="txt" rows="1" placeholder="让它干点什么…（Ctrl+Enter 发送）"></textarea>
+    <textarea id="txt" rows="1" placeholder="让它干点什么…（Ctrl+Enter 发送）" data-en="Tell it what to do… (Ctrl+Enter to send)"></textarea>
     <div class="composerbar">
-      <button id="btnSend" class="primary" type="button">发送</button>
-      <button id="btnStop" class="ghost" type="button">停止</button>
+      <button id="btnSend" class="primary" type="button" data-en="Send">发送</button>
+      <button id="btnStop" class="ghost" type="button" data-en="Stop">停止</button>
     </div>
   </div>
 </div>
 <div id="stopTip"></div>
 
 <script>
+var LANG = "__REMOTE_LANG__";
+if(LANG !== "en") LANG = "zh";
+var EN = {
+  "复制":"Copy","已复制":"Copied","工具调用":"Tool call","（":" (","）":")",
+  "需要配对":"Pairing required","请填配对码":"Enter the pairing code","配对中…":"Pairing…","配对失败":"Pairing failed",
+  "连不上电脑":"Cannot reach the PC","运行中":"Running","空闲":"Idle","待办 ":"pending ","需要确认：":"Confirm: ",
+  "正在停止…":"Stopping…","已停止":"Stopped","当前没有正在跑的任务":"No task is running",
+  "定时计划":"Scheduled plans","加载中…":"Loading…","还没有定时计划。在电脑上执行 /sched add 登记一条。":"No scheduled plans yet. Run /sched add on the PC to create one.",
+  "  · 下次 ":" · next ","  · 上次 ":" · last ","  · 已跑 ":" · runs "," 次":"×","暂停":"Pause","启用":"Enable","加载失败":"Load failed",
+  "已配对设备":"Paired devices","没有登记的设备（本次配对会自动登记）":"No devices registered (this pairing will register automatically)",
+  "最近使用 ":"Last used ","  · 到期 ":" · expires ","下线":"Revoke","还没有会话":"No chats yet",
+  "← 返回会话列表":"← Back to chats","[工具] ":"[tool] "
+};
+function tr(s){ if(LANG !== "en") return s; return Object.prototype.hasOwnProperty.call(EN, s) ? EN[s] : s; }
+function applyLang(){
+  if(LANG !== "en") return;
+  document.title = "WIN7 Harness Console";
+  var nodes = document.querySelectorAll("[data-en]");
+  for(var i=0;i<nodes.length;i++){
+    var el = nodes[i], v = el.getAttribute("data-en");
+    if(el.tagName === "TEXTAREA" || el.tagName === "INPUT") el.placeholder = v; else el.textContent = v;
+  }
+}
 var tok = localStorage.getItem("harness_token") || "";
+applyLang();
 var last = parseInt(localStorage.getItem("harness_seq") || "0", 10) || 0;
 var epoch = localStorage.getItem("harness_epoch") || "";
 var liveAt = true, curConv = "", convTotal = 0, askId = "";
@@ -273,9 +297,9 @@ function renderMD(el, text){
     }else if(i%3===2){
       var pre=document.createElement("pre"), code=document.createElement("code");
       code.textContent=parts[i]; pre.appendChild(code);
-      var cp=document.createElement("button"); cp.type="button"; cp.className="cp"; cp.textContent="复制";
+      var cp=document.createElement("button"); cp.type="button"; cp.className="cp"; cp.textContent=tr("复制");
       cp.onclick=(function(txt,b){return function(){
-        if(navigator.clipboard) navigator.clipboard.writeText(txt).then(function(){b.textContent="已复制";setTimeout(function(){b.textContent="复制"},1500)});
+        if(navigator.clipboard) navigator.clipboard.writeText(txt).then(function(){b.textContent=tr("已复制");setTimeout(function(){b.textContent=tr("复制")},1500)});
       }})(parts[i],cp);
       pre.appendChild(cp); el.appendChild(pre);
     }
@@ -297,7 +321,7 @@ function add(text, cls, box){
   d.className = "msg" + (cls?" "+cls:"");
   if(cls==="tool"){
     var det=document.createElement("details"), sum=document.createElement("summary"), pre=document.createElement("div");
-    var first=(String(text||"").split("\n")[0]||"工具调用").slice(0,80);
+    var first=(String(text||"").split("\n")[0]||tr("工具调用")).slice(0,80);
     sum.textContent=first; pre.textContent=text;
     det.appendChild(sum); det.appendChild(pre); d.appendChild(det);
   }else{
@@ -333,7 +357,7 @@ function loadDeskConvs(){
     list.forEach(function(c){
       var d=document.createElement("div");
       d.className="conv"+(curConv===c.id?" on":"");
-      var t=document.createElement("div"); t.className="t"; t.textContent=c.title+"（"+c.msgs+"）";
+      var t=document.createElement("div"); t.className="t"; t.textContent=c.title+tr("（")+c.msgs+tr("）");
       var p=document.createElement("div"); p.className="p"; p.textContent=c.preview||"";
       d.appendChild(t); d.appendChild(p);
       d.onclick=function(){
@@ -390,13 +414,13 @@ function needPair(){
   $("bar").className = "hide";
   $("ask").className = "hide";
   setDot(false);
-  $("st").textContent = "需要配对";
+  $("st").textContent = tr("需要配对");
 }
 
 /* ---------- 配对 ---------- */
 function doPair(code){
-  if(!code){$("pairTip").textContent = "请填配对码"; return}
-  $("pairTip").textContent = "配对中…";
+  if(!code){$("pairTip").textContent = tr("请填配对码"); return}
+  $("pairTip").textContent = tr("配对中…");
   api("/api/pair", {code: code}).then(function(j){
     if(j.token){
       tok = j.token;
@@ -406,9 +430,9 @@ function doPair(code){
       showMain();
       startLoops();
     } else {
-      $("pairTip").textContent = j.error || "配对失败";
+      $("pairTip").textContent = j.error || tr("配对失败");
     }
-  }).catch(function(){ $("pairTip").textContent = "连不上电脑"; });
+  }).catch(function(){ $("pairTip").textContent = tr("连不上电脑"); });
 }
 $("btnPair").onclick = function(){ doPair($("code").value.trim()) };
 
@@ -425,7 +449,7 @@ function sendText(){
     add(text, "me");
   }).catch(function(){
     if(btn) btn.disabled = false;
-    tip("连不上电脑", 4000);
+    tip(tr("连不上电脑"), 4000);
   });
 }
 $("btnSend").onclick = sendText;
@@ -460,7 +484,7 @@ function pollLive(){
       });
       if(j.status){
         var s = j.status;
-        $("st").textContent = (s.busy?"运行中":"空闲") + " · " + (s.model||"-") + " · 待办 " + s.pending + (s.note?(" · "+s.note):"");
+        $("st").textContent = (s.busy?tr("运行中"):tr("空闲")) + " · " + (s.model||"-") + " · " + tr("待办 ") + s.pending + (s.note?(" · "+s.note):"");
       }
       pollLive();
     })
@@ -478,7 +502,7 @@ function pollAsk(){
     if(list.length > 0){
       var a = list[0];
       askId = a.id;
-      $("askTitle").textContent = "需要确认：" + a.title;
+      $("askTitle").textContent = tr("需要确认：") + a.title;
       $("askDetail").textContent = a.detail || "";
       $("ask").className = "";
     } else if(askId){
@@ -515,22 +539,22 @@ $("tabPlans").onclick = function(){ liveAt = false; curConv = ""; setTab("Plans"
 
 /* ---------- 停止：手机上直接掐掉正在跑的任务 ---------- */
 $("btnStop").onclick = function(){
-  $("stopTip").textContent = "正在停止…";
+  $("stopTip").textContent = tr("正在停止…");
   api("/api/stop", {}).then(function(j){
     if(j.__status === 401){ needPair(); return }
-    tip(j.note || (j.stopped ? "已停止" : "当前没有正在跑的任务"), 4000);
+    tip(j.note || (j.stopped ? tr("已停止") : tr("当前没有正在跑的任务")), 4000);
   }).catch(function(){ tip("连不上电脑", 4000) });
 };
 
 /* ---------- 计划 tab：定时任务开关 + 设备管理 ---------- */
 function loadPlans(){
   $("plans").className = "";
-  $("plans").innerHTML = '<div class="sec">定时计划</div><div class="card"><div class="p">加载中…</div></div>';
+  $("plans").innerHTML = '<div class="sec">'+tr("定时计划")+'</div><div class="card"><div class="p">'+tr("加载中…")+'</div></div>';
   get("/api/plans").then(function(j){
-    var html = '<div class="sec">定时计划</div>';
+    var html = '<div class="sec">'+tr("定时计划")+'</div>';
     var list = j.plans || [];
     if(!list.length){
-      html += '<div class="card"><div class="p">还没有定时计划。在电脑上执行 /sched add 登记一条。</div></div>';
+      html += '<div class="card"><div class="p">'+tr("还没有定时计划。在电脑上执行 /sched add 登记一条。")+'</div></div>';
     }
     $("plans").innerHTML = html;
     list.forEach(function(pl){
@@ -540,12 +564,12 @@ function loadPlans(){
       t.className = "t"; t.textContent = (pl.on?"● ":"○ ") + pl.name;
       var p = document.createElement("div");
       p.className = "p";
-      p.textContent = pl.spec + (pl.next?("  · 下次 " + pl.next):"") + (pl.last?("  · 上次 " + pl.last):"") + "  · 已跑 " + pl.runs + " 次";
+      p.textContent = pl.spec + (pl.next?(tr("  · 下次 ") + pl.next):"") + (pl.last?(tr("  · 上次 ") + pl.last):"") + tr("  · 已跑 ") + pl.runs + tr(" 次");
       var r = document.createElement("div");
       r.className = "r";
       var b = document.createElement("button");
       b.className = pl.on ? "ghost" : "";
-      b.textContent = pl.on ? "暂停" : "启用";
+      b.textContent = pl.on ? tr("暂停") : tr("启用");
       b.onclick = function(){ switchPlan(pl.id, !pl.on) };
       r.appendChild(b);
       d.appendChild(t); d.appendChild(p); d.appendChild(r);
@@ -553,7 +577,7 @@ function loadPlans(){
     });
     loadDevices();
   }).catch(function(){
-    $("plans").innerHTML = '<div class="sec">定时计划</div><div class="card"><div class="p">加载失败</div></div>';
+    $("plans").innerHTML = '<div class="sec">'+tr("定时计划")+'</div><div class="card"><div class="p">'+tr("加载失败")+'</div></div>';
   });
 }
 function switchPlan(id, on){
@@ -565,13 +589,13 @@ function switchPlan(id, on){
 function loadDevices(){
   get("/api/devices").then(function(j){
     var sec = document.createElement("div");
-    sec.className = "sec"; sec.textContent = "已配对设备";
+    sec.className = "sec"; sec.textContent = tr("已配对设备");
     $("plans").appendChild(sec);
     var list = j.devices || [];
     if(!list.length){
       var d0 = document.createElement("div");
       d0.className = "card";
-      d0.innerHTML = '<div class="p">没有登记的设备（本次配对会自动登记）</div>';
+      d0.innerHTML = '<div class="p">'+tr("没有登记的设备（本次配对会自动登记）")+'</div>';
       $("plans").appendChild(d0);
       return
     }
@@ -582,13 +606,13 @@ function loadDevices(){
       t.className = "t"; t.textContent = dv.name;
       var p = document.createElement("div");
       p.className = "p";
-      p.textContent = "最近使用 " + dv.seen + "  · 到期 " + dv.expires;
+      p.textContent = tr("最近使用 ") + dv.seen + tr("  · 到期 ") + dv.expires;
       var r = document.createElement("div");
       r.className = "r";
       var b = document.createElement("button");
-      b.className = "no"; b.textContent = "下线";
+      b.className = "no"; b.textContent = tr("下线");
       b.onclick = function(){
-        if(!confirm("让 " + dv.name + " 下线？它需要重新扫码才能用。")) return;
+        if(!confirm(LANG==="en" ? ("Take " + dv.name + " offline? It will need to rescan the QR code.") : ("让 " + dv.name + " 下线？它需要重新扫码才能用。"))) return;
         api("/api/revoke", {key: dv.id}).then(function(x){
           if(x.note) tip(x.note, x.ok ? 3000 : 4000);
           loadPlans();
@@ -602,26 +626,26 @@ function loadDevices(){
 }
 function loadConvs(){
   $("convs").className = ""; $("lines").className = "hide";
-  $("convs").innerHTML = '<div class="conv"><div class="p">加载中…</div></div>';
+  $("convs").innerHTML = '<div class="conv"><div class="p">'+tr("加载中…")+'</div></div>';
   get("/api/convs").then(function(j){
     $("convs").innerHTML = "";
     var list = j.convs || [];
-    if(!list.length){ $("convs").innerHTML = '<div class="conv"><div class="p">还没有会话</div></div>'; return }
+    if(!list.length){ $("convs").innerHTML = '<div class="conv"><div class="p">'+tr("还没有会话")+'</div></div>'; return }
     list.forEach(function(c){
       var d = document.createElement("div");
       d.className = "conv";
       var t = document.createElement("div");
-      t.className = "t"; t.textContent = c.title + "（" + c.msgs + "）";
+      t.className = "t"; t.textContent = c.title + tr("（") + c.msgs + tr("）");
       var p = document.createElement("div");
       p.className = "p"; p.textContent = (c.preview || "") + "  " + (c.at || "").replace("T"," ").slice(0,16);
       d.appendChild(t); d.appendChild(p);
       d.onclick = function(){ openConv(c.id) };
       $("convs").appendChild(d);
     });
-  }).catch(function(){ $("convs").innerHTML = '<div class="conv"><div class="p">加载失败</div></div>' });
+  }).catch(function(){ $("convs").innerHTML = '<div class="conv"><div class="p">'+tr("加载失败")+'</div></div>' });
 }
 function convBackLink(){
-  $("lines").innerHTML = '<div class="small" style="padding:4px 0"><a href="#" id="backConvs" style="color:#8ab4ff">← 返回会话列表</a></div>';
+  $("lines").innerHTML = '<div class="small" style="padding:4px 0"><a href="#" id="backConvs" style="color:#8ab4ff">'+tr("← 返回会话列表")+'</a></div>';
   $("backConvs").onclick = function(e){ e.preventDefault(); curConv = ""; loadConvs(); };
 }
 function openConv(id){
@@ -647,7 +671,7 @@ function fetchConv(){
     convTotal = j.total;
     lines.forEach(function(l){
       var cls = l.role === "user" ? "me" : (l.err ? "err" : (l.tool ? "tool" : ""));
-      add(l.tool ? ("[工具] " + l.tool) : l.text, cls, $("lines"));
+      add(l.tool ? (tr("[工具] ") + l.tool) : l.text, cls, $("lines"));
     });
     if(lines.length && $("lines").className === "") window.scrollTo(0, document.body.scrollHeight);
   }).catch(function(){});

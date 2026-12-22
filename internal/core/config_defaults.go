@@ -84,6 +84,7 @@ func DefaultConfig() *Config {
 		WorkDir:       wd,
 		Theme:         "light",
 		FontScale:     100,
+		Language:      LangAuto,
 		AutoApprove:   true,
 		SendOnEnter:   true,
 		CostBoard:     true,

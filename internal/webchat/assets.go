@@ -25,6 +25,9 @@ var indexCSS string
 //go:embed web/app.js
 var indexJS string
 
+//go:embed web/i18n.js
+var indexI18NJS string
+
 //go:embed web/test_probe.js
 var testProbeJS string
 
@@ -39,7 +42,7 @@ func renderIndexHTML() string {
 	logo := "data:image/png;base64," + base64.StdEncoding.EncodeToString(logoPNG)
 	return strings.NewReplacer(
 		"{{APP_CSS}}", indexCSS,
-		"{{APP_JS}}", indexJS,
+		"{{APP_JS}}", indexI18NJS+"\n"+indexJS,
 		"{{APP_NONCE}}", pageNonce(),
 		"{{APP_LOGO}}", logo,
 	).Replace(indexHTMLTemplate)

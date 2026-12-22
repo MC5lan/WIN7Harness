@@ -274,6 +274,11 @@
     /* 不要强制 antialiased：Win7 下会关掉 ClearType，小号中文会发虚/难读 */
   }
 
+  /* 英文界面优先用 Segoe UI，中文仍回落到微软雅黑。 */
+  body[data-lang="en"] {
+    font-family: "Segoe UI", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  }
+
   [hidden] { display: none !important; }
 
   h1, h2, h3, h4, p { margin: 0; }

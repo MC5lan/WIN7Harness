@@ -101,6 +101,78 @@ func TestSaveSettingsAppliesCategories(t *testing.T) {
 	}
 }
 
+func TestSaveLookPrefsKeepsOtherFields(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	cfg := core.DefaultConfig()
+	cfg.WorkDir = t.TempDir()
+	cfg.Theme = "dark"
+	cfg.Language = core.LangZhCN
+	b := &Backend{cfg: cfg, workDir: cfg.WorkDir, store: &sessionStore{dir: t.TempDir()}}
+
+	en := "en"
+	view, err := b.saveLookPrefs(lookPrefsForm{Language: &en})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Language != core.LangEn {
+		t.Fatalf("language = %q, want en", cfg.Language)
+	}
+	if cfg.Theme != "dark" {
+		t.Fatalf("saving language must not reset theme, got %q", cfg.Theme)
+	}
+	if view["language"] != core.LangEn || view["theme"] != "dark" {
+		t.Fatalf("unexpected view: %+v", view)
+	}
+
+	light := "light"
+	view, err = b.saveLookPrefs(lookPrefsForm{Theme: &light})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Theme != "light" || cfg.Language != core.LangEn {
+		t.Fatalf("saving theme must not reset language: theme=%q lang=%q", cfg.Theme, cfg.Language)
+	}
+	if view["language"] != core.LangEn {
+		t.Fatalf("unexpected view after theme save: %+v", view)
+	}
+
+	bad := "xx-YY"
+	if _, err := b.saveLookPrefs(lookPrefsForm{Language: &bad}); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Language != core.LangAuto {
+		t.Fatalf("invalid language should normalize to auto, got %q", cfg.Language)
+	}
+}
+
+func TestSaveSettingsPreservesLanguageWhenOmitted(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	cfg := core.DefaultConfig()
+	cfg.WorkDir = t.TempDir()
+	cfg.Language = core.LangEn
+	b := &Backend{cfg: cfg, workDir: cfg.WorkDir, store: &sessionStore{dir: t.TempDir()}}
+	form := settingsForm{
+		ProviderID: cfg.Providers[0].ID,
+		BaseURL:    "https://example.com/v1",
+		Model:      "example-model",
+		Theme:      "light",
+		FontScale:  100,
+	}
+	if _, err := b.saveSettings(form); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Language != core.LangEn {
+		t.Fatalf("empty form language must preserve existing language, got %q", cfg.Language)
+	}
+	form.Language = "zh"
+	if _, err := b.saveSettings(form); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Language != core.LangZhCN {
+		t.Fatalf("form language = %q, want zh-CN", cfg.Language)
+	}
+}
+
 func TestSaveSettingsAllowsAutoZeroMaxTokensAndContext(t *testing.T) {
 	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
 	cfg := core.DefaultConfig()

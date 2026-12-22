@@ -502,21 +502,21 @@ func (s *Server) SetSessionSwitchHook(switchFn func(id string) error, newFn func
 
 func (s *Server) handleSessionSwitch(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeJSON(w, 405, map[string]interface{}{"ok": false, "error": "只支持 POST"})
+		writeJSON(w, 405, map[string]interface{}{"ok": false, "error": remoteMsg(r, "只支持 POST", "POST only")})
 		return
 	}
 	var req struct {
 		ID string `json:"id"`
 	}
 	if err := readJSON(r, &req); err != nil || strings.TrimSpace(req.ID) == "" {
-		writeJSON(w, 400, map[string]interface{}{"ok": false, "error": "缺少会话 ID"})
+		writeJSON(w, 400, map[string]interface{}{"ok": false, "error": remoteMsg(r, "缺少会话 ID", "Missing session ID")})
 		return
 	}
 	s.mu.Lock()
 	fn := s.sessSwitchFn
 	s.mu.Unlock()
 	if fn == nil {
-		writeJSON(w, 501, map[string]interface{}{"ok": false, "error": "当前未启用会话切换"})
+		writeJSON(w, 501, map[string]interface{}{"ok": false, "error": remoteMsg(r, "当前未启用会话切换", "Session switching is not enabled")})
 		return
 	}
 	if err := fn(strings.TrimSpace(req.ID)); err != nil {
@@ -528,14 +528,14 @@ func (s *Server) handleSessionSwitch(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSessionNew(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeJSON(w, 405, map[string]interface{}{"ok": false, "error": "只支持 POST"})
+		writeJSON(w, 405, map[string]interface{}{"ok": false, "error": remoteMsg(r, "只支持 POST", "POST only")})
 		return
 	}
 	s.mu.Lock()
 	fn := s.sessNewFn
 	s.mu.Unlock()
 	if fn == nil {
-		writeJSON(w, 501, map[string]interface{}{"ok": false, "error": "当前未启用新建会话"})
+		writeJSON(w, 501, map[string]interface{}{"ok": false, "error": remoteMsg(r, "当前未启用新建会话", "New chat is not enabled")})
 		return
 	}
 	id, err := fn()
@@ -573,7 +573,7 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tok := bearer(r)
 		if !s.validToken(tok) {
-			writeJSON(w, 401, map[string]string{"error": "未配对或登录已过期，请重新输入配对码"})
+			writeJSON(w, 401, map[string]string{"error": remoteMsg(r, "未配对或登录已过期，请重新输入配对码", "Not paired or session expired; enter the pairing code again")})
 			return
 		}
 		next(w, r)
@@ -658,14 +658,40 @@ func readJSON(r *http.Request, v interface{}) error {
 	return json.Unmarshal(body, v)
 }
 
+func remoteMsg(r *http.Request, zh, en string) string {
+	if r != nil && remoteLang(r.Header.Get("Accept-Language")) == "en" {
+		return en
+	}
+	return zh
+}
+
+func remoteLang(accept string) string {
+	for _, part := range strings.Split(accept, ",") {
+		tag := strings.ToLower(strings.TrimSpace(strings.SplitN(part, ";", 2)[0]))
+		if strings.HasPrefix(tag, "zh") {
+			return "zh"
+		}
+		if strings.HasPrefix(tag, "en") {
+			return "en"
+		}
+	}
+	return "zh"
+}
+
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
 		return
 	}
-	html := indexHTML
+	lang := remoteLang(r.Header.Get("Accept-Language"))
+	html := strings.Replace(indexHTML, "__REMOTE_LANG__", lang, 1)
+	htmlTag := `<html lang="zh-CN">`
+	if lang == "en" {
+		htmlTag = `<html lang="en">`
+		html = strings.Replace(html, `<html lang="zh-CN">`, htmlTag, 1)
+	}
 	if theme := s.Theme(); theme == "dark" || theme == "hc" {
-		html = strings.Replace(html, `<html lang="zh-CN">`, `<html lang="zh-CN" data-theme="`+theme+`">`, 1)
+		html = strings.Replace(html, htmlTag, strings.TrimSuffix(htmlTag, ">")+` data-theme="`+theme+`">`, 1)
 	}
 	if nonce, _ := r.Context().Value(nonceKey{}).(string); nonce != "" {
 		html = strings.Replace(html, "<script>", `<script nonce="`+nonce+`">`, 1)
@@ -705,7 +731,7 @@ func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
 		if now.Before(until) {
 			left := int(until.Sub(now).Seconds()) + 1
 			s.mu.Unlock()
-			writeJSON(w, 429, map[string]string{"error": fmt.Sprintf("错误次数过多，请 %d 秒后重试", left)})
+			writeJSON(w, 429, map[string]string{"error": fmt.Sprintf(remoteMsg(r, "错误次数过多，请 %d 秒后重试", "Too many attempts; retry in %d seconds"), left)})
 			return
 		}
 		delete(s.locked, ip)
@@ -721,11 +747,11 @@ func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
 			s.locked[ip] = now.Add(PairLockWindow)
 			s.fails[ip] = 0
 			s.mu.Unlock()
-			writeJSON(w, 429, map[string]string{"error": "错误次数过多，已锁定 60 秒"})
+			writeJSON(w, 429, map[string]string{"error": remoteMsg(r, "错误次数过多，已锁定 60 秒", "Too many attempts; locked for 60 seconds")})
 			return
 		}
 		s.mu.Unlock()
-		writeJSON(w, 401, map[string]string{"error": "配对码不正确"})
+		writeJSON(w, 401, map[string]string{"error": remoteMsg(r, "配对码不正确", "Incorrect pairing code")})
 		return
 	}
 	tok := randomToken()
@@ -780,11 +806,11 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 	text := strings.TrimSpace(req.Text)
 	if text == "" {
-		writeJSON(w, 400, map[string]string{"error": "指令内容为空"})
+		writeJSON(w, 400, map[string]string{"error": remoteMsg(r, "指令内容为空", "Command text is empty")})
 		return
 	}
 	if len([]rune(text)) > 4000 {
-		writeJSON(w, 400, map[string]string{"error": "指令过长（上限 4000 字）"})
+		writeJSON(w, 400, map[string]string{"error": remoteMsg(r, "指令过长（上限 4000 字）", "Command is too long (max 4000 chars)")})
 		return
 	}
 
@@ -795,7 +821,7 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		// 队列已满：明确拒绝而不是静默丢弃最旧的一条
 		writeJSON(w, 429, map[string]interface{}{
-			"error":      "指令队列已满，本条未接收（请等待执行完或 /queue clear）",
+			"error":      remoteMsg(r, "指令队列已满，本条未接收（请等待执行完或 /queue clear）", "Command queue is full; not accepted (wait or run /queue clear)"),
 			"queue_full": true,
 			"queued":     len(s.cmds),
 		})
@@ -810,7 +836,7 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 	if submit != nil {
 		submit(cmd)
 	}
-	s.PushEvent("notice", "手机指令已收到："+text)
+	s.PushEvent("notice", remoteMsg(r, "手机指令已收到：", "Phone command received: ")+text)
 	writeJSON(w, 200, map[string]string{"id": cmd.ID})
 }
 
@@ -818,7 +844,7 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 	// 长轮询是挂起式请求：并发开几十条会把低配机的 fd/goroutine 都耗光
 	if atomic.AddInt32(&s.pollInFlight, 1) > 4 {
 		atomic.AddInt32(&s.pollInFlight, -1)
-		writeJSON(w, 429, map[string]interface{}{"error": "长轮询并发已达上限，请减少同时在线的指挥台页签"})
+		writeJSON(w, 429, map[string]interface{}{"error": remoteMsg(r, "长轮询并发已达上限，请减少同时在线的指挥台页签", "Too many concurrent long polls; close extra console tabs")})
 		return
 	}
 	defer atomic.AddInt32(&s.pollInFlight, -1)

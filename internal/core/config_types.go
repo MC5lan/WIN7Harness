@@ -161,8 +161,9 @@ type Config struct {
 	// RecentDirs 是最近用过的工作区，供会话内切换时一键选回。
 	RecentDirs []string `json:"recent_dirs,omitempty"`
 
-	Theme     string `json:"theme"`      // dark | light | hc（高对比）
-	FontScale int    `json:"font_scale"` // 内容文字缩放百分比 80~200
+	Theme     string `json:"theme"`              // dark | light | hc（高对比）
+	FontScale int    `json:"font_scale"`         // 内容文字缩放百分比 80~200
+	Language  string `json:"language,omitempty"` // auto | zh-CN | en
 	// 窗口位置与尺寸记忆（非全屏普通窗口）
 	WinX   int  `json:"win_x,omitempty"`
 	WinY   int  `json:"win_y,omitempty"`

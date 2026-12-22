@@ -1219,6 +1219,102 @@
     if (stayInfo && stayInfo.url) check('plugin-market-offline-error', false, String(e));
   }
 
+  // 界面语言：切到英文再切回中文，验证即时生效、持久化与恢复。
+  try {
+    const navLabels = () => Array.from(document.querySelectorAll('.rail-btn[data-view]')).map(b => b.getAttribute('data-label') || '').join(',');
+    await pickLanguage('en');
+    await sleep(250);
+    const enSnap = {
+      lang: document.documentElement.lang,
+      bodyLang: document.body.dataset.lang,
+      nav: navLabels(),
+      cmd: (document.querySelector('.cmdlabel') || {}).textContent || '',
+      ph: $('input') ? $('input').getAttribute('placeholder') : '',
+      back: (document.querySelector('.snav-back span') || {}).textContent || '',
+      perm: (document.querySelector('#permMenu [data-mode="ask"] .gname') || {}).textContent || '',
+      chip: (document.querySelector('.emptychips button span') || {}).textContent || '',
+      done: typeof t === 'function' ? t('完成') : ''
+    };
+    const stEn = await window.settings();
+    check('i18n-en-applied', enSnap.lang === 'en' && enSnap.bodyLang === 'en' && /Chats/.test(enSnap.nav)
+      && /Commands/.test(enSnap.cmd) && /What should I do/.test(enSnap.ph) && /Back to chat/.test(enSnap.back)
+      && enSnap.perm === 'Ask every time' && enSnap.chip === 'Map this repo' && enSnap.done === 'Done',
+      JSON.stringify(enSnap));
+    check('i18n-en-saved', !!(stEn && stEn.language === 'en'), stEn && stEn.language);
+    let beErrEn = '';
+    try { await window.deleteKnowledge('__probe_missing_doc__'); } catch (e) { beErrEn = String(e); }
+    check('i18n-backend-error-en', /Document not found/.test(beErrEn), beErrEn);
+    const tabProbe = {};
+    for (const tab of ['model', 'prefs', 'look', 'perm', 'network', 'usage', 'diagnostics']) {
+      openSettingsTab(tab);
+      await sleep(220);
+      const c = $('settingsContent');
+      tabProbe[tab] = {
+        title: ($('settingsTitle') || {}).textContent || '',
+        sub: ($('settingsSub') || {}).textContent || '',
+        snippet: String((c && c.textContent) || '').replace(/\s+/g, ' ').trim().slice(0, 160),
+        full: String((c && c.textContent) || '')
+      };
+    }
+    const stt = tabProbe;
+    check('i18n-settings-tabs-en',
+      /Model & endpoint/.test(stt.model.title) && /Creativity \(temperature\)/.test(stt.prefs.snippet)
+      && /Appearance & interaction/.test(stt.look.title) && /Interface language/.test(stt.look.full)
+      && /Permissions & execution/.test(stt.perm.title) && /Approval mode/.test(stt.perm.full)
+      && /Network & notifications/.test(stt.network.title) && /Budget & pricing/.test(stt.usage.title)
+      && /Diagnostics & about/.test(stt.diagnostics.title), JSON.stringify({model:stt.model.title,prefs:stt.prefs.title,look:stt.look.title,perm:stt.perm.title,network:stt.network.title,usage:stt.usage.title,diagnostics:stt.diagnostics.title,lookHasLang:/Interface language/.test(stt.look.full),permHasApproval:/Approval mode/.test(stt.perm.full),prefsHasTemp:/Creativity \(temperature\)/.test(stt.prefs.full)}));
+    const panelProbe = {};
+    openSettingsTab('extensions');
+    await waitFor(() => /Plugin market/.test(String((document.querySelector('#extensionsViewContent') || $('extensionsContent') || {}).textContent || '')), 2500);
+    panelProbe.extensions = String((document.querySelector('#extensionsViewContent') || $('extensionsContent') || {}).textContent || '').slice(0, 4000);
+    openSettingsTab('remote');
+    await waitFor(() => /Remote console/.test(String(($('remoteContent') || {}).textContent || '')), 1500);
+    panelProbe.remote = String(($('remoteContent') || {}).textContent || '');
+    openSettingsTab('knowledge');
+    await waitFor(() => /Import documents/.test(String((document.querySelector('#knowledgeViewContent') || $('knowledgeContent') || {}).textContent || '')), 2500);
+    panelProbe.knowledge = String((document.querySelector('#knowledgeViewContent') || $('knowledgeContent') || {}).textContent || '');
+    openSheet('automation');
+    await waitFor(() => /Scheduled tasks/.test(String(($('automationContent') || {}).textContent || '')), 2500);
+    panelProbe.automation = String(($('automationContent') || {}).textContent || '').slice(0, 4000);
+    check('i18n-panels-en',
+      /Plugin market/.test(panelProbe.extensions) && /Skills & subagents/.test(panelProbe.extensions) && /MCP & devices/.test(panelProbe.extensions)
+      && /Remote console/.test(panelProbe.remote) && /Connection & listening/.test(panelProbe.remote)
+      && /Import documents/.test(panelProbe.knowledge)
+      && /Scheduled tasks/.test(panelProbe.automation) && /Folder watch/.test(panelProbe.automation) && /Intranet browser/.test(panelProbe.automation),
+      JSON.stringify({ext:/Plugin market/.test(panelProbe.extensions)&&/Skills & subagents/.test(panelProbe.extensions),remote:/Connection & listening/.test(panelProbe.remote),kb:/Import documents/.test(panelProbe.knowledge),auto:/Scheduled tasks/.test(panelProbe.automation)&&/Folder watch/.test(panelProbe.automation),autoHead:panelProbe.automation.slice(0,160)}));
+    await pickLanguage('zh-CN');
+    await sleep(250);
+    const zhSnap = {
+      lang: document.documentElement.lang,
+      bodyLang: document.body.dataset.lang,
+      nav: navLabels(),
+      ph: $('input') ? $('input').getAttribute('placeholder') : ''
+    };
+    const stZh = await window.settings();
+    check('i18n-zh-restored', zhSnap.lang === 'zh-CN' && zhSnap.bodyLang === 'zh' && /会话/.test(zhSnap.nav)
+      && /有什么要我做的/.test(zhSnap.ph), JSON.stringify(zhSnap));
+    check('i18n-zh-saved', !!(stZh && stZh.language === 'zh-CN'), stZh && stZh.language);
+    let beErrZh = '';
+    try { await window.deleteKnowledge('__probe_missing_doc__'); } catch (e) { beErrZh = String(e); }
+    check('i18n-backend-error-zh', /未找到该文档/.test(beErrZh), beErrZh);
+    let cycleOk = true, cycleDetail = '';
+    for (let ci = 0; ci < 6; ci++) {
+      const next = ci % 2 === 0 ? 'en' : 'zh-CN';
+      await pickLanguage(next);
+      await sleep(90);
+      const labels = Array.from(document.querySelectorAll('.rail-btn[data-view]')).map(b => b.getAttribute('data-label') || '').join(',');
+      const ok = next === 'en'
+        ? (document.documentElement.lang === 'en' && /Chats/.test(labels) && typeof t === 'function' && t('完成') === 'Done')
+        : (document.documentElement.lang === 'zh-CN' && /会话/.test(labels) && t('完成') === '完成');
+      if (!ok) { cycleOk = false; cycleDetail = 'iter ' + ci + ': ' + document.documentElement.lang + '/' + labels; break; }
+    }
+    await pickLanguage('zh-CN');
+    const stCycle = await window.settings();
+    check('i18n-toggle-cycle', cycleOk && !!(stCycle && stCycle.language === 'zh-CN'), cycleDetail || (stCycle && stCycle.language));
+  } catch (e) {
+    check('i18n-switch', false, String(e));
+  }
+
   const buttons = Array.from(document.querySelectorAll('button')).filter(b => !b.disabled);
   check('button-probe-count', buttons.length > 0, buttons.length);
   check('ui-errors', errors.length === 0, errors.join(' | '));

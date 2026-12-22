@@ -145,32 +145,42 @@ func showTrayMenu(h win32.HWND) {
 		}
 	}
 
-	win32.AppendMenu(menu, win32.MF_STRING|win32.MF_GRAYED, 0, "最近任务")
+	en := false
+	if b.cfg != nil {
+		en = core.LanguageIsEnglish(b.cfg.Language)
+	}
+	tr := func(zh, eng string) string {
+		if en {
+			return eng
+		}
+		return zh
+	}
+	win32.AppendMenu(menu, win32.MF_STRING|win32.MF_GRAYED, 0, tr("最近任务", "Recent chats"))
 	if len(active) == 0 {
-		win32.AppendMenu(menu, win32.MF_STRING|win32.MF_GRAYED, 0, "暂无历史会话")
+		win32.AppendMenu(menu, win32.MF_STRING|win32.MF_GRAYED, 0, tr("暂无历史会话", "No recent chats"))
 	} else {
 		for i, rec := range active {
 			if i >= trayRecentLimit {
 				break
 			}
-			win32.AppendMenu(menu, win32.MF_STRING, uintptr(100+i), trayMenuTitle(rec.Title))
+			win32.AppendMenu(menu, win32.MF_STRING, uintptr(100+i), trayMenuTitle(rec.Title, en))
 		}
 	}
 	if len(active) > trayRecentLimit {
 		more := win32.CreatePopupMenu()
 		if more != 0 {
 			for i := trayRecentLimit; i < len(active) && i < trayRecentLimit+trayMoreLimit; i++ {
-				win32.AppendMenu(more, win32.MF_STRING, uintptr(200+i), trayMenuTitle(active[i].Title))
+				win32.AppendMenu(more, win32.MF_STRING, uintptr(200+i), trayMenuTitle(active[i].Title, en))
 			}
-			win32.AppendSubMenu(menu, more, "更多任务 >")
+			win32.AppendSubMenu(menu, more, tr("更多任务 >", "More chats >"))
 		}
 	}
 
 	win32.AppendMenu(menu, win32.MF_SEPARATOR, 0, "")
-	win32.AppendMenu(menu, win32.MF_STRING, 3, "新对话")
-	win32.AppendMenu(menu, win32.MF_STRING, 4, "打开 WIN7 Harness")
+	win32.AppendMenu(menu, win32.MF_STRING, 3, tr("新对话", "New chat"))
+	win32.AppendMenu(menu, win32.MF_STRING, 4, tr("打开 WIN7 Harness", "Open WIN7 Harness"))
 	win32.AppendMenu(menu, win32.MF_SEPARATOR, 0, "")
-	win32.AppendMenu(menu, win32.MF_STRING, 5, "退出 WIN7 Harness")
+	win32.AppendMenu(menu, win32.MF_STRING, 5, tr("退出 WIN7 Harness", "Quit WIN7 Harness"))
 
 	pt, ok := win32.GetCursorPos()
 	if !ok {
@@ -208,9 +218,12 @@ const (
 	trayMoreLimit   = 12
 )
 
-func trayMenuTitle(title string) string {
+func trayMenuTitle(title string, en bool) string {
 	title = strings.Join(strings.Fields(strings.TrimSpace(title)), " ")
 	if title == "" {
+		if en {
+			return "New chat"
+		}
 		return "新会话"
 	}
 	r := []rune(title)

@@ -26,11 +26,14 @@ func TestConfirmToolName(t *testing.T) {
 }
 
 func TestTrayMenuTitle(t *testing.T) {
-	if got := trayMenuTitle("  "); got != "新会话" {
+	if got := trayMenuTitle("  ", false); got != "新会话" {
 		t.Fatalf("empty title=%q", got)
 	}
+	if got := trayMenuTitle("  ", true); got != "New chat" {
+		t.Fatalf("empty English title=%q", got)
+	}
 	long := strings.Repeat("很长的会话标题", 8)
-	got := trayMenuTitle(long)
+	got := trayMenuTitle(long, false)
 	if len([]rune(got)) > 35 || got[len(got)-3:] != "..." {
 		t.Fatalf("truncated title=%q", got)
 	}

@@ -33,6 +33,7 @@ type settingsForm struct {
 
 	Theme           string `json:"theme"`
 	FontScale       int    `json:"font_scale"`
+	Language        string `json:"language"`
 	SendOnEnter     bool   `json:"send_on_enter"`
 	ShowThinking    bool   `json:"show_thinking"`
 	CostBoard       bool   `json:"cost_board"`
@@ -210,6 +211,12 @@ func (b *Backend) applySettingsNow(f settingsForm) (map[string]interface{}, erro
 
 	cfg.Theme = choose(f.Theme, []string{"light", "dark", "hc"}, "light")
 	cfg.FontScale = intClamp(f.FontScale, 80, 200, 100)
+	// 语言为空表示旧表单未携带该字段，保留原值，避免自动保存把语言冲掉。
+	if lang := strings.TrimSpace(f.Language); lang != "" {
+		cfg.Language = core.NormalizeLanguage(lang)
+	} else if cfg.Language == "" {
+		cfg.Language = core.LangAuto
+	}
 	cfg.SendOnEnter = f.SendOnEnter
 	cfg.ShowThinking = f.ShowThinking
 	cfg.CostBoard = f.CostBoard
@@ -302,21 +309,31 @@ func (b *Backend) applySettingsNow(f settingsForm) (map[string]interface{}, erro
 	return st, nil
 }
 
+// 指针字段表示"未传入则不修改"，让主题与语言可以各自独立保存。
 type lookPrefsForm struct {
-	Theme string `json:"theme"`
+	Theme    *string `json:"theme"`
+	Language *string `json:"language"`
 }
 
-// saveLookPrefs 仅保存主题等轻量外观偏好，不中断或重建当前引擎。
+// saveLookPrefs 仅保存主题、语言等轻量外观偏好，不中断或重建当前引擎。
 func (b *Backend) saveLookPrefs(f lookPrefsForm) (map[string]interface{}, error) {
 	if b.cfg == nil {
 		return nil, errors.New("配置未加载")
 	}
-	b.cfg.Theme = choose(f.Theme, []string{"light", "dark", "hc"}, "light")
+	if f.Theme != nil {
+		b.cfg.Theme = choose(*f.Theme, []string{"light", "dark", "hc"}, "light")
+	}
+	if f.Language != nil {
+		b.cfg.Language = core.NormalizeLanguage(*f.Language)
+	}
+	if b.cfg.Language == "" {
+		b.cfg.Language = core.LangAuto
+	}
 	if err := b.cfg.Save(); err != nil {
 		return nil, err
 	}
 	core.PublishConfig(b.cfg)
-	return map[string]interface{}{"ok": true, "theme": b.cfg.Theme}, nil
+	return map[string]interface{}{"ok": true, "theme": b.cfg.Theme, "language": b.cfg.Language}, nil
 }
 
 func engineConfigSignature(cfg *core.Config, p core.Provider) string {
@@ -386,6 +403,7 @@ func (b *Backend) settingsView() map[string]interface{} {
 
 		"theme":            cfg.Theme,
 		"font_scale":       cfg.FontScale,
+		"language":         core.NormalizeLanguage(cfg.Language),
 		"send_on_enter":    cfg.SendOnEnter,
 		"show_thinking":    cfg.ShowThinking,
 		"cost_board":       cfg.CostBoard,

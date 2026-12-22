@@ -59,26 +59,26 @@
 
 <div class="app">
   <!-- 会话栏收起/展开：绝对定位在图标轨右侧固定锚点，收起与展开位置完全一致。 -->
-  <button class="iconbtn session-toggle-btn" id="sessionToggleBtn" type="button" data-onclick="toggleSessionDrawer()" title="收起会话" aria-label="收起会话"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
+  <button class="iconbtn session-toggle-btn" id="sessionToggleBtn" type="button" data-onclick="toggleSessionDrawer()" title="收起会话" aria-label="收起会话" data-i18n-title data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
   <aside class="side" id="side">
     <!-- 极窄图标轨（52px）：本次只放品牌 Logo、会话与设置，不擅自增加其他图标。 -->
     <div class="side-rail">
       <!-- 顶部 Logo 即图标轨开关（会话图标上方），位置固定，不随轨道展开/收起变化 -->
       <button class="rail-logo" id="railToggleBtn" type="button" data-onclick="toggleRailExpanded()" data-label="展开导航文字" aria-label="WIN7 Harness · 展开导航文字" aria-expanded="false"><img class="brand-logo" src="{{APP_LOGO}}" alt=""></button>
-      <nav class="rail-nav" aria-label="主导航">
-        <button class="rail-btn navitem" type="button" data-view="chat" data-onclick="showView('chat')" data-label="会话" aria-label="会话"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg></button>
+      <nav class="rail-nav" aria-label="主导航" data-i18n-aria>
+        <button class="rail-btn navitem" type="button" data-view="chat" data-onclick="showView('chat')" data-label="会话" aria-label="会话" data-i18n-label data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg></button>
       </nav>
       <!-- 扩展槽：常用入口。自动化 / 扩展与插件为顶层视图，深度研究 / 资料库为常用动作入口。 -->
       <div class="rail-group" id="railExtraGroup" data-slot="extensions">
-        <button class="rail-btn navitem" type="button" data-view="automation" data-onclick="openSheet('automation')" data-label="自动化" aria-label="自动化"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg></button>
-        <button class="rail-btn navitem" type="button" data-view="extensions" data-onclick="openSheet('extensions')" data-label="扩展与插件" aria-label="扩展与插件"><svg class="ico" aria-hidden="true"><use href="#i-tool"/></svg></button>
-        <button class="rail-btn" type="button" data-onclick="openResearchModal()" data-label="深度研究" aria-label="深度研究"><svg class="ico" aria-hidden="true"><use href="#i-globe"/></svg></button>
-        <button class="rail-btn navitem" type="button" data-view="knowledge" data-onclick="openSheet('knowledge')" data-label="资料库" aria-label="资料库"><svg class="ico" aria-hidden="true"><use href="#i-archive"/></svg></button>
-        <button class="rail-btn" type="button" data-onclick="openToolSheet('usage')" data-label="用量统计" aria-label="用量统计"><svg class="ico" aria-hidden="true"><use href="#i-spark"/></svg></button>
-        <button class="rail-btn" type="button" data-onclick="openToolSheet('workspace')" data-label="工作区" aria-label="工作区"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg></button>
+        <button class="rail-btn navitem" type="button" data-view="automation" data-onclick="openSheet('automation')" data-label="自动化" aria-label="自动化" data-i18n-label data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg></button>
+        <button class="rail-btn navitem" type="button" data-view="extensions" data-onclick="openSheet('extensions')" data-label="扩展与插件" aria-label="扩展与插件" data-i18n-label data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-tool"/></svg></button>
+        <button class="rail-btn" type="button" data-onclick="openResearchModal()" data-label="深度研究" aria-label="深度研究" data-i18n-label data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-globe"/></svg></button>
+        <button class="rail-btn navitem" type="button" data-view="knowledge" data-onclick="openSheet('knowledge')" data-label="资料库" aria-label="资料库" data-i18n-label data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-archive"/></svg></button>
+        <button class="rail-btn" type="button" data-onclick="openToolSheet('usage')" data-label="用量统计" aria-label="用量统计" data-i18n-label data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-spark"/></svg></button>
+        <button class="rail-btn" type="button" data-onclick="openToolSheet('workspace')" data-label="工作区" aria-label="工作区" data-i18n-label data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg></button>
       </div>
       <div class="rail-bottom">
-        <button class="rail-btn navitem" type="button" data-view="settings" data-onclick="showView('settings')" data-label="设置" aria-label="设置中心"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg></button>
+        <button class="rail-btn navitem" type="button" data-view="settings" data-onclick="showView('settings')" data-label="设置" aria-label="设置中心" data-i18n-label data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg></button>
       </div>
     </div>
 
@@ -86,19 +86,19 @@
     <div class="side-drawer">
       <div class="drawer-head">
         <div class="drawer-head-left">
-          <button class="iconbtn side-close-btn" type="button" data-onclick="toggleSessionDrawer()" title="收起会话" aria-label="收起会话"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
-          <b>会话</b>
+          <button class="iconbtn side-close-btn" type="button" data-onclick="toggleSessionDrawer()" title="收起会话" aria-label="收起会话" data-i18n-title data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
+          <b data-i18n>会话</b>
         </div>
         <div class="drawer-head-right">
-          <button class="iconbtn" type="button" data-onclick="openWorkspaceManager()" title="管理工作区分组" aria-label="管理工作区分组"><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg></button>
-          <button class="newchat primary" type="button" data-onclick="newSession()" title="新建会话"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-plus"/></svg>新建</button>
+          <button class="iconbtn" type="button" data-onclick="openWorkspaceManager()" title="管理工作区分组" aria-label="管理工作区分组" data-i18n-title data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg></button>
+          <button class="newchat primary" type="button" data-onclick="newSession()" title="新建会话" data-i18n-title><svg class="ico ico-sm" aria-hidden="true"><use href="#i-plus"/></svg><span data-i18n>新建</span></button>
         </div>
       </div>
 
       <div class="side-search">
         <svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>
-        <input id="sessionSearch" type="search" placeholder="搜索会话" autocomplete="off" data-oninput="onSessionSearchInput()">
-        <button type="button" class="side-search-btn" id="sessionFullSearchBtn" data-onclick="searchSessionsUI()" title="跨会话全文搜索">全文</button>
+        <input id="sessionSearch" type="search" placeholder="搜索会话" autocomplete="off" data-oninput="onSessionSearchInput()" data-i18n-placeholder>
+        <button type="button" class="side-search-btn" id="sessionFullSearchBtn" data-onclick="searchSessionsUI()" title="跨会话全文搜索" data-i18n-title data-i18n>全文</button>
       </div>
       <div id="sessionSearchResults" class="session-search-results" hidden></div>
 
@@ -108,53 +108,53 @@
 
   <header class="top">
     <div class="top-left">
-      <button class="iconbtn side-open-btn" data-onclick="toggleSide(true)" title="展开侧栏 (Ctrl+B)" aria-label="展开侧栏"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
-      <button class="iconbtn top-newchat-btn" data-onclick="newSession()" title="新会话" aria-label="新会话"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button>
+      <button class="iconbtn side-open-btn" data-onclick="toggleSide(true)" title="展开侧栏 (Ctrl+B)" aria-label="展开侧栏" data-i18n-title data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg></button>
+      <button class="iconbtn top-newchat-btn" data-onclick="newSession()" title="新会话" aria-label="新会话" data-i18n-title data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button>
       <b id="title" class="top-title">会话</b>
-      <button class="ws-chip" title="当前工作区" data-onclick="openSettingsTab('workspace')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg><span id="sideWork">加载中…</span></button>
+      <button class="ws-chip" title="当前工作区" data-onclick="openSettingsTab('workspace')" data-i18n-title><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg><span id="sideWork">加载中…</span></button>
     </div>
     <div class="top-right">
-      <button class="cmdbtn" data-onclick="openPalette()" title="命令/跳转（Ctrl+K）" aria-label="命令/跳转（Ctrl+K）"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg><span class="cmdlabel">命令/跳转</span><kbd>Ctrl+K</kbd></button>
-      <button class="iconbtn taskbtn" id="taskBtn" data-onclick="toggleTaskPanel()" title="任务看板" aria-label="任务看板"><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg><span class="taskbadge" id="taskBadge" hidden></span></button>
-      <button class="iconbtn bellbtn" id="bellBtn" data-onclick="toggleNotices()" title="通知" aria-label="通知"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span class="bellbadge" id="bellBadge" hidden></span></button>
-      <button class="iconbtn fsbtn" id="fsBtn" data-onclick="toggleFullscreen()" title="全屏（F11）" aria-label="全屏"><svg class="ico" aria-hidden="true"><use href="#i-expand"/></svg></button>
+      <button class="cmdbtn" data-onclick="openPalette()" title="命令/跳转（Ctrl+K）" aria-label="命令/跳转（Ctrl+K）" data-i18n-title data-i18n-aria><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg><span class="cmdlabel" data-i18n>命令/跳转</span><kbd>Ctrl+K</kbd></button>
+      <button class="iconbtn taskbtn" id="taskBtn" data-onclick="toggleTaskPanel()" title="任务看板" aria-label="任务看板" data-i18n-title data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg><span class="taskbadge" id="taskBadge" hidden></span></button>
+      <button class="iconbtn bellbtn" id="bellBtn" data-onclick="toggleNotices()" title="通知" aria-label="通知" data-i18n-title data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span class="bellbadge" id="bellBadge" hidden></span></button>
+      <button class="iconbtn fsbtn" id="fsBtn" data-onclick="toggleFullscreen()" title="全屏（F11）" aria-label="全屏" data-i18n-title data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-expand"/></svg></button>
     </div>
     <div class="notice-scrim" id="noticeScrim" hidden></div>
     <div class="noticepop" id="noticePop" hidden></div>
   </header>
 
   <aside class="taskpanel" id="taskPanel" hidden>
-    <div class="taskpanel-head"><b>任务看板</b><button class="iconbtn" type="button" data-onclick="toggleTaskPanel(false)" title="关闭" aria-label="关闭任务看板"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="taskpanel-head"><b data-i18n>任务看板</b><button class="iconbtn" type="button" data-onclick="toggleTaskPanel(false)" title="关闭" aria-label="关闭任务看板" data-i18n-title data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
     <div class="taskpanel-body" id="taskPanelBody"></div>
   </aside>
 
   <main class="main">
     <div class="pane is-empty" id="chatpane">
       <div class="chat-findbar" id="chatFindBar" hidden>
-        <input id="chatFindInput" type="search" placeholder="在当前对话中查找…" autocomplete="off" data-oninput="runChatFind()">
+        <input id="chatFindInput" type="search" placeholder="在当前对话中查找…" autocomplete="off" data-oninput="runChatFind()" data-i18n-placeholder>
         <span class="chat-find-count" id="chatFindCount"></span>
-        <button type="button" class="ghost" data-onclick="stepChatFind(-1)" title="上一个">上一个</button>
-        <button type="button" class="ghost" data-onclick="stepChatFind(1)" title="下一个">下一个</button>
-        <button type="button" class="iconbtn" data-onclick="closeChatFind()" title="关闭查找" aria-label="关闭查找"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-x"/></svg></button>
+        <button type="button" class="ghost" data-onclick="stepChatFind(-1)" title="上一个" data-i18n-title data-i18n>上一个</button>
+        <button type="button" class="ghost" data-onclick="stepChatFind(1)" title="下一个" data-i18n-title data-i18n>下一个</button>
+        <button type="button" class="iconbtn" data-onclick="closeChatFind()" title="关闭查找" aria-label="关闭查找" data-i18n-title data-i18n-aria><svg class="ico ico-sm" aria-hidden="true"><use href="#i-x"/></svg></button>
       </div>
       <div class="chatwrap" id="chatWrap">
         <div class="emptyhero" id="emptyHero">
           <div class="emptymark"><img class="hero-logo" src="{{APP_LOGO}}" alt=""></div>
-          <h1>今天想做点什么？</h1>
+          <h1 data-i18n>今天想做点什么？</h1>
           <div class="emptychips">
-            <button title="单击填入，双击直接发送" data-onclick="fillPrompt('梳理这个仓库的结构，告诉我入口和主要模块')" data-ondblclick="sendPrompt('梳理这个仓库的结构，告诉我入口和主要模块')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>梳理仓库结构</button>
-            <button title="单击填入，双击直接发送" data-onclick="fillPrompt('运行测试，修复失败的用例')" data-ondblclick="sendPrompt('运行测试，修复失败的用例')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>跑测试并修复</button>
-            <button title="单击填入，双击直接发送" data-onclick="fillPrompt('审查当前改动，指出问题并给出修改建议')" data-ondblclick="sendPrompt('审查当前改动，指出问题并给出修改建议')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>审查当前改动</button>
-            <button title="单击填入，双击直接发送" data-onclick="fillPrompt('解释这个函数的作用，并补充单元测试')" data-ondblclick="sendPrompt('解释这个函数的作用，并补充单元测试')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-flask"/></svg>解释并补测试</button>
-            <button title="后台独立搜索并生成带来源的报告" data-onclick="openResearchModal()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-globe"/></svg>深度研究</button>
+            <button title="单击填入，双击直接发送" data-onclick="fillPrompt('梳理这个仓库的结构，告诉我入口和主要模块')" data-ondblclick="sendPrompt('梳理这个仓库的结构，告诉我入口和主要模块')" data-i18n-title><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg><span data-i18n>梳理仓库结构</span></button>
+            <button title="单击填入，双击直接发送" data-onclick="fillPrompt('运行测试，修复失败的用例')" data-ondblclick="sendPrompt('运行测试，修复失败的用例')" data-i18n-title><svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n>跑测试并修复</span></button>
+            <button title="单击填入，双击直接发送" data-onclick="fillPrompt('审查当前改动，指出问题并给出修改建议')" data-ondblclick="sendPrompt('审查当前改动，指出问题并给出修改建议')" data-i18n-title><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n>审查当前改动</span></button>
+            <button title="单击填入，双击直接发送" data-onclick="fillPrompt('解释这个函数的作用，并补充单元测试')" data-ondblclick="sendPrompt('解释这个函数的作用，并补充单元测试')" data-i18n-title><svg class="ico ico-sm" aria-hidden="true"><use href="#i-flask"/></svg><span data-i18n>解释并补测试</span></button>
+            <button title="后台独立搜索并生成带来源的报告" data-onclick="openResearchModal()" data-i18n-title><svg class="ico ico-sm" aria-hidden="true"><use href="#i-globe"/></svg><span data-i18n>深度研究</span></button>
           </div>
           <div class="heroactivity" id="heroActivity" hidden>
             <div class="heroactivity-head">
               <span class="hero-summary" id="heroSummary">活跃度加载中…</span>
-              <span class="hero-mini" id="heroMini" role="img" aria-label="最近 7 天活跃度"></span>
+              <span class="hero-mini" id="heroMini" role="img" aria-label="最近 7 天活跃度" data-i18n-aria></span>
               <button type="button" class="hero-collapse-btn" id="heroActToggle" data-onclick="toggleHeroActivity()" title="展开全年热力图">展开</button>
             </div>
-            <div class="hero-scroll" data-onclick="openToolSheet('usage')" title="点击查看用量与成本">
+            <div class="hero-scroll" data-onclick="openToolSheet('usage')" title="点击查看用量与成本" data-i18n-title>
               <div class="hero-grid" id="heroGrid"></div>
               <div class="hero-months" id="heroMonths"></div>
             </div>
@@ -162,71 +162,71 @@
         </div>
         <div class="chat" id="chat" hidden></div>
       </div>
-      <button type="button" class="scroll-bottom-btn" id="scrollBottomBtn" data-onclick="scrollChatToBottom()" hidden>回到底部</button>
+      <button type="button" class="scroll-bottom-btn" id="scrollBottomBtn" data-onclick="scrollChatToBottom()" hidden data-i18n>回到底部</button>
 
       <div class="composer">
         <div class="steerqueuebar" id="steerQueueBar" hidden></div>
         <div class="composerbox" id="composerBox">
-          <div class="edit-resend-bar" id="editResendBar" hidden><span id="editResendLabel">正在编辑历史提问并重发</span><button type="button" class="ghost" data-onclick="cancelEditResend()">取消</button></div>
+          <div class="edit-resend-bar" id="editResendBar" hidden><span id="editResendLabel" data-i18n>正在编辑历史提问并重发</span><button type="button" class="ghost" data-onclick="cancelEditResend()" data-i18n>取消</button></div>
           <div class="attachbar" id="attachBar" hidden></div>
           <div class="mentionbar" id="mentionBar" hidden></div>
-          <textarea id="input" placeholder="有什么要我做的？直接说就行（@ 引用文件 · / 调指令 · Enter 发送）" autocomplete="off" rows="1"></textarea>
+          <textarea id="input" placeholder="有什么要我做的？直接说就行（@ 引用文件 · / 调指令 · Enter 发送）" autocomplete="off" rows="1" data-i18n-placeholder></textarea>
           <div class="voice-status" id="voiceStatus" hidden>
             <svg class="ico ico-sm" aria-hidden="true"><use href="#i-mic"/></svg>
             <span id="voiceMsg" role="status" aria-live="polite"></span>
-            <button type="button" class="iconbtn voice-status-close" title="关闭提示" aria-label="关闭语音提示" data-onclick="dismissVoiceMsg()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-x"/></svg></button>
+            <button type="button" class="iconbtn voice-status-close" title="关闭提示" aria-label="关闭语音提示" data-onclick="dismissVoiceMsg()" data-i18n-title data-i18n-aria><svg class="ico ico-sm" aria-hidden="true"><use href="#i-x"/></svg></button>
           </div>
           <input id="attachInput" type="file" multiple hidden data-onchange="attachInputChanged(this)">
           <div class="assistpanel" id="assistPanel" hidden></div>
           <div class="groupmenu attachmenu" id="attachMenu" hidden>
             <div class="attachmenu-list">
-              <button type="button" class="attachmenu-item" data-onclick="pickAttachFilesFromMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-paperclip"/></svg><span class="attachmenu-text"><strong>图片或文件</strong><small>可多选；图片压缩后随消息发送</small></span></button>
-              <button type="button" class="attachmenu-item" data-onclick="pickImageFilesFromMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg><span class="attachmenu-text"><strong>从本机选图片（读取原路径）</strong><small>原图仅用于只读核对，修改只写会话副本</small></span></button>
+              <button type="button" class="attachmenu-item" data-onclick="pickAttachFilesFromMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-paperclip"/></svg><span class="attachmenu-text"><strong data-i18n>图片或文件</strong><small data-i18n>可多选；图片压缩后随消息发送</small></span></button>
+              <button type="button" class="attachmenu-item" data-onclick="pickImageFilesFromMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-image"/></svg><span class="attachmenu-text"><strong data-i18n>从本机选图片（读取原路径）</strong><small data-i18n>原图仅用于只读核对，修改只写会话副本</small></span></button>
             </div>
           </div>
           <div class="groupmenu" id="groupMenu" hidden>
-            <div class="groupmenu-search"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg><input id="groupSearch" type="search" placeholder="搜索分组" autocomplete="off" data-oninput="renderGroupMenu()"></div>
+            <div class="groupmenu-search"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg><input id="groupSearch" type="search" placeholder="搜索分组" autocomplete="off" data-oninput="renderGroupMenu()" data-i18n-placeholder></div>
             <div class="groupmenu-list" id="groupMenuList"></div>
             <div class="groupmenu-foot">
-              <button type="button" data-onclick="newGroupFromMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-plus"/></svg>新建分组</button>
-              <button type="button" data-onclick="pickLocalFolderGroup()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg>选择本地文件夹</button>
+              <button type="button" data-onclick="newGroupFromMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-plus"/></svg><span data-i18n>新建分组</span></button>
+              <button type="button" data-onclick="pickLocalFolderGroup()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg><span data-i18n>选择本地文件夹</span></button>
             </div>
           </div>
-          <div class="groupmenu permmenu" id="permMenu" hidden role="menu" aria-label="审批模式">
+          <div class="groupmenu permmenu" id="permMenu" hidden role="menu" aria-label="审批模式" data-i18n-aria>
             <div class="groupmenu-list" id="permMenuList">
-              <button type="button" class="groupmenu-item" data-mode="ask" data-onclick="selectPermFromMenu()" role="menuitemradio"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg><span class="gname">每次确认</span><small>写操作逐次确认</small><svg class="ico ico-sm pcheck" aria-hidden="true"><use href="#i-check"/></svg></button>
-              <button type="button" class="groupmenu-item" data-mode="auto" data-onclick="selectPermFromMenu()" role="menuitemradio"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg><span class="gname">自动执行</span><small>中高危仍需确认</small><svg class="ico ico-sm pcheck" aria-hidden="true"><use href="#i-check"/></svg></button>
-              <button type="button" class="groupmenu-item" data-mode="plan" data-onclick="selectPermFromMenu()" role="menuitemradio"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg><span class="gname">只读计划</span><small>不执行写操作</small><svg class="ico ico-sm pcheck" aria-hidden="true"><use href="#i-check"/></svg></button>
+              <button type="button" class="groupmenu-item" data-mode="ask" data-onclick="selectPermFromMenu()" role="menuitemradio"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg><span class="gname" data-i18n>每次确认</span><small data-i18n>写操作逐次确认</small><svg class="ico ico-sm pcheck" aria-hidden="true"><use href="#i-check"/></svg></button>
+              <button type="button" class="groupmenu-item" data-mode="auto" data-onclick="selectPermFromMenu()" role="menuitemradio"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg><span class="gname" data-i18n>自动执行</span><small data-i18n>中高危仍需确认</small><svg class="ico ico-sm pcheck" aria-hidden="true"><use href="#i-check"/></svg></button>
+              <button type="button" class="groupmenu-item" data-mode="plan" data-onclick="selectPermFromMenu()" role="menuitemradio"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg><span class="gname" data-i18n>只读计划</span><small data-i18n>不执行写操作</small><svg class="ico ico-sm pcheck" aria-hidden="true"><use href="#i-check"/></svg></button>
             </div>
-            <div class="groupmenu-foot"><button type="button" data-onclick="openPermSettingsFromMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-gear"/></svg>权限与审批设置…</button></div>
+            <div class="groupmenu-foot"><button type="button" data-onclick="openPermSettingsFromMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-gear"/></svg><span data-i18n>权限与审批设置…</span></button></div>
           </div>
           <div class="runtimemenu" id="runtimeMenu" hidden>
             <div class="runtimemenu-top">
               <svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>
-              <input id="runtimeModelFilter" type="search" placeholder="过滤模型" autocomplete="off" data-oninput="renderRuntimeMenu()">
-              <button type="button" class="iconbtn" id="runtimeRefreshBtn" title="从端点刷新模型列表" aria-label="刷新模型列表" data-onclick="refreshModelsUI()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+              <input id="runtimeModelFilter" type="search" placeholder="过滤模型" autocomplete="off" data-oninput="renderRuntimeMenu()" data-i18n-placeholder>
+              <button type="button" class="iconbtn" id="runtimeRefreshBtn" title="从端点刷新模型列表" aria-label="刷新模型列表" data-onclick="refreshModelsUI()" data-i18n-title data-i18n-aria><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg></button>
             </div>
             <div class="runtimemenu-list" id="runtimeModelList"></div>
-            <div class="runtimemenu-effort" id="runtimeEffortSeg" role="group" aria-label="思考强度">
-              <button type="button" data-effort="auto" data-onclick="runtimeEffortPick()">自动</button>
-              <button type="button" data-effort="low" data-onclick="runtimeEffortPick()">低</button>
-              <button type="button" data-effort="medium" data-onclick="runtimeEffortPick()">中</button>
-              <button type="button" data-effort="high" data-onclick="runtimeEffortPick()">高</button>
+            <div class="runtimemenu-effort" id="runtimeEffortSeg" role="group" aria-label="思考强度" data-i18n-aria>
+              <button type="button" data-effort="auto" data-onclick="runtimeEffortPick()" data-i18n>自动</button>
+              <button type="button" data-effort="low" data-onclick="runtimeEffortPick()" data-i18n>低</button>
+              <button type="button" data-effort="medium" data-onclick="runtimeEffortPick()" data-i18n>中</button>
+              <button type="button" data-effort="high" data-onclick="runtimeEffortPick()" data-i18n>高</button>
             </div>
           </div>
           <div class="composerbar">
             <div class="composerleft">
-              <button class="iconbtn attachbtn" id="attachBtn" type="button" title="添加附件（图片或文件；也可以直接拖入输入框）" aria-label="添加附件" aria-haspopup="menu" aria-expanded="false" data-onclick="toggleAttachMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-paperclip"/></svg></button>
-              <button class="iconbtn voicebtn" id="micBtn" type="button" title="语音输入（点击开始/停止）" aria-label="语音输入" data-onclick="toggleVoiceInput()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-mic"/></svg></button>
-              <button class="groupchip" id="groupChip" type="button" title="选择分组（对应工作目录）" data-onclick="toggleGroupMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg><span id="groupChipLabel">选择分组</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+              <button class="iconbtn attachbtn" id="attachBtn" type="button" title="添加附件（图片或文件；也可以直接拖入输入框）" aria-label="添加附件" aria-haspopup="menu" aria-expanded="false" data-onclick="toggleAttachMenu()" data-i18n-title data-i18n-aria><svg class="ico ico-sm" aria-hidden="true"><use href="#i-paperclip"/></svg></button>
+              <button class="iconbtn voicebtn" id="micBtn" type="button" title="语音输入（点击开始/停止）" aria-label="语音输入" data-onclick="toggleVoiceInput()" data-i18n-title data-i18n-aria><svg class="ico ico-sm" aria-hidden="true"><use href="#i-mic"/></svg></button>
+              <button class="groupchip" id="groupChip" type="button" title="选择分组（对应工作目录）" data-onclick="toggleGroupMenu()" data-i18n-title><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg><span id="groupChipLabel">选择分组</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
               <button class="permchip" id="permChip" type="button" title="选择审批模式（右键打开权限设置）" aria-label="审批模式：每次确认" aria-haspopup="menu" aria-expanded="false" data-onclick="togglePermMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg><span id="permChipLabel">每次确认</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
             </div>
             <div class="composerright">
               <button type="button" id="ctxPill" class="ctxpill" title="上下文占用：点击查看用量与成本" data-onclick="openToolSheet('usage')" hidden></button>
-              <button class="runtimechip" id="runtimeChip" type="button" title="切换模型与思考强度" data-onclick="toggleRuntimeMenu()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-bot"/></svg><span id="runtimeChipLabel">未配置模型</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-              <button type="button" id="steerMode" class="steermode" title="生成中发送消息的方式：点击切换（直接插话并重算 / 排入下一轮）" aria-label="生成中发送方式" data-onclick="toggleSteerMode()" hidden><span id="steerModeLabel">插话</span></button>
-              <button id="stop" class="stopcircle" title="停止" aria-label="停止" data-onclick="stopGen()" hidden><svg class="ico" aria-hidden="true"><use href="#i-stop"/></svg></button>
-              <button id="send" class="sendcircle" title="发送" aria-label="发送" data-onclick="sendMsg()"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg></button>
+              <button class="runtimechip" id="runtimeChip" type="button" title="切换模型与思考强度" data-onclick="toggleRuntimeMenu()" data-i18n-title><svg class="ico ico-sm" aria-hidden="true"><use href="#i-bot"/></svg><span id="runtimeChipLabel">未配置模型</span><svg class="ico ico-sm chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+              <button type="button" id="steerMode" class="steermode" title="生成中发送消息的方式：点击切换（直接插话并重算 / 排入下一轮）" aria-label="生成中发送方式" data-onclick="toggleSteerMode()" hidden data-i18n-title data-i18n-aria><span id="steerModeLabel">插话</span></button>
+              <button id="stop" class="stopcircle" title="停止" aria-label="停止" data-onclick="stopGen()" hidden data-i18n-title data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-stop"/></svg></button>
+              <button id="send" class="sendcircle" title="发送" aria-label="发送" data-onclick="sendMsg()" data-i18n-title data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg></button>
             </div>
           </div>
         </div>
@@ -244,23 +244,23 @@
         <aside class="settings-nav" id="settingsNav">
           <div class="snav-brand">
             <span class="snav-logo" aria-hidden="true"><svg class="ico"><use href="#i-gear"/></svg></span>
-            <span><b>设置中心</b><small>WIN7 Harness</small></span>
+            <span><b data-i18n>设置中心</b><small>WIN7 Harness</small></span>
           </div>
-          <button type="button" class="snav-back" data-onclick="showView('chat')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-chevron"/></svg><span>返回对话</span></button>
+          <button type="button" class="snav-back" data-onclick="showView('chat')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-chevron"/></svg><span data-i18n>返回对话</span></button>
           <div class="snav-filter">
             <svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>
-            <input id="settingsNavFilter" type="search" placeholder="过滤设置项…" autocomplete="off" data-oninput="filterSettingsNav()">
+            <input id="settingsNavFilter" type="search" placeholder="过滤设置项…" autocomplete="off" data-oninput="filterSettingsNav()" data-i18n-placeholder>
           </div>
           <div class="snav-group">
-            <button class="snavitem active" data-tab="model" data-onclick="setSettingsTab('model')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-key"/></svg>模型与端点</button>
-            <button class="snavitem" data-tab="prefs" data-onclick="setSettingsTab('prefs')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-spark"/></svg>模式与偏好</button>
-            <button class="snavitem" data-tab="memory" data-onclick="setSettingsTab('memory')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-archive"/></svg>跨会话记忆</button>
-            <button class="snavitem" data-tab="look" data-onclick="setSettingsTab('look')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-theme"/></svg>外观与交互</button>
-            <button class="snavitem" data-tab="perm" data-onclick="setSettingsTab('perm')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg>权限与执行</button>
-            <button class="snavitem" data-tab="network" data-onclick="setSettingsTab('network')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg>网络与通知</button>
-            <button class="snavitem" data-tab="remote" data-onclick="setSettingsTab('remote')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-terminal"/></svg>远程指挥台</button>
-            <button class="snavitem" data-tab="usage" data-onclick="setSettingsTab('usage')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-list"/></svg>预算与单价</button>
-            <button class="snavitem" data-tab="diagnostics" data-onclick="setSettingsTab('diagnostics')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-flask"/></svg>诊断与关于</button>
+            <button class="snavitem active" data-tab="model" data-onclick="setSettingsTab('model')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-key"/></svg><span data-i18n>模型与端点</span></button>
+            <button class="snavitem" data-tab="prefs" data-onclick="setSettingsTab('prefs')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-spark"/></svg><span data-i18n>模式与偏好</span></button>
+            <button class="snavitem" data-tab="memory" data-onclick="setSettingsTab('memory')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-archive"/></svg><span data-i18n>跨会话记忆</span></button>
+            <button class="snavitem" data-tab="look" data-onclick="setSettingsTab('look')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-theme"/></svg><span data-i18n>外观与交互</span></button>
+            <button class="snavitem" data-tab="perm" data-onclick="setSettingsTab('perm')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-shield"/></svg><span data-i18n>权限与执行</span></button>
+            <button class="snavitem" data-tab="network" data-onclick="setSettingsTab('network')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-refresh"/></svg><span data-i18n>网络与通知</span></button>
+            <button class="snavitem" data-tab="remote" data-onclick="setSettingsTab('remote')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-terminal"/></svg><span data-i18n>远程指挥台</span></button>
+            <button class="snavitem" data-tab="usage" data-onclick="setSettingsTab('usage')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-list"/></svg><span data-i18n>预算与单价</span></button>
+            <button class="snavitem" data-tab="diagnostics" data-onclick="setSettingsTab('diagnostics')"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-flask"/></svg><span data-i18n>诊断与关于</span></button>
           </div>
         </aside>
         <div class="settings-main">
@@ -269,7 +269,7 @@
             <div class="settings-actions">
               <span class="settings-foot settings-headmsg" id="settingsMsg" role="status" aria-live="polite"></span>
               <span class="settings-foot settings-headmsg autosave-status" id="autosaveStatus" role="status" aria-live="polite"></span>
-              <span class="dirty-badge" id="dirtyBadge" hidden><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg>有未保存的修改</span>
+              <span class="dirty-badge" id="dirtyBadge" hidden><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg><span data-i18n>有未保存的修改</span></span>
               <button id="settingsOpen" class="ghost" hidden data-onclick="openKnown('workdir')">打开目录</button>
             </div>
           </header>
@@ -282,11 +282,11 @@
 
     <section class="settingspane" id="automationpane" hidden>
       <div class="settingshead">
-        <div><h1>自动化</h1><p>定时任务、目录守护和后台进程。</p></div>
+        <div><h1 data-i18n>自动化</h1><p data-i18n>定时任务、目录守护和后台进程。</p></div>
         <div class="settings-actions">
-          <button class="ghost" data-onclick="showView('settings');setSettingsTab('auto')">自动化设置</button>
-          <button class="ghost" data-onclick="renderAutomation()">刷新</button>
-          <button class="ghost" data-onclick="showView('chat')">返回对话</button>
+          <button class="ghost" data-onclick="showView('settings');setSettingsTab('auto')" data-i18n>自动化设置</button>
+          <button class="ghost" data-onclick="renderAutomation()" data-i18n>刷新</button>
+          <button class="ghost" data-onclick="showView('chat')" data-i18n>返回对话</button>
         </div>
       </div>
       <div class="settingsbody"><div class="settings-content" id="automationContent"></div><div class="settings-foot" id="automationMsg"></div></div>
@@ -294,10 +294,10 @@
 
     <section class="settingspane" id="extensionspane" hidden>
       <div class="settingshead">
-        <div><h1>扩展与插件</h1><p>技能、子代理、MCP 连接器与插件统一管理；点“开始”可直接以对应角色开新会话。</p></div>
+        <div><h1 data-i18n>扩展与插件</h1><p data-i18n>技能、子代理、MCP 连接器与插件统一管理；点“开始”可直接以对应角色开新会话。</p></div>
         <div class="settings-actions">
-          <button class="ghost" data-onclick="renderExtensions()">刷新</button>
-          <button class="ghost" data-onclick="showView('chat')">返回对话</button>
+          <button class="ghost" data-onclick="renderExtensions()" data-i18n>刷新</button>
+          <button class="ghost" data-onclick="showView('chat')" data-i18n>返回对话</button>
         </div>
       </div>
       <div class="settingsbody"><div id="extensionsViewContent"></div></div>
@@ -305,10 +305,10 @@
 
     <section class="settingspane" id="knowledgepane" hidden>
       <div class="settingshead">
-        <div><h1>资料库</h1><p>本机资料库文档：导入、搜索、查看，并在对话中用 <code>@资料库:</code> 引用。</p></div>
+        <div><h1 data-i18n>资料库</h1><p><span data-i18n>本机资料库文档：导入、搜索、查看，并在对话中引用</span> <code>@资料库:</code></p></div>
         <div class="settings-actions">
-          <button class="ghost" data-onclick="openKnown('knowledge')">打开目录</button>
-          <button class="ghost" data-onclick="showView('chat')">返回对话</button>
+          <button class="ghost" data-onclick="openKnown('knowledge')" data-i18n>打开目录</button>
+          <button class="ghost" data-onclick="showView('chat')" data-i18n>返回对话</button>
         </div>
       </div>
       <div class="settingsbody"><div class="settings-content" id="knowledgeViewContent"></div><div class="settings-foot" id="knowledgeViewMsg"></div></div>
@@ -317,8 +317,8 @@
       <div class="settingshead">
         <div><h1 id="toolSheetTitle">工具</h1><p id="toolSheetSub"></p></div>
         <div class="settings-actions">
-          <button class="ghost" data-onclick="closeSheet()">关闭</button>
-          <button class="ghost" data-onclick="showView('chat')">返回对话</button>
+          <button class="ghost" data-onclick="closeSheet()" data-i18n>关闭</button>
+          <button class="ghost" data-onclick="showView('chat')" data-i18n>返回对话</button>
         </div>
       </div>
       <div class="settingsbody" id="toolSheetBody"></div>
@@ -332,55 +332,55 @@
 
 <div class="modal" id="pwdModal">
   <div class="dialog dialog-sm" role="dialog" aria-modal="true" aria-labelledby="pwdTitle">
-    <h3 id="pwdTitle">解锁 U 盘密钥</h3>
+    <h3 id="pwdTitle" data-i18n>解锁 U 盘密钥</h3>
     <div class="modalbody">
       <p class="help" id="pwdDetail"></p>
-      <div class="sfield"><label for="pwd1">U 盘密码</label>
-        <div class="pwdrow"><input id="pwd1" type="password" autocomplete="off" placeholder="至少 8 个字符"><button type="button" data-onclick="togglePwdVisible()">显示</button></div>
+      <div class="sfield"><label for="pwd1" data-i18n>U 盘密码</label>
+        <div class="pwdrow"><input id="pwd1" type="password" autocomplete="off" placeholder="至少 8 个字符" data-i18n-placeholder><button type="button" data-onclick="togglePwdVisible()" data-i18n>显示</button></div>
       </div>
-      <div class="sfield" id="pwd2wrap" hidden><label for="pwd2">再输一次</label><input id="pwd2" type="password" autocomplete="off" placeholder="确认 U 盘密码"></div>
+      <div class="sfield" id="pwd2wrap" hidden><label for="pwd2" data-i18n>再输一次</label><input id="pwd2" type="password" autocomplete="off" placeholder="确认 U 盘密码" data-i18n-placeholder></div>
       <div class="rename-error" id="pwdError" role="alert"></div>
     </div>
     <div class="actions">
-      <div class="actions-left"><button id="pwdForget" class="ghost" data-onclick="forgetPortable()" hidden>忘记密码</button></div>
-      <div class="actions-right"><button data-onclick="hidePortable()">稍后</button><button id="pwdOk" class="primary" data-onclick="submitPortable()">解锁</button></div>
+      <div class="actions-left"><button id="pwdForget" class="ghost" data-onclick="forgetPortable()" hidden data-i18n>忘记密码</button></div>
+      <div class="actions-right"><button data-onclick="hidePortable()" data-i18n>稍后</button><button id="pwdOk" class="primary" data-onclick="submitPortable()" data-i18n>解锁</button></div>
     </div>
   </div>
 </div>
 
 <div class="modal" id="onboardModal">
   <div class="dialog dialog-md" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">
-    <h3 id="onboardTitle">欢迎使用 WIN7 Harness</h3>
+    <h3 id="onboardTitle" data-i18n>欢迎使用 WIN7 Harness</h3>
     <div class="modalbody">
       <div class="onboard-mark"><svg class="ico" aria-hidden="true"><use href="#i-logo"/></svg></div>
-      <p><b>本地 AI 编程智能体，已为 Windows 7 SP1 准备好。</b></p>
-      <p>下一步配置模型端点、API Key 和默认工作目录。配置只保存在本机；需要联网时才会访问你填写的模型服务。</p>
-      <p>之后可以随时从侧栏底部打开设置，或按 Ctrl + , 直接进入。</p>
+      <p><b data-i18n>本地 AI 编程智能体，已为 Windows 7 SP1 准备好。</b></p>
+      <p data-i18n>下一步配置模型端点、API Key 和默认工作目录。配置只保存在本机；需要联网时才会访问你填写的模型服务。</p>
+      <p data-i18n>之后可以随时从侧栏底部打开设置，或按 Ctrl + , 直接进入。</p>
     </div>
     <div class="actions">
       <div class="actions-left"></div>
-      <div class="actions-right"><button data-onclick="closeOnboard(false)">稍后</button><button class="primary" data-onclick="closeOnboard(true)">开始配置</button></div>
+      <div class="actions-right"><button data-onclick="closeOnboard(false)" data-i18n>稍后</button><button class="primary" data-onclick="closeOnboard(true)" data-i18n>开始配置</button></div>
     </div>
   </div>
 </div>
 
 <div class="palette" id="palette" hidden>
-  <div class="palette-box" role="dialog" aria-modal="true" aria-label="命令面板">
-    <input id="paletteInput" placeholder="输入命令或跳转，例如：设置、会话、工作区、通知" autocomplete="off" spellcheck="false">
+  <div class="palette-box" role="dialog" aria-modal="true" aria-label="命令面板" data-i18n-aria>
+    <input id="paletteInput" placeholder="输入命令或跳转，例如：设置、会话、工作区、通知" autocomplete="off" spellcheck="false" data-i18n-placeholder>
     <div class="palette-list" id="paletteList"></div>
   </div>
 </div>
 
 <div class="modal" id="modal">
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="mTitle">
-    <h3 id="mTitle">确认操作</h3>
+    <h3 id="mTitle" data-i18n>确认操作</h3>
     <div class="modalbody" id="mDetail"></div>
     <div class="actions">
-      <div class="actions-left"><button id="mCancel" class="ghost" data-onclick="answerConfirm(false)">拒绝</button></div>
+      <div class="actions-left"><button id="mCancel" class="ghost" data-onclick="answerConfirm(false)" data-i18n>拒绝</button></div>
       <div class="actions-right">
-        <button id="mSessionTool" class="ghost" hidden data-onclick="onConfirmChoice('session')">本会话允许此工具</button>
-        <button id="mAlwaysTool" class="ghost" hidden data-onclick="onConfirmChoice('always')">始终允许此工具</button>
-        <button id="mOk" class="primary" data-onclick="answerConfirm(true)">允许一次</button>
+        <button id="mSessionTool" class="ghost" hidden data-onclick="onConfirmChoice('session')" data-i18n>本会话允许此工具</button>
+        <button id="mAlwaysTool" class="ghost" hidden data-onclick="onConfirmChoice('always')" data-i18n>始终允许此工具</button>
+        <button id="mOk" class="primary" data-onclick="answerConfirm(true)" data-i18n>允许一次</button>
       </div>
     </div>
   </div>
@@ -390,108 +390,108 @@
 
 <div class="modal" id="renameModal">
   <div class="dialog dialog-xs" role="dialog" aria-modal="true" aria-labelledby="renameTitle">
-    <h3 id="renameTitle">重命名会话</h3>
-    <div class="modalbody"><input id="renameInput" maxlength="80" placeholder="会话名称"><div class="rename-error" id="renameError" role="alert"></div></div>
+    <h3 id="renameTitle" data-i18n>重命名会话</h3>
+    <div class="modalbody"><input id="renameInput" maxlength="80" placeholder="会话名称" data-i18n-placeholder><div class="rename-error" id="renameError" role="alert"></div></div>
     <div class="actions">
       <div class="actions-left"></div>
-      <div class="actions-right"><button data-onclick="closeRename()">取消</button><button class="primary" data-onclick="submitRename()">保存</button></div>
+      <div class="actions-right"><button data-onclick="closeRename()" data-i18n>取消</button><button class="primary" data-onclick="submitRename()" data-i18n>保存</button></div>
     </div>
   </div>
 </div>
 
 <div class="modal" id="shortcutModal">
   <div class="dialog dialog-md" role="dialog" aria-modal="true" aria-labelledby="shortcutTitle">
-    <h3 id="shortcutTitle">快捷键</h3>
+    <h3 id="shortcutTitle" data-i18n>快捷键</h3>
     <div class="modalbody" id="shortcutList"></div>
     <div class="actions">
-      <div class="actions-left"><span class="help">按 ? 或 Esc 关闭</span></div>
-      <div class="actions-right"><button data-onclick="closeShortcutHelp()">关闭</button></div>
+      <div class="actions-left"><span class="help" data-i18n>按 ? 或 Esc 关闭</span></div>
+      <div class="actions-right"><button data-onclick="closeShortcutHelp()" data-i18n>关闭</button></div>
     </div>
   </div>
 </div>
 
 <div class="modal" id="groupModal">
   <div class="dialog dialog-xs" role="dialog" aria-modal="true" aria-labelledby="groupTitle">
-    <h3 id="groupTitle">移动到分组</h3>
+    <h3 id="groupTitle" data-i18n>移动到分组</h3>
     <div class="modalbody">
-      <p class="help">一个分组绑定一个工作目录。新分组留空目录时沿用当前工作区。</p>
-      <div class="sfield"><label for="groupInput">分组名</label><input id="groupInput" maxlength="40" list="groupOptions" placeholder="例如：win7"><datalist id="groupOptions"></datalist></div>
-      <div class="sfield mt10"><label for="groupDirInput">工作目录</label><div class="srow"><input id="groupDirInput" class="flex1" placeholder="留空表示沿用当前目录"><button type="button" data-onclick="pickGroupDir()">选择</button></div></div>
+      <p class="help" data-i18n>一个分组绑定一个工作目录。新分组留空目录时沿用当前工作区。</p>
+      <div class="sfield"><label for="groupInput" data-i18n>分组名</label><input id="groupInput" maxlength="40" list="groupOptions" placeholder="例如：win7" data-i18n-placeholder><datalist id="groupOptions"></datalist></div>
+      <div class="sfield mt10"><label for="groupDirInput" data-i18n>工作目录</label><div class="srow"><input id="groupDirInput" class="flex1" placeholder="留空表示沿用当前目录" data-i18n-placeholder><button type="button" data-onclick="pickGroupDir()" data-i18n>选择</button></div></div>
       <div class="rename-error" id="groupError" role="alert"></div>
     </div>
     <div class="actions">
-      <div class="actions-left"><button id="groupRemoveBtn" class="ghost" data-onclick="removeGroup()" hidden>删除该分组</button><button class="ghost" data-onclick="clearGroup()">移出分组</button></div>
-      <div class="actions-right"><button data-onclick="closeGroup()">取消</button><button class="primary" data-onclick="submitGroup()">保存</button></div>
+      <div class="actions-left"><button id="groupRemoveBtn" class="ghost" data-onclick="removeGroup()" hidden data-i18n>删除该分组</button><button class="ghost" data-onclick="clearGroup()" data-i18n>移出分组</button></div>
+      <div class="actions-right"><button data-onclick="closeGroup()" data-i18n>取消</button><button class="primary" data-onclick="submitGroup()" data-i18n>保存</button></div>
     </div>
   </div>
 </div>
 
 <div class="modal" id="workspaceModal">
   <div class="dialog dialog-lg" role="dialog" aria-modal="true" aria-labelledby="workspaceTitle">
-    <h3 id="workspaceTitle">工作区分组</h3>
+    <h3 id="workspaceTitle" data-i18n>工作区分组</h3>
     <div class="modalbody">
-      <p class="help">每个分组绑定一个工作目录；切换分组会切换引擎工作区，会话会记住自己属于哪个目录。</p>
+      <p class="help" data-i18n>每个分组绑定一个工作目录；切换分组会切换引擎工作区，会话会记住自己属于哪个目录。</p>
       <div class="wsgrouplist" id="workspaceGroupList"></div>
       <div class="sgrid mt12">
-        <div class="sfield"><label for="wsGroupName">分组名</label><input id="wsGroupName" maxlength="40" placeholder="例如：win7"></div>
-        <div class="sfield"><label for="wsGroupDir">工作目录</label><div class="srow"><input id="wsGroupDir" class="flex1" placeholder="C:\\projects\\win7"><button type="button" data-onclick="pickWorkspaceDir()">选择</button></div></div>
+        <div class="sfield"><label for="wsGroupName" data-i18n>分组名</label><input id="wsGroupName" maxlength="40" placeholder="例如：win7" data-i18n-placeholder></div>
+        <div class="sfield"><label for="wsGroupDir" data-i18n>工作目录</label><div class="srow"><input id="wsGroupDir" class="flex1" placeholder="C:\\projects\\win7"><button type="button" data-onclick="pickWorkspaceDir()" data-i18n>选择</button></div></div>
       </div>
       <div class="rename-error" id="wsGroupError" role="alert"></div>
     </div>
     <div class="actions">
-      <div class="actions-left"><button class="ghost" data-onclick="resetWorkspaceForm()">新建分组</button></div>
-      <div class="actions-right"><button data-onclick="closeWorkspaceManager()">关闭</button><button class="primary" data-onclick="saveWorkspaceGroup()">保存分组</button></div>
+      <div class="actions-left"><button class="ghost" data-onclick="resetWorkspaceForm()" data-i18n>新建分组</button></div>
+      <div class="actions-right"><button data-onclick="closeWorkspaceManager()" data-i18n>关闭</button><button class="primary" data-onclick="saveWorkspaceGroup()" data-i18n>保存分组</button></div>
     </div>
   </div>
 </div>
 
 <div class="modal" id="researchModal">
   <div class="dialog dialog-xl" role="dialog" aria-modal="true" aria-labelledby="researchTitle">
-    <h3 id="researchTitle">深度研究</h3>
+    <h3 id="researchTitle" data-i18n>深度研究</h3>
     <div class="modalbody">
-      <p class="help">后台独立阅读和搜索，不打断当前会话；完成后生成带来源的 Markdown 报告，可导出离线 HTML。</p>
-      <div class="sfield"><label for="researchQuery">研究问题</label><textarea id="researchQuery" rows="5" placeholder="例如：Windows 7 SP1 上 WebView2 Fixed 109 的已知限制与规避方案"></textarea></div>
-      <div class="sfield mt10"><label for="researchDepth">研究深度</label><select id="researchDepth"><option value="quick">快速 · 3 次搜索 · 约 5 分钟</option><option value="standard" selected>标准 · 6 次搜索 · 约 10 分钟</option><option value="deep">深入 · 10 次搜索 · 约 20 分钟</option></select></div>
-      <div class="sfield mt10"><label for="researchSource">信息来源</label><select id="researchSource"><option value="auto" selected>自动（根据在线/离线模式）</option><option value="web">公网搜索</option><option value="intranet">仅内网（白名单网页/浏览器）</option><option value="local">仅本地工作区与资料库</option></select></div>
+      <p class="help" data-i18n>后台独立阅读和搜索，不打断当前会话；完成后生成带来源的 Markdown 报告，可导出离线 HTML。</p>
+      <div class="sfield"><label for="researchQuery" data-i18n>研究问题</label><textarea id="researchQuery" rows="5" placeholder="例如：Windows 7 SP1 上 WebView2 Fixed 109 的已知限制与规避方案" data-i18n-placeholder></textarea></div>
+      <div class="sfield mt10"><label for="researchDepth" data-i18n>研究深度</label><select id="researchDepth"><option value="quick" data-i18n>快速 · 3 次搜索 · 约 5 分钟</option><option value="standard" selected data-i18n>标准 · 6 次搜索 · 约 10 分钟</option><option value="deep" data-i18n>深入 · 10 次搜索 · 约 20 分钟</option></select></div>
+      <div class="sfield mt10"><label for="researchSource" data-i18n>信息来源</label><select id="researchSource"><option value="auto" selected data-i18n>自动（根据在线/离线模式）</option><option value="web" data-i18n>公网搜索</option><option value="intranet" data-i18n>仅内网（白名单网页/浏览器）</option><option value="local" data-i18n>仅本地工作区与资料库</option></select></div>
       <div class="rename-error" id="researchError" role="alert"></div>
     </div>
-    <div class="actions"><div class="actions-left"></div><div class="actions-right"><button data-onclick="closeResearchModal()">取消</button><button class="primary" data-onclick="submitResearch()">开始研究</button></div></div>
+    <div class="actions"><div class="actions-left"></div><div class="actions-right"><button data-onclick="closeResearchModal()" data-i18n>取消</button><button class="primary" data-onclick="submitResearch()" data-i18n>开始研究</button></div></div>
   </div>
 </div>
 
 <div class="modal" id="researchReportModal">
   <div class="dialog dialog-xl" role="dialog" aria-modal="true" aria-labelledby="researchReportTitle">
-    <h3 id="researchReportTitle">研究报告</h3>
+    <h3 id="researchReportTitle" data-i18n>研究报告</h3>
     <div class="modalbody"><p class="help" id="researchReportMeta"></p><div class="report-body text" id="researchReportBody"></div></div>
-    <div class="actions"><div class="actions-left"><button id="researchExportBtn" data-onclick="exportResearchReport()">导出 HTML</button></div><div class="actions-right"><button data-onclick="closeResearchReport()">关闭</button></div></div>
+    <div class="actions"><div class="actions-left"><button id="researchExportBtn" data-onclick="exportResearchReport()" data-i18n>导出 HTML</button></div><div class="actions-right"><button data-onclick="closeResearchReport()" data-i18n>关闭</button></div></div>
   </div>
 </div>
 
 <div class="modal" id="agentModal">
   <div class="dialog dialog-xl" role="dialog" aria-modal="true" aria-labelledby="agentTitle">
-    <h3 id="agentTitle">新建子代理</h3>
+    <h3 id="agentTitle" data-i18n>新建子代理</h3>
     <div class="modalbody">
-      <p class="help">写入当前工作区 <code>.harness/agents</code>，随项目保存。工具留空表示继承全部工具。</p>
-      <div class="sgrid"><div class="sfield"><label for="agentName">名称</label><input id="agentName" maxlength="60" placeholder="例如：reviewer"></div><div class="sfield"><label for="agentTools">可用工具（逗号分隔）</label><input id="agentTools" placeholder="read_file, code_search, run_command"></div></div>
-      <div class="sfield mt10"><label for="agentDesc">一句话说明</label><input id="agentDesc" maxlength="120" placeholder="只读代码审查，输出问题清单"></div>
-      <div class="sfield mt10"><label for="agentBody">职责说明</label><textarea id="agentBody" rows="6" placeholder="你是一名严格的代码审查者……"></textarea></div>
+      <p class="help"><span data-i18n>写入当前工作区</span> <code>.harness/agents</code><span data-i18n>，随项目保存。工具留空表示继承全部工具。</span></p>
+      <div class="sgrid"><div class="sfield"><label for="agentName" data-i18n>名称</label><input id="agentName" maxlength="60" placeholder="例如：reviewer" data-i18n-placeholder></div><div class="sfield"><label for="agentTools" data-i18n>可用工具（逗号分隔）</label><input id="agentTools" placeholder="read_file, code_search, run_command"></div></div>
+      <div class="sfield mt10"><label for="agentDesc" data-i18n>一句话说明</label><input id="agentDesc" maxlength="120" placeholder="只读代码审查，输出问题清单" data-i18n-placeholder></div>
+      <div class="sfield mt10"><label for="agentBody" data-i18n>职责说明</label><textarea id="agentBody" rows="6" placeholder="你是一名严格的代码审查者……" data-i18n-placeholder></textarea></div>
       <div class="rename-error" id="agentError" role="alert"></div>
     </div>
-    <div class="actions"><div class="actions-left"></div><div class="actions-right"><button data-onclick="closeAgentModal()">取消</button><button class="primary" data-onclick="submitAgent()">保存子代理</button></div></div>
+    <div class="actions"><div class="actions-left"></div><div class="actions-right"><button data-onclick="closeAgentModal()" data-i18n>取消</button><button class="primary" data-onclick="submitAgent()" data-i18n>保存子代理</button></div></div>
   </div>
 </div>
 
 <div class="modal" id="kbModal">
   <div class="dialog dialog-xl" role="dialog" aria-modal="true" aria-labelledby="kbTitle">
-    <h3 id="kbTitle">资料库文档</h3>
+    <h3 id="kbTitle" data-i18n>资料库文档</h3>
     <div class="modalbody"><p class="help" id="kbMeta"></p><pre class="diag-pre" id="kbText"></pre></div>
-    <div class="actions"><div class="actions-left"></div><div class="actions-right"><button data-onclick="closeKbDoc()">关闭</button></div></div>
+    <div class="actions"><div class="actions-left"></div><div class="actions-right"><button data-onclick="closeKbDoc()" data-i18n>关闭</button></div></div>
   </div>
 </div>
 
 <div class="modal" id="runModal">
   <div class="dialog dialog-xl" role="dialog" aria-modal="true" aria-labelledby="runTitle">
-    <h3 id="runTitle">任务运行</h3>
+    <h3 id="runTitle" data-i18n>任务运行</h3>
     <div class="modalbody">
       <p class="help" id="runMeta"></p>
       <div class="report-body text" id="runOutputMd"></div>
@@ -499,66 +499,66 @@
     </div>
     <div class="actions">
       <div class="actions-left">
-        <button type="button" class="ghost" id="runRawToggle" data-onclick="toggleRunRaw()">查看原文</button>
-        <button type="button" class="ghost" data-onclick="copyTaskRunOutput(true)">复制 Markdown</button>
-        <button type="button" class="ghost" data-onclick="copyTaskRunOutput(false)">复制纯文本</button>
-        <button type="button" data-onclick="exportTaskRunUI()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg>导出 Markdown</button>
+        <button type="button" class="ghost" id="runRawToggle" data-onclick="toggleRunRaw()" data-i18n>查看原文</button>
+        <button type="button" class="ghost" data-onclick="copyTaskRunOutput(true)" data-i18n>复制 Markdown</button>
+        <button type="button" class="ghost" data-onclick="copyTaskRunOutput(false)" data-i18n>复制纯文本</button>
+        <button type="button" data-onclick="exportTaskRunUI()"><svg class="ico ico-sm" aria-hidden="true"><use href="#i-download"/></svg><span data-i18n>导出 Markdown</span></button>
       </div>
-      <div class="actions-right"><button data-onclick="closeTaskRun()">关闭</button></div>
+      <div class="actions-right"><button data-onclick="closeTaskRun()" data-i18n>关闭</button></div>
     </div>
   </div>
 </div>
 
 <div class="modal" id="confirmModal">
   <div class="dialog dialog-xs" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
-    <h3 id="confirmTitle">确认操作</h3>
+    <h3 id="confirmTitle" data-i18n>确认操作</h3>
     <div class="modalbody"><p class="delete-text" id="confirmText"></p></div>
     <div class="actions">
       <div class="actions-left"></div>
-      <div class="actions-right"><button type="button" data-onclick="closeConfirmModal(false)">取消</button><button type="button" id="confirmOkBtn" class="danger" data-onclick="closeConfirmModal(true)">确认</button></div>
+      <div class="actions-right"><button type="button" data-onclick="closeConfirmModal(false)" data-i18n>取消</button><button type="button" id="confirmOkBtn" class="danger" data-onclick="closeConfirmModal(true)" data-i18n>确认</button></div>
     </div>
   </div>
 </div>
 
 <div class="modal" id="dirtyModal">
   <div class="dialog dialog-xs" role="dialog" aria-modal="true" aria-labelledby="dirtyTitle">
-    <h3 id="dirtyTitle">有未保存的设置</h3>
-    <div class="modalbody"><p class="delete-text" id="dirtyChanged"></p><p class="help">离开前请选择：保存修改，或丢弃后离开。</p></div>
+    <h3 id="dirtyTitle" data-i18n>有未保存的设置</h3>
+    <div class="modalbody"><p class="delete-text" id="dirtyChanged"></p><p class="help" data-i18n>离开前请选择：保存修改，或丢弃后离开。</p></div>
     <div class="actions">
-      <div class="actions-left"><button type="button" id="dirtyCancel" data-onclick="closeDirtyModal('cancel')">取消</button></div>
-      <div class="actions-right"><button type="button" data-onclick="closeDirtyModal('discard')">丢弃修改并离开</button><button type="button" class="primary" data-onclick="closeDirtyModal('save')">保存并离开</button></div>
+      <div class="actions-left"><button type="button" id="dirtyCancel" data-onclick="closeDirtyModal('cancel')" data-i18n>取消</button></div>
+      <div class="actions-right"><button type="button" data-onclick="closeDirtyModal('discard')" data-i18n>丢弃修改并离开</button><button type="button" class="primary" data-onclick="closeDirtyModal('save')" data-i18n>保存并离开</button></div>
     </div>
   </div>
 </div>
 
 <div class="modal" id="providerModal">
   <div class="dialog dialog-xs" role="dialog" aria-modal="true" aria-labelledby="providerModalTitle">
-    <h3 id="providerModalTitle">新增端点</h3>
+    <h3 id="providerModalTitle" data-i18n>新增端点</h3>
     <div class="modalbody">
-      <p class="help">支持 OpenAI Chat / Responses、Anthropic Messages、Google Gemini 原生协议，以及兼容 /chat/completions 的网关、Ollama、vLLM、LM Studio。可保存多个端点，随时切换。</p>
-      <div class="sfield"><label for="provPreset">预设</label><select id="provPreset" data-onchange="applyProviderPreset()"><option value="">自定义</option><option value="ollama">Ollama 本地（127.0.0.1:11434）</option><option value="lmstudio">LM Studio（127.0.0.1:1234）</option><option value="vllm">vLLM（127.0.0.1:8000）</option><option value="opencodego">OpenCode Go</option><option value="anthropic">Anthropic Claude（Messages API）</option><option value="gemini">Google Gemini（generateContent）</option></select></div>
-      <div class="sfield mt10"><label for="provProtocolInput">协议</label><select id="provProtocolInput"><option value="chat">OpenAI Chat Completions（/chat/completions，兼容默认）</option><option value="responses">OpenAI Responses API（/responses）</option><option value="anthropic">Anthropic Messages（/v1/messages）</option><option value="gemini">Google Gemini（generateContent）</option></select></div>
-      <div class="sfield mt10"><label for="provNameInput">名称</label><input id="provNameInput" maxlength="48" placeholder="例如：内网 Qwen 网关"></div>
+      <p class="help" data-i18n>支持 OpenAI Chat / Responses、Anthropic Messages、Google Gemini 原生协议，以及兼容 /chat/completions 的网关、Ollama、vLLM、LM Studio。可保存多个端点，随时切换。</p>
+      <div class="sfield"><label for="provPreset" data-i18n>预设</label><select id="provPreset" data-onchange="applyProviderPreset()"><option value="" data-i18n>自定义</option><option value="ollama" data-i18n>Ollama 本地（127.0.0.1:11434）</option><option value="lmstudio">LM Studio（127.0.0.1:1234）</option><option value="vllm">vLLM（127.0.0.1:8000）</option><option value="opencodego">OpenCode Go</option><option value="anthropic" data-i18n>Anthropic Claude（Messages API）</option><option value="gemini">Google Gemini（generateContent）</option></select></div>
+      <div class="sfield mt10"><label for="provProtocolInput" data-i18n>协议</label><select id="provProtocolInput"><option value="chat" data-i18n>OpenAI Chat Completions（/chat/completions，兼容默认）</option><option value="responses">OpenAI Responses API（/responses）</option><option value="anthropic">Anthropic Messages（/v1/messages）</option><option value="gemini">Google Gemini（generateContent）</option></select></div>
+      <div class="sfield mt10"><label for="provNameInput" data-i18n>名称</label><input id="provNameInput" maxlength="48" placeholder="例如：内网 Qwen 网关" data-i18n-placeholder></div>
       <div class="sfield mt10"><label for="provBaseInput">Base URL</label><input id="provBaseInput" placeholder="http://10.0.0.8:8000/v1"></div>
-      <div class="sfield mt10"><label for="provKeyInput">API Key（可留空）</label><input id="provKeyInput" type="password" autocomplete="off" placeholder="sk-…"></div>
-      <div class="sfield mt10"><label for="provModelInput">默认模型 ID（可留空）</label><input id="provModelInput" placeholder="例如：qwen2.5-7b-instruct"></div>
-      <label class="check mt10"><input id="provNoAuthCheck" type="checkbox">无需 API Key（免鉴权内网端点）</label>
+      <div class="sfield mt10"><label for="provKeyInput" data-i18n>API Key（可留空）</label><input id="provKeyInput" type="password" autocomplete="off" placeholder="sk-…"></div>
+      <div class="sfield mt10"><label for="provModelInput" data-i18n>默认模型 ID（可留空）</label><input id="provModelInput" placeholder="例如：qwen2.5-7b-instruct" data-i18n-placeholder></div>
+      <label class="check mt10"><input id="provNoAuthCheck" type="checkbox"><span data-i18n>无需 API Key（免鉴权内网端点）</span></label>
       <div class="rename-error" id="provError" role="alert"></div>
     </div>
     <div class="actions">
       <div class="actions-left"></div>
-      <div class="actions-right"><button type="button" data-onclick="closeProviderModal()">取消</button><button type="button" class="primary" data-onclick="submitProviderModal()">保存并切换</button></div>
+      <div class="actions-right"><button type="button" data-onclick="closeProviderModal()" data-i18n>取消</button><button type="button" class="primary" data-onclick="submitProviderModal()" data-i18n>保存并切换</button></div>
     </div>
   </div>
 </div>
 
 <div class="modal" id="deleteModal">
   <div class="dialog dialog-xs" role="dialog" aria-modal="true" aria-labelledby="deleteTitle">
-    <h3 id="deleteTitle">删除会话</h3>
+    <h3 id="deleteTitle" data-i18n>删除会话</h3>
     <div class="modalbody"><p class="delete-text" id="deleteText"></p></div>
     <div class="actions">
       <div class="actions-left"></div>
-      <div class="actions-right"><button data-onclick="closeDelete()">取消</button><button class="danger" data-onclick="submitDelete()">删除</button></div>
+      <div class="actions-right"><button data-onclick="closeDelete()" data-i18n>取消</button><button class="danger" data-onclick="submitDelete()" data-i18n>删除</button></div>
     </div>
   </div>
 </div>

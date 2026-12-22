@@ -230,6 +230,7 @@ func (c *Config) Normalize() {
 	default:
 		c.Theme = "dark"
 	}
+	c.Language = NormalizeLanguage(c.Language)
 	if c.RemotePort < 1024 || c.RemotePort > 65535 {
 		c.RemotePort = 8765
 	}
