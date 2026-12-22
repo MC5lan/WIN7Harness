@@ -105,6 +105,9 @@ body{font:14px/1.7 var(--font-sans);background:var(--surface-page);color:var(--t
 header{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:50px;padding:8px 16px;background:var(--surface-page);border-bottom:1px solid var(--border-subtle)}
 .brandrow{display:flex;align-items:center;gap:10px;min-width:0}
 .brand{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:8px;background:var(--accent);color:var(--text-on-accent);font-size:15px;font-weight:700;letter-spacing:-.5px}
+img.brand{display:block;object-fit:contain;background:transparent}
+#targetSel{flex:1;min-width:0;height:34px;padding:0 6px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-raised);color:var(--text-primary);font:500 12px/1.4 var(--font-sans);text-overflow:ellipsis}
+#targetSel:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .brandtext{min-width:0}
 .h1{font-size:14px;font-weight:600;line-height:1.35;white-space:nowrap}
 .subtitle{font-size:12px;color:var(--text-tertiary);line-height:1.4}
@@ -196,7 +199,7 @@ button:focus-visible,.tab:focus-visible,input:focus-visible,textarea:focus-visib
 <body>
 <header>
   <div class="brandrow">
-    <div class="brand" aria-hidden="true">W</div>
+    <img class="brand" src="__REMOTE_LOGO__" alt="" aria-hidden="true">
     <div class="brandtext"><div class="h1">WIN7 Harness</div><div class="subtitle" data-en="Remote Console">远程指挥台</div></div>
   </div>
   <div class="conn"><span id="dot" class="dot off"></span><span id="st" data-en="Disconnected">未连接</span></div>
@@ -213,7 +216,7 @@ button:focus-visible,.tab:focus-visible,input:focus-visible,textarea:focus-visib
 
 <div id="pair">
   <div class="paircard">
-    <div class="brand" aria-hidden="true">W</div>
+    <img class="brand" src="__REMOTE_LOGO__" alt="" aria-hidden="true">
     <h2 data-en="Pair device">配对连接</h2>
     <p class="help" data-en="Open and start Remote Console on your PC, then scan the QR code with your phone; you can also enter the 6-digit pairing code.">在电脑上打开「远程指挥台」并启动，用手机扫码即配对；也可手输 6 位配对码。</p>
     <input id="code" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="off">
@@ -241,6 +244,7 @@ button:focus-visible,.tab:focus-visible,input:focus-visible,textarea:focus-visib
   <div class="composerbox">
     <textarea id="txt" rows="1" placeholder="让它干点什么…（Ctrl+Enter 发送）" data-en="Tell it what to do… (Ctrl+Enter to send)"></textarea>
     <div class="composerbar">
+      <select id="targetSel" aria-label="发送到会话" title="发送到会话"></select>
       <button id="btnSend" class="primary" type="button" data-en="Send">发送</button>
       <button id="btnStop" class="ghost" type="button" data-en="Stop">停止</button>
     </div>
@@ -260,7 +264,9 @@ var EN = {
   "  · 下次 ":" · next ","  · 上次 ":" · last ","  · 已跑 ":" · runs "," 次":"×","暂停":"Pause","启用":"Enable","加载失败":"Load failed",
   "已配对设备":"Paired devices","没有登记的设备（本次配对会自动登记）":"No devices registered (this pairing will register automatically)",
   "最近使用 ":"Last used ","  · 到期 ":" · expires ","下线":"Revoke","还没有会话":"No chats yet",
-  "← 返回会话列表":"← Back to chats","[工具] ":"[tool] "
+  "← 返回会话列表":"← Back to chats","[工具] ":"[tool] ",
+  "当前会话（跟随电脑）":"Current chat (follow PC)","已发送到：":"Sent to: ",
+  "发送到会话":"Send to chat","切换会话失败：":"Switch chat failed："
 };
 function tr(s){ if(LANG !== "en") return s; return Object.prototype.hasOwnProperty.call(EN, s) ? EN[s] : s; }
 function applyLang(){
@@ -278,7 +284,47 @@ var last = parseInt(localStorage.getItem("harness_seq") || "0", 10) || 0;
 var epoch = localStorage.getItem("harness_epoch") || "";
 var liveAt = true, curConv = "", convTotal = 0, askId = "";
 var livePolling = false, askPolling = false, liveContentEl = null, tipTimer = null;
+var targetSid = "";
+try { targetSid = localStorage.getItem("harness_target") || ""; } catch(e) {}
+var convCache = [], convSig = "";
 function $(id){return document.getElementById(id)}
+function convTitle(id){
+  for(var i=0;i<convCache.length;i++){ if(convCache[i].id === id) return convCache[i].title || tr("新会话"); }
+  return id;
+}
+function syncTargetSelect(){
+  var sel = $("targetSel"); if(!sel) return;
+  if(targetSid && convCache.length && !convCache.some(function(c){return c.id === targetSid})){
+    targetSid = "";
+    try { localStorage.removeItem("harness_target"); } catch(e) {}
+  }
+  sel.value = targetSid;
+  sel.title = tr("发送到会话") + (targetSid ? "：" + convTitle(targetSid) : "");
+}
+function renderTargetOptions(list){
+  convCache = list || [];
+  var sel = $("targetSel"); if(!sel) return;
+  var sig = convCache.map(function(c){ return c.id + ":" + c.title + ":" + c.msgs }).join("|");
+  if(sig !== convSig){
+    convSig = sig;
+    sel.innerHTML = "";
+    var o0 = document.createElement("option");
+    o0.value = ""; o0.textContent = tr("当前会话（跟随电脑）");
+    sel.appendChild(o0);
+    convCache.forEach(function(c){
+      var o = document.createElement("option");
+      o.value = c.id; o.textContent = (c.title || tr("新会话")) + "（" + c.msgs + "）";
+      sel.appendChild(o);
+    });
+  }
+  syncTargetSelect();
+}
+function setTarget(id){
+  targetSid = id || "";
+  try { if(targetSid) localStorage.setItem("harness_target", targetSid); else localStorage.removeItem("harness_target"); } catch(e) {}
+  syncTargetSelect();
+}
+$("targetSel").onchange = function(){ setTarget(this.value); };
 function setDot(on){$("dot").className = "dot" + (on?"":" off")}
 function tip(text, ms){
   var el = $("stopTip"); if(!el) return;
@@ -354,6 +400,7 @@ function loadDeskConvs(){
   if(!$("deskConvs")||!tok) return;
   get("/api/convs").then(function(j){
     var list=j.convs||[], box=$("deskConvs"); box.innerHTML="";
+    renderTargetOptions(list);
     list.forEach(function(c){
       var d=document.createElement("div");
       d.className="conv"+(curConv===c.id?" on":"");
@@ -441,12 +488,15 @@ function sendText(){
   var box = $("txt"), text = String(box.value || "").trim();
   if(!text || !tok) return;
   var btn = $("btnSend"); if(btn) btn.disabled = true;
-  api("/api/send", {text: text}).then(function(j){
+  var payload = {text: text};
+  if(targetSid) payload.session_id = targetSid;
+  api("/api/send", payload).then(function(j){
     if(btn) btn.disabled = false;
     if(j.error){ tip(j.error, 4000); return }
     box.value = "";
     liveContentEl = null;
     add(text, "me");
+    if(targetSid) tip(tr("已发送到：") + convTitle(targetSid), 2500);
   }).catch(function(){
     if(btn) btn.disabled = false;
     tip(tr("连不上电脑"), 4000);
@@ -533,7 +583,7 @@ function setTab(name){
   $("lines").className = "hide";
   $("plans").className = "hide";
 }
-$("tabLive").onclick = function(){ liveAt = true; curConv = ""; setTab("Live") };
+$("tabLive").onclick = function(){ liveAt = true; curConv = ""; setTarget(""); setTab("Live") };
 $("tabConvs").onclick = function(){ liveAt = false; curConv = ""; setTab("Convs"); loadConvs() };
 $("tabPlans").onclick = function(){ liveAt = false; curConv = ""; setTab("Plans"); loadPlans() };
 
@@ -630,6 +680,7 @@ function loadConvs(){
   get("/api/convs").then(function(j){
     $("convs").innerHTML = "";
     var list = j.convs || [];
+    renderTargetOptions(list);
     if(!list.length){ $("convs").innerHTML = '<div class="conv"><div class="p">'+tr("还没有会话")+'</div></div>'; return }
     list.forEach(function(c){
       var d = document.createElement("div");
@@ -650,6 +701,7 @@ function convBackLink(){
 }
 function openConv(id){
   curConv = id; convTotal = 0; liveContentEl = null;
+  setTarget(id);
   $("convs").className = "hide"; $("log").className = "hide"; $("plans").className = "hide";
   $("lines").className = ""; $("lines").innerHTML = "";
   convBackLink();

@@ -66,7 +66,7 @@ func FetchGitHubLatest(repo string, fetch UpdateFetcher) (*GitHubRelease, error)
 	if fetch == nil {
 		fetch = HTTPFetcher
 	}
-	body, err := fetch(url)
+	body, err := fetchWithMirror(url, fetch)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +156,7 @@ func GitHubUpdateFile(rel *GitHubRelease, arch string, fetch UpdateFetcher) (Upd
 	if fetch == nil {
 		fetch = HTTPFetcher
 	}
-	data, err := fetch(sumsAsset.BrowserDownloadURL)
+	data, err := fetchWithMirror(sumsAsset.BrowserDownloadURL, fetch)
 	if err != nil {
 		return UpdateFile{}, fmt.Errorf("读取 SHA256SUMS.txt 失败：%w", err)
 	}
@@ -208,7 +208,7 @@ func verifyGitHubManifest(current string, rel *GitHubRelease, sums UpdateFile, f
 	if fetch == nil {
 		fetch = HTTPFetcher
 	}
-	data, err := fetch(url)
+	data, err := fetchWithMirror(url, fetch)
 	if err != nil {
 		return fmt.Errorf("读取 latest.json 失败：%w", err)
 	}

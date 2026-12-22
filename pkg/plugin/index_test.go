@@ -440,12 +440,21 @@ func TestFetchIndexSignatureRules(t *testing.T) {
 }
 
 func TestMirrorDownloadURL(t *testing.T) {
-	// 国内镜像暂缓：新官方仓库地址与任何其他地址都返回空（不回退到镜像）。
+	const mirrorPrefix = "https://gh-proxy.com/"
+	const officialRaw = "https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/plugins/pdf-tools-0.2.0.zip"
+	if got := MirrorDownloadURL(officialRaw); got != mirrorPrefix+officialRaw {
+		t.Errorf("MirrorDownloadURL(%q)=%q，期望镜像前缀映射", officialRaw, got)
+	}
+	const officialRelease = "https://github.com/zarakane1337-arch/WIN7Harness-Official-Plugins/releases/download/v1.0.0/pdf-tools.zip"
+	if got := MirrorDownloadURL(officialRelease); got != mirrorPrefix+officialRelease {
+		t.Errorf("MirrorDownloadURL(%q)=%q，期望镜像前缀映射", officialRelease, got)
+	}
+	// 非官方仓库/非 GitHub 地址不映射，避免把私有源或第三方地址发给镜像站。
 	for _, in := range []string{
-		"https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/plugins/pdf-tools-0.2.0.zip",
 		"",
 		"https://example.com/x.zip",
 		"https://raw.githubusercontent.com/other/repo/main/x.zip",
+		"https://github.com/other/repo/releases/download/v1.0.0/x.zip",
 	} {
 		if got := MirrorDownloadURL(in); got != "" {
 			t.Errorf("MirrorDownloadURL(%q)=%q，应返回空", in, got)

@@ -50,4 +50,8 @@ func TestOfficialTrustFilesMatch(t *testing.T) {
 	if !strings.HasPrefix(u.Path, "/zarakane1337-arch/WIN7Harness-Official-Plugins/") {
 		t.Fatalf("DefaultIndexURL=%q，未指向官方插件仓库 zarakane1337-arch/WIN7Harness-Official-Plugins", DefaultIndexURL)
 	}
+	// 官方索引默认带镜像地址（gh-proxy 前缀），且镜像目标仍是同一官方索引。
+	if want := "https://gh-proxy.com/" + DefaultIndexURL; DefaultIndexMirrorURL != want {
+		t.Fatalf("DefaultIndexMirrorURL=%q，期望 %q", DefaultIndexMirrorURL, want)
+	}
 }

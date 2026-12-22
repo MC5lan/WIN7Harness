@@ -43,7 +43,8 @@ if (-not (Test-Path (Join-Path $Runtime "msedgewebview2.exe"))) {
 }
 
 $homeDir = Join-Path $outFull ("data-" + $exeName)
-if (-not (Test-Path $homeDir)) { New-Item -ItemType Directory -Force -Path $homeDir | Out-Null }
+if (Test-Path $homeDir) { Remove-Item -Recurse -Force $homeDir }
+New-Item -ItemType Directory -Force -Path $homeDir | Out-Null
 if (Test-Path $reportFull) { Remove-Item $reportFull -Force }
 
 $env:WIN7H_WEBCHAT_TEST_REPORT = $reportFull
@@ -64,7 +65,7 @@ if (-not (Test-Path $reportFull)) {
 }
 
 $raw = [IO.File]::ReadAllText($reportFull)
-$ok = [regex]::IsMatch($raw, '(?m)^\s*"ok"\s*:\s*true\b')
+$ok = [regex]::IsMatch($raw, '(?m)^  "ok"\s*:\s*true\b')
 $failures = [regex]::Match($raw, '"failures"\s*:\s*\[([\s\S]*?)\]').Groups[1].Value
 $checkCount = [regex]::Match($raw, '"checks"\s*:\s*\[([\s\S]*?)\]\s*,\s*"failures"').Groups[1].Value
 $failCount = ([regex]::Matches($failures, '"name"\s*:')).Count

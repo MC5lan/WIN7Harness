@@ -8,7 +8,7 @@
 | 目录 | 内容 |
 | :--- | :--- |
 | `iteration-notes/` | 迭代说明 v1.7–v1.29、功能对比、UI 重设计、审计、压测、Win7 roadmap/enterprise、installer/update-signing、canvas/ui-performance 等 |
-| `validation/` | 2026-11-30 的 Win7 验证日志/报告，以及 WebUI 探针报告 |
+| `validation/` | 历史 Win7 验证日志/报告与 WebUI 探针报告（含 `win7-validation-20261221.md`、`win7-validation-20261222.md` 及对应证据目录） |
 
 ## 注意
 

@@ -46,17 +46,22 @@ const (
 // 用户可显式配置私有源地址；空值不会触发联网。
 var DefaultIndexURL = "https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/index.json"
 
-// MirrorDownloadURL 把官方 GitHub raw 下载地址换成 Gitee 镜像地址。
-// 非官方地址返回空：调用方只对可映射的地址做回退，不会把私有源发到镜像。
-// 插件生态迁移至独立官方插件仓库后国内镜像暂缓，待新 Gitee 镜像仓库建立后恢复；当前始终返回空。
+// MirrorDownloadURL 把官方插件仓库的 GitHub 下载地址换成镜像站地址。
+// 非官方仓库地址返回空：调用方只对可映射的地址走镜像，不会把私有源发到第三方。
 func MirrorDownloadURL(raw string) string {
-	return ""
+	raw = strings.TrimSpace(raw)
+	lower := strings.ToLower(raw)
+	official := strings.HasPrefix(lower, "https://raw.githubusercontent.com/zarakane1337-arch/win7harness-official-plugins/") ||
+		strings.HasPrefix(lower, "https://github.com/zarakane1337-arch/win7harness-official-plugins/releases/download/")
+	if !official {
+		return ""
+	}
+	return core.GitHubMirrorURL(raw)
 }
 
-// DefaultIndexMirrorURL 是官方索引的国内镜像；只在默认源网络失败时尝试。
-// 内容仍必须通过同一把官方 Ed25519 公钥验签。
-// 国内镜像暂缓，待新 Gitee 镜像仓库建立后补；当前为空表示不启用镜像回退。
-var DefaultIndexMirrorURL = ""
+// DefaultIndexMirrorURL 是官方索引的镜像站地址（镜像优先、直连兜底）。
+// 内容仍必须通过同一把官方 Ed25519 公钥验签；私有源不会走镜像。
+var DefaultIndexMirrorURL = core.GitHubMirrorURL(DefaultIndexURL)
 
 // OfficialIndexPubkey 是官方索引公钥（base64 原始 32 字节）。
 // 对应私钥只保存在本机 keys/ 或发布密钥库中，不提交到仓库。

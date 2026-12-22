@@ -589,6 +589,29 @@ func GradientFillRect(dc HDC, r RECT, c1, c2 uint32, vertical bool) {
 		ptr(unsafe.Pointer(&gr[0])), 1, uintptr(mode))
 }
 
+// CreateDIBBitmap 用 BGRA 像素（可为预乘或不透明）创建 32bpp 顶朝下 DIB 并选入内存 DC。
+// 返回的 DC/位图由调用方负责 DeleteDC + DeleteObject 释放。
+func CreateDIBBitmap(w, h int32, bgra []byte) (HDC, HBITMAP) {
+	mem := CreateCompatibleDC(0)
+	if mem == 0 {
+		return 0, 0
+	}
+	bmp, bits := CreateDIBSection(mem, w, h)
+	if bmp == 0 || bits == nil {
+		if bmp != 0 {
+			DeleteObject(uintptr(bmp))
+		}
+		DeleteDC(mem)
+		return 0, 0
+	}
+	need := int(w) * int(h) * 4
+	if len(bgra) >= need {
+		copy(unsafe.Slice((*byte)(bits), need), bgra[:need])
+	}
+	SelectObject(mem, uintptr(bmp))
+	return mem, bmp
+}
+
 // AlphaBlend 半透明合成。
 func AlphaBlend(dst HDC, x, y, w, h int32, src HDC, sx, sy, sw, sh int32, alpha byte) {
 	bf := BLENDFUNCTION{BlendOp: AC_SRC_OVER, BlendFlags: 0, SourceConstantAlpha: alpha, AlphaFormat: 0}
@@ -676,6 +699,17 @@ func LoadIconFile(path string, w, h int32) HICON {
 	}
 	r, _, _ := pcall(pLoadImageW, 0, uintptr(unsafe.Pointer(p)), IMAGE_ICON,
 		uintptr(w), uintptr(h), flags)
+	return HICON(r)
+}
+
+// LoadResourceIcon 从当前模块的嵌入资源加载图标（rsrc 注入的图标组 ID 为 1）。
+// 未嵌入图标资源（开发构建）时返回 0。
+func LoadResourceIcon(id uint32, w, h int32) HICON {
+	flags := uintptr(0)
+	if w == 0 && h == 0 {
+		flags = LR_DEFAULTSIZE
+	}
+	r, _, _ := pcall(pLoadImageW, ModuleHandle(), uintptr(id), IMAGE_ICON, uintptr(w), uintptr(h), flags)
 	return HICON(r)
 }
 

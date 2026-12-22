@@ -6,10 +6,39 @@
 
 ## [1.1.0] - 2026-12-21
 
+### 镜像站下载与全面弃用 Gitee（2026-12-22）
+
+- **全面弃用 Gitee**：删除 `.github/workflows/gitee-sync.yml`、`scripts/sync-gitee-release.{ps1,sh}` 与 `cmd/giteebootstrap`（含 Gitee 引导下载器源码及 CA 证书）；Release workflow 不再构建/上传 `WIN7Harness-Gitee-Downloader.exe`；README/README.en/GUIDE/发布文档移除 Gitee 徽章与下载入口，改列 gh-proxy 镜像下载链接。
+- **软件更新走镜像站**：新增 `internal/core/mirror.go`（`GitHubMirrorURL` / `GitHubMirrorCandidates`，仅映射 github.com / raw.githubusercontent.com / api.github.com 的 https 地址，私有/第三方地址不映射）；`internal/update` 对清单、GitHub API、`SHA256SUMS.txt`、`latest.json` 与更新包统一按“镜像优先、GitHub 直连兜底”请求，HTTPFetcher 超时 15 秒→30 秒；`tools/make_manifest` 默认生成 gh-proxy 镜像资产 URL。
+- **插件市场走镜像站**：`pkg/plugin.DefaultIndexMirrorURL` 指向 gh-proxy 官方索引地址，`MirrorDownloadURL` 只映射官方插件仓库 raw / Release 下载地址（非官方与私有地址返回空）；`pluginMarketRefresh` 与 `fetchMarketPackage` 改为镜像优先、直连兜底，`index.sig.json` 验签、整包 SHA256 与私有源不外发保持不变。
+- **小分发包 `WIN7Harness-Downloader.exe`**：新增 `cmd/downloader`（386 单文件，约 5 MB）：win32 GDI 自绘 Studio 风格界面（品牌珊瑚色、圆角卡片、进度条/状态点/按钮悬停），按 `PROCESSOR_ARCHITEW6432`/`PROCESSOR_ARCHITECTURE` 自动识别 amd64/386，从 gh-proxy 镜像站下载对应架构 Setup（失败自动回退 GitHub 直连），流式进度 + SHA-256 校验通过后自动启动安装向导，支持 `-download-only`/`-dir`/`-arch`/`-base-url` 参数；`build-release.ps1` 在安装包生成后自动注入版本与双架构 Setup SHA-256 构建并随 Release 上传；新增逻辑单测（架构识别、候选顺序、镜像优先/直连回退、SHA-256 校验失败清理、构建参数校验）。
+- **前端/测试/文档**：更新卡「Gitee 镜像」按钮改为「镜像站」外链；新增 `internal/core/mirror_test.go`、`internal/update/mirror_test.go` 与插件镜像单测；GUIDE/README/docs 同步镜像站说明。
+
+### 中英文界面语言切换（2026-12-22）
+
+- **语言配置**：`core.Config` 新增 `language`（`auto` / `zh-CN` / `en`，默认 `auto`，按系统 UI 语言自动选择中文或英文）；`saveLookPrefs` 改为按字段独立保存，切换语言不覆盖主题、不重建会话引擎；设置 → 外观与交互新增「界面语言」下拉框，命令面板新增「切换界面语言」。
+- **前端全量双语**：新增 `internal/webchat/web/i18n.js`（`t()` 插值 + 1600+ 条英文词典，缺词自动回落中文），主界面、侧栏、输入区、设置中心、自动化/扩展/资料库/用量/工作区面板、命令面板、弹窗、toast 与快捷键文案全量接入；`index.html` 静态文案使用 `data-i18n*` 标注；`body[data-lang="en"]` 使用英文优先字体栈。
+- **Go 端本地化**：新增 `core.LanguageIsEnglish`（显式配置或 `WIN7H_LANG`/`LANG`/Windows 系统语言）；WebView 绑定层在英文模式下按词典与模板自动翻译后端错误消息（未命中回落原文）；托盘菜单按配置语言显示；手机远程页按 `Accept-Language` 注入中英文，远程 API 错误同步本地化。
+- **验证**：新增 `language_test.go`、`errtext_test.go`、`settings_test.go`、远程语言注入测试与探针 `i18n-toggle-cycle`（中英来回切换 6 次）；`test_probe.js` 检查数 334→343，宿主机 WebView2 Fixed 109 探针 343 项 / 0 失败；`core`、`webchat`、`remote` 全量测试通过；同步更新 `scripts/audit_ui.js`（识别 `bindLocalized` 绑定包装）与 `verify_ui.js`（i18n 文案断言），恢复审计 0 致命与 118 项全部通过。
+
+### 远程指挥台修复与手机端改版（2026-12-22）
+
+- **断链修复**：PC 端接入引擎事件推送（流式增量合并下发），手机端补齐发送指令、会话详情渲染、实时输出/工具调用展示与失败提示；启用远程指挥台后自动开始监听；事件游标增加 `epoch`/`max_seq`，电脑重启或服务重启后旧游标自动失效并从头续传。
+- **审批与设备**：手机审批与电脑确认双向竞速，电脑先答复或超时会取消手机端待审批，反之亦然；设置变更热同步到手机端；吊销设备时同步作废内存中的设备 token。
+- **手机端界面**：按桌面端设计令牌重做页面风格，跟随桌面主题（浅色 / 深色 / 高对比）；支持中英文双语（按 `Accept-Language`）；页头与配对页品牌图标改为内嵌真实应用 logo。
+- **多会话指令**：手机端底部新增目标会话选择器（也可在会话列表/历史详情中选定会话），`/api/send` 携带 `session_id`，后端切换到目标会话后投递指令，可在手机上向不同会话分别发起任务；未知会话 ID 不改动当前活动会话。
+- **验证**：`internal/remote` 与 `internal/webchat` 相关测试通过；手机端内联脚本语法检查通过；`0b0b470` CI 8/8 全绿；2026-12-22 Win7 SP1 x64 VM 复验双架构 UI 探针 343/0、离线自检 75 通过/0 失败/14 跳过（缺 Chromium 109 跳过浏览器自检），证据见 `docs/archive/validation/win7-validation-20261222.md`。
+
+### 浏览器核心隔离页面竞态修复（2026-12-22）
+
+- **discovery 复用竞态**：修复 `NewPage` 复用 discovery 已注册页面时 `start` 尚未完成即返回的问题（`Page.start` 增加 `startOnce/startDone` 等待、`adoptAttachedPage`/`claimOwner` 原子归属判定），消除 M7 并行场景 `12_pdf` 偶发 `unsupported_capability`；新增 T1a 回归测试。
+- **下载作用域继承**：`Page.downloadScope` 改为 `atomic.Pointer`，接管 discovery 页面时重绑隔离 Context 下载作用域，并在 `waitStarted` 后补发继承的下载配置与只读守卫，修复 `11_download` 在并行稳定性循环中偶发超时；新增 `TestEngineDiscoveryFirstPageInheritsRunnerDownloadScope`。
+- **验证**：相关包全量、竞态回归多轮、M7 E2E 连续多轮通过，CI（含 `[stability]` 20 轮 `-race` 稳定性步骤）8/8 全绿。
+
 ### 插件市场迁移至独立官方插件仓库（2026-12-21）
 
 - **插件生态剥离**：插件源码（`plugins/`）、官方签名索引与信任根（`registry/`）、发布/校验工具（`cmd/pluginsign`、`cmd/plugincheck`、`cmd/submissioncheck`、`cmd/registryadmin`、`cmd/registryserve`、`internal/registryservice`、`scripts/build-registry.ps1`）以及插件文档/示例（`docs/plugin-development.md`、`docs/plugin-spec.md`、`docs/plugin-review-checklist.md`、`docs/examples/`）整体迁至独立官方插件仓库 `zarakane1337-arch/WIN7Harness-Official-Plugins`；本仓库保留客户端插件运行时（`pkg/plugin/`、`cmd/plugine2e/`、`cmd/pluginctl/`、`cmd/pluginchat/`、`cmd/marketprobe/` 等）。
-- **客户端指向切换**：`pkg/plugin.DefaultIndexURL` 改为官方插件仓库索引地址 `https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/index.json`；`DefaultIndexMirrorURL` 置空、`MirrorDownloadURL` 暂关闭（国内 Gitee 镜像待新镜像仓库建立后恢复）；`OfficialIndexPubkey` 随官方索引密钥轮换更新。
+- **客户端指向切换**：`pkg/plugin.DefaultIndexURL` 改为官方插件仓库索引地址 `https://raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/main/registry/index.json`；`DefaultIndexMirrorURL` 与 `MirrorDownloadURL` 改走 gh-proxy 镜像站（见下方「镜像站下载」）；`OfficialIndexPubkey` 随官方索引密钥轮换更新。
 - **breaking**：旧版客户端的插件市场在主仓库 `registry/` 移除后失效（拉不到索引/插件包），请通过自更新升级到新版恢复。
 
 ### 浏览器核心稳定性与录屏基线（2026-12-21）

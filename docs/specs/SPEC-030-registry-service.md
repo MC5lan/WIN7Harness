@@ -121,7 +121,7 @@ GET  /plugins/{file}.zip                  公开、已发布
 
 ## 未决问题
 
-- [ ] 身份只支持 GitHub OAuth，还是也支持 Gitee？
+- [x] 身份只支持 GitHub OAuth（2026-12-22 起全面弃用 Gitee，不再考虑 Gitee OAuth）
 - [ ] 插件存储用本地磁盘还是对象存储？
 - [ ] 病毒扫描用哪个引擎/服务？
 - [ ] 审核 SLA 与审核者名单（Q7）。

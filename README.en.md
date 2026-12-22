@@ -8,7 +8,6 @@
   <img alt="Latest release" src="https://img.shields.io/github/v/release/MC5lan/WIN7Harness?style=flat-square&color=E0663B">
   <img alt="CI" src="https://github.com/MC5lan/WIN7Harness/actions/workflows/ci.yml/badge.svg">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square">
-  <a href="https://gitee.com/mc5lan/WIN7Harness"><img alt="Gitee mirror" src="https://img.shields.io/badge/Gitee-mirror-C71D23?style=flat-square&logo=gitee"></a>
 </p>
 
 <p align="center">
@@ -33,6 +32,10 @@
 
 ## Download
 
+### Small downloader (recommended for first install, ~5 MB)
+
+[`WIN7Harness-Downloader.exe`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-Downloader.exe) ([direct GitHub](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-Downloader.exe)) auto-detects your Windows architecture (amd64 / 386), downloads the matching Setup installer from the gh-proxy mirror, verifies its SHA-256, and launches the installer wizard. Its UI shares the main app's visual style and it runs as a single file.
+
 ### GitHub (recommended, single file)
 
 | Platform | Installer | Portable |
@@ -42,9 +45,16 @@
 
 Each installer contains only the matching EXE and WebView2 runtime; there is no combined dual-architecture package. Verify downloads against [`SHA256SUMS.txt`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/SHA256SUMS.txt); full asset list: [v1.1.0 release](https://github.com/MC5lan/WIN7Harness/releases/tag/v1.1.0).
 
-### Gitee (China mirror)
+### Mirror (gh-proxy, recommended in mainland China)
 
-[Gitee Release v1.1.0](https://gitee.com/mc5lan/WIN7Harness/releases/tag/v1.1.0) provides 80 MB split parts plus `WIN7Harness-Gitee-Downloader.exe` (detects the architecture, downloads parts, verifies SHA-256 and starts the installer). Source and tags are mirrored at [gitee.com/mc5lan/WIN7Harness](https://gitee.com/mc5lan/WIN7Harness).
+If GitHub is slow or unreachable, prefix the release URL with `https://gh-proxy.com/` (same assets, same SHA256 and signature verification; this fully replaces the former Gitee mirror):
+
+| Platform | Installer (mirror) | Portable (mirror) |
+| :--- | :--- | :--- |
+| **Windows 7 x64** | [`WIN7Harness-v1.1.0-amd64-Setup.exe`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-amd64-Setup.exe) | [`WIN7Harness-v1.1.0-amd64-win7.zip`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-amd64-win7.zip) |
+| **Windows 7 x86** | [`WIN7Harness-v1.1.0-386-Setup.exe`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-386-Setup.exe) | [`WIN7Harness-v1.1.0-386-win7.zip`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-386-win7.zip) |
+
+Checksums: [`SHA256SUMS.txt` (mirror)](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/SHA256SUMS.txt). In-app updates and the official plugin marketplace also prefer the mirror and fall back to direct GitHub.
 
 ---
 
@@ -69,7 +79,7 @@ Useful commands: `/help`, `/doctor`, `/status`, `/context`, `/model`, `/dir`, `/
 | **Office documents** | Word / Excel / PowerPoint / Visio generation and reading; pure-Go fallback without Office, optional local Office/WPS for templates and PDF export. |
 | **Plugins** | Local ZIP / signed-index install, permission consent, enable/disable/upgrade/rollback, MCP tool injection; plugins are not a sandbox. |
 | **Browser automation** | Dedicated WebView2 host, intranet allowlist, isolated login state, same-origin iframes, table export, controlled downloads. |
-| **UI** | Bundled WebView2 Fixed 109; 52px icon rail + session drawer, drag/drop/paste attachments, mid-stream steer/queue (truncated draft, soft steer at tool boundaries, queue tray, steer divider), Studio Light / Studio Dark themes, safe Markdown, collapsible tool cards, full-window settings. |
+| **UI** | Bundled WebView2 Fixed 109; 52px icon rail + session drawer, drag/drop/paste attachments, mid-stream steer/queue (truncated draft, soft steer at tool boundaries, queue tray, steer divider), Studio Light / Studio Dark themes, Chinese/English UI switching, safe Markdown, collapsible tool cards, full-window settings. |
 | **Safety** | Permission modes, ask-by-default, high-risk confirmations, per-hunk diff review, DPAPI/password-encrypted API keys, SHA256 + Ed25519 update verification. |
 | **Deployment** | Per-user/all-users install, portable USB mode, USB password, tray, single-instance activation. |
 | **Operations** | 81-item selftest, `/doctor`, crash dumps, one-click redacted diagnostics, usage/cost tracking, budget limits, auto verification, LSP/MCP isolation. |
@@ -89,7 +99,7 @@ Useful commands: `/help`, `/doctor`, `/status`, `/context`, `/model`, `/dir`, `/
 | [Official plugin index](https://github.com/zarakane1337-arch/WIN7Harness-Official-Plugins) | Signed index, trust root, build/sign/review flow (moved to the official plugins repository) |
 | [Plugin SPECs](docs/specs/index.md) | Plugin and browser-core tickets, coverage and status |
 | [WebView2 UI](docs/webview2-ui.md) | Page structure, probes, Win7 validation and packaging |
-| [Release process](docs/release-process.md) | Versioning, tags, signatures and Gitee mirror |
+| [Release process](docs/release-process.md) | Versioning, tags, signatures and mirror downloads |
 | [Threat model](docs/threat-model.md) | Trust boundaries, attacker capabilities and mitigations |
 | [Known limitations](docs/known-limitations.md) | Current gaps |
 | [Win7 validation](docs/win7-validation.md) | Criteria, scripts and evidence |

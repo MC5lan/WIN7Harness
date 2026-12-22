@@ -13,6 +13,7 @@
 - `WIN7Harness-v<ver>-386-Setup.exe`：32 位安装包（只带 386 exe + x86 WebView2）
 - `WIN7Harness-v<ver>-amd64-win7.zip`：64 位便携包（amd64 exe + x64 WebView2 + 说明文件）
 - `WIN7Harness-v<ver>-386-win7.zip`：32 位便携包（386 exe + x86 WebView2 + 说明文件）
+- `WIN7Harness-Downloader.exe`：约 5 MB 小分发包（386 构建，x64 走 WOW64）；自动识别系统架构，从 gh-proxy 镜像站下载对应 Setup 并校验注入的 SHA-256，失败回退 GitHub 直连，界面与主程序同风格
 - `latest.json`：自更新清单（Ed25519 签名）
 - `SHA256SUMS.txt`：所有产物的 SHA256
 
@@ -111,11 +112,10 @@ tag 必须与 `const Version` 完全一致，否则 workflow 第一步就会失�
 1. 校验 tag 与源码版本
 2. 跑 `cmd/depguard`
 3. 在 Windows runner 上安装 `rsrc` 与 Inno Setup 6.7.x
-4. 用 `build-release.ps1 -WebView2 -WebView2Slim` 编译双架构 exe + 两个分架构安装包，并通过 `UPDATE_PUBKEY` 注入验签公钥；`stage_webview2.ps1 -Slim` 默认走 `conservative` 档（仅保留 `en-US`/`zh-CN`，去掉 Widevine/PDF），`full` 档须先通过 Win7 SP1 真机回归后才能切换
+4. 用 `build-release.ps1 -WebView2 -WebView2Slim` 编译双架构 exe + 两个分架构安装包，并在安装包生成后构建小分发包 `WIN7Harness-Downloader.exe`（自动识别架构 + 镜像站下载 + SHA-256 校验），通过 `UPDATE_PUBKEY` 注入验签公钥；`stage_webview2.ps1 -Slim` 默认走 `conservative` 档（仅保留 `en-US`/`zh-CN`，去掉 Widevine/PDF），`full` 档须先通过 Win7 SP1 真机回归后才能切换
 5. 用 `UPDATE_PRIVATE_KEY` 生成并签名 `latest.json`
 6. 分别打包两个分架构 zip，生成 `SHA256SUMS.txt`
-7. 构建并上传 `WIN7Harness-Gitee-Downloader.exe`（自动识别架构、下载 Gitee 分片、校验 SHA-256）
-8. 上传两个 zip / 两个 Setup / `latest.json` / `SHA256SUMS.txt` 到 Release
+7. 上传两个 zip / 两个 Setup / `WIN7Harness-Downloader.exe` / `latest.json` / `SHA256SUMS.txt` 到 Release
 
 安装器回归可分别指定安装包：
 
@@ -133,42 +133,25 @@ v1 `signature` 与 v2 `signature_v2`。正式构建（注入公钥）的 v2.1+ �
 缺少 `UPDATE_PUBKEY` 或 `UPDATE_PRIVATE_KEY` 时构建会**故意失败**，
 不要通过删除 `REQUIRE_SIGNED` 或跳过签名来绕过。
 
-## 5. Gitee / 国内镜像（可选）
+## 5. 镜像站（gh-proxy.com）
 
-GitHub 和 Gitee 同时发布，能让访问 GitHub 不稳定的用户直接下载。推荐做法：
+本仓库已全面弃用 Gitee（同步工作流、分片脚本与 Gitee 引导下载器均已移除），国内下载统一改走
+`https://gh-proxy.com/` 前缀镜像：把原始 GitHub 地址直接接在前缀后面即可，例如
+`https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v<ver>/WIN7Harness-amd64.exe`。
 
-1. GitHub 作为主仓库，Gitee 建一个镜像仓库；每次发版后同步 tag 和 Release 资产。
-2. 把两个分架构 Setup、两个分架构 ZIP、`SHA256SUMS.txt` 上传到 Gitee Release。
-3. 为国内镜像单独生成一份清单，但使用同一把 Ed25519 私钥签名：
+客户端已全链路适配，发布侧无需额外上传：
 
-   ```bash
-   UPDATE_PRIVATE_KEY=... go run ./tools/make_manifest \
-     -version 3.0.2 -dist dist -out dist/latest-gitee.json \
-     -base-url https://gitee.com/OWNER/REPO/releases/download/v3.0.2 \
-     -page-url https://gitee.com/OWNER/REPO/releases/tag/v3.0.2
-   ```
+1. **软件更新**：`internal/update` 对清单、GitHub API、`SHA256SUMS.txt`、`latest.json` 与更新包
+   都按“镜像优先、GitHub 直连兜底”尝试；`internal/core.GitHubMirrorCandidates` 统一生成候选地址。
+2. **更新清单**：`tools/make_manifest` 生成 `latest.json` 时默认把资产 URL 写成 gh-proxy 镜像前缀；
+   Release workflow 的签名清单步骤不需要改动。客户端校验 Ed25519 签名与 SHA256，不依赖镜像站可信。
+3. **插件市场**：官方插件索引与插件包（`raw.githubusercontent.com/zarakane1337-arch/WIN7Harness-Official-Plugins/...`
+   与同仓库 Release 资产）默认镜像优先、直连兜底；插件整包 SHA256、`index.sig.json` 与作者公钥校验不变。
+   私有源地址不会发往镜像站。
+4. **README / 更新卡**：下载表提供 gh-proxy 镜像链接；更新卡提供「镜像站」外链。
 
-4. 在 Gitee 侧把 `latest-gitee.json` 以 `latest.json` 名称发布。客户端在
-   “设置 → 网络与证书 → 更新”里把更新源选为“签名清单”，清单地址填 Gitee 的
-   `latest.json` 地址即可从镜像更新；签名校验仍然使用同一个内置公钥，不依赖
-   下载站是否被信任。
-5. 建议在 README 和 Release 说明里同时放 GitHub / Gitee 两个下载入口，并明确标注
-   32 位用 `-386-Setup.exe`、64 位用 `-amd64-Setup.exe`。
-
-自动同步可以用 GitHub Actions 的 `GITEE_TOKEN` 调 Gitee API 上传资产；没有配置
-token 时仍可手动上传，不影响 GitHub 发布链路。
-
-> **经验：Gitee 大文件上传可能从 GitHub Actions 超时。** 海外 runner 上传 10MB+
-> 附件时出现过 3 次 ×15 分钟、0 字节响应的情况，但小文件正常。此时不要反复重跑
-> workflow；在能正常访问 Gitee 的本机下载 GitHub Release 资产，然后执行：
->
-> ```powershell
-> $env:GITEE_TOKEN = '...'
-> powershell -File scripts\sync-gitee-release.ps1 -Tag v1.0.0 -AssetsDir release-assets-gitee
-> ```
->
-> 脚本会复用已创建的 Gitee Release，跳过已存在资产，只补传缺失的 exe / Setup / ZIP
-> 分片。上传完成后用 `GITEE-SHA256SUMS.txt` 逐文件核对。
+注意：镜像站是第三方前缀代理，可用性与速度不受本仓库控制；官方源仍是 GitHub Release，镜像故障时
+客户端会自动回退 GitHub 直连，必要时也可在设置里手动填写清单/索引地址或导入本地更新包。
 
 ## 6. 验证 `/update`
 
@@ -179,9 +162,10 @@ token 时仍可手动上传，不影响 GitHub 发布链路。
 ```
 
 应能拉取 `latest.json`、通过 Ed25519 验签、下载对应架构并校验 SHA256。
-也可以直接检查地址：
+也可以直接检查地址（镜像优先）：
 
 ```bash
+curl -sI https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/latest/download/latest.json
 curl -sI https://github.com/MC5lan/WIN7Harness/releases/latest/download/latest.json
 ```
 

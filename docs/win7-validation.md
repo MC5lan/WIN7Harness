@@ -73,7 +73,7 @@ powershell -ExecutionPolicy Bypass -File C:\win7val\win7_validation.ps1 `
 
 ### WebView2 UI 探针（可选）
 
-`scripts\win7_ui_probe.ps1` 会启动产品 exe、载入页面内置的 `test_probe.js`，等待页面把当前标准 272 项 UI 检查结果写到报告（断网错误横幅场景再加 1 项），并输出 `webview2-ui-probe-*.json/md`：
+`scripts\win7_ui_probe.ps1` 会启动产品 exe、载入页面内置的 `test_probe.js`，等待页面把当前标准 343 项 UI 检查结果写到报告（断网错误横幅场景再加 1 项；每次运行会清理 `out\data-<exe>` 保证未配置初始状态），并输出 `webview2-ui-probe-*.json/md`：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\win7_ui_probe.ps1 `
@@ -251,6 +251,13 @@ x86 机器/VM 用 `WIN7Harness-386.exe` 和 `GOARCH=386` 构建的 `selftest_run
 
 ## 已验证
 
+- **2026-12-22，Win7 Ultimate SP1 x64 VM（QEMU 11.2.0 TCG，1024×768 32 位色，`WIN7H_DISABLE_GPU=1` 软渲染），1.1.0 未发布构建**：
+  amd64 与 386（WOW64）UI 探针均 **343 项 / 0 failures**（57,027 ms / 71,714 ms）；离线自检均
+  **75 PASS / 0 FAIL / 14 SKIP / 89**（ST16 未配置模型、ST40 无 Git、ST78–ST89 无 Chromium 109 跳过），
+  `win7_verified=true`。小分发包 `WIN7Harness-Downloader.exe` 在 Win7 桌面完成识别架构（amd64）→
+  本地 HTTP 测试源下载→SHA-256 校验→`ShellExecute` 启动测试安装包的界面全流程（截图与 JSON/MD 证据见
+  [archive/validation/win7-validation-20261222.md](archive/validation/win7-validation-20261222.md)）。
+  本轮未带 Chromium 109，`-BrowserSmoke` 与完整浏览器自检未执行；桌面控制实窗口复验仍未做。
 - **2026-12-03，Win7 Ultimate SP1 x64 VM（VirtualBox 7.0.20），3.1.2 当前构建**：
   amd64（WebView2 x64）UI 探针 **116/116 通过**，自动滚动实测 `scrollTop=2168/2599`，
   设置页全窗口宽度 968px；386（WOW64 + WebView2 x86）UI 探针 116/116 通过。两者
@@ -259,7 +266,7 @@ x86 机器/VM 用 `WIN7Harness-386.exe` 和 `GOARCH=386` 构建的 `selftest_run
   `WebView2\109.0.1518.78\x64` 和图标，安装版 UI 探针同样通过，运行时和图标自动从
   安装目录解析。使用 `/TASKS=desktopicon` 静默安装后，`C:\Users\agent\Desktop\WIN7 Harness.lnk`
   存在，确认安装器不再误删刚创建的桌面快捷方式。Gitee 引导下载器在 Win7 上实际下载两段并
-  校验 SHA-256 成功。386 仍是在 x64 的 WOW64 上验证，原生 32 位 Win7 未跑。
+  校验 SHA-256 成功（该组件已于 2026-12-22 随 Gitee 弃用一并移除）。386 仍是在 x64 的 WOW64 上验证，原生 32 位 Win7 未跑。
 - **2026-12-01，Win7 Ultimate SP1 x64 VM（VirtualBox），3.0.0**：amd64/386 均通过 `-selftest --offline` **76 PASS / 0 FAIL / 1 SKIP**；WebView2-only 完整包在 96/120/144 DPI 完成空态回归，96 DPI 验证设置页、欢迎引导、命令面板、托盘和 U 盘模式入口。
 - **2026-12-02，3.0.2**：修复未配置模型时输入框被 disabled、只填 API Key 后模型未回填导致引擎无法启动；Win7 VM 实测未配置状态可输入，发送会打开设置，配置后输入框保持可编辑。
 - **2026-12-01，3.0.1**：仅 README/banner/截图和打包附带文件更新，运行时无变化；amd64/386 重新通过同一套离线自检。

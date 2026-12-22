@@ -81,4 +81,15 @@ func TestHandleIndexInjectsLanguage(t *testing.T) {
 	if !strings.Contains(zh, `<html lang="zh-CN">`) || !strings.Contains(zh, `var LANG = "zh";`) || strings.Contains(zh, "__REMOTE_LANG__") {
 		t.Fatalf("Chinese page did not inject lang: %.120s", zh)
 	}
+	for _, html := range []string{en, zh} {
+		if !strings.Contains(html, `img class="brand" src="data:image/png;base64,`) {
+			t.Fatal("页面品牌图标应内嵌真实 logo data URL")
+		}
+		if strings.Contains(html, "__REMOTE_LOGO__") {
+			t.Fatal("页面仍残留 __REMOTE_LOGO__ 占位符")
+		}
+		if !strings.Contains(html, `id="targetSel"`) {
+			t.Fatal("页面缺少发送目标会话选择器")
+		}
+	}
 }

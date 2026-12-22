@@ -47,9 +47,10 @@ func newCSPNonce() string {
 
 // Command 手机投过来的一条指令。
 type Command struct {
-	ID   string    `json:"id"`
-	Text string    `json:"text"`
-	At   time.Time `json:"at"`
+	ID        string    `json:"id"`
+	Text      string    `json:"text"`
+	SessionID string    `json:"session_id,omitempty"`
+	At        time.Time `json:"at"`
 }
 
 // Event 推给手机的事件（AI 回复片段、状态变化）。
@@ -431,8 +432,9 @@ func virtualIface(name string) bool {
 }
 
 // PushEvent 追加一条事件（AI 回复、通知）。
+// turn 是轮次边界标记，允许空文本（手机端据此切分流式气泡）。
 func (s *Server) PushEvent(kind, text string) {
-	if strings.TrimSpace(text) == "" {
+	if strings.TrimSpace(text) == "" && kind != "turn" {
 		return
 	}
 	s.mu.Lock()
@@ -685,6 +687,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	lang := remoteLang(r.Header.Get("Accept-Language"))
 	html := strings.Replace(indexHTML, "__REMOTE_LANG__", lang, 1)
+	html = strings.ReplaceAll(html, "__REMOTE_LOGO__", remoteLogoDataURL)
 	htmlTag := `<html lang="zh-CN">`
 	if lang == "en" {
 		htmlTag = `<html lang="en">`
@@ -798,7 +801,8 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Text string `json:"text"`
+		Text      string `json:"text"`
+		SessionID string `json:"session_id"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
@@ -813,10 +817,15 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": remoteMsg(r, "指令过长（上限 4000 字）", "Command is too long (max 4000 chars)")})
 		return
 	}
+	sessionID := strings.TrimSpace(req.SessionID)
+	if len(sessionID) > 128 {
+		writeJSON(w, 400, map[string]string{"error": remoteMsg(r, "会话 ID 过长", "Session ID is too long")})
+		return
+	}
 
 	s.mu.Lock()
 	s.cmdSeq++
-	cmd := Command{ID: "cmd-" + strconv.Itoa(s.cmdSeq), Text: text, At: time.Now()}
+	cmd := Command{ID: "cmd-" + strconv.Itoa(s.cmdSeq), Text: text, SessionID: sessionID, At: time.Now()}
 	if len(s.cmds) >= MaxCommands {
 		s.mu.Unlock()
 		// 队列已满：明确拒绝而不是静默丢弃最旧的一条
@@ -837,7 +846,7 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 		submit(cmd)
 	}
 	s.PushEvent("notice", remoteMsg(r, "手机指令已收到：", "Phone command received: ")+text)
-	writeJSON(w, 200, map[string]string{"id": cmd.ID})
+	writeJSON(w, 200, map[string]string{"id": cmd.ID, "session_id": cmd.SessionID})
 }
 
 func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {

@@ -3914,6 +3914,7 @@ function updateCardHTML(){
   const u=updateInfo||{},p=appSettings||{};
   const repo=String(p.update_repo||'').trim()||'MC5lan/WIN7Harness';
   const gh='https://github.com/'+repo;
+  const mirror='https://gh-proxy.com/'+gh;
   let primary='';
   if(u.staged&&u.install_dir_writable!==false){
     primary=u.confirmInstall
@@ -3935,7 +3936,7 @@ function updateCardHTML(){
   const help=u.install_dir_writable===false?t('当前程序目录不可写（通常是“所有用户”安装或只读介质），请使用新版安装包升级。'):t('更新包会校验 SHA256/签名或架构；纯内网可导入本地 .exe/.zip 更新包。安装会关闭当前程序并自动重启。');
   // 用应用真实图标（图标轨品牌图已由模板注入），取不到时退回精灵示意图标。
   const logoSrc=(document.querySelector('.brand-logo')||{}).src||'';
-  return `<div class="settings-card update-card" id="updateCard"><div class="update-head"><span class="update-mark">${logoSrc?`<img src="${esc(logoSrc)}" alt="">`:ico('i-logo')}</span><div class="update-meta"><b>WIN7 Harness</b><small>${esc(t('版本'))} v${esc(p.version||'')}</small></div><div class="update-actions">${primary}</div></div>${msg?`<div class="update-status">${msg}</div>`:''}<div class="update-links"><button data-onclick="openExternal('${esc(gh)}')">${ico('i-globe','ico-sm')}GitHub</button><button data-onclick="openExternal('https://gitee.com/mc5lan/WIN7Harness')">${ico('i-folder','ico-sm')}${esc(t('Gitee 镜像'))}</button><button data-onclick="openExternal('${esc(gh)}/blob/main/CHANGELOG.md')">${ico('i-edit','ico-sm')}${esc(t('更新日志'))}</button><button data-onclick="openExternal('${esc(gh)}/releases')">${ico('i-download','ico-sm')}${esc(t('近期更新'))}</button></div><div class="update-foot"><button data-onclick="importLocalUpdateUI()">${esc(t('导入本地更新包'))}</button><span class="help">${esc(help)}</span></div></div>`
+  return `<div class="settings-card update-card" id="updateCard"><div class="update-head"><span class="update-mark">${logoSrc?`<img src="${esc(logoSrc)}" alt="">`:ico('i-logo')}</span><div class="update-meta"><b>WIN7 Harness</b><small>${esc(t('版本'))} v${esc(p.version||'')}</small></div><div class="update-actions">${primary}</div></div>${msg?`<div class="update-status">${msg}</div>`:''}<div class="update-links"><button data-onclick="openExternal('${esc(gh)}')">${ico('i-globe','ico-sm')}GitHub</button><button data-onclick="openExternal('${esc(mirror)}/releases')">${ico('i-folder','ico-sm')}${esc(t('镜像站'))}</button><button data-onclick="openExternal('${esc(gh)}/blob/main/CHANGELOG.md')">${ico('i-edit','ico-sm')}${esc(t('更新日志'))}</button><button data-onclick="openExternal('${esc(gh)}/releases')">${ico('i-download','ico-sm')}${esc(t('近期更新'))}</button></div><div class="update-foot"><button data-onclick="importLocalUpdateUI()">${esc(t('导入本地更新包'))}</button><span class="help">${esc(help)}</span></div></div>`
 }
 // 外链一律交给系统默认浏览器；Go 侧只接受 http/https。
 async function openExternal(url){try{await window.openExternalURL(String(url||''))}catch(e){showToast(t('打开链接失败：')+e,true)}}

@@ -209,6 +209,34 @@ if (-not $SkipInstaller) {
     Write-Host "[4/5] 跳过安装包（-SkipInstaller）"
 }
 
+# ---------- 小分发包（架构识别 + 镜像站下载） ----------
+Write-Host "[4b/5] 小分发包 WIN7Harness-Downloader.exe" -ForegroundColor Yellow
+$setupAMD = Join-Path $Dist "WIN7Harness-v$Version-amd64-Setup.exe"
+$setup386 = Join-Path $Dist "WIN7Harness-v$Version-386-Setup.exe"
+if ((Test-Path $setupAMD) -and (Test-Path $setup386)) {
+    $shaAMD = (Get-FileHash $setupAMD -Algorithm SHA256).Hash.ToLower()
+    $sha386 = (Get-FileHash $setup386 -Algorithm SHA256).Hash.ToLower()
+    $dlSyso = Join-Path $root "cmd\downloader\rsrc.syso"
+    Push-Location $root
+    try {
+        & $Rsrc -arch 386 -ico (Join-Path $root "build\win7harness.ico") -o $dlSyso
+        if ($LASTEXITCODE -ne 0) { throw "rsrc 生成下载器图标资源失败" }
+        $env:GOARCH = "386"
+        $env:GOOS = "windows"
+        $env:CGO_ENABLED = "0"
+        $dlLd = "-s -w -H=windowsgui -X main.releaseVersion=$Version -X main.shaAMD64=$shaAMD -X main.sha386=$sha386"
+        & $Go build -trimpath -buildvcs=false -ldflags $dlLd -o (Join-Path $Dist "WIN7Harness-Downloader.exe") ./cmd/downloader
+        if ($LASTEXITCODE -ne 0) { throw "go build 失败（cmd/downloader）" }
+        $dlSize = (Get-Item (Join-Path $Dist "WIN7Harness-Downloader.exe")).Length / 1MB
+        Write-Host ("      WIN7Harness-Downloader.exe  {0:N2} MB" -f $dlSize)
+    } finally {
+        Remove-Item $dlSyso -Force -ErrorAction SilentlyContinue
+        Pop-Location
+    }
+} else {
+    Write-Warning "未找到双架构 Setup 安装包，跳过小分发包 WIN7Harness-Downloader.exe。"
+}
+
 # ---------- 结果 ----------
 Write-Host "[5/5] 产物" -ForegroundColor Yellow
 Get-ChildItem $Dist -File | Sort-Object Name | ForEach-Object {

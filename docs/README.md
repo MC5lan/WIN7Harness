@@ -16,7 +16,7 @@
 | [decisions.md](decisions.md) | 插件架构决策记录（ADR） |
 | [specs/index.md](specs/index.md) | 插件市场 15 张 SPEC 与实现状态 |
 | [官方插件仓库](https://github.com/zarakane1337-arch/WIN7Harness-Official-Plugins) | 插件源码、签名索引、信任根、插件规范/开发/审核文档与示例（已迁出本仓库） |
-| [release-process.md](release-process.md) | 版本、tag、签名、Gitee 镜像与分片 |
+| [release-process.md](release-process.md) | 版本、tag、签名与镜像站下载 |
 | [threat-model.md](threat-model.md) | 信任边界、攻击者能力与缓解 |
 | [known-limitations.md](known-limitations.md) | 沙箱、插件、远程台、MCP、更新与 UI 当前缺口 |
 | [token-budget.md](token-budget.md) | token 估算、真实 usage 校准，以及不内嵌 BPE 词表的原因 |

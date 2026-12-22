@@ -170,10 +170,10 @@ func ParseUpdateManifest(b []byte) (*UpdateManifest, error) {
 // UpdateFetcher 取清单的函数，注入以便测试与复用代理/TLS 设置。
 type UpdateFetcher func(url string) ([]byte, error)
 
-// HTTPFetcher 用内置 http 客户端取清单；超时 15 秒，失败不重试
-// （更新检查是后台小事，卡住主流程才叫问题）。
+// HTTPFetcher 用内置 http 客户端取清单；超时 30 秒，失败不重试
+// （更新检查是后台小事，卡住主流程才叫问题；镜像站冷启动可能超过 15 秒）。
 func HTTPFetcher(url string) ([]byte, error) {
-	client := core.NetworkHTTPClient(15 * time.Second)
+	client := core.NetworkHTTPClient(30 * time.Second)
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return nil, err
@@ -194,6 +194,33 @@ func HTTPFetcher(url string) ([]byte, error) {
 	return body, nil
 }
 
+// fetchCandidates 依次尝试候选地址（镜像优先、直连兜底），返回首个成功结果。
+func fetchCandidates(urls []string, fetch UpdateFetcher) ([]byte, error) {
+	if fetch == nil {
+		fetch = HTTPFetcher
+	}
+	var lastErr error
+	for _, u := range urls {
+		if strings.TrimSpace(u) == "" {
+			continue
+		}
+		b, err := fetch(u)
+		if err == nil {
+			return b, nil
+		}
+		lastErr = err
+	}
+	if lastErr == nil {
+		lastErr = errors.New("没有可用的下载地址")
+	}
+	return nil, lastErr
+}
+
+// fetchWithMirror 对 GitHub 地址走镜像站优先、直连兜底；其它地址原样请求。
+func fetchWithMirror(u string, fetch UpdateFetcher) ([]byte, error) {
+	return fetchCandidates(core.GitHubMirrorCandidates(u), fetch)
+}
+
 // CheckUpdate 拉清单并与当前版本比较，返回清单与"是否有更新"。
 func CheckUpdate(currentVersion, manifestURL string, fetch UpdateFetcher) (*UpdateManifest, bool, error) {
 	if fetch == nil {
@@ -202,7 +229,7 @@ func CheckUpdate(currentVersion, manifestURL string, fetch UpdateFetcher) (*Upda
 	if strings.TrimSpace(manifestURL) == "" {
 		manifestURL = DefaultManifestURL
 	}
-	body, err := fetch(manifestURL)
+	body, err := fetchWithMirror(manifestURL, fetch)
 	if err != nil {
 		return nil, false, err
 	}
@@ -372,7 +399,7 @@ func DownloadUpdate(f UpdateFile, arch string, fetch UpdateFetcher) (string, err
 			return b, nil
 		}
 	}
-	data, err := fetch(f.URL)
+	data, err := fetchCandidates(core.GitHubMirrorCandidates(f.URL), fetch)
 	if err != nil {
 		return "", err
 	}

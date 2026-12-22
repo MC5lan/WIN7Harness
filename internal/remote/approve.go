@@ -92,6 +92,7 @@ func (s *Server) AskApproval(title, detail, kind string, timeout time.Duration) 
 
 	s.mu.Lock()
 	if cur, ok := s.approvals[req.info.ID]; ok && cur == req {
+		cur.done = true
 		delete(s.approvals, req.info.ID)
 	}
 	s.mu.Unlock()

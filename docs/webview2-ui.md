@@ -34,9 +34,11 @@ powershell -ExecutionPolicy Bypass -File scripts\webui_probe.ps1 `
 
 > `-ProbeHome` 的旧参数名 `-Home` 仍通过 Alias 兼容；不要直接写 `$Home`，Windows PowerShell 把它当只读自动变量。
 
-当前标准 UI 探针内置 **334 项**检查（以报告 JSON 的 `checks` 为准）。
+当前标准 UI 探针内置 **343 项**检查（以报告 JSON 的 `checks` 为准）。
 
 2026-12-12 商用级界面重构（SPEC-032：52px 图标轨 + 248px 会话栏、Studio Light/Dark 双主题、设置弹窗扁平 6 页、扩展 4 段 Tab、自动化 4 段 Tab、主题可视化卡）及后续修正后，开发机 WebView2 Fixed 109 探针为 **334 项 / 0 failures**（含 `side-rail-*`、`rail-tooltip-*`、`rail-expand-*`、`rail-toggle-anchor`、`rail-extra-icons`、`sheet-open-from-rail`、`sheet-close-restores`、`sheet-extensions-renders`、`tool-sheet-workspace`、`settings-sheet-overlay`、`nav-settings-keeps-sidebar`、`drawer-collapsed-settings-sheet`、`drawer-collapsed-side-full`、`settings-table-wrap-*`、`settings-theme-active-initial`、`theme-hc-card-active`、`automation-browser-tab`、`automation-browser-panel`、`hero-collapse-*`、`palette-groups`、`assist-slash-*`、`perm-chip-selector`、`perm-menu-*`、`permchip-chevron-direction`、`empty-composer-bottom`、`hero-no-subtitle`、`hero-in-welcome`、`hero-expand-anchored`、`fullscreen-entry`、`usage-*` 等断言），amd64 与 386 双架构均通过；`node verify_ui.js` **118 通过 / 0 失败**，`scripts/audit_ui.js` **0 致命**，`app.css` 未定义变量 **0**。2026-12-21 在 Win7 Ultimate SP1 x64 QEMU VM（1024×768、32 位色、`WIN7H_DISABLE_GPU=1` 软渲染）补跑：amd64 与 386（WOW64）UI 探针均 **334 项 / 0 failures**，双架构 `win7_verified=true` 与 Chromium 109.0.5414.0 冒烟通过；证据见 [docs/archive/validation/win7-validation-20261221.md](archive/validation/win7-validation-20261221.md)。
+
+2026-12-22 新增中英文界面切换（`internal/webchat/web/i18n.js`，`assets.go` 内联到 `app.js` 之前；设置→外观与交互「界面语言」/命令面板切换），探针新增 `i18n-toggle-cycle`、英文面板与后端报错翻译断言，检查数 334→343；宿主机 Windows 开发机 WebView2 Fixed 109 探针 **343 项 / 0 failures**。2026-12-22 在 Win7 Ultimate SP1 x64 QEMU VM（1024×768、32 位色、`WIN7H_DISABLE_GPU=1` 软渲染）复验：amd64 与 386（WOW64）UI 探针均 **343 项 / 0 failures**，离线自检均 75 通过 / 0 失败 / 14 跳过（未传 Chromium 109，ST78–ST89 跳过）；小分发包 `WIN7Harness-Downloader.exe` 也在 VM 中完成识别架构→下载→SHA-256 校验→启动测试安装包的全流程；证据见 [docs/archive/validation/win7-validation-20261222.md](archive/validation/win7-validation-20261222.md)。
 
 ## 页面布局
 
@@ -57,7 +59,7 @@ powershell -ExecutionPolicy Bypass -File scripts\webui_probe.ps1 `
 - 应用图标使用 `build/win7harness.ico` 的同一套图形：窗口图标、侧栏品牌、空态标识和助手头像一致；用户头像使用内联矢量人像 SVG。
 - 配色采用 **Studio Light / Studio Dark 双主力主题**（`tokens` 层统一语义令牌：表面四级、描边两级、文字三级、暖橙强调、状态语义词、三档阴影与 scrim；`--act-heat` 为橙阶）。顶栏不再放主题按钮：主题可在设置页「外观与交互」的可视化主题卡 / 同步的 `<select id="s_theme">` 选择，或命令面板「切换主题」一键在浅色与深色间切换并即时保存；`hc` 高对比令牌块保留用于老配置兼容。`body.vm-mode` 下动画/阴影/毛玻璃全部归零，空态 Logo 使用轻 `box-shadow` 而非 `drop-shadow` 滤镜。设置中心与工具 Sheet 采用居中的圆角对话框（设置页固定高度可滚动，独立工具 Sheet 随内容收紧），左侧导航使用中性灰选中态，分组行采用平铺细分隔线、白底细边框输入控件与描边危险按钮，避免多层灰色卡片堆叠。
 - 初始窗口会夹取到主显示器工作区（宽高各留 20px 边距），不再在 1024×768 或高 DPI 下把左侧栏挤出屏幕；窄窗口下运行时胶囊与幽灵 chip 自适应收窄，上下文占用胶囊在 ≤760px 时隐藏，保证“每次确认”和发送键不被截断。
-- **内网 Win7 VM 与交互增强**：支持“虚拟机低资源模式”（禁用动画/模糊/阴影并启用 `--disable-gpu` 软渲染）、窗口位置/尺寸/最大化状态记忆、仅改外观选项不重启会话引擎、设置侧栏过滤、技能（含内置技能）独立启用/禁用开关、纯内网/离线模式、通知页本地更新包导入（`.exe`/`.zip`）、`web_fetch` 白名单内网域名与 GBK/自定义 CA 解码、浏览器受控下载目录与拦截域名一键加白、`.docx`/`.pptx`/`.vsdx` 解析、受信任 UNC 前缀与工作区快照按记录撤销（快照列表默认 3 条、可展开全部）、深度研究来源选择器（自动/公网/内网/本地）、长代码块（>24 行）自动折叠、助手“重新生成”、用户“复制/编辑并重发”、对话内 `Ctrl+F` 查找高亮、侧栏跨会话全文搜索、浮动“回到底部”按钮、远程指挥台桌面宽屏侧栏伴侣视图，以及更新卡的 GitHub / Gitee 镜像 / 更新日志 / 近期更新外链。
+- **内网 Win7 VM 与交互增强**：支持“虚拟机低资源模式”（禁用动画/模糊/阴影并启用 `--disable-gpu` 软渲染）、窗口位置/尺寸/最大化状态记忆、仅改外观选项不重启会话引擎、设置侧栏过滤、技能（含内置技能）独立启用/禁用开关、纯内网/离线模式、通知页本地更新包导入（`.exe`/`.zip`）、`web_fetch` 白名单内网域名与 GBK/自定义 CA 解码、浏览器受控下载目录与拦截域名一键加白、`.docx`/`.pptx`/`.vsdx` 解析、受信任 UNC 前缀与工作区快照按记录撤销（快照列表默认 3 条、可展开全部）、深度研究来源选择器（自动/公网/内网/本地）、长代码块（>24 行）自动折叠、助手“重新生成”、用户“复制/编辑并重发”、对话内 `Ctrl+F` 查找高亮、侧栏跨会话全文搜索、浮动“回到底部”按钮、远程指挥台桌面宽屏侧栏伴侣视图，以及更新卡的 GitHub / 镜像站 / 更新日志 / 近期更新外链。
 
 ## 窗口与托盘
 

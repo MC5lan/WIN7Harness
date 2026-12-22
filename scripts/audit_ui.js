@@ -28,7 +28,7 @@ const note = (section, msg) => info.push({ section, msg });
 const good = (section, msg) => ok.push({ section, msg });
 
 // ───────── 1. 接口 ─────────
-const binds = [...go.matchAll(/b\.w\.Bind\("([A-Za-z_$][\w$]*)"/g)].map(m => m[1]);
+const binds = [...go.matchAll(/\b(?:b\.w\.Bind|bindLocalized)\("([A-Za-z_$][\w$]*)"/g)].map(m => m[1]);
 const bindSet = new Set(binds);
 
 // 浏览器内置的 window 成员：不是 WebView 绑定，不能算「接口缺失」

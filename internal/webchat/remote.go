@@ -63,27 +63,7 @@ func (b *Backend) startRemote() (map[string]interface{}, error) {
 		return remote.Status{Version: core.Version, Model: b.model, WorkDir: b.workDir, Busy: busy, Note: note}
 	})
 	srv.SetSubmit(func(c remote.Command) {
-		rec := b.activeSession()
-		if b.eng == nil || rec == nil {
-			core.Logf("webchat: remote command ignored (engine unavailable)")
-			b.pushRemoteEvent("notice", "模型未配置，手机指令未执行")
-			return
-		}
-		rt := b.runtimeFor(rec.ID)
-		if rt == nil || rt.eng == nil {
-			core.Logf("webchat: remote command ignored (runtime unavailable)")
-			b.pushRemoteEvent("notice", "电脑端会话尚未就绪，手机指令未执行")
-			return
-		}
-		if rt.eng.Running() {
-			core.Logf("webchat: remote command ignored (engine busy)")
-			b.pushRemoteEvent("notice", "电脑端正在生成中，本条指令未执行，请稍后重发")
-			return
-		}
-		if _, err := b.sendPlainToRuntime(rt, rec.ID, c.Text, "", true); err != nil {
-			core.Logf("webchat: remote command failed: %v", err)
-			b.pushRemoteEvent("notice", "手机指令未执行："+err.Error())
-		}
+		b.handleRemoteCommand(c)
 	})
 	srv.SetStopHandler(func() (string, bool) {
 		if b.eng == nil || !b.eng.Running() {
@@ -192,6 +172,43 @@ func (b *Backend) startRemote() (map[string]interface{}, error) {
 	b.remoteMu.Unlock()
 	core.Logf("webchat: remote console started at %s", srv.BaseURL())
 	return b.remoteState(), nil
+}
+
+// handleRemoteCommand 执行手机端提交的指令；带 session_id 时先切到目标会话，
+// 这样手机可以从会话列表任选一个会话发送，而不必先让电脑端手动切换。
+func (b *Backend) handleRemoteCommand(c remote.Command) {
+	target := strings.TrimSpace(c.SessionID)
+	if target != "" {
+		rec := b.activeSession()
+		if rec == nil || rec.ID != target {
+			if _, err := b.selectSession(target); err != nil {
+				core.Logf("webchat: remote switch session %s failed: %v", target, err)
+				b.pushRemoteEvent("err", "切换会话失败："+err.Error())
+				return
+			}
+		}
+	}
+	rec := b.activeSession()
+	if b.eng == nil || rec == nil {
+		core.Logf("webchat: remote command ignored (engine unavailable)")
+		b.pushRemoteEvent("notice", "模型未配置，手机指令未执行")
+		return
+	}
+	rt := b.runtimeFor(rec.ID)
+	if rt == nil || rt.eng == nil {
+		core.Logf("webchat: remote command ignored (runtime unavailable)")
+		b.pushRemoteEvent("notice", "电脑端会话尚未就绪，手机指令未执行")
+		return
+	}
+	if rt.eng.Running() {
+		core.Logf("webchat: remote command ignored (engine busy)")
+		b.pushRemoteEvent("notice", "电脑端正在生成中，本条指令未执行，请稍后重发")
+		return
+	}
+	if _, err := b.sendPlainToRuntime(rt, rec.ID, c.Text, "", true); err != nil {
+		core.Logf("webchat: remote command failed: %v", err)
+		b.pushRemoteEvent("notice", "手机指令未执行："+err.Error())
+	}
 }
 
 func (b *Backend) stopRemote() (map[string]interface{}, error) {

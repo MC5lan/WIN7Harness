@@ -1,6 +1,6 @@
 # 插件市场 Spec 索引 / Spec Index
 
-> 浏览器核心（Playwright-core 路线）票据是另一条线，见 [browser-core-index.md](browser-core-index.md)（SPEC-015…048；M2 的 SPEC-033…038 已完成，SPEC-039 blocked（M3 下载数据源依赖已解除，待原票恢复迁移），SPEC-040/041 done（M2 收尾完成）；M3 已完成 SPEC-042…048（done；SPEC-047 CI 阻断由 CI-20261217-01 解除；SPEC-048 M3 收尾完成）；SPEC-028 done（2026-12-15 重测通过）；M4 前置票 SPEC-049 done（矩阵实测+决策表+错误码），SPEC-050 done（网络脱敏引擎共享包，2026-12-18），SPEC-051 done（网络采集与 HAR 1.2，2026-12-19），SPEC-052 done（Fetch 路由/Mock/请求改写与只读守卫集成，2026-12-20），SPEC-053..057 待开工；插件市场线最新票据为 SPEC-029）。
+> 浏览器核心（Playwright-core 路线）票据是另一条线，见 [browser-core-index.md](browser-core-index.md)：M2（SPEC-033…041）、M3（SPEC-042…048）、M4（SPEC-049…057）、M5（SPEC-058…064）、M6（SPEC-065…071）、M7（SPEC-072…078）与 SPEC-039 迁移均已完成（done）；SPEC-026 AC-7 的 WebView2 路径待复测；Win7 SP1 x64 VM 已归档自检（ST78–ST89）与 Chromium 109 冒烟（2026-12-21），完整 M2–M7 E2E 与 20 轮 `-race` 在开发机 / GitHub Actions 验证；插件市场线最新票据为 SPEC-029。
 
 状态：**M1 已落地；索引/缓存（SPEC-007）、市场浏览/安装（SPEC-008）、依赖检查（SPEC-009）、运行时检测（SPEC-010）、升级/回滚（SPEC-011）、错误模型（SPEC-012）、工具链/示例（SPEC-013）已完成；Win7 双架构实机验证（SPEC-014）已通过；官方静态签名索引、registry 托管服务/审核后台（SPEC-030）及插件源码/文档/工具已整体迁至独立官方插件仓库 `zarakane1337-arch/WIN7Harness-Official-Plugins`（本仓库仅保留客户端插件运行时 `pkg/plugin/` 等）；官方市场已发布 7 个插件（`example-echo` 已 yank，仅作链路冒烟）；SPEC-031 WASM 插件运行时已收口 done（wazero v1.7.3 + 函数调用预算，2026-12-18）**
 需求来源：[../requirements.md](../requirements.md)
@@ -162,3 +162,4 @@
 | 2026-12-12 | 官方索引增加 Gitee 镜像自动回退：默认源网络失败时尝试镜像，签名仍用官方公钥；私有源不自动外发。VM 本身仍受 DNS 限制 |
 | 2026-12-15 | SPEC-031 补 WASM 能力授予 UI 与能力调用预算：`PluginConfig.disabled_caps`、扩展页逐项授予/撤销、`--max-host-calls`（默认 10000，超出返回 -6）；wazero v1.6 仍无指令级燃料 API，纯计算靠墙钟超时。`pluginctl` 本地 CLI 与 registry 审核后台按现状确认已落地，清理过期文档 |
 | 2026-12-18 | SPEC-031 收口 done：wazero 升级到 v1.7.3（Go 1.20、零传递依赖）并实现函数调用预算（`--max-wasm-calls` 默认 2,000,000，0 关闭监听；超限终止并报“函数调用预算超限”）；WASM 插件支持 `mcp.args`/`mcp.env` 透传；写前备份（含新建文件 manifest）由 MCP 调用层导入会话 `/undo` 快照；修复 wasm-host module 参数须位于 flags 之后的问题。dev gate 测试与双架构构建通过；Win7 SP1 v1.7.3 真机复验归 SPEC-019 release gate |
+| 2026-12-22 | 全面弃用 Gitee 镜像：删除 Gitee 同步工作流/分片脚本/引导下载器与 README Gitee 入口；软件更新与官方插件索引/插件包统一改走 `https://gh-proxy.com/` 前缀镜像（镜像优先、GitHub 直连兜底），签名与 SHA256 校验不变，私有源不外发 |

@@ -180,10 +180,11 @@ func (b *Backend) pluginMarketRefresh() (map[string]interface{}, error) {
 		opts := plugin.DefaultIndexOptions()
 		opts.Keys = keys
 		targets := []string{target}
-		// 只有官方默认源才自动尝试国内镜像；私有源不把地址发给第三方。
-		if mirror := strings.TrimSpace(plugin.DefaultIndexMirrorURL); mirror != "" &&
-			target == strings.TrimSpace(plugin.DefaultIndexURL) && mirror != target {
-			targets = append(targets, mirror)
+		// 官方默认源走镜像优先、直连兜底；私有源不把地址发给第三方镜像。
+		if target == strings.TrimSpace(plugin.DefaultIndexURL) {
+			if mirror := strings.TrimSpace(plugin.DefaultIndexMirrorURL); mirror != "" && mirror != target {
+				targets = []string{mirror, target}
+			}
 		}
 		var idx *plugin.Index
 		var st plugin.IndexStatus
@@ -567,17 +568,18 @@ func dependencySummary(deps []plugin.Dependency) string {
 	return strings.Join(parts, "、")
 }
 
-// pluginMarketFirstAttemptTimeout 是首选下载源（GitHub）的等待上限：
-// 它卡住时尽快回退到 Gitee，而不是让用户等满整个下载超时。
+// pluginMarketFirstAttemptTimeout 是首选下载源（镜像站）的等待上限：
+// 它卡住时尽快回退到原始 GitHub 地址，而不是让用户等满整个下载超时。
 const pluginMarketFirstAttemptTimeout = 3 * time.Minute
 
-// fetchMarketPackage 依次尝试原始地址与可映射的 Gitee 镜像，
+// fetchMarketPackage 依次尝试镜像地址与原始地址，
 // 返回写入的字节数与整包 SHA256。
 func (b *Backend) fetchMarketPackage(tmp *os.File, p plugin.IndexPlugin, v plugin.IndexVersion) (int64, string, error) {
-	urls := []string{v.Download}
-	if mirror := plugin.MirrorDownloadURL(v.Download); mirror != "" {
+	urls := make([]string, 0, 2)
+	if mirror := plugin.MirrorDownloadURL(v.Download); mirror != "" && mirror != v.Download {
 		urls = append(urls, mirror)
 	}
+	urls = append(urls, v.Download)
 	var lastErr error
 	for i, u := range urls {
 		timeout := pluginMarketDownloadTimeout

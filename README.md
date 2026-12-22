@@ -10,7 +10,6 @@
   <img src="https://img.shields.io/github/stars/MC5lan/WIN7Harness?style=flat-square&color=FFB300" alt="Stars">
   <img src="https://github.com/MC5lan/WIN7Harness/actions/workflows/ci.yml/badge.svg" alt="CI">
   <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License: MIT">
-  <a href="https://gitee.com/mc5lan/WIN7Harness"><img src="https://img.shields.io/badge/Gitee-镜像-C71D23?style=flat-square&logo=gitee" alt="Gitee 镜像"></a>
 </p>
 
 <p align="center">
@@ -35,6 +34,10 @@
 
 ##  下载
 
+### 小分发包（推荐首次安装，约 5 MB）
+
+[`WIN7Harness-Downloader.exe`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-Downloader.exe)（[GitHub 直连](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-Downloader.exe)）会自动识别系统架构（amd64 / 386），从 gh-proxy 镜像站下载对应架构的 Setup 安装包，校验 SHA-256 后自动启动安装向导；界面与主程序保持同一套设计风格，单文件即可运行。
+
 ### GitHub（推荐，单文件）
 
 | 系统 | 安装包 | 便携包 |
@@ -44,9 +47,16 @@
 
 每个安装包只包含**对应架构**的 exe 与 WebView2 运行时（amd64 带 x64，386 带 x86），没有双架构合并包。下载后建议核对 [`SHA256SUMS.txt`](https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/SHA256SUMS.txt)，完整资产见 [v1.1.0 Release](https://github.com/MC5lan/WIN7Harness/releases/tag/v1.1.0)。
 
-### Gitee（国内镜像）
+### 镜像站（gh-proxy，国内推荐）
 
-[Gitee Release v1.1.0](https://gitee.com/mc5lan/WIN7Harness/releases/tag/v1.1.0) 提供 80 MB 分片安装包与 `WIN7Harness-Gitee-Downloader.exe`（自动识别架构、下载分片、校验 SHA-256 并启动安装）；源码与 tag 同步在 [Gitee 仓库](https://gitee.com/mc5lan/WIN7Harness)。
+访问 GitHub 不稳定时，可通过 `https://gh-proxy.com/` 前缀镜像下载同一 Release 资产（签名与 SHA256 校验不变，已全面替代原 Gitee 镜像）：
+
+| 系统 | 安装包（镜像） | 便携包（镜像） |
+| :--- | :--- | :--- |
+| **64 位 Windows 7** | [`WIN7Harness-v1.1.0-amd64-Setup.exe`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-amd64-Setup.exe) | [`WIN7Harness-v1.1.0-amd64-win7.zip`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-amd64-win7.zip) |
+| **32 位 Windows 7** | [`WIN7Harness-v1.1.0-386-Setup.exe`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-386-Setup.exe) | [`WIN7Harness-v1.1.0-386-win7.zip`](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/WIN7Harness-v1.1.0-386-win7.zip) |
+
+校验文件：[`SHA256SUMS.txt`（镜像）](https://gh-proxy.com/https://github.com/MC5lan/WIN7Harness/releases/download/v1.1.0/SHA256SUMS.txt)。软件内自动更新与官方插件市场同样默认镜像优先、GitHub 直连兜底。
 
 ---
 
@@ -74,7 +84,7 @@
 |  **办公文档** | Word / Excel / PowerPoint / Visio 生成与读取；无 Office 时纯 Go 兜底，有 Office 时可套模板、导出 PDF。 |
 |  **工具插件** | 本地 ZIP / 签名索引安装、权限确认、启停/升级/回滚、MCP 工具注入；插件不是沙箱。 |
 |  **浏览器自动化** | 独立 WebView2 host、内网域名白名单、登录态隔离、同源 iframe、表格导出、受控下载。 |
-|  **会话 UI** | 附件拖拽/粘贴、Markdown 安全渲染、SVG 工具状态、可折叠工具卡、历史窗口化、生成中插话/排队（截断草稿 + 工具边界软转向 + 队列条 + 插话分界线）、浅色/深色/高对比主题。 |
+|  **会话 UI** | 附件拖拽/粘贴、Markdown 安全渲染、SVG 工具状态、可折叠工具卡、历史窗口化、生成中插话/排队（截断草稿 + 工具边界软转向 + 队列条 + 插话分界线）、浅色/深色/高对比主题、中英文界面切换。 |
 |  **安全** | 权限模式（ask/auto/plan）、默认询问、高危命令确认、补丁 diff 审阅、Key DPAPI/密码加密、更新 SHA256 + Ed25519。 |
 |  **部署** | 标准安装、当前用户安装、便携 U 盘模式、U 盘密码、托盘、单实例窗口激活。 |
 |  **可运维** | 89 项自检、`/doctor`、崩溃转储、一键诊断包、用量成本、预算限制、自动验证、LSP/MCP 受限令牌与 Job 限额。 |
@@ -93,7 +103,7 @@
 | [官方插件索引](https://github.com/zarakane1337-arch/WIN7Harness-Official-Plugins) | 签名索引、信任根、构建/签名/上架流程（已迁至官方插件仓库） |
 | [插件 SPEC](docs/specs/index.md) | 插件与浏览器核心票据、覆盖表与实现状态 |
 | [WebView2 UI](docs/webview2-ui.md) | 页面结构、探针、Win7 验证与打包 |
-| [发布流程](docs/release-process.md) | 版本、tag、签名、Gitee 镜像与分片 |
+| [发布流程](docs/release-process.md) | 版本、tag、签名与镜像站下载 |
 | [威胁模型](docs/threat-model.md) | 信任边界、攻击者能力与缓解 |
 | [已知限制](docs/known-limitations.md) | 沙箱、插件、远程台、MCP、更新与 UI 当前缺口 |
 | [Win7 验证](docs/win7-validation.md) | 真机/VM 判定口径、脚本与证据 |

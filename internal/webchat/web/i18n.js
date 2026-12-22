@@ -843,7 +843,7 @@ var I18N_EN = {
   '当前已是最新版本。': 'You are on the latest version.',
   '当前程序目录不可写（通常是“所有用户”安装或只读介质），请使用新版安装包升级。': 'The program folder is not writable (usually an all-users install or read-only media); upgrade with the new installer.',
   '更新包会校验 SHA256/签名或架构；纯内网可导入本地 .exe/.zip 更新包。安装会关闭当前程序并自动重启。': 'Update packages verify SHA256/signature or architecture; offline networks can import a local .exe/.zip. Installing closes the app and restarts it.',
-  'Gitee 镜像': 'Gitee mirror',
+  '镜像站': 'Mirror site',
   '更新日志': 'Changelog',
   '近期更新': 'Recent updates',
   '导入本地更新包': 'Import local update',
