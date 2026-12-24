@@ -355,6 +355,7 @@ func (s *Server) Stop() error {
 	srv := s.srv
 	ln := s.ln
 	s.srv = nil
+	s.abortApprovalsLocked()
 	s.ln = nil
 	s.addr = ""
 	s.mu.Unlock()

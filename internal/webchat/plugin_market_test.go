@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -488,5 +489,50 @@ func TestParseIndexKeysTextRejectsBadKey(t *testing.T) {
 	}
 	if _, err := parseIndexKeysText("k=" + base64.StdEncoding.EncodeToString([]byte(strings.Repeat("x", 16)))); err == nil {
 		t.Fatal("非 Ed25519 32 字节公钥应失败")
+	}
+}
+
+// A verified cache may rescue an offline refresh, but it must not suppress a live origin.
+func TestMarketRefreshTriesOriginBeforeStaleMirrorCache(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	t.Setenv("NO_PROXY", "127.0.0.1,localhost")
+	pkg, author := testMarketPackage(t)
+	raw, sig, keys := testMarketIndex(t, "https://example.invalid/plugin.zip", pkg, author)
+	var hits int32
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/index.sig.json" {
+			w.Write(sig)
+			return
+		}
+		atomic.AddInt32(&hits, 1)
+		w.Write(raw)
+	}))
+	defer origin.Close()
+	mirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }))
+	defer mirror.Close()
+	old, oldMirror := plugin.DefaultIndexURL, plugin.DefaultIndexMirrorURL
+	plugin.DefaultIndexURL = origin.URL + "/index.json"
+	plugin.DefaultIndexMirrorURL = mirror.URL + "/index.json"
+	defer func() { plugin.DefaultIndexURL = old; plugin.DefaultIndexMirrorURL = oldMirror }()
+	cfg := &core.Config{PluginIndexURL: plugin.DefaultIndexURL, PluginIndexKeys: []core.PluginIndexKey{{KeyID: "market", Pubkey: keys["market"]}}}
+	opts := plugin.DefaultIndexOptions()
+	opts.HTTPClient = origin.Client()
+	if _, _, e := plugin.FetchIndex(context.Background(), cfg, opts); e != nil {
+		t.Fatal(e)
+	}
+	b := &Backend{cfg: cfg}
+	if _, e := b.pluginMarketRefresh(); e != nil {
+		t.Fatal(e)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for b.marketBusy.Load() && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond * 10)
+	}
+	if b.marketBusy.Load() || atomic.LoadInt32(&hits) != 2 {
+		t.Fatalf("refresh failed to try live origin: hits=%d", hits)
+	}
+	cfg.PluginIndexURL = mirror.URL + "/other.json"
+	if c, e := b.loadMarketIndex(); e == nil || c != nil {
+		t.Fatal("install accepted cache from previous site")
 	}
 }

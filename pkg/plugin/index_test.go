@@ -304,7 +304,8 @@ func TestFetchIndexFallsBackToCache(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer bad.Close()
-	cfg.PluginIndexURL = bad.URL + "/index.json"
+	opts.SourceURL = cfg.PluginIndexURL // fallback is valid only for mirrors of the same logical source
+	opts.URL = bad.URL + "/index.json"
 	idx, st, err := FetchIndex(context.Background(), cfg, opts)
 	if err != nil {
 		t.Fatalf("fallback should not fail: %v", err)
@@ -336,7 +337,8 @@ func TestFetchIndexTimeoutFallsBackToCache(t *testing.T) {
 		_, _ = w.Write(raw)
 	}))
 	defer slow.Close()
-	cfg.PluginIndexURL = slow.URL + "/index.json"
+	opts.SourceURL = cfg.PluginIndexURL
+	opts.URL = slow.URL + "/index.json"
 	opts.Timeout = 50 * time.Millisecond
 	idx, st, err := FetchIndex(context.Background(), cfg, opts)
 	if err != nil {
@@ -466,6 +468,29 @@ func TestMirrorDownloadURL(t *testing.T) {
 	} {
 		if got := MirrorDownloadURL(in); got != "" {
 			t.Errorf("MirrorDownloadURL(%q)=%q，应返回空", in, got)
+		}
+	}
+}
+
+func TestDifferentSelectedSourceNeverUsesPreviousCache(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	raw, sig, keys := makeTestIndex(t)
+	srv, _ := newTestIndexServer(t, raw, sig, "")
+	opts := DefaultIndexOptions()
+	opts.Keys = keys
+	opts.HTTPClient = srv.Client()
+	cfg := &core.Config{PluginIndexURL: srv.URL + "/index.json"}
+	if _, _, e := FetchIndex(context.Background(), cfg, opts); e != nil {
+		t.Fatal(e)
+	}
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }))
+	defer bad.Close()
+	cfg.PluginIndexURL = bad.URL + "/index.json"
+	for _, offline := range []bool{false, true} {
+		cfg.OfflineMode = offline
+		idx, _, e := FetchIndex(context.Background(), cfg, opts)
+		if e == nil || idx != nil {
+			t.Fatalf("cross-source cache, offline=%v", offline)
 		}
 	}
 }

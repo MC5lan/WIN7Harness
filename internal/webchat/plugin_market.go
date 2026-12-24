@@ -31,8 +31,7 @@ func (b *Backend) pluginMarketCached() map[string]interface{} {
 	if b == nil || b.cfg == nil {
 		return b.pluginMarketView(nil, plugin.IndexStatus{}, nil, "")
 	}
-	keys := plugin.TrustedIndexKeys(b.cfg)
-	c, err := plugin.LoadVerifiedCachedIndex(keys, false)
+	c, err := b.selectedMarketCache()
 	if err != nil {
 		st := plugin.IndexStatus{}
 		if c != nil {
@@ -165,7 +164,9 @@ func (b *Backend) pluginMarketRefresh() (map[string]interface{}, error) {
 	if !b.marketBusy.CompareAndSwap(false, true) {
 		return nil, errors.New("正在检查市场，请稍候")
 	}
+	b.pluginMu.RLock()
 	cfg := b.cfg.Clone()
+	b.pluginMu.RUnlock()
 	keys := plugin.TrustedIndexKeys(cfg)
 	target := strings.TrimSpace(cfg.PluginIndexURL)
 	if target == "" {
@@ -179,6 +180,7 @@ func (b *Backend) pluginMarketRefresh() (map[string]interface{}, error) {
 		defer b.marketBusy.Store(false)
 		opts := plugin.DefaultIndexOptions()
 		opts.Keys = keys
+		opts.SourceURL = target
 		targets := []string{target}
 		// 官方默认源走多镜像优先、直连兜底；私有源不把地址发给第三方镜像。
 		if target == strings.TrimSpace(plugin.DefaultIndexURL) {
@@ -208,12 +210,29 @@ func (b *Backend) pluginMarketRefresh() (map[string]interface{}, error) {
 		var idx *plugin.Index
 		var st plugin.IndexStatus
 		var err error
+		var fallback *plugin.Index
+		var fallbackStatus plugin.IndexStatus
 		for _, u := range targets {
 			opts.URL = u
 			idx, st, err = plugin.FetchIndex(context.Background(), cfg, opts)
 			if err == nil {
-				break
+				if !st.Stale || cfg.OfflineMode {
+					break
+				}
+				fallback, fallbackStatus = idx, st
 			}
+		}
+		if err != nil && fallback != nil {
+			idx, st, err = fallback, fallbackStatus, nil
+		}
+		b.pluginMu.RLock()
+		current := strings.TrimSpace(b.cfg.PluginIndexURL)
+		b.pluginMu.RUnlock()
+		if current == "" {
+			current = strings.TrimSpace(plugin.DefaultIndexURL)
+		}
+		if current != target {
+			return
 		}
 		if err != nil {
 			err = plugin.NewError(plugin.StageDownload, "", "", "index", err)
@@ -547,12 +566,25 @@ func (b *Backend) pluginMarketInstallDeps(id, version string) (out map[string]in
 	return map[string]interface{}{"started": true}, nil
 }
 
+func (b *Backend) selectedMarketCache() (*plugin.CachedIndex, error) {
+	b.pluginMu.RLock()
+	defer b.pluginMu.RUnlock()
+	source := strings.TrimSpace(b.cfg.PluginIndexURL)
+	if source == "" {
+		source = strings.TrimSpace(plugin.DefaultIndexURL)
+	}
+	c, err := plugin.LoadVerifiedCachedIndex(plugin.TrustedIndexKeys(b.cfg), false)
+	if err == nil && c != nil && !c.MatchesSource(source) {
+		return nil, errors.New("缓存不属于当前插件索引源，请先检查市场")
+	}
+	return c, err
+}
+
 func (b *Backend) loadMarketIndex() (*plugin.CachedIndex, error) {
 	if b == nil || b.cfg == nil {
 		return nil, errors.New("配置未加载")
 	}
-	keys := plugin.TrustedIndexKeys(b.cfg)
-	c, err := plugin.LoadVerifiedCachedIndex(keys, false)
+	c, err := b.selectedMarketCache()
 	if err != nil {
 		return nil, err
 	}

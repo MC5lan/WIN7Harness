@@ -12,6 +12,7 @@ import (
 
 	"win7harness/internal/core"
 	"win7harness/internal/sandbox"
+	"win7harness/internal/win32"
 )
 
 // bgProc 是后台任务的进程句柄。Windows 上挂 Job Object，
@@ -24,7 +25,7 @@ type bgProc struct {
 	// AssignProcessToJobObject 会失败，此时 TerminateJobObject 杀的是个空 Job。
 	// 过去这个返回值直接被丢掉，于是"看起来杀过了，其实一个进程都没死"。
 	jobOK bool
-	once  sync.Once
+	jobMu sync.Mutex
 }
 
 type sinkWriter struct{ fn func([]byte) }
@@ -67,6 +68,8 @@ func startBgProc(cmdline, cwd string, sink func([]byte), sandboxMode string, ttl
 		core.Logf("tools: 后台任务 CreateJobObject 失败，杀树靠 taskkill /T 兜底")
 	} else if !setChildJobLimits(job, sandbox.CPUQuota(ttl)) {
 		core.Logf("tools: 后台任务 SetInformationJobObject 失败，内存/CPU/进程数限制与 KillOnClose 均未生效")
+		syscall.CloseHandle(syscall.Handle(job))
+		job = 0
 	}
 
 	if err := cmd.Start(); err != nil {
@@ -77,7 +80,7 @@ func startBgProc(cmdline, cwd string, sink func([]byte), sandboxMode string, ttl
 	}
 	p := &bgProc{cmd: cmd}
 	if job != 0 {
-		if ok, _, _ := procAssignProcessToJobObj.Call(job, uintptr(cmd.Process.Pid)); ok != 0 {
+		if win32.AssignPIDToJob(job, cmd.Process.Pid) {
 			p.job = job
 			p.jobOK = true
 		} else {
@@ -91,12 +94,12 @@ func startBgProc(cmdline, cwd string, sink func([]byte), sandboxMode string, ttl
 
 func (p *bgProc) wait() int {
 	err := p.cmd.Wait()
-	p.once.Do(func() {
-		if p.job != 0 {
-			syscall.CloseHandle(syscall.Handle(p.job))
-			p.job = 0
-		}
-	})
+	p.jobMu.Lock()
+	if p.job != 0 {
+		syscall.CloseHandle(syscall.Handle(p.job))
+		p.job = 0
+	}
+	p.jobMu.Unlock()
 	if err == nil {
 		return 0
 	}
@@ -117,9 +120,11 @@ func (p *bgProc) kill() {
 	if p.cmd.Process != nil {
 		killProcessTree(p.cmd.Process.Pid)
 	}
+	p.jobMu.Lock()
 	if p.jobOK && p.job != 0 {
 		procTerminateJobObject.Call(p.job, 1)
 	}
+	p.jobMu.Unlock()
 	if p.cmd.Process != nil {
 		_ = p.cmd.Process.Kill()
 	}

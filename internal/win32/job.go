@@ -3,6 +3,7 @@
 package win32
 
 import (
+	"syscall"
 	"time"
 	"unsafe"
 )
@@ -105,11 +106,27 @@ func AssignJob(pid int, l JobLimits) (uintptr, bool) {
 		CloseHandle(job)
 		return 0, false
 	}
-	if ok, _, _ := pcall(pAssignProcessToJobObj, job, uintptr(pid)); ok == 0 {
+	if !AssignPIDToJob(job, pid) {
 		CloseHandle(job)
 		return 0, false
 	}
 	return job, true
+}
+
+// AssignPIDToJob opens a real process handle for the native API. The caller
+// owns the existing Job; this function owns only the temporary process handle.
+func AssignPIDToJob(job uintptr, pid int) bool {
+	if job == 0 || pid <= 0 {
+		return false
+	}
+	const processSetQuota = 0x0100
+	h, err := syscall.OpenProcess(processSetQuota|syscall.PROCESS_TERMINATE, false, uint32(pid))
+	if err != nil {
+		return false
+	}
+	defer syscall.CloseHandle(h)
+	ok, _, _ := pcall(pAssignProcessToJobObj, job, uintptr(h))
+	return ok != 0
 }
 
 func pcallSetJob(job uintptr, info *jobExtendedLimit) bool {

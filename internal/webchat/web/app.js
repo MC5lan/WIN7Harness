@@ -77,8 +77,19 @@ document.addEventListener('mouseover', e => {
 });
 
 const $=id=>document.getElementById(id);
-function lsGet(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
-function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+const uiPrefs=Object.assign(Object.create(null),window.__w7hPrefs||{});
+let uiPrefWrites=Promise.resolve();
+function lsGet(k){
+  if(Object.prototype.hasOwnProperty.call(uiPrefs,k))return uiPrefs[k];
+  try{return localStorage.getItem(k)||''}catch(e){return ''}
+}
+function lsSet(k,v){
+  v=String(v);uiPrefs[k]=v;
+  try{if(v)localStorage.setItem(k,v);else localStorage.removeItem(k)}catch(e){}
+  if(typeof window.saveUIPref==='function'){
+    uiPrefWrites=uiPrefWrites.then(()=>window.saveUIPref(k,v)).catch(e=>console.warn('saveUIPref',e));
+  }
+}
 // 前端串行化配置写入：自动保存、浏览器配置、端点增删都走同一条队列，避免并发写 config.json。
 function queueSave(fn){
   const p=saveQueue.then(fn,fn);
@@ -806,8 +817,8 @@ function renderMarkdownStreamingAndFollow(a){const follow=autoScroll;renderMarkd
 function appendMarkdownText(a,text){a.mdRaw=(a.mdRaw||'')+text;if(!a.mdFrame)a.mdFrame=setTimeout(()=>{a.mdFrame=null;renderMarkdownStreamingAndFollow(a)},streamDelay(a))}
 function renderBubbleMarkdown(a){if(!a)return;if(a.mdFrame){clearTimeout(a.mdFrame);a.mdFrame=null}renderMarkdownAndFollow(a)}
 function toolKey(key){return appState.session_id+':'+key}
-function getToolOpen(key,def){const k=toolKey(key);if(k in toolOpenState)return toolOpenState[k];try{const raw=localStorage.getItem('w7h.tools.'+appState.session_id);if(raw){const m=JSON.parse(raw);if(k in m)return m[k]}}catch(e){}return def}
-function setToolOpen(key,val){const k=toolKey(key);toolOpenState[k]=val;try{let m={};const raw=localStorage.getItem('w7h.tools.'+appState.session_id);if(raw)m=JSON.parse(raw);m[k]=val;localStorage.setItem('w7h.tools.'+appState.session_id,JSON.stringify(m))}catch(e){}}
+function getToolOpen(key,def){const k=toolKey(key);if(k in toolOpenState)return toolOpenState[k];try{const raw=lsGet('w7h.tools.'+appState.session_id);if(raw){const m=JSON.parse(raw);if(k in m)return m[k]}}catch(e){}return def}
+function setToolOpen(key,val){const k=toolKey(key);toolOpenState[k]=val;try{let m={};const raw=lsGet('w7h.tools.'+appState.session_id);if(raw)m=JSON.parse(raw);m[k]=val;lsSet('w7h.tools.'+appState.session_id,JSON.stringify(m))}catch(e){}}
 function setToolStatus(card,kind,text){
   const st=card&&card.querySelector('.tstatus');if(!st)return;
   st.className='tstatus '+kind;
@@ -1750,7 +1761,7 @@ function syncCustomPreview(){
 }
 function resetCustomAccent(){
   customThemeValue=null;
-  try{localStorage.removeItem(CUSTOM_THEME_KEY);localStorage.removeItem('win7h.accent')}catch(e){}
+  lsSet(CUSTOM_THEME_KEY,'');lsSet('win7h.accent','');
   const st=document.body.style;
   CUSTOM_VARS.forEach(k=>st.removeProperty(k));
   syncCustomPreview();

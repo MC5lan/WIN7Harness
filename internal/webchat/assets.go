@@ -42,7 +42,7 @@ func renderIndexHTML() string {
 	logo := "data:image/png;base64," + base64.StdEncoding.EncodeToString(logoPNG)
 	return strings.NewReplacer(
 		"{{APP_CSS}}", indexCSS,
-		"{{APP_JS}}", indexI18NJS+"\n"+indexJS,
+		"{{APP_JS}}", "'use strict';\nwindow.__w7hPrefs="+initialUIPrefsJSON()+";\n"+indexI18NJS+"\n"+indexJS,
 		"{{APP_NONCE}}", pageNonce(),
 		"{{APP_LOGO}}", logo,
 	).Replace(indexHTMLTemplate)

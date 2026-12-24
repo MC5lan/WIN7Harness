@@ -24,19 +24,35 @@ func (b *Backend) renameSession(id, title string) (map[string]interface{}, error
 	if len(r) > 80 {
 		title = string(r[:80])
 	}
-	rec, err := b.store.load(id)
+	if b.sessionRunning(id) {
+		return nil, errors.New("目标会话正在生成，先停止再重命名")
+	}
+	rt := b.runtimeFor(id)
+	b.sessionMu.Lock()
+	var rec *sessionRecord
+	var err error
+	switch {
+	case rt != nil && rt.rec != nil:
+		rec = rt.rec
+	case b.session != nil && b.session.ID == id:
+		rec = b.session
+	default:
+		rec, err = b.store.load(id)
+	}
+	if err == nil {
+		old := rec.Title
+		rec.Title = title
+		err = b.store.save(rec)
+		if err != nil {
+			rec.Title = old
+		} else if b.session != nil && b.session.ID == id {
+			b.session.Title = title
+		}
+	}
+	b.sessionMu.Unlock()
 	if err != nil {
 		return nil, err
 	}
-	rec.Title = title
-	if err := b.store.save(rec); err != nil {
-		return nil, err
-	}
-	b.sessionMu.Lock()
-	if b.session != nil && b.session.ID == id {
-		b.session.Title = title
-	}
-	b.sessionMu.Unlock()
 	b.dispatch("sessionsChanged", b.sessionsView())
 	return b.state(), nil
 }

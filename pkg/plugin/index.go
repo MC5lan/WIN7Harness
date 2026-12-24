@@ -125,12 +125,14 @@ type IndexSignature struct {
 
 // IndexMeta 是索引缓存的元数据。
 type IndexMeta struct {
-	URL          string    `json:"url"`
-	ETag         string    `json:"etag,omitempty"`
-	LastModified string    `json:"last_modified,omitempty"`
-	FetchedAt    time.Time `json:"fetched_at"`
-	Verified     bool      `json:"verified"`
-	KeyID        string    `json:"key_id,omitempty"`
+	SourceURL     string    `json:"source_url,omitempty"`
+	ContentSHA256 string    `json:"content_sha256,omitempty"`
+	URL           string    `json:"url"`
+	ETag          string    `json:"etag,omitempty"`
+	LastModified  string    `json:"last_modified,omitempty"`
+	FetchedAt     time.Time `json:"fetched_at"`
+	Verified      bool      `json:"verified"`
+	KeyID         string    `json:"key_id,omitempty"`
 }
 
 // IndexStatus 是一次索引读取的结果摘要，供 UI/日志使用。
@@ -148,6 +150,8 @@ type IndexStatus struct {
 
 // IndexOptions 控制一次索引读取。
 type IndexOptions struct {
+	// SourceURL identifies the selected index when URL is one of its transport mirrors.
+	SourceURL    string
 	URL          string
 	SignatureURL string
 	// Keys 非空时覆盖配置里的公钥；key_id -> base64 原始 32 字节。
@@ -250,7 +254,14 @@ func FetchIndex(ctx context.Context, cfg *core.Config, opts IndexOptions) (*Inde
 		keys = TrustedIndexKeys(cfg)
 	}
 
+	source := strings.TrimSpace(opts.SourceURL)
+	if source == "" {
+		source = target
+	}
 	cached, cacheErr := LoadCachedIndex()
+	if cached != nil && !cached.MatchesSource(source) {
+		cached, cacheErr = nil, errors.New("缓存不属于当前索引源或缓存元数据过期，请重新检查市场")
+	}
 	if cached != nil {
 		verifyCachedIndex(cached, keys)
 	}
@@ -280,7 +291,7 @@ func FetchIndex(ctx context.Context, cfg *core.Config, opts IndexOptions) (*Inde
 
 	switch resp.StatusCode {
 	case http.StatusNotModified:
-		if cached == nil {
+		if cached == nil || cached.Meta.URL != target {
 			return nil, IndexStatus{URL: target, Offline: true}, errors.New("索引返回 304，但本地没有可用缓存")
 		}
 		if !opts.AllowUnsigned && !cached.Meta.Verified {
@@ -343,6 +354,7 @@ func FetchIndex(ctx context.Context, cfg *core.Config, opts IndexOptions) (*Inde
 	warnings = append(warnings, parseWarnings...)
 
 	meta := IndexMeta{
+		SourceURL:    source,
 		URL:          target,
 		ETag:         resp.Header.Get("ETag"),
 		LastModified: resp.Header.Get("Last-Modified"),
@@ -436,6 +448,11 @@ func SaveIndexCache(rawIndex, rawSig []byte, meta IndexMeta) error {
 		_ = os.Remove(sigPath)
 	}
 	meta.URL = strings.TrimSpace(meta.URL)
+	if meta.SourceURL == "" {
+		meta.SourceURL = meta.URL
+	}
+	h := sha256.Sum256(rawIndex)
+	meta.ContentSHA256 = hex.EncodeToString(h[:])
 	meta.ETag = strings.TrimSpace(meta.ETag)
 	meta.LastModified = strings.TrimSpace(meta.LastModified)
 	data, err := json.MarshalIndent(meta, "", "  ")
@@ -443,6 +460,16 @@ func SaveIndexCache(rawIndex, rawSig []byte, meta IndexMeta) error {
 		return err
 	}
 	return core.WriteFileAtomic(filepath.Join(dir, IndexMetaFile), data, 0o600)
+}
+
+// MatchesSource refuses legacy caches without provenance, and interrupted writes
+// where the data and the source metadata belong to different refreshes.
+func (c *CachedIndex) MatchesSource(source string) bool {
+	if c == nil || source == "" || c.Meta.SourceURL != source {
+		return false
+	}
+	h := sha256.Sum256(c.Raw)
+	return hex.EncodeToString(h[:]) == c.Meta.ContentSHA256
 }
 
 // IndexStatusFromCache 返回缓存索引的摘要；没有缓存时返回 os.ErrNotExist。

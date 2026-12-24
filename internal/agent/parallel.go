@@ -192,6 +192,10 @@ func MergeWrites(root string, runs []*isolatedRun) MergeReport {
 //   - 有冲突：副本内容写成 <文件>.conflict-<描述>，主工作区原样保留，并进 Notes；
 //   - 无冲突：目标覆盖前先 SnapshotFile——并行合并产生的改动也必须能 /undo。
 func MergeWritesWithBase(root string, runs []*isolatedRun, before map[string]string) MergeReport {
+	return mergeWritesFor("", root, runs, before)
+}
+
+func mergeWritesFor(sid, root string, runs []*isolatedRun, before map[string]string) MergeReport {
 	var rep MergeReport
 	owner := map[string]string{}
 	for _, r := range runs {
@@ -205,7 +209,8 @@ func MergeWritesWithBase(root string, runs []*isolatedRun, before map[string]str
 					continue
 				}
 				dst := filepath.Join(root, rel+".from-"+sanitizeName(r.Desc))
-				if err := copyFile(filepath.Join(r.Dir, rel), dst); err != nil {
+				dst, err := saveConflict(filepath.Join(r.Dir, rel), dst)
+				if err != nil {
 					rep.Notes = append(rep.Notes, "冲突副本保存失败："+err.Error())
 					continue
 				}
@@ -217,33 +222,63 @@ func MergeWritesWithBase(root string, runs []*isolatedRun, before map[string]str
 			dst := filepath.Join(root, rel)
 			// 用户在批量任务运行期间改过同名文件？副本内容另存 .conflict，
 			// 不覆盖用户的改动（此前是无条件覆盖）。
-			if before != nil {
-				if baseHash, ok := before[rel]; ok {
-					if curHash, err := fileMD5(dst); err == nil && curHash != baseHash {
-						dst2 := filepath.Join(root, rel+".conflict-"+sanitizeName(r.Desc))
-						if err := copyFile(src, dst2); err != nil {
-							rep.Notes = append(rep.Notes, "冲突副本保存失败："+err.Error())
-							owner[rel] = r.Desc
-							continue
-						}
-						rep.Conflicts = append(rep.Conflicts, fmt.Sprintf("%s（用户在任务运行期间修改，副本内容已另存为 %s）",
-							rel, filepath.Base(dst2)))
-						owner[rel] = r.Desc
-						continue
-					}
+			baseHash, hadBase := before[rel]
+			info, statErr := os.Lstat(dst)
+			exists := statErr == nil
+			if statErr != nil && !os.IsNotExist(statErr) {
+				rep.Notes = append(rep.Notes, "读取目标文件失败 "+rel+"："+statErr.Error())
+				continue
+			}
+			conflict := before != nil && exists != hadBase
+			if before != nil && exists && hadBase {
+				if !info.Mode().IsRegular() {
+					conflict = true
+				} else {
+					cur, err := fileMD5(dst)
+					conflict = err != nil || cur != baseHash
 				}
 			}
-			// 覆盖前快照：并行合并的改动也要能 /undo 回滚。
-			if _, err := os.Stat(dst); err == nil {
-				_ = session.SnapshotFile(dst)
+			keepConflict := func() {
+				name, err := saveConflict(src, dst+".conflict-"+sanitizeName(r.Desc))
+				if err != nil {
+					rep.Notes = append(rep.Notes, "冲突副本保存失败："+err.Error())
+					return
+				}
+				rep.Conflicts = append(rep.Conflicts, fmt.Sprintf("%s（用户在任务期间新增、修改或删除，已保留原状；副本另存为 %s）", rel, filepath.Base(name)))
+				owner[rel] = r.Desc
+			}
+			if conflict {
+				keepConflict()
+				continue
+			}
+			if exists {
+				if err := session.SnapshotFileFor(sid, dst); err != nil {
+					rep.Notes = append(rep.Notes, "撤销快照失败，未覆盖 "+rel+"："+err.Error())
+					continue
+				}
 			}
 			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 				rep.Notes = append(rep.Notes, "创建目录失败："+err.Error())
 				continue
 			}
-			if err := copyFile(src, dst); err != nil {
+			var err error
+			if before != nil && !hadBase {
+				err = copyExclusive(src, dst)
+				if os.IsExist(err) {
+					keepConflict()
+					continue
+				}
+			} else {
+				err = copyFile(src, dst)
+			}
+			if err != nil {
 				rep.Notes = append(rep.Notes, "写入失败 "+rel+"："+err.Error())
 				continue
+			}
+			if !exists && before != nil {
+				if err := session.SnapshotNewFileFor(sid, dst); err != nil {
+					rep.Notes = append(rep.Notes, "新增文件未能保存撤销记录 "+rel+"："+err.Error())
+				}
 			}
 			owner[rel] = r.Desc
 			rep.Merged = append(rep.Merged, rel)
@@ -252,6 +287,43 @@ func MergeWritesWithBase(root string, runs []*isolatedRun, before map[string]str
 	}
 	sort.Strings(rep.Merged)
 	return rep
+}
+
+// Exclusive creation also protects an existing conflict copy with the same label.
+func copyExclusive(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0666)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	closeErr := out.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(dst)
+	}
+	return err
+}
+func saveConflict(src, base string) (string, error) {
+	if err := os.MkdirAll(filepath.Dir(base), 0755); err != nil {
+		return "", err
+	}
+	for n := 0; ; n++ {
+		dst := base
+		if n > 0 {
+			dst = fmt.Sprintf("%s.%d", base, n)
+		}
+		err := copyExclusive(src, dst)
+		if !os.IsExist(err) {
+			return dst, err
+		}
+	}
 }
 
 func sameContent(a, b string) bool {
@@ -282,6 +354,7 @@ func (e *Engine) SpawnBatch(tasks []tools.BatchTask) (string, error) {
 	if len(tasks) == 0 {
 		return "", fmt.Errorf("没有子任务")
 	}
+	sid := e.SessionID()
 	base := e.WorkDir
 	before := snapshot(base)
 
@@ -370,7 +443,7 @@ func (e *Engine) SpawnBatch(tasks []tools.BatchTask) (string, error) {
 	}
 	wg.Wait()
 
-	rep := MergeWritesWithBase(base, runs, before)
+	rep := mergeWritesFor(sid, base, runs, before)
 	var b strings.Builder
 	b.WriteString(rep.String())
 	b.WriteString("\n各子任务结论：\n")

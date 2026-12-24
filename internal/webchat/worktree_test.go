@@ -89,3 +89,33 @@ func TestSessionIsolationLifecycle(t *testing.T) {
 		t.Fatalf("隔离目录仍存在：%s", isoDir)
 	}
 }
+
+func TestInactiveWorktreeChangeDropsCachedRuntime(t *testing.T) {
+	repo := initGitRepo(t)
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	cfg := core.DefaultConfig()
+	cfg.WorkDir = repo
+	b := &Backend{cfg: cfg, workDir: repo, store: newSessionStore(), session: &sessionRecord{ID: "B"}}
+	rec := &sessionRecord{ID: "A", Title: "A"}
+	if e := b.store.save(rec); e != nil {
+		t.Fatal(e)
+	}
+	b.putRuntime(&sessionRuntime{rec: rec})
+	if _, e := b.isolateSession("A"); e != nil {
+		t.Fatal(e)
+	}
+	if rt := b.runtimeFor("A"); rt != nil || rec.IsolatedWorkDir == "" {
+		t.Fatal("created worktree but kept stale runtime")
+	}
+	b.putRuntime(&sessionRuntime{rec: rec})
+	if _, e := b.unisolateSession("A", false); e != nil {
+		t.Fatal(e)
+	}
+	if rt := b.runtimeFor("A"); rt != nil || rec.IsolatedWorkDir != "" {
+		t.Fatal("removed worktree but kept stale runtime")
+	}
+	got, e := b.store.load("A")
+	if e != nil || got.IsolatedWorkDir != "" || b.activeSession().ID != "B" {
+		t.Fatalf("record %v, err %v", got, e)
+	}
+}
