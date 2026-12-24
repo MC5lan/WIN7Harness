@@ -38,6 +38,14 @@ var errReasoningOnly = errors.New("模型只返回了思考过程（reasoning_co
 	"通常是最大输出 token 被推理占满，或该模型/网关要求关闭思考；" +
 	"请调大“最大输出 token”、缩短上下文、换模型，或在该端点支持的参数里关闭 thinking 后重试")
 
+func (u *Usage) add(v Usage) {
+	u.PromptTokens += v.PromptTokens
+	u.CompletionTokens += v.CompletionTokens
+	u.TotalTokens += v.TotalTokens
+	u.CachedTokens += v.CachedTokens
+	u.CacheWriteTokens += v.CacheWriteTokens
+}
+
 // ChatWithResume 在 Chat 的基础上加一次断线续写。
 // 返回的 usage 为两次请求的累加。
 func (c *Client) ChatWithResume(ctx context.Context, msgs []Message, tools []ToolDef,
@@ -56,9 +64,7 @@ func (c *Client) ChatWithResume(ctx context.Context, msgs []Message, tools []Too
 				alt := *c
 				alt.ReasoningEffort = ""
 				u2, c2, r2, ht2, err2 := alt.chatOnceWithReasoning(ctx, msgs, tools, temp, maxTokens, h)
-				usage.PromptTokens += u2.PromptTokens
-				usage.CompletionTokens += u2.CompletionTokens
-				usage.TotalTokens += u2.TotalTokens
+				usage.add(u2)
 				if err2 == nil && (strings.TrimSpace(c2) != "" || ht2) {
 					core.Logf("llm: 思考强度模式只返回 reasoning，已无该参数重试并取得正文")
 					// Cache the capability at client level: this session will not
@@ -78,9 +84,7 @@ func (c *Client) ChatWithResume(ctx context.Context, msgs []Message, tools []Too
 		// 真空响应：连接正常但模型一个字都没吐（网关抽风、上下文被裁剪到只剩空壳等）。
 		// 直接重试一次比把空回复返回给用户强，但要限次，别把 40 秒的超时重成 4 分钟。
 		u2, c2, r2, ht2, err2 := c.chatOnceWithReasoning(ctx, msgs, tools, temp, maxTokens, h)
-		usage.PromptTokens += u2.PromptTokens
-		usage.CompletionTokens += u2.CompletionTokens
-		usage.TotalTokens += u2.TotalTokens
+		usage.add(u2)
 		if err2 != nil {
 			return usage, err2
 		}
@@ -106,9 +110,7 @@ func (c *Client) ChatWithResume(ctx context.Context, msgs []Message, tools []Too
 	)
 
 	u2, c2, _, ht2, err2 := c.chatOnceWithReasoning(ctx, resumeMsgs, tools, temp, maxTokens, h)
-	usage.PromptTokens += u2.PromptTokens
-	usage.CompletionTokens += u2.CompletionTokens
-	usage.TotalTokens += u2.TotalTokens
+	usage.add(u2)
 	if err2 != nil {
 		return usage, fmt.Errorf("网络中断后已自动续写仍失败：%v", err2)
 	}

@@ -195,7 +195,7 @@ func HTTPFetcher(url string) ([]byte, error) {
 }
 
 // fetchCandidates 依次尝试候选地址（镜像优先、直连兜底），返回首个成功结果。
-func fetchCandidates(urls []string, fetch UpdateFetcher) ([]byte, error) {
+func fetchCandidates(urls []string, fetch UpdateFetcher, validate func([]byte) error) ([]byte, error) {
 	if fetch == nil {
 		fetch = HTTPFetcher
 	}
@@ -205,6 +205,9 @@ func fetchCandidates(urls []string, fetch UpdateFetcher) ([]byte, error) {
 			continue
 		}
 		b, err := fetch(u)
+		if err == nil && validate != nil {
+			err = validate(b)
+		}
 		if err == nil {
 			return b, nil
 		}
@@ -216,11 +219,6 @@ func fetchCandidates(urls []string, fetch UpdateFetcher) ([]byte, error) {
 	return nil, lastErr
 }
 
-// fetchWithMirror 对 GitHub 地址走镜像站优先、直连兜底；其它地址原样请求。
-func fetchWithMirror(u string, fetch UpdateFetcher) ([]byte, error) {
-	return fetchCandidates(core.GitHubMirrorCandidates(u), fetch)
-}
-
 // CheckUpdate 拉清单并与当前版本比较，返回清单与"是否有更新"。
 func CheckUpdate(currentVersion, manifestURL string, fetch UpdateFetcher) (*UpdateManifest, bool, error) {
 	if fetch == nil {
@@ -229,20 +227,22 @@ func CheckUpdate(currentVersion, manifestURL string, fetch UpdateFetcher) (*Upda
 	if strings.TrimSpace(manifestURL) == "" {
 		manifestURL = DefaultManifestURL
 	}
-	body, err := fetchWithMirror(manifestURL, fetch)
+	var m *UpdateManifest
+	_, err := fetchCandidates(core.GitHubMirrorCandidates(manifestURL), fetch, func(body []byte) error {
+		var err error
+		m, err = ParseUpdateManifest(body)
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(UpdatePublicKey) == "" {
+			updateKeyWarnOnce.Do(func() { core.Logf("update: 未配置 UpdatePublicKey，跳过清单验签（仅开发构建）") })
+		} else if err := VerifyUpdateManifest(m, UpdatePublicKey); err != nil {
+			return fmt.Errorf("更新清单验签失败：%w", err)
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, false, err
-	}
-	m, err := ParseUpdateManifest(body)
-	if err != nil {
-		return nil, false, err
-	}
-	if strings.TrimSpace(UpdatePublicKey) == "" {
-		updateKeyWarnOnce.Do(func() {
-			core.Logf("update: 未配置 UpdatePublicKey，跳过清单验签（仅开发构建；正式发布请注入公钥）")
-		})
-	} else if err := VerifyUpdateManifest(m, UpdatePublicKey); err != nil {
-		return nil, false, fmt.Errorf("更新清单验签失败：%w", err)
 	}
 	if IsLegacyCandidate(currentVersion, m.Version) {
 		return m, false, nil
@@ -399,26 +399,28 @@ func DownloadUpdate(f UpdateFile, arch string, fetch UpdateFetcher) (string, err
 			return b, nil
 		}
 	}
-	data, err := fetchCandidates(core.GitHubMirrorCandidates(f.URL), fetch)
-	if err != nil {
-		return "", err
-	}
-	if len(data) < 1024 {
-		return "", fmt.Errorf("下载内容过小（%d 字节），可能不是可执行文件", len(data))
-	}
-	if f.Size > 0 && int64(len(data)) != f.Size {
-		return "", fmt.Errorf("更新包大小不符：清单 %d 字节，实际 %d 字节", f.Size, len(data))
-	}
-	// SHA256 是唯一可靠的完整性防线（架构头校验兜不住“半拉条 PE”）。
-	// 清单没写 sha256：fail-closed，拒绝安装——此前是静默跳过校验。
 	want := strings.ToLower(strings.TrimSpace(f.SHA256))
 	if want == "" {
-		return "", errors.New("更新清单没有提供 SHA256，拒绝安装（无法验证完整性）；发布方需要为每个文件生成 SHA256 并写入清单")
+		return "", errors.New("更新清单没有提供 SHA256，拒绝安装（无法验证完整性）")
 	}
-	sum := sha256.Sum256(data)
-	got := hex.EncodeToString(sum[:])
-	if got != want {
-		return "", fmt.Errorf("SHA256 校验失败：期望 %s，实际 %s", want[:12]+"…", got[:12]+"…")
+	if _, err := hex.DecodeString(want); len(want) != sha256.Size*2 || err != nil {
+		return "", errors.New("清单 SHA256 必须为 64 位十六进制")
+	}
+	data, err := fetchCandidates(core.GitHubMirrorCandidates(f.URL), fetch, func(data []byte) error {
+		if len(data) < 1024 {
+			return fmt.Errorf("下载内容过小（%d 字节），可能不是可执行文件", len(data))
+		}
+		if f.Size > 0 && int64(len(data)) != f.Size {
+			return fmt.Errorf("更新包大小不符：清单 %d 字节，实际 %d 字节", f.Size, len(data))
+		}
+		sum := sha256.Sum256(data)
+		if got := hex.EncodeToString(sum[:]); got != want {
+			return fmt.Errorf("SHA256 校验失败：期望 %s，实际 %s", want[:12]+"…", got[:12]+"…")
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
 	}
 	dir := UpdatesDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {

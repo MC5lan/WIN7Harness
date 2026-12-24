@@ -177,3 +177,26 @@ func TestAskApprovalTimeoutAndDisabled(t *testing.T) {
 		t.Fatalf("未启动时应 (false,false)，实际 %v %v", allow, answered)
 	}
 }
+
+func TestDisableRevokesPendingAndReenableDoesNotRevive(t *testing.T) {
+	s := startApproveTestServer(t)
+	done := make(chan approvalResult, 1)
+	go func() { a, b := s.AskApproval("test", "", "write", 2*time.Second); done <- approvalResult{a, b} }()
+	pending := waitPendingApproval(t, s)
+	s.SetApprovalHub(false)
+	if got := s.PendingApprovals(); len(got) != 0 {
+		t.Fatalf("pending after disable: %v", got)
+	}
+	s.SetApprovalHub(true)
+	if rr := postApproval(t, s, pending.ID, true); rr.Code != http.StatusConflict {
+		t.Fatalf("stale approval returned %d", rr.Code)
+	}
+	select {
+	case v := <-done:
+		if v.allow || v.answered {
+			t.Fatal(v)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("waiter not canceled")
+	}
+}

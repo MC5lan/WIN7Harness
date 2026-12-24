@@ -152,3 +152,25 @@ func TestCanResumeRules(t *testing.T) {
 		t.Fatal("整体超时不应续写（时间预算已用尽）")
 	}
 }
+
+func TestRetryAddsAllCacheUsage(t *testing.T) {
+	var calls int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := atomic.AddInt32(&calls, 1)
+		content := ""
+		if n == 2 {
+			content = "ok"
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"choices": []interface{}{map[string]interface{}{"message": map[string]string{"role": "assistant", "content": content}}},
+			"usage":   map[string]int{"prompt_tokens": 10, "completion_tokens": 1, "total_tokens": 11, "cache_read_input_tokens": int(n) * 3, "cache_creation_input_tokens": int(n)},
+		})
+	}))
+	defer srv.Close()
+	c := New(srv.URL+"/v1", "k", "m", 3*time.Second)
+	u, e := c.ChatWithResume(context.Background(), []Message{{Role: "user", Content: "test"}}, nil, 0, 20, Handlers{})
+	if e != nil || u.CachedTokens != 9 || u.CacheWriteTokens != 3 || u.PromptTokens != 20 || u.TotalTokens != 22 {
+		t.Fatalf("usage=%+v err=%v calls=%d", u, e, calls)
+	}
+}

@@ -53,3 +53,27 @@ func TestRenderIndexHTMLInjectsSplitAssetsAndCSP(t *testing.T) {
 		t.Fatalf("渲染结果小于拆分资源总和：html=%d css=%d js=%d", len(html), len(indexCSS), len(indexJS))
 	}
 }
+
+func TestUIPrefsSurviveNewPageWithoutChangingOriginPolicy(t *testing.T) {
+	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
+	const k = "win7h.steer.mode"
+	if e := saveUIPref(k, "queue"); e != nil {
+		t.Fatal(e)
+	}
+	if e := saveUIPref("win7h.default.group", "</script>"); e != nil {
+		t.Fatal(e)
+	}
+	html := renderIndexHTML()
+	if !strings.Contains(html, `"win7h.steer.mode":"queue"`) || strings.Contains(html, `"win7h.default.group":"</script>"`) {
+		t.Fatal("missing preference or unsafe embedding")
+	}
+	if e := saveUIPref("../unexpected", "x"); e == nil {
+		t.Fatal("invalid preference accepted")
+	}
+	if e := saveUIPref(k, ""); e != nil {
+		t.Fatal(e)
+	}
+	if strings.Contains(initialUIPrefsJSON(), k) {
+		t.Fatal("reset not persisted")
+	}
+}

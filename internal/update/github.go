@@ -66,16 +66,19 @@ func FetchGitHubLatest(repo string, fetch UpdateFetcher) (*GitHubRelease, error)
 	if fetch == nil {
 		fetch = HTTPFetcher
 	}
-	body, err := fetchWithMirror(url, fetch)
+	var rel GitHubRelease
+	_, err = fetchCandidates(core.GitHubMirrorCandidates(url), fetch, func(body []byte) error {
+		rel = GitHubRelease{}
+		if err := json.Unmarshal(body, &rel); err != nil {
+			return fmt.Errorf("解析 GitHub Release 失败：%w", err)
+		}
+		if rel.TagName == "" {
+			return errors.New("GitHub Release 没有 tag_name")
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
-	}
-	var rel GitHubRelease
-	if err := json.Unmarshal(body, &rel); err != nil {
-		return nil, fmt.Errorf("解析 GitHub Release 失败：%w", err)
-	}
-	if rel.TagName == "" {
-		return nil, errors.New("GitHub Release 没有 tag_name")
 	}
 	return &rel, nil
 }
@@ -156,13 +159,16 @@ func GitHubUpdateFile(rel *GitHubRelease, arch string, fetch UpdateFetcher) (Upd
 	if fetch == nil {
 		fetch = HTTPFetcher
 	}
-	data, err := fetchWithMirror(sumsAsset.BrowserDownloadURL, fetch)
+	var sum string
+	_, err := fetchCandidates(core.GitHubMirrorCandidates(sumsAsset.BrowserDownloadURL), fetch, func(data []byte) error {
+		sum = githubSums(data)[want]
+		if sum == "" {
+			return fmt.Errorf("SHA256SUMS.txt 里没有 %s 的校验和", want)
+		}
+		return nil
+	})
 	if err != nil {
 		return UpdateFile{}, fmt.Errorf("读取 SHA256SUMS.txt 失败：%w", err)
-	}
-	sum := githubSums(data)[want]
-	if sum == "" {
-		return UpdateFile{}, fmt.Errorf("SHA256SUMS.txt 里没有 %s 的校验和", want)
 	}
 	return UpdateFile{URL: asset.BrowserDownloadURL, SHA256: sum, Size: asset.Size}, nil
 }
@@ -208,31 +214,30 @@ func verifyGitHubManifest(current string, rel *GitHubRelease, sums UpdateFile, f
 	if fetch == nil {
 		fetch = HTTPFetcher
 	}
-	data, err := fetchWithMirror(url, fetch)
-	if err != nil {
-		return fmt.Errorf("读取 latest.json 失败：%w", err)
-	}
-	m, err := ParseUpdateManifest(data)
-	if err != nil {
-		return fmt.Errorf("latest.json 无效：%w", err)
-	}
-	if err := VerifyUpdateManifest(m, UpdatePublicKey); err != nil {
-		return fmt.Errorf("latest.json 验签失败：%w", err)
-	}
-	if normalizeTag(m.Version) != normalizeTag(rel.TagName) {
-		return fmt.Errorf("latest.json 版本 %q 与 Release tag %q 不一致", m.Version, rel.TagName)
-	}
-	mf, ok := m.FileFor(core.RuntimeArch())
-	if !ok {
-		return fmt.Errorf("latest.json 缺少 %s 架构", core.RuntimeArch())
-	}
-	if len(mf.SHA256) != 64 {
-		return errors.New("latest.json 的 SHA256 不是 64 位十六进制")
-	}
-	if !strings.EqualFold(mf.SHA256, sums.SHA256) {
-		return errors.New("latest.json 与 SHA256SUMS.txt 的校验和不一致")
-	}
-	return checkUpdatePolicy(m, current)
+	_, err := fetchCandidates(core.GitHubMirrorCandidates(url), fetch, func(data []byte) error {
+		m, err := ParseUpdateManifest(data)
+		if err != nil {
+			return fmt.Errorf("latest.json 无效：%w", err)
+		}
+		if err := VerifyUpdateManifest(m, UpdatePublicKey); err != nil {
+			return fmt.Errorf("latest.json 验签失败：%w", err)
+		}
+		if normalizeTag(m.Version) != normalizeTag(rel.TagName) {
+			return fmt.Errorf("latest.json 版本 %q 与 Release tag %q 不一致", m.Version, rel.TagName)
+		}
+		mf, ok := m.FileFor(core.RuntimeArch())
+		if !ok {
+			return fmt.Errorf("latest.json 缺少 %s 架构", core.RuntimeArch())
+		}
+		if len(mf.SHA256) != 64 {
+			return errors.New("latest.json 的 SHA256 不是 64 位十六进制")
+		}
+		if !strings.EqualFold(mf.SHA256, sums.SHA256) {
+			return errors.New("latest.json 与 SHA256SUMS.txt 的校验和不一致")
+		}
+		return checkUpdatePolicy(m, current)
+	})
+	return err
 }
 
 // UpdateCheck 是两种更新源共用的检查结果，界面只认这一种结构。

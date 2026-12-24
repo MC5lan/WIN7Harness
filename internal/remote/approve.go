@@ -41,6 +41,9 @@ type approvalReq struct {
 func (s *Server) SetApprovalHub(on bool) {
 	s.mu.Lock()
 	s.approvalOn = on
+	if !on {
+		s.abortApprovalsLocked()
+	}
 	s.mu.Unlock()
 }
 
@@ -55,9 +58,6 @@ func (s *Server) ApprovalHub() bool {
 // 返回 (是否允许, 是否由手机给出答复)。未启动/未开启/无人答复时返回 (false,false)，
 // 调用方据此继续走电脑端弹窗，不会被手机拖住。
 func (s *Server) AskApproval(title, detail, kind string, timeout time.Duration) (bool, bool) {
-	if !s.Running() || !s.ApprovalHub() {
-		return false, false
-	}
 	if timeout <= 0 || timeout > ApprovalTimeout {
 		timeout = ApprovalTimeout
 	}
@@ -73,6 +73,10 @@ func (s *Server) AskApproval(title, detail, kind string, timeout time.Duration) 
 		cancel: make(chan struct{}),
 	}
 	s.mu.Lock()
+	if s.srv == nil || !s.approvalOn {
+		s.mu.Unlock()
+		return false, false
+	}
 	if s.approvals == nil {
 		s.approvals = map[string]*approvalReq{}
 	}
@@ -118,6 +122,10 @@ func (s *Server) AskApproval(title, detail, kind string, timeout time.Duration) 
 func (s *Server) AbortApprovals() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.abortApprovalsLocked()
+}
+
+func (s *Server) abortApprovalsLocked() {
 	for id, req := range s.approvals {
 		if req.done {
 			continue
@@ -194,7 +202,7 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	req := s.approvals[strings.TrimSpace(in.ID)]
-	if req == nil {
+	if !s.approvalOn || req == nil {
 		s.mu.Unlock()
 		// 电脑端已经点过、或已超时：如实告诉手机，别让它以为成功。
 		writeJSON(w, 409, map[string]string{"error": "该确认已失效"})

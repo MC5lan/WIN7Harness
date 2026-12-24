@@ -34,3 +34,33 @@ func TestRenameSessionUpdatesCurrent(t *testing.T) {
 		t.Fatalf("state session = %v", st["session_id"])
 	}
 }
+
+func TestRenameInactiveRuntimeSurvivesSave(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("WIN7HARNESS_HOME", dir)
+	cfg := core.DefaultConfig()
+	cfg.WorkDir = dir
+	b := &Backend{cfg: cfg, workDir: dir, store: newSessionStore(), session: &sessionRecord{ID: "B"}}
+	rec := &sessionRecord{ID: "A", Title: "old"}
+	if e := b.store.save(rec); e != nil {
+		t.Fatal(e)
+	}
+	b.putRuntime(&sessionRuntime{rec: rec})
+	if _, e := b.renameSession("A", "new"); e != nil {
+		t.Fatal(e)
+	}
+	loaded, e := b.store.load("A")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = b.activateSession(loaded); e != nil {
+		t.Fatal(e)
+	}
+	if e = b.saveCurrent(); e != nil {
+		t.Fatal(e)
+	}
+	loaded, e = b.store.load("A")
+	if e != nil || loaded.Title != "new" {
+		t.Fatalf("title=%v err=%v", loaded, e)
+	}
+}

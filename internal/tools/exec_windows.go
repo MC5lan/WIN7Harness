@@ -21,14 +21,15 @@ import (
 
 	"win7harness/internal/core"
 	"win7harness/internal/sandbox"
+	"win7harness/internal/win32"
 )
 
 var (
-	kernel32                  = syscall.NewLazyDLL("kernel32.dll")
-	procCreateJobObjectW      = kernel32.NewProc("CreateJobObjectW")
-	procSetInformationJobObj  = kernel32.NewProc("SetInformationJobObject")
-	procAssignProcessToJobObj = kernel32.NewProc("AssignProcessToJobObject")
-	procTerminateJobObject    = kernel32.NewProc("TerminateJobObject")
+	kernel32                 = syscall.NewLazyDLL("kernel32.dll")
+	procCreateJobObjectW     = kernel32.NewProc("CreateJobObjectW")
+	procSetInformationJobObj = kernel32.NewProc("SetInformationJobObject")
+
+	procTerminateJobObject = kernel32.NewProc("TerminateJobObject")
 )
 
 const (
@@ -268,6 +269,8 @@ func runShellMode(cmdline, cwd string, timeout time.Duration, extraEnv []string,
 		core.Logf("tools: CreateJobObject 失败，杀树只能靠 taskkill /T 兜底")
 	} else if !setChildJobLimits(job, sandbox.CPUQuota(timeout)) {
 		core.Logf("tools: SetInformationJobObject 失败，内存/CPU/进程数限制与 KillOnClose 均未生效")
+		syscall.CloseHandle(syscall.Handle(job))
+		job = 0
 	}
 
 	if err := cmd.Start(); err != nil {
@@ -285,7 +288,7 @@ func runShellMode(cmdline, cwd string, timeout time.Duration, extraEnv []string,
 	errW.Close()
 
 	if job != 0 {
-		if ok, _, _ := procAssignProcessToJobObj.Call(job, uintptr(cmd.Process.Pid)); ok != 0 {
+		if win32.AssignPIDToJob(job, cmd.Process.Pid) {
 			jobOK = true
 		} else {
 			core.Logf("tools: AssignProcessToJobObject 失败（进程可能已在别的 Job 中），杀树靠 taskkill /T 兜底")
@@ -312,8 +315,11 @@ func runShellMode(cmdline, cwd string, timeout time.Duration, extraEnv []string,
 	core.SafeGo("tools/exec_windows.go:123", func() { defer wg.Done(); io.Copy(buf, errR) })
 
 	done := make(chan struct{})
+	var watchers sync.WaitGroup
+	watchers.Add(1)
 	var timedOut atomic.Bool
 	core.SafeGo("tools/exec_windows.go:127", func() {
+		defer watchers.Done()
 		select {
 		case <-done:
 		case <-time.After(timeout):
@@ -325,7 +331,9 @@ func runShellMode(cmdline, cwd string, timeout time.Duration, extraEnv []string,
 	})
 	// 外部取消（用户点了“停止”）：杀掉整棵进程树，别让构建/测试在后台空转。
 	if len(cancelCh) > 0 && cancelCh[0] != nil {
+		watchers.Add(1)
 		core.SafeGo("tools/exec_windows.go:cancel", func() {
+			defer watchers.Done()
 			select {
 			case <-cancelCh[0]:
 				killTree()
@@ -336,6 +344,7 @@ func runShellMode(cmdline, cwd string, timeout time.Duration, extraEnv []string,
 
 	waitErr := cmd.Wait()
 	close(done)
+	watchers.Wait() // Cancellation handlers must finish using the job before it closes.
 	// 立即关闭读端：继承了写端的孙进程不会再挡住 EOF，
 	// io.Copy 收到错误退出，wg.Wait() 必然返回，
 	// 否则 "超时/命令结束后工具永远不返回"。

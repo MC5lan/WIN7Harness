@@ -38,13 +38,10 @@ func (b *Backend) isolateSession(id string) (map[string]interface{}, error) {
 	if err != nil {
 		return nil, fmt.Errorf("创建隔离工作区失败：%v", err)
 	}
-	rec.IsolatedWorkDir = info.Path
-	rec.IsolatedRepo = info.Repo
-	if err := b.store.save(rec); err != nil {
+	if err := b.saveIsolation(rec, info.Path, info.Repo); err != nil {
 		_ = worktree.Remove(info.Repo, info.Path, true)
 		return nil, err
 	}
-	b.syncIsolationToActive(id, info.Path, info.Repo)
 	core.Logf("webchat: 会话 %s 已隔离到 %s（分支 %s）", id, info.Path, info.Branch)
 	if err := b.rebuildIfActive(id); err != nil {
 		return nil, err
@@ -82,12 +79,9 @@ func (b *Backend) unisolateSession(id string, discard bool) (map[string]interfac
 	} else if repo != "" {
 		_ = worktree.Prune(repo)
 	}
-	rec.IsolatedWorkDir = ""
-	rec.IsolatedRepo = ""
-	if err := b.store.save(rec); err != nil {
+	if err := b.saveIsolation(rec, "", ""); err != nil {
 		return nil, err
 	}
-	b.syncIsolationToActive(id, "", "")
 	core.Logf("webchat: 会话 %s 已移除隔离工作区", id)
 	if err := b.rebuildIfActive(id); err != nil {
 		return nil, err
@@ -96,22 +90,35 @@ func (b *Backend) unisolateSession(id string, discard bool) (map[string]interfac
 	return b.state(), nil
 }
 
-// syncIsolationToActive 把落盘后的隔离字段同步到内存中的活动会话。
-func (b *Backend) syncIsolationToActive(id, dir, repo string) {
+// Change the same record used by in-flight session saves, under their lock.
+func (b *Backend) saveIsolation(rec *sessionRecord, dir, repo string) error {
+	rt := b.runtimeFor(rec.ID)
 	b.sessionMu.Lock()
-	if b.session != nil && b.session.ID == id {
-		b.session.IsolatedWorkDir = dir
-		b.session.IsolatedRepo = repo
+	defer b.sessionMu.Unlock()
+	if rt != nil && rt.rec != nil {
+		rec = rt.rec
+	} else if b.session != nil && b.session.ID == rec.ID {
+		rec = b.session
 	}
-	b.sessionMu.Unlock()
+	oldDir, oldRepo := rec.IsolatedWorkDir, rec.IsolatedRepo
+	rec.IsolatedWorkDir, rec.IsolatedRepo = dir, repo
+	if err := b.store.save(rec); err != nil {
+		rec.IsolatedWorkDir, rec.IsolatedRepo = oldDir, oldRepo
+		return err
+	}
+	if b.session != nil && b.session.ID == rec.ID {
+		b.session.IsolatedWorkDir, b.session.IsolatedRepo = dir, repo
+	}
+	return nil
 }
 
 // rebuildIfActive 在会话是当前会话时重建引擎，让新的目录立即生效。
 func (b *Backend) rebuildIfActive(id string) error {
+	// An inactive session can have a cached engine too; never reuse its old directory.
+	b.dropRuntime(id)
 	cur := b.activeSession()
 	if cur == nil || cur.ID != id {
 		return nil
 	}
-	b.dropRuntime(id)
 	return b.startEngine(cur)
 }

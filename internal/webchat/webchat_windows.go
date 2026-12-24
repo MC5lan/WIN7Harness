@@ -647,6 +647,7 @@ func (b *Backend) bind() {
 	_ = b.bindLocalized("clearPortableSecrets", b.clearPortableSecrets)
 	_ = b.bindLocalized("saveSettings", b.saveSettings)
 	_ = b.bindLocalized("saveLookPrefs", b.saveLookPrefs)
+	_ = b.bindLocalized("saveUIPref", saveUIPref)
 	_ = b.bindLocalized("addProvider", b.addProvider)
 	_ = b.bindLocalized("removeProvider", b.removeProvider)
 	_ = b.bindLocalized("probeEndpoint", b.probeEndpoint)
