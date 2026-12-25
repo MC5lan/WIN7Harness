@@ -44,15 +44,15 @@ func TestVariantClearRegisteredAndFreesBSTR(t *testing.T) {
 // uiaGetPropertyString 读取 VT_BSTR 后必须交由 VariantClear 统一释放，
 // 不能对同一个 BSTR 再次 SysFreeString（否则 32 位堆会因 double-free 损坏）。
 func TestUiaGetPropertyStringClearsVariant(t *testing.T) {
+	// BSTR 必须在回调外分配：386 上 runtime 的 syscall 状态挂在 M 上不可重入，
+	// 在回调内再调用 SysAllocStringLen 会覆盖外层 COM 调用的返回状态。
+	b, err := allocBSTR("hello-uia")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var gotProp uintptr
-	var allocErr error
 	cb := syscall.NewCallback(func(this, prop, pv uintptr) uintptr {
 		gotProp = prop
-		b, err := allocBSTR("hello-uia")
-		if err != nil {
-			allocErr = err
-			return 0x80004005
-		}
 		v := (*uiaVariant)(unsafe.Pointer(pv))
 		v.VT = 8 // VT_BSTR
 		v.Val = b
@@ -65,9 +65,6 @@ func TestUiaGetPropertyStringClearsVariant(t *testing.T) {
 	s, ok := uiaGetPropertyString(uintptr(unsafe.Pointer(&obj[0])), uiaValueValuePropertyID)
 	runtime.KeepAlive(&vtbl)
 	runtime.KeepAlive(&obj)
-	if allocErr != nil {
-		t.Fatal(allocErr)
-	}
 	if !ok || s != "hello-uia" {
 		t.Fatalf("uiaGetPropertyString = %q, %v", s, ok)
 	}
