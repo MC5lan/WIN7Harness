@@ -1,0 +1,691 @@
+OPT-001 local validation transcript (stdout/stderr merged)
+Recorded at 2026-12-24T23:02:15.1115866+08:00
+PWD=C:\Users\zarak\Desktop\harness
+HEAD=6bee0835cc4f341df957212070fd5fd3a8fa3c57
+Go=go version go1.20.14 windows/amd64
+Go OS/arch=windows/amd64
+CGO_ENABLED=0
+GOCACHE=C:\Users\zarak\Desktop\harness\.gocache
+GOMAXPROCS= (empty means Go runtime default)
+OS=Microsoft Windows NT 10.0.26300.0
+Logical CPUs=32
+CPU=AMD Ryzen 9 8940HX with Radeon Graphics        
+go.mod SHA256=28A3287464D42955D89D761AD71B23FD45588DA17653CFAE7A312996475A86EA
+go.sum SHA256=D6B67FF60E68B9CF6BC7DF0F57A4D32E1FD01BC13292A457F57B7D5EFBD0673E
+Tracked worktree status before implementation (excluding untracked files):
+## main...origin/main
+
+> go test ./internal/agent -run ^TestEngineLoopWritesTurnLog$ -count=1 -v -timeout=5m
+Started: 2026-12-24T23:02:15.5112018+08:00
+=== RUN   TestEngineLoopWritesTurnLog
+--- PASS: TestEngineLoopWritesTurnLog (0.15s)
+PASS
+ok  	win7harness/internal/agent	1.001s
+Exit: 0
+Ended: 2026-12-24T23:02:49.7191278+08:00
+
+> gofmt -w internal/agent/engine_baseline_test.go Started: 2026-12-24T23:06:07.5755923+08:00
+Exit: 0
+Ended: 2026-12-24T23:06:08.2880591+08:00
+
+> go test ./internal/agent -run ^TestEngineSendBaseline$ -count=10 -v -timeout=5m Started: 2026-12-24T23:06:08.2978070+08:00
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+    engine_baseline_test.go:211: unexpected read_file events: [{Kind:tool_start Text: ID:call_opt001 Name:read_file Args:{"path":"fixture.txt"} Err:false Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:tool_end Text:fixture.txt（utf-8, LF；共 1 行，显示第 1-1 行）
+            1  OPT-001 fixed tool payload ID:call_opt001 Name:read_file Args: Err:false Dur:4.4688ms Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:error Text:请求不合法（400）：second model request is missing the read_file result ID: Name: Args: Err:true Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false}]
+--- FAIL: TestEngineSendBaseline (0.11s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.07s)
+    --- FAIL: TestEngineSendBaseline/ReadFile (0.03s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+    engine_baseline_test.go:211: unexpected read_file events: [{Kind:tool_start Text: ID:call_opt001 Name:read_file Args:{"path":"fixture.txt"} Err:false Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:tool_end Text:fixture.txt（utf-8, LF；共 1 行，显示第 1-1 行）
+            1  OPT-001 fixed tool payload ID:call_opt001 Name:read_file Args: Err:false Dur:4.0038ms Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:error Text:请求不合法（400）：second model request is missing the read_file result ID: Name: Args: Err:true Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false}]
+--- FAIL: TestEngineSendBaseline (0.05s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- FAIL: TestEngineSendBaseline/ReadFile (0.03s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+    engine_baseline_test.go:211: unexpected read_file events: [{Kind:tool_start Text: ID:call_opt001 Name:read_file Args:{"path":"fixture.txt"} Err:false Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:tool_end Text:fixture.txt（utf-8, LF；共 1 行，显示第 1-1 行）
+            1  OPT-001 fixed tool payload ID:call_opt001 Name:read_file Args: Err:false Dur:3.6897ms Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:error Text:请求不合法（400）：second model request is missing the read_file result ID: Name: Args: Err:true Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false}]
+--- FAIL: TestEngineSendBaseline (0.06s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.03s)
+    --- FAIL: TestEngineSendBaseline/ReadFile (0.03s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+    engine_baseline_test.go:211: unexpected read_file events: [{Kind:tool_start Text: ID:call_opt001 Name:read_file Args:{"path":"fixture.txt"} Err:false Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:tool_end Text:fixture.txt（utf-8, LF；共 1 行，显示第 1-1 行）
+            1  OPT-001 fixed tool payload ID:call_opt001 Name:read_file Args: Err:false Dur:3.9996ms Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:error Text:请求不合法（400）：second model request is missing the read_file result ID: Name: Args: Err:true Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false}]
+--- FAIL: TestEngineSendBaseline (0.05s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- FAIL: TestEngineSendBaseline/ReadFile (0.03s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+    engine_baseline_test.go:211: unexpected read_file events: [{Kind:tool_start Text: ID:call_opt001 Name:read_file Args:{"path":"fixture.txt"} Err:false Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:tool_end Text:fixture.txt（utf-8, LF；共 1 行，显示第 1-1 行）
+            1  OPT-001 fixed tool payload ID:call_opt001 Name:read_file Args: Err:false Dur:3.5156ms Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:error Text:请求不合法（400）：second model request is missing the read_file result ID: Name: Args: Err:true Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false}]
+--- FAIL: TestEngineSendBaseline (0.05s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- FAIL: TestEngineSendBaseline/ReadFile (0.03s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+    engine_baseline_test.go:211: unexpected read_file events: [{Kind:tool_start Text: ID:call_opt001 Name:read_file Args:{"path":"fixture.txt"} Err:false Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:tool_end Text:fixture.txt（utf-8, LF；共 1 行，显示第 1-1 行）
+            1  OPT-001 fixed tool payload ID:call_opt001 Name:read_file Args: Err:false Dur:4.4437ms Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:error Text:请求不合法（400）：second model request is missing the read_file result ID: Name: Args: Err:true Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false}]
+--- FAIL: TestEngineSendBaseline (0.05s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- FAIL: TestEngineSendBaseline/ReadFile (0.03s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+    engine_baseline_test.go:211: unexpected read_file events: [{Kind:tool_start Text: ID:call_opt001 Name:read_file Args:{"path":"fixture.txt"} Err:false Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:tool_end Text:fixture.txt（utf-8, LF；共 1 行，显示第 1-1 行）
+            1  OPT-001 fixed tool payload ID:call_opt001 Name:read_file Args: Err:false Dur:3.0005ms Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:error Text:请求不合法（400）：second model request is missing the read_file result ID: Name: Args: Err:true Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false}]
+--- FAIL: TestEngineSendBaseline (0.05s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- FAIL: TestEngineSendBaseline/ReadFile (0.03s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+    engine_baseline_test.go:211: unexpected read_file events: [{Kind:tool_start Text: ID:call_opt001 Name:read_file Args:{"path":"fixture.txt"} Err:false Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:tool_end Text:fixture.txt（utf-8, LF；共 1 行，显示第 1-1 行）
+            1  OPT-001 fixed tool payload ID:call_opt001 Name:read_file Args: Err:false Dur:4.0099ms Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:error Text:请求不合法（400）：second model request is missing the read_file result ID: Name: Args: Err:true Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false}]
+--- FAIL: TestEngineSendBaseline (0.06s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- FAIL: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+    engine_baseline_test.go:211: unexpected read_file events: [{Kind:tool_start Text: ID:call_opt001 Name:read_file Args:{"path":"fixture.txt"} Err:false Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:tool_end Text:fixture.txt（utf-8, LF；共 1 行，显示第 1-1 行）
+            1  OPT-001 fixed tool payload ID:call_opt001 Name:read_file Args: Err:false Dur:3.5104ms Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:error Text:请求不合法（400）：second model request is missing the read_file result ID: Name: Args: Err:true Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false}]
+--- FAIL: TestEngineSendBaseline (0.05s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- FAIL: TestEngineSendBaseline/ReadFile (0.03s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+    engine_baseline_test.go:211: unexpected read_file events: [{Kind:tool_start Text: ID:call_opt001 Name:read_file Args:{"path":"fixture.txt"} Err:false Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:tool_end Text:fixture.txt（utf-8, LF；共 1 行，显示第 1-1 行）
+            1  OPT-001 fixed tool payload ID:call_opt001 Name:read_file Args: Err:false Dur:3.5972ms Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false} {Kind:error Text:请求不合法（400）：second model request is missing the read_file result ID: Name: Args: Err:true Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID:t1 NewTurnID: Partial: SteerText: Reason: Steer:false}]
+--- FAIL: TestEngineSendBaseline (0.05s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- FAIL: TestEngineSendBaseline/ReadFile (0.03s)
+FAIL
+FAIL	win7harness/internal/agent	1.421s
+FAIL
+Exit: 1
+Ended: 2026-12-24T23:06:13.5574527+08:00
+
+Fixture correction: assert the complete final tool payload line without its trailing LF, which Agent summarizeToolOutput trims.
+> gofmt -w internal/agent/engine_baseline_test.go Started: 2026-12-24T23:08:35.7068326+08:00
+Exit: 0
+Ended: 2026-12-24T23:08:35.7776576+08:00
+
+> go test ./internal/agent -run ^TestEngineSendBaseline$ -count=10 -v -timeout=5m Started: 2026-12-24T23:08:35.7858631+08:00
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.11s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.08s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.03s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.05s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.03s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.06s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.03s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.05s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.03s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.06s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.07s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.05s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.03s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.06s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.03s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.03s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.05s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.03s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.06s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.03s)
+PASS
+ok  	win7harness/internal/agent	1.479s
+Exit: 0
+Ended: 2026-12-24T23:08:40.4730025+08:00
+
+> go test ./internal/agent ./internal/llm ./internal/tools -count=1 -timeout=5m Started: 2026-12-24T23:08:40.4834800+08:00
+--- FAIL: TestExecToolAdmissionOrder (0.14s)
+    --- FAIL: TestExecToolAdmissionOrder/Policy_allow_设置_preApproved_并跳过工具内确认 (0.03s)
+        admission_test.go:136: a.txt = "old"，期望 "new"
+--- FAIL: TestEngineInjectsReadTracker (0.03s)
+    stale_test.go:38: 用户确认后应允许写入: 错误：写前快照失败：rename C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{8747e15f-edfe-4f0b-bc7e-d670a7c12b3e}\WIN7Harness\snapshots\_none\202612\01798124927366324200_000296.bak.tmp C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{8747e15f-edfe-4f0b-bc7e-d670a7c12b3e}\WIN7Harness\snapshots\_none\202612\01798124927366324200_000296.bak: Access is denied.——已中止（未写文件）
+FAIL
+FAIL	win7harness/internal/agent	6.858s
+ok  	win7harness/internal/llm	2.864s
+--- FAIL: TestBrowserM7E2E (2.34s)
+    browser_m7_e2e_windows_test.go:169: browser_context(map[action:create id:flow]) 失败：浏览器进程已提前退出（请确认 WebView2 或浏览器路径可用）
+--- FAIL: TestBrowserMigrationE2E (2.33s)
+    browser_migration_e2e_test.go:24: browser_open: 浏览器进程已提前退出（请确认 WebView2 或浏览器路径可用）
+--- FAIL: TestBrowserToolsRegression (11.58s)
+    --- FAIL: TestBrowserToolsRegression/browser_open (2.32s)
+        browser_regression_test.go:79: browser_open: 浏览器进程已提前退出（请确认 WebView2 或浏览器路径可用）
+    --- FAIL: TestBrowserToolsRegression/browser_observe (2.30s)
+        browser_regression_test.go:93: browser_observe: 浏览器进程已提前退出（请确认 WebView2 或浏览器路径可用）
+    --- FAIL: TestBrowserToolsRegression/browser_act (2.32s)
+        browser_regression_test.go:110: browser_act: 浏览器进程已提前退出（请确认 WebView2 或浏览器路径可用）
+    --- FAIL: TestBrowserToolsRegression/browser_tabs (2.30s)
+        browser_regression_test.go:131: browser_tabs: 浏览器进程已提前退出（请确认 WebView2 或浏览器路径可用）
+    --- FAIL: TestBrowserToolsRegression/browser_export_table (2.32s)
+        browser_regression_test.go:140: 打开表格页: 浏览器进程已提前退出（请确认 WebView2 或浏览器路径可用）
+--- FAIL: TestRunApplyPatchDryRunAndApply (0.04s)
+    patch_test.go:101: 写前快照失败（C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{8747e15f-edfe-4f0b-bc7e-d670a7c12b3e}\Temp\TestRunApplyPatchDryRunAndApply2662620816\001\main.go）：rename C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{8747e15f-edfe-4f0b-bc7e-d670a7c12b3e}\WIN7Harness\snapshots\_none\202612\01798124945832738800_000256.bak.tmp C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{8747e15f-edfe-4f0b-bc7e-d670a7c12b3e}\WIN7Harness\snapshots\_none\202612\01798124945832738800_000256.bak: Access is denied.，已中止（本次补丁已全部回滚）
+--- FAIL: TestRunApplyPatchPreApprovedSkipsDiff (0.02s)
+    patch_test.go:181: 写前快照失败（C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{8747e15f-edfe-4f0b-bc7e-d670a7c12b3e}\Temp\TestRunApplyPatchPreApprovedSkipsDiff2004556475\001\a.txt）：rename C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{8747e15f-edfe-4f0b-bc7e-d670a7c12b3e}\WIN7Harness\snapshots\_none\202612\01798124945893762300_000256.bak.tmp C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{8747e15f-edfe-4f0b-bc7e-d670a7c12b3e}\WIN7Harness\snapshots\_none\202612\01798124945893762300_000256.bak: Access is denied.，已中止（本次补丁已全部回滚）
+--- FAIL: TestSandboxLowIntegrityCannotWriteWorkspace (0.06s)
+    sandbox_windows_test.go:55: Low IL 不应能写普通中完整性工作区: 
+--- FAIL: TestWriteFileAfterConfirmRefreshesBaseline (0.02s)
+    stale_test.go:143: 工具执行失败: 写前快照失败：rename C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{8747e15f-edfe-4f0b-bc7e-d670a7c12b3e}\WIN7Harness\snapshots\_none\202612\01798124948683315100_000256.bak.tmp C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{8747e15f-edfe-4f0b-bc7e-d670a7c12b3e}\WIN7Harness\snapshots\_none\202612\01798124948683315100_000256.bak: Access is denied.——已中止（未写文件）
+--- FAIL: TestApplyPatchAfterConfirmPreservesExternalChange (0.02s)
+    stale_test.go:229: 工具执行失败: 写前快照失败（C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{8747e15f-edfe-4f0b-bc7e-d670a7c12b3e}\Temp\TestApplyPatchAfterConfirmPreservesExternalChange2138947068\001\a.txt）：rename C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{8747e15f-edfe-4f0b-bc7e-d670a7c12b3e}\WIN7Harness\snapshots\_none\202612\01798124948730156400_000256.bak.tmp C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{8747e15f-edfe-4f0b-bc7e-d670a7c12b3e}\WIN7Harness\snapshots\_none\202612\01798124948730156400_000256.bak: Access is denied.，已中止（本次补丁已全部回滚）
+--- FAIL: TestStaleGuardWithoutTrackerIsNoop (0.01s)
+    stale_test.go:319: 工具执行失败: 写前快照失败：rename C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{8747e15f-edfe-4f0b-bc7e-d670a7c12b3e}\WIN7Harness\snapshots\_none\202612\01798124948778584100_000256.bak.tmp C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{8747e15f-edfe-4f0b-bc7e-d670a7c12b3e}\WIN7Harness\snapshots\_none\202612\01798124948778584100_000256.bak: Access is denied.——已中止（未写文件）
+FAIL
+FAIL	win7harness/internal/tools	32.552s
+FAIL
+Exit: 1
+Ended: 2026-12-24T23:09:17.9535442+08:00
+
+> go 'test' './internal/agent' '-run' '^$' '-bench' '^BenchmarkEngineSendBaseline$' '-benchmem' '-benchtime=20x' '-count=5' '-timeout=5m' Started: 2026-12-24T23:09:43.4083527+08:00
+goos: windows
+goarch: amd64
+pkg: win7harness/internal/agent
+cpu: AMD Ryzen 9 8940HX with Radeon Graphics        
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7518250 ns/op	   7212690 first-content-ns/op	         1.100 model-ms/op	 1150935 B/op	     980 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7039060 ns/op	   6688035 first-content-ns/op	         1.050 model-ms/op	 1209857 B/op	     981 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7573450 ns/op	   7423255 first-content-ns/op	         1.250 model-ms/op	 1236733 B/op	     982 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7529815 ns/op	   7303775 first-content-ns/op	         0.8500 model-ms/op	 1197971 B/op	     984 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7524830 ns/op	   7223535 first-content-ns/op	         1.000 model-ms/op	 1177426 B/op	     985 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  19396850 ns/op	  19156120 first-content-ns/op	         2.250 model-ms/op	   3997315 read-file-ns/op	 2318966 B/op	    2170 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  18697565 ns/op	  18319795 first-content-ns/op	         1.950 model-ms/op	   3869810 read-file-ns/op	 2393825 B/op	    2158 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  18513790 ns/op	  18345135 first-content-ns/op	         2.250 model-ms/op	   3942080 read-file-ns/op	 2359074 B/op	    2167 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  18407895 ns/op	  18214615 first-content-ns/op	         1.550 model-ms/op	   3874690 read-file-ns/op	 2358931 B/op	    2170 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  22250255 ns/op	  21874235 first-content-ns/op	         2.600 model-ms/op	   4499105 read-file-ns/op	 2327839 B/op	    2169 allocs/op
+PASS
+ok  	win7harness/internal/agent	4.340s
+Exit: 0
+Ended: 2026-12-24T23:09:50.2870237+08:00
+
+Sandboxed original-code comparison: Go overlay hides only the new test file; production sources remain at recorded HEAD.
+Overlay JSON (temporary file): {"Replace":{"C:\\Users\\zarak\\Desktop\\harness\\internal\\agent\\engine_baseline_test.go":""}}
+> go 'test' '-overlay' 'C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{b78b9f9c-baed-4708-9674-5d5482c6338b}\Temp\tmp0zvouc.tmp' './internal/agent' './internal/tools' '-run' '^Test(ExecToolAdmissionOrder|EngineInjectsReadTracker|BrowserM7E2E|BrowserMigrationE2E|BrowserToolsRegression|RunApplyPatchDryRunAndApply|RunApplyPatchPreApprovedSkipsDiff|SandboxLowIntegrityCannotWriteWorkspace|WriteFileAfterConfirmRefreshesBaseline|ApplyPatchAfterConfirmPreservesExternalChange|StaleGuardWithoutTrackerIsNoop)$' '-count=1' '-timeout=5m'
+Started: 2026-12-24T23:10:49.5847788+08:00
+--- FAIL: TestExecToolAdmissionOrder (0.11s)
+    --- FAIL: TestExecToolAdmissionOrder/Policy_allow_设置_preApproved_并跳过工具内确认 (0.02s)
+        admission_test.go:136: a.txt = "old"，期望 "new"
+--- FAIL: TestEngineInjectsReadTracker (0.02s)
+    stale_test.go:38: 用户确认后应允许写入: 错误：写前快照失败：rename C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{b78b9f9c-baed-4708-9674-5d5482c6338b}\WIN7Harness\snapshots\_none\202612\01798125053348404600_000996.bak.tmp C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{b78b9f9c-baed-4708-9674-5d5482c6338b}\WIN7Harness\snapshots\_none\202612\01798125053348404600_000996.bak: Access is denied.——已中止（未写文件）
+FAIL
+FAIL	win7harness/internal/agent	1.112s
+--- FAIL: TestBrowserM7E2E (2.30s)
+    browser_m7_e2e_windows_test.go:169: browser_context(map[action:create id:flow]) 失败：浏览器进程已提前退出（请确认 WebView2 或浏览器路径可用）
+--- FAIL: TestBrowserMigrationE2E (2.32s)
+    browser_migration_e2e_test.go:24: browser_open: 浏览器进程已提前退出（请确认 WebView2 或浏览器路径可用）
+--- FAIL: TestBrowserToolsRegression (11.62s)
+    --- FAIL: TestBrowserToolsRegression/browser_open (2.31s)
+        browser_regression_test.go:79: browser_open: 浏览器进程已提前退出（请确认 WebView2 或浏览器路径可用）
+    --- FAIL: TestBrowserToolsRegression/browser_observe (2.31s)
+        browser_regression_test.go:93: browser_observe: 浏览器进程已提前退出（请确认 WebView2 或浏览器路径可用）
+    --- FAIL: TestBrowserToolsRegression/browser_act (2.30s)
+        browser_regression_test.go:110: browser_act: 浏览器进程已提前退出（请确认 WebView2 或浏览器路径可用）
+    --- FAIL: TestBrowserToolsRegression/browser_tabs (2.31s)
+        browser_regression_test.go:131: browser_tabs: 浏览器进程已提前退出（请确认 WebView2 或浏览器路径可用）
+    --- FAIL: TestBrowserToolsRegression/browser_export_table (2.30s)
+        browser_regression_test.go:140: 打开表格页: 浏览器进程已提前退出（请确认 WebView2 或浏览器路径可用）
+--- FAIL: TestRunApplyPatchDryRunAndApply (0.05s)
+    patch_test.go:101: 写前快照失败（C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{b78b9f9c-baed-4708-9674-5d5482c6338b}\Temp\TestRunApplyPatchDryRunAndApply290893700\001\main.go）：rename C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{b78b9f9c-baed-4708-9674-5d5482c6338b}\WIN7Harness\snapshots\_none\202612\01798125069490081100_000608.bak.tmp C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{b78b9f9c-baed-4708-9674-5d5482c6338b}\WIN7Harness\snapshots\_none\202612\01798125069490081100_000608.bak: Access is denied.，已中止（本次补丁已全部回滚）
+--- FAIL: TestRunApplyPatchPreApprovedSkipsDiff (0.02s)
+    patch_test.go:181: 写前快照失败（C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{b78b9f9c-baed-4708-9674-5d5482c6338b}\Temp\TestRunApplyPatchPreApprovedSkipsDiff748463378\001\a.txt）：rename C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{b78b9f9c-baed-4708-9674-5d5482c6338b}\WIN7Harness\snapshots\_none\202612\01798125069509219800_000608.bak.tmp C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{b78b9f9c-baed-4708-9674-5d5482c6338b}\WIN7Harness\snapshots\_none\202612\01798125069509219800_000608.bak: Access is denied.，已中止（本次补丁已全部回滚）
+--- FAIL: TestSandboxLowIntegrityCannotWriteWorkspace (1.23s)
+    sandbox_windows_test.go:55: Low IL 不应能写普通中完整性工作区: 
+--- FAIL: TestWriteFileAfterConfirmRefreshesBaseline (0.02s)
+    stale_test.go:143: 工具执行失败: 写前快照失败：rename C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{b78b9f9c-baed-4708-9674-5d5482c6338b}\WIN7Harness\snapshots\_none\202612\01798125070761109700_000608.bak.tmp C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{b78b9f9c-baed-4708-9674-5d5482c6338b}\WIN7Harness\snapshots\_none\202612\01798125070761109700_000608.bak: Access is denied.——已中止（未写文件）
+--- FAIL: TestApplyPatchAfterConfirmPreservesExternalChange (0.02s)
+    stale_test.go:229: 工具执行失败: 写前快照失败（C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{b78b9f9c-baed-4708-9674-5d5482c6338b}\Temp\TestApplyPatchAfterConfirmPreservesExternalChange4028833859\001\a.txt）：rename C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{b78b9f9c-baed-4708-9674-5d5482c6338b}\WIN7Harness\snapshots\_none\202612\01798125070783267600_000608.bak.tmp C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{b78b9f9c-baed-4708-9674-5d5482c6338b}\WIN7Harness\snapshots\_none\202612\01798125070783267600_000608.bak: Access is denied.，已中止（本次补丁已全部回滚）
+--- FAIL: TestStaleGuardWithoutTrackerIsNoop (0.02s)
+    stale_test.go:319: 工具执行失败: 写前快照失败：rename C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{b78b9f9c-baed-4708-9674-5d5482c6338b}\WIN7Harness\snapshots\_none\202612\01798125070800324300_000608.bak.tmp C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{b78b9f9c-baed-4708-9674-5d5482c6338b}\WIN7Harness\snapshots\_none\202612\01798125070800324300_000608.bak: Access is denied.——已中止（未写文件）
+FAIL
+FAIL	win7harness/internal/tools	18.563s
+FAIL
+Exit: 1
+Ended: 2026-12-24T23:11:10.9089160+08:00
+
+> go 'test' './internal/agent' './internal/llm' './internal/tools' '-run' '^Test(EngineSendBaseline|EngineLoopWritesTurnLog|ReadFileAndOfficeFastPaths|ReadFileShowsEncodingAndNormalizesEOL|StreamReasoningFieldVariants|ReadSSEFallsBackToChoiceMessage|ReadSSEAllMalformedReturnsError)$' '-count=1' '-v' '-timeout=5m'
+Started: 2026-12-24T23:11:10.9201073+08:00
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.11s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.08s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineLoopWritesTurnLog
+--- PASS: TestEngineLoopWritesTurnLog (0.10s)
+PASS
+ok  	win7harness/internal/agent	1.221s
+=== RUN   TestStreamReasoningFieldVariants
+=== RUN   TestStreamReasoningFieldVariants/delta_reasoning_content
+=== RUN   TestStreamReasoningFieldVariants/delta_reasoning
+=== RUN   TestStreamReasoningFieldVariants/message_reasoning_content
+=== RUN   TestStreamReasoningFieldVariants/message_reasoning
+--- PASS: TestStreamReasoningFieldVariants (0.05s)
+    --- PASS: TestStreamReasoningFieldVariants/delta_reasoning_content (0.02s)
+    --- PASS: TestStreamReasoningFieldVariants/delta_reasoning (0.01s)
+    --- PASS: TestStreamReasoningFieldVariants/message_reasoning_content (0.01s)
+    --- PASS: TestStreamReasoningFieldVariants/message_reasoning (0.01s)
+=== RUN   TestReadSSEFallsBackToChoiceMessage
+--- PASS: TestReadSSEFallsBackToChoiceMessage (0.03s)
+=== RUN   TestReadSSEAllMalformedReturnsError
+--- PASS: TestReadSSEAllMalformedReturnsError (0.06s)
+PASS
+ok  	win7harness/internal/llm	0.632s
+=== RUN   TestReadFileAndOfficeFastPaths
+--- PASS: TestReadFileAndOfficeFastPaths (0.03s)
+=== RUN   TestReadFileShowsEncodingAndNormalizesEOL
+--- PASS: TestReadFileShowsEncodingAndNormalizesEOL (0.01s)
+PASS
+ok  	win7harness/internal/tools	1.000s
+Exit: 0
+Ended: 2026-12-24T23:11:15.2037574+08:00
+
+Targeted Windows retry outside the managed sandbox (explicit approval; only previously failing tests, temporary harness home).
+WIN7HARNESS_HOME=C:\Users\zarak\Desktop\harness\.gocache\opt001-home-4113a545d6df48f89583949933e886f0
+GOPROXY=off
+GOSUMDB=off
+> go 'test' './internal/agent' './internal/tools' '-run' '^Test(ExecToolAdmissionOrder|EngineInjectsReadTracker|BrowserM7E2E|BrowserMigrationE2E|BrowserToolsRegression|RunApplyPatchDryRunAndApply|RunApplyPatchPreApprovedSkipsDiff|SandboxLowIntegrityCannotWriteWorkspace|WriteFileAfterConfirmRefreshesBaseline|ApplyPatchAfterConfirmPreservesExternalChange|StaleGuardWithoutTrackerIsNoop)$' '-count=1' '-v' '-timeout=5m'
+Started: 2026-12-24T23:11:45.5340557+08:00
+=== RUN   TestExecToolAdmissionOrder
+=== RUN   TestExecToolAdmissionOrder/plan_模式压过_Policy_allow
+=== RUN   TestExecToolAdmissionOrder/plan_模式压过工具存在性检查
+=== RUN   TestExecToolAdmissionOrder/不存在的工具先于参数解析
+=== RUN   TestExecToolAdmissionOrder/参数解析先于子代理白名单
+=== RUN   TestExecToolAdmissionOrder/子代理白名单压过_Policy_allow
+=== RUN   TestExecToolAdmissionOrder/子代理白名单压过_Policy_deny
+=== RUN   TestExecToolAdmissionOrder/Policy_deny_压过_Policy_allow
+=== RUN   TestExecToolAdmissionOrder/Policy_ask_被用户拒绝后不执行工具
+=== RUN   TestExecToolAdmissionOrder/高危命令不能被_allow_规则静默放行
+=== RUN   TestExecToolAdmissionOrder/Policy_allow_设置_preApproved_并跳过工具内确认
+--- PASS: TestExecToolAdmissionOrder (0.06s)
+    --- PASS: TestExecToolAdmissionOrder/plan_模式压过_Policy_allow (0.01s)
+    --- PASS: TestExecToolAdmissionOrder/plan_模式压过工具存在性检查 (0.00s)
+    --- PASS: TestExecToolAdmissionOrder/不存在的工具先于参数解析 (0.00s)
+    --- PASS: TestExecToolAdmissionOrder/参数解析先于子代理白名单 (0.00s)
+    --- PASS: TestExecToolAdmissionOrder/子代理白名单压过_Policy_allow (0.00s)
+    --- PASS: TestExecToolAdmissionOrder/子代理白名单压过_Policy_deny (0.00s)
+    --- PASS: TestExecToolAdmissionOrder/Policy_deny_压过_Policy_allow (0.00s)
+    --- PASS: TestExecToolAdmissionOrder/Policy_ask_被用户拒绝后不执行工具 (0.00s)
+    --- PASS: TestExecToolAdmissionOrder/高危命令不能被_allow_规则静默放行 (0.00s)
+    --- PASS: TestExecToolAdmissionOrder/Policy_allow_设置_preApproved_并跳过工具内确认 (0.04s)
+=== RUN   TestEngineInjectsReadTracker
+--- PASS: TestEngineInjectsReadTracker (0.05s)
+PASS
+ok  	win7harness/internal/agent	1.071s
+=== RUN   TestBrowserM7E2E
+--- PASS: TestBrowserM7E2E (6.76s)
+=== RUN   TestBrowserMigrationE2E
+--- PASS: TestBrowserMigrationE2E (3.13s)
+=== RUN   TestBrowserToolsRegression
+=== RUN   TestBrowserToolsRegression/browser_open
+=== RUN   TestBrowserToolsRegression/browser_observe
+=== RUN   TestBrowserToolsRegression/browser_act
+=== RUN   TestBrowserToolsRegression/browser_tabs
+=== RUN   TestBrowserToolsRegression/browser_export_table
+=== RUN   TestBrowserToolsRegression/browser_downloads
+=== RUN   TestBrowserToolsRegression/browser_close
+--- PASS: TestBrowserToolsRegression (1.64s)
+    --- PASS: TestBrowserToolsRegression/browser_open (0.65s)
+    --- PASS: TestBrowserToolsRegression/browser_observe (0.01s)
+    --- PASS: TestBrowserToolsRegression/browser_act (0.25s)
+    --- PASS: TestBrowserToolsRegression/browser_tabs (0.00s)
+    --- PASS: TestBrowserToolsRegression/browser_export_table (0.06s)
+    --- PASS: TestBrowserToolsRegression/browser_downloads (0.01s)
+    --- PASS: TestBrowserToolsRegression/browser_close (0.65s)
+=== RUN   TestRunApplyPatchDryRunAndApply
+--- PASS: TestRunApplyPatchDryRunAndApply (0.07s)
+=== RUN   TestRunApplyPatchPreApprovedSkipsDiff
+--- PASS: TestRunApplyPatchPreApprovedSkipsDiff (0.03s)
+=== RUN   TestSandboxLowIntegrityCannotWriteWorkspace
+--- PASS: TestSandboxLowIntegrityCannotWriteWorkspace (0.07s)
+=== RUN   TestWriteFileAfterConfirmRefreshesBaseline
+--- PASS: TestWriteFileAfterConfirmRefreshesBaseline (0.06s)
+=== RUN   TestApplyPatchAfterConfirmPreservesExternalChange
+--- PASS: TestApplyPatchAfterConfirmPreservesExternalChange (0.04s)
+=== RUN   TestStaleGuardWithoutTrackerIsNoop
+--- PASS: TestStaleGuardWithoutTrackerIsNoop (0.03s)
+PASS
+ok  	win7harness/internal/tools	12.756s
+Exit: 0
+Ended: 2026-12-24T23:12:00.8103636+08:00
+
+FINAL FIXTURE: use four nested directories and a sentinel to exclude ambient project docs, skip Windows user proxy probing during client creation, reject Authorization. The benchmark above applies only to the earlier fixture and is superseded by the benchmark below.
+HEAD=6bee0835cc4f341df957212070fd5fd3a8fa3c57
+> gofmt '-w' 'internal/agent/engine_baseline_test.go'
+Started: 2026-12-24T23:13:37.5716179+08:00
+Exit: 0
+Ended: 2026-12-24T23:13:37.6352566+08:00
+
+Test source SHA256=F2D48D5FF41E354B2CB5482E85F59180E757D88F3B3046E420B79389362C56FE
+> go 'test' './internal/agent' '-run' '^TestEngineSendBaseline$' '-count=10' '-v' '-timeout=5m'
+Started: 2026-12-24T23:13:37.6556729+08:00
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.11s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.08s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.09s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.06s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.07s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.03s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.06s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.03s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.07s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.03s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.06s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.03s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.06s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.06s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.06s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.07s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.03s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.05s)
+PASS
+ok  	win7harness/internal/agent	1.583s
+Exit: 0
+Ended: 2026-12-24T23:13:42.4845768+08:00
+
+> go 'test' './internal/agent' './internal/llm' './internal/tools' '-run' '^Test(EngineSendBaseline|EngineLoopWritesTurnLog|ReadFileAndOfficeFastPaths|ReadFileShowsEncodingAndNormalizesEOL|StreamReasoningFieldVariants|ReadSSEFallsBackToChoiceMessage|ReadSSEAllMalformedReturnsError)$' '-count=1' '-v' '-timeout=5m'
+Started: 2026-12-24T23:13:42.4945316+08:00
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.11s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.08s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineLoopWritesTurnLog
+--- PASS: TestEngineLoopWritesTurnLog (0.12s)
+PASS
+ok  	win7harness/internal/agent	1.248s
+=== RUN   TestStreamReasoningFieldVariants
+=== RUN   TestStreamReasoningFieldVariants/delta_reasoning_content
+=== RUN   TestStreamReasoningFieldVariants/delta_reasoning
+=== RUN   TestStreamReasoningFieldVariants/message_reasoning_content
+=== RUN   TestStreamReasoningFieldVariants/message_reasoning
+--- PASS: TestStreamReasoningFieldVariants (0.05s)
+    --- PASS: TestStreamReasoningFieldVariants/delta_reasoning_content (0.02s)
+    --- PASS: TestStreamReasoningFieldVariants/delta_reasoning (0.01s)
+    --- PASS: TestStreamReasoningFieldVariants/message_reasoning_content (0.01s)
+    --- PASS: TestStreamReasoningFieldVariants/message_reasoning (0.01s)
+=== RUN   TestReadSSEFallsBackToChoiceMessage
+--- PASS: TestReadSSEFallsBackToChoiceMessage (0.01s)
+=== RUN   TestReadSSEAllMalformedReturnsError
+--- PASS: TestReadSSEAllMalformedReturnsError (0.06s)
+PASS
+ok  	win7harness/internal/llm	0.641s
+=== RUN   TestReadFileAndOfficeFastPaths
+--- PASS: TestReadFileAndOfficeFastPaths (0.02s)
+=== RUN   TestReadFileShowsEncodingAndNormalizesEOL
+--- PASS: TestReadFileShowsEncodingAndNormalizesEOL (0.01s)
+PASS
+ok  	win7harness/internal/tools	1.031s
+Exit: 0
+Ended: 2026-12-24T23:13:46.6337219+08:00
+
+> go 'test' './internal/agent' '-run' '^$' '-bench' '^BenchmarkEngineSendBaseline$' '-benchmem' '-benchtime=20x' '-count=5' '-timeout=5m'
+Started: 2026-12-24T23:13:46.6418052+08:00
+goos: windows
+goarch: amd64
+pkg: win7harness/internal/agent
+cpu: AMD Ryzen 9 8940HX with Radeon Graphics        
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7504970 ns/op	   7301400 first-content-ns/op	         1.100 model-ms/op	 1227206 B/op	     977 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7150860 ns/op	   6917945 first-content-ns/op	         1.200 model-ms/op	 1195342 B/op	     971 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7452510 ns/op	   7302600 first-content-ns/op	         1.100 model-ms/op	 1205654 B/op	     992 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7250985 ns/op	   6993230 first-content-ns/op	         1.250 model-ms/op	 1198152 B/op	     973 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7340125 ns/op	   6987665 first-content-ns/op	         1.200 model-ms/op	 1198191 B/op	     994 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  19293805 ns/op	  19234335 first-content-ns/op	         2.500 model-ms/op	   4912250 read-file-ns/op	 2386708 B/op	    2262 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  21247015 ns/op	  21121895 first-content-ns/op	         2.300 model-ms/op	   5412230 read-file-ns/op	 2400012 B/op	    2256 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  19122385 ns/op	  18996935 first-content-ns/op	         2.100 model-ms/op	   4608075 read-file-ns/op	 2357842 B/op	    2254 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  21778025 ns/op	  21411645 first-content-ns/op	         2.500 model-ms/op	   5605920 read-file-ns/op	 2404239 B/op	    2223 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  22255440 ns/op	  22026400 first-content-ns/op	         2.500 model-ms/op	   6038335 read-file-ns/op	 2361616 B/op	    2229 allocs/op
+PASS
+ok  	win7harness/internal/agent	4.679s
+Exit: 0
+Ended: 2026-12-24T23:13:53.8676238+08:00
+
+DELIVERED FIXTURE AND BASELINE: additionally verify that the first tool-case request really declares read_file. This supersedes ALL earlier benchmark runs in this transcript.
+HEAD=6bee0835cc4f341df957212070fd5fd3a8fa3c57
+> gofmt '-w' 'internal/agent/engine_baseline_test.go'
+Started: 2026-12-24T23:16:38.4227059+08:00
+Exit: 0
+Ended: 2026-12-24T23:16:38.4825910+08:00
+
+Test source SHA256=CCCCF2C90938986842A3B0666408B0397AEE384F23BECA2775C84BAC0800F72E
+> go 'test' './internal/agent' '-run' '^TestEngineSendBaseline$' '-count=10' '-v' '-timeout=5m'
+Started: 2026-12-24T23:16:38.5020051+08:00
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.11s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.07s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.06s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.06s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.06s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.03s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.07s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.03s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.06s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.07s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.05s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.07s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.02s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.06s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.03s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.07s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.03s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+PASS
+ok  	win7harness/internal/agent	1.463s
+Exit: 0
+Ended: 2026-12-24T23:16:43.0024701+08:00
+
+> go 'test' './internal/agent' './internal/llm' './internal/tools' '-run' '^Test(EngineSendBaseline|EngineLoopWritesTurnLog|ReadFileAndOfficeFastPaths|ReadFileShowsEncodingAndNormalizesEOL|StreamReasoningFieldVariants|ReadSSEFallsBackToChoiceMessage|ReadSSEAllMalformedReturnsError)$' '-count=1' '-v' '-timeout=5m'
+Started: 2026-12-24T23:16:43.0122076+08:00
+=== RUN   TestEngineSendBaseline
+=== RUN   TestEngineSendBaseline/TextOnly
+=== RUN   TestEngineSendBaseline/ReadFile
+--- PASS: TestEngineSendBaseline (0.12s)
+    --- PASS: TestEngineSendBaseline/TextOnly (0.08s)
+    --- PASS: TestEngineSendBaseline/ReadFile (0.04s)
+=== RUN   TestEngineLoopWritesTurnLog
+--- PASS: TestEngineLoopWritesTurnLog (0.43s)
+PASS
+ok  	win7harness/internal/agent	1.391s
+=== RUN   TestStreamReasoningFieldVariants
+=== RUN   TestStreamReasoningFieldVariants/delta_reasoning_content
+=== RUN   TestStreamReasoningFieldVariants/delta_reasoning
+=== RUN   TestStreamReasoningFieldVariants/message_reasoning_content
+=== RUN   TestStreamReasoningFieldVariants/message_reasoning
+--- PASS: TestStreamReasoningFieldVariants (0.04s)
+    --- PASS: TestStreamReasoningFieldVariants/delta_reasoning_content (0.01s)
+    --- PASS: TestStreamReasoningFieldVariants/delta_reasoning (0.01s)
+    --- PASS: TestStreamReasoningFieldVariants/message_reasoning_content (0.01s)
+    --- PASS: TestStreamReasoningFieldVariants/message_reasoning (0.01s)
+=== RUN   TestReadSSEFallsBackToChoiceMessage
+--- PASS: TestReadSSEFallsBackToChoiceMessage (0.01s)
+=== RUN   TestReadSSEAllMalformedReturnsError
+--- PASS: TestReadSSEAllMalformedReturnsError (0.05s)
+PASS
+ok  	win7harness/internal/llm	0.563s
+=== RUN   TestReadFileAndOfficeFastPaths
+--- PASS: TestReadFileAndOfficeFastPaths (0.02s)
+=== RUN   TestReadFileShowsEncodingAndNormalizesEOL
+--- PASS: TestReadFileShowsEncodingAndNormalizesEOL (0.01s)
+PASS
+ok  	win7harness/internal/tools	0.938s
+Exit: 0
+Ended: 2026-12-24T23:16:47.0430859+08:00
+
+> go 'test' './internal/agent' '-run' '^$' '-bench' '^BenchmarkEngineSendBaseline$' '-benchmem' '-benchtime=20x' '-count=5' '-timeout=5m'
+Started: 2026-12-24T23:16:47.0514986+08:00
+goos: windows
+goarch: amd64
+pkg: win7harness/internal/agent
+cpu: AMD Ryzen 9 8940HX with Radeon Graphics        
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7385585 ns/op	   7100600 first-content-ns/op	         1.300 model-ms/op	 1184836 B/op	    1081 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7285415 ns/op	   6951145 first-content-ns/op	         1.000 model-ms/op	 1182162 B/op	    1058 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7060725 ns/op	   6783345 first-content-ns/op	         1.250 model-ms/op	 1213530 B/op	    1058 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   6972230 ns/op	   6827815 first-content-ns/op	         1.100 model-ms/op	 1205098 B/op	    1056 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   6916025 ns/op	   6515565 first-content-ns/op	         1.150 model-ms/op	 1202986 B/op	    1055 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  19542730 ns/op	  19340460 first-content-ns/op	         2.400 model-ms/op	   5199280 read-file-ns/op	 2353502 B/op	    2396 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  18772030 ns/op	  18615485 first-content-ns/op	         2.500 model-ms/op	   4692385 read-file-ns/op	 2378719 B/op	    2394 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  17778465 ns/op	  17525420 first-content-ns/op	         2.500 model-ms/op	   4327820 read-file-ns/op	 2444114 B/op	    2394 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  18435500 ns/op	  18262700 first-content-ns/op	         2.500 model-ms/op	   4649235 read-file-ns/op	 2410509 B/op	    2398 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  23427525 ns/op	  23327205 first-content-ns/op	         2.300 model-ms/op	   5957865 read-file-ns/op	 2389112 B/op	    2400 allocs/op
+PASS
+ok  	win7harness/internal/agent	4.408s
+Exit: 0
+Ended: 2026-12-24T23:16:53.8075291+08:00
+
+> gofmt '-l' 'internal/agent/engine_baseline_test.go'
+Started: 2026-12-24T23:17:33.5568082+08:00
+Exit: 0
+Ended: 2026-12-24T23:17:33.8366335+08:00
+
+> git 'diff' '--check'
+Started: 2026-12-24T23:17:33.8453158+08:00
+Exit: 0
+Ended: 2026-12-24T23:17:33.9025842+08:00
+
+> git 'diff' '--name-only' 'HEAD' '--'
+Started: 2026-12-24T23:17:33.9112116+08:00
+Exit: 0
+Ended: 2026-12-24T23:17:33.9703246+08:00
+
+> git 'check-ignore' '-v' '--' 'internal/agent/engine_baseline_test.go' 'docs/performance/opt-001/validation-raw.txt'
+Started: 2026-12-24T23:17:33.9798333+08:00
+Exit: 1
+Ended: 2026-12-24T23:17:34.0281602+08:00
+
+git check-ignore exit 1 with no output means neither new file is ignored.
+Current Go fixture and module identities:
+agent fixture SHA256=CCCCF2C90938986842A3B0666408B0397AEE384F23BECA2775C84BAC0800F72E
+go.mod SHA256=28A3287464D42955D89D761AD71B23FD45588DA17653CFAE7A312996475A86EA
+go.sum SHA256=D6B67FF60E68B9CF6BC7DF0F57A4D32E1FD01BC13292A457F57B7D5EFBD0673E
