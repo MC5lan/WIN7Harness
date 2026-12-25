@@ -283,6 +283,8 @@ function applyLang(){
     var el = nodes[i], v = el.getAttribute("data-en");
     if(el.tagName === "TEXTAREA" || el.tagName === "INPUT") el.placeholder = v; else el.textContent = v;
   }
+  var sm = $("sendMode");
+  if(sm){ sm.title = tr("发送方式"); sm.setAttribute("aria-label", tr("发送方式")); }
 }
 var tok = localStorage.getItem("harness_token") || "";
 applyLang();
