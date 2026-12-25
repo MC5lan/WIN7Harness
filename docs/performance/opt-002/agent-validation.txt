@@ -1,0 +1,468 @@
+OPT-002 Agent validation (merged stdout/stderr)
+Recorded at 2026-12-24T23:30:39.1037585+08:00
+PWD=C:\Users\zarak\Desktop\harness
+HEAD=6bee0835cc4f341df957212070fd5fd3a8fa3c57
+Go=go version go1.20.14 windows/amd64
+GOOS=windows
+GOARCH=amd64
+CGO_ENABLED=0
+GOCACHE=C:\Users\zarak\Desktop\harness\.gocache
+GOMAXPROCS= (empty means runtime default)
+OS=Microsoft Windows NT 10.0.26300.0
+Logical CPUs=32
+Backup (same SHA256 verified)=C:\Users\zarak\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{127b6005-8411-45e5-a8f9-243b17c3825c}\Temp\harness-opt002-agent-original-aacbe28dfb9b4d349b38fe81aca2bbd1
+Before working tree:
+## main...origin/main
+?? docs/performance/opt-001/README.md
+?? docs/performance/opt-001/validation-raw.txt
+?? internal/agent/engine_baseline_test.go
+Before SHA256:
+internal/agent/multimodal.go BBBD0B98D3364B408985A10C6E785D283EBEA29D77ABC0721A7320D14A8E089A
+internal/agent/steer.go 5B3F0FC55BC7B3370840F8A33A6899FB0092F77C8C70A39A77BCACE76A4403B9
+internal/agent/engine.go F2B139C646353F7C4B26DF96E4CBA3E7F13EB422244135F52C137F5DB28A2B20
+internal/agent/engine_baseline_test.go CCCCF2C90938986842A3B0666408B0397AEE384F23BECA2775C84BAC0800F72E
+
+> go 'test' './internal/agent' '-run' '^$' '-bench' '^BenchmarkEngineSendBaseline$' '-benchmem' '-benchtime=20x' '-count=5' '-timeout=5m'
+Started: 2026-12-24T23:30:39.4968101+08:00
+goos: windows
+goarch: amd64
+pkg: win7harness/internal/agent
+cpu: AMD Ryzen 9 8940HX with Radeon Graphics        
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	  11381280 ns/op	  10988020 first-content-ns/op	         1.650 model-ms/op	 1232237 B/op	    1061 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   9012130 ns/op	   8706945 first-content-ns/op	         1.100 model-ms/op	 1175578 B/op	    1072 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7890205 ns/op	   7482565 first-content-ns/op	         1.250 model-ms/op	 1218112 B/op	    1059 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   9569995 ns/op	   9289160 first-content-ns/op	         1.650 model-ms/op	 1220182 B/op	    1053 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	  13670575 ns/op	  13274010 first-content-ns/op	         2.250 model-ms/op	 1221611 B/op	    1064 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  30689170 ns/op	  30295960 first-content-ns/op	         3.850 model-ms/op	   7710035 read-file-ns/op	 2377440 B/op	    2430 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  28137330 ns/op	  27800355 first-content-ns/op	         3.100 model-ms/op	   7357765 read-file-ns/op	 2350952 B/op	    2404 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  36253255 ns/op	  35690445 first-content-ns/op	         4.150 model-ms/op	   8961725 read-file-ns/op	 2363587 B/op	    2397 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  38858925 ns/op	  38368345 first-content-ns/op	         4.150 model-ms/op	  10545685 read-file-ns/op	 2365918 B/op	    2397 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  35226980 ns/op	  34992285 first-content-ns/op	         3.800 model-ms/op	   9027060 read-file-ns/op	 2438488 B/op	    2400 allocs/op
+PASS
+ok  	win7harness/internal/agent	6.839s
+Exit: 0
+Ended: 2026-12-24T23:30:49.3219593+08:00
+PRE-FIX: added only regression tests; production source remains unchanged.
+
+> gofmt '-w' 'internal/agent/engine_lifecycle_test.go'
+Started: 2026-12-24T23:34:16.3077586+08:00
+Exit: 0
+Ended: 2026-12-24T23:34:16.3768482+08:00
+
+> go 'test' './internal/agent' '-run' '^Test(RejectedSendPreservesActiveTurnWrites|EngineFinishesJournalBeforeAdmittingNextTurn)$' '-count=3' '-v' '-timeout=2m'
+Started: 2026-12-24T23:34:16.3874820+08:00
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+    engine_lifecycle_test.go:28: rejected send erased active turn's write flag
+    engine_lifecycle_test.go:31: rejected send changed active turn's paths: []
+    engine_lifecycle_test.go:34: rejected send emitted events or appended history: [{Kind:error Text:图片未能附加：missing.png 不存在 ID: Name: Args: Err:false Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID: NewTurnID: Partial: SteerText: Reason: Steer:false}]
+--- FAIL: TestRejectedSendPreservesActiveTurnWrites (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+    engine_lifecycle_test.go:102: turn_end callback is still running, but a competing send took ownership
+--- FAIL: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.12s)
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+    engine_lifecycle_test.go:28: rejected send erased active turn's write flag
+    engine_lifecycle_test.go:31: rejected send changed active turn's paths: []
+    engine_lifecycle_test.go:34: rejected send emitted events or appended history: [{Kind:error Text:图片未能附加：missing.png 不存在 ID: Name: Args: Err:false Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID: NewTurnID: Partial: SteerText: Reason: Steer:false}]
+--- FAIL: TestRejectedSendPreservesActiveTurnWrites (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+    engine_lifecycle_test.go:102: turn_end callback is still running, but a competing send took ownership
+--- FAIL: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.07s)
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+    engine_lifecycle_test.go:28: rejected send erased active turn's write flag
+    engine_lifecycle_test.go:31: rejected send changed active turn's paths: []
+    engine_lifecycle_test.go:34: rejected send emitted events or appended history: [{Kind:error Text:图片未能附加：missing.png 不存在 ID: Name: Args: Err:false Dur:0s Detail: Usage:{PromptTokens:0 CompletionTokens:0 TotalTokens:0 CachedTokens:0 CacheWriteTokens:0} TurnID: NewTurnID: Partial: SteerText: Reason: Steer:false}]
+--- FAIL: TestRejectedSendPreservesActiveTurnWrites (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+    engine_lifecycle_test.go:102: turn_end callback is still running, but a competing send took ownership
+--- FAIL: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.08s)
+FAIL
+FAIL	win7harness/internal/agent	0.916s
+FAIL
+Exit: 1
+Ended: 2026-12-24T23:34:20.4569986+08:00
+
+> go 'test' './internal/agent' '-run' '^Test(EngineSendBaseline|EngineLoopWritesTurnLog|EngineOnRunDoneAfterRunningFalse|.*Steer.*|.*Verify.*)$' '-count=1' '-timeout=5m'
+Started: 2026-12-24T23:34:20.4670843+08:00
+ok  	win7harness/internal/agent	4.696s
+Exit: 0
+Ended: 2026-12-24T23:34:27.5266762+08:00
+
+Original OS temp backup was per sandbox invocation and was not visible in a later command. These durable scratch copies were recreated before any production edits from the actual original working tree:
+Original backup=C:\Users\zarak\Desktop\harness\.gocache\opt002-agent-original-9e879951c693452b90cfcc665c5125c6
+internal/agent/multimodal.go BBBD0B98D3364B408985A10C6E785D283EBEA29D77ABC0721A7320D14A8E089A
+internal/agent/steer.go 5B3F0FC55BC7B3370840F8A33A6899FB0092F77C8C70A39A77BCACE76A4403B9
+internal/agent/engine.go F2B139C646353F7C4B26DF96E4CBA3E7F13EB422244135F52C137F5DB28A2B20
+internal/agent/state.go 92B5797EC834BC6AAEF1BCD53B588C1A8B75A499E20A4682D27B7DD466745E5E
+internal/agent/steer_test.go 9765C35C6302E1604DEA1C4002624BF79342B7C5BED62AF00C185016A933B26D
+internal/agent/engine_baseline_test.go CCCCF2C90938986842A3B0666408B0397AEE384F23BECA2775C84BAC0800F72E
+POST-FIX: Agent finalization and send admission tests.
+
+> gofmt '-w' 'internal/agent/engine.go' 'internal/agent/multimodal.go' 'internal/agent/state.go' 'internal/agent/steer.go' 'internal/agent/steer_test.go' 'internal/agent/engine_lifecycle_test.go'
+Started: 2026-12-24T23:40:17.3592764+08:00
+Exit: 0
+Ended: 2026-12-24T23:40:17.4191676+08:00
+
+> go 'test' './internal/agent' '-run' '^Test(RejectedSendPreservesActiveTurnWrites|EngineFinishesJournalBeforeAdmittingNextTurn|EnginePanicCompletionKeepsRecoveryJournal)$' '-count=10' '-v' '-timeout=5m'
+Started: 2026-12-24T23:40:17.4280625+08:00
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/plain
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment
+--- PASS: TestRejectedSendPreservesActiveTurnWrites (0.01s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/plain (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+--- PASS: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.14s)
+=== RUN   TestEnginePanicCompletionKeepsRecoveryJournal
+--- PASS: TestEnginePanicCompletionKeepsRecoveryJournal (0.14s)
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/plain
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment
+--- PASS: TestRejectedSendPreservesActiveTurnWrites (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/plain (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+--- PASS: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.10s)
+=== RUN   TestEnginePanicCompletionKeepsRecoveryJournal
+--- PASS: TestEnginePanicCompletionKeepsRecoveryJournal (0.12s)
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/plain
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment
+--- PASS: TestRejectedSendPreservesActiveTurnWrites (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/plain (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+--- PASS: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.09s)
+=== RUN   TestEnginePanicCompletionKeepsRecoveryJournal
+--- PASS: TestEnginePanicCompletionKeepsRecoveryJournal (0.11s)
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/plain
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment
+--- PASS: TestRejectedSendPreservesActiveTurnWrites (0.01s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/plain (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+--- PASS: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.09s)
+=== RUN   TestEnginePanicCompletionKeepsRecoveryJournal
+--- PASS: TestEnginePanicCompletionKeepsRecoveryJournal (0.10s)
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/plain
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment
+--- PASS: TestRejectedSendPreservesActiveTurnWrites (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/plain (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+--- PASS: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.09s)
+=== RUN   TestEnginePanicCompletionKeepsRecoveryJournal
+--- PASS: TestEnginePanicCompletionKeepsRecoveryJournal (0.11s)
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/plain
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment
+--- PASS: TestRejectedSendPreservesActiveTurnWrites (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/plain (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+--- PASS: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.10s)
+=== RUN   TestEnginePanicCompletionKeepsRecoveryJournal
+--- PASS: TestEnginePanicCompletionKeepsRecoveryJournal (0.10s)
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/plain
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment
+--- PASS: TestRejectedSendPreservesActiveTurnWrites (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/plain (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+--- PASS: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.09s)
+=== RUN   TestEnginePanicCompletionKeepsRecoveryJournal
+--- PASS: TestEnginePanicCompletionKeepsRecoveryJournal (0.10s)
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/plain
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment
+--- PASS: TestRejectedSendPreservesActiveTurnWrites (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/plain (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+--- PASS: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.09s)
+=== RUN   TestEnginePanicCompletionKeepsRecoveryJournal
+--- PASS: TestEnginePanicCompletionKeepsRecoveryJournal (0.10s)
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/plain
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment
+--- PASS: TestRejectedSendPreservesActiveTurnWrites (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/plain (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+--- PASS: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.10s)
+=== RUN   TestEnginePanicCompletionKeepsRecoveryJournal
+--- PASS: TestEnginePanicCompletionKeepsRecoveryJournal (0.10s)
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/plain
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment
+--- PASS: TestRejectedSendPreservesActiveTurnWrites (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/plain (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+--- PASS: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.09s)
+=== RUN   TestEnginePanicCompletionKeepsRecoveryJournal
+--- PASS: TestEnginePanicCompletionKeepsRecoveryJournal (0.09s)
+PASS
+ok  	win7harness/internal/agent	2.787s
+Exit: 0
+Ended: 2026-12-24T23:40:23.2482696+08:00
+
+> go 'test' './internal/agent' '-run' '^Test(EngineSendBaseline|EngineLoopWritesTurnLog|EngineOnRunDoneAfterRunningFalse|.*Steer.*|.*Verify.*)$' '-count=1' '-timeout=5m'
+Started: 2026-12-24T23:40:23.2594842+08:00
+--- FAIL: TestStopOverridesPendingSteer (0.01s)
+    steer_test.go:549: 空闲时 Retry 应成功
+FAIL
+FAIL	win7harness/internal/agent	5.023s
+FAIL
+Exit: 1
+Ended: 2026-12-24T23:40:30.7863135+08:00
+
+FINAL POST-FIX: the existing Stop unit test drives afterLoop without runAsync, so it now calls the same releaseRun that production defers; the new end-to-end tests still exercise actual asynchronous cleanup.
+
+> gofmt '-w' 'internal/agent/engine.go' 'internal/agent/multimodal.go' 'internal/agent/state.go' 'internal/agent/steer.go' 'internal/agent/steer_test.go' 'internal/agent/engine_lifecycle_test.go'
+Started: 2026-12-24T23:41:57.0660156+08:00
+Exit: 0
+Ended: 2026-12-24T23:41:57.1499030+08:00
+
+> go 'test' './internal/agent' '-run' '^Test(RejectedSendPreservesActiveTurnWrites|EngineFinishesJournalBeforeAdmittingNextTurn|EnginePanicCompletionKeepsRecoveryJournal)$' '-count=10' '-timeout=5m'
+Started: 2026-12-24T23:41:57.1581282+08:00
+ok  	win7harness/internal/agent	2.677s
+Exit: 0
+Ended: 2026-12-24T23:42:02.8976356+08:00
+
+> go 'test' './internal/agent' '-run' '^Test(EngineSendBaseline|EngineLoopWritesTurnLog|EngineOnRunDoneAfterRunningFalse|.*Steer.*|.*Verify.*)$' '-count=1' '-timeout=5m'
+Started: 2026-12-24T23:42:02.9062354+08:00
+ok  	win7harness/internal/agent	5.274s
+Exit: 0
+Ended: 2026-12-24T23:42:10.4638857+08:00
+POST-FIX BENCHMARK (same fixture, options and host class as initial pre-change benchmark; no other agent tests running).
+
+> go 'test' './internal/agent' '-run' '^$' '-bench' '^BenchmarkEngineSendBaseline$' '-benchmem' '-benchtime=20x' '-count=5' '-timeout=5m'
+Started: 2026-12-24T23:42:10.4813136+08:00
+goos: windows
+goarch: amd64
+pkg: win7harness/internal/agent
+cpu: AMD Ryzen 9 8940HX with Radeon Graphics        
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   9131545 ns/op	   8864835 first-content-ns/op	         1.500 model-ms/op	 1177854 B/op	    1061 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   9461700 ns/op	   9130460 first-content-ns/op	         1.550 model-ms/op	 1207184 B/op	    1061 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7811500 ns/op	   7523600 first-content-ns/op	         1.050 model-ms/op	 1190855 B/op	    1061 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   8041225 ns/op	   7688525 first-content-ns/op	         0.9500 model-ms/op	 1200673 B/op	    1058 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7929175 ns/op	   7794560 first-content-ns/op	         1.250 model-ms/op	 1196194 B/op	    1058 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  20679370 ns/op	  20563995 first-content-ns/op	         2.350 model-ms/op	   5613490 read-file-ns/op	 2386324 B/op	    2398 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  19602400 ns/op	  19336140 first-content-ns/op	         2.250 model-ms/op	   4765985 read-file-ns/op	 2390708 B/op	    2432 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  18721705 ns/op	  18581280 first-content-ns/op	         1.850 model-ms/op	   4822195 read-file-ns/op	 2388898 B/op	    2427 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  20395840 ns/op	  20006165 first-content-ns/op	         2.650 model-ms/op	   5123135 read-file-ns/op	 2399328 B/op	    2396 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  25080415 ns/op	  24926025 first-content-ns/op	         2.850 model-ms/op	   6449680 read-file-ns/op	 2381493 B/op	    2398 allocs/op
+PASS
+ok  	win7harness/internal/agent	4.883s
+Exit: 0
+Ended: 2026-12-24T23:42:18.5457917+08:00
+
+POST-FIX broader packages and compile checks. Dedicated temporary harness data directory (not user data):
+WIN7HARNESS_HOME=C:\Users\zarak\Desktop\harness\.gocache\opt002-home-1fa1395264b54d2aaa53562943874936
+
+> go 'test' './internal/agent' './internal/llm' './internal/eval' './cmd/win7harness' './cmd/pluginchat' './cmd/evolve' './cmd/bench' '-count=1' '-timeout=5m'
+Started: 2026-12-24T23:45:00.4163491+08:00
+?   	win7harness/cmd/pluginchat	[no test files]
+?   	win7harness/cmd/evolve	[no test files]
+?   	win7harness/cmd/bench	[no test files]
+ok  	win7harness/internal/agent	6.509s
+ok  	win7harness/internal/llm	3.048s
+--- FAIL: TestRunAllBasePass (15.08s)
+    eval_test.go:43: B41 失败：超时命令未报告超时：错误：命令退出码 1：
+        Unable to contact IP driver. General failure.
+        Unable to contact IP driver. General failure. 
+    eval_test.go:51: 通过率偏低：0.98
+FAIL
+FAIL	win7harness/internal/eval	16.272s
+ok  	win7harness/cmd/win7harness	0.953s
+FAIL
+Exit: 1
+Ended: 2026-12-24T23:45:26.9771308+08:00
+
+> go 'test' './internal/tools' '-run' '^Test(ReadFileAndOfficeFastPaths|ReadFileShowsEncodingAndNormalizesEOL)$' '-count=1' '-timeout=5m'
+Started: 2026-12-24T23:45:26.9869439+08:00
+ok  	win7harness/internal/tools	0.818s
+Exit: 0
+Ended: 2026-12-24T23:45:31.8636031+08:00
+
+Targeted Windows retry outside the managed sandbox to distinguish a local ICMP timeout fixture from sandbox IP-driver blocking.
+WIN7HARNESS_HOME=C:\Users\zarak\Desktop\harness\.gocache\opt002-eval-home-39b155fbbddd482e8e60b1987d825792
+GOPROXY=off
+GOSUMDB=off
+> go 'test' './internal/eval' '-run' '^TestRunAllBasePass$' '-count=1' '-v' '-timeout=5m'
+Started: 2026-12-24T23:46:42.6522558+08:00
+=== RUN   TestRunAllBasePass
+--- PASS: TestRunAllBasePass (9.55s)
+PASS
+ok  	win7harness/internal/eval	10.273s
+Exit: 0
+Ended: 2026-12-24T23:46:55.0119204+08:00
+
+DELIVERED FIXTURE: restore turn_end before hooks, allow Stop to cancel active hooks once the reply has completed, without reclassifying the reply. The earlier post-change benchmark applies to an intermediate revision only.
+
+> gofmt '-w' 'internal/agent/engine.go' 'internal/agent/steer.go' 'internal/agent/engine_lifecycle_test.go'
+Started: 2026-12-24T23:52:20.3879445+08:00
+Exit: 0
+Ended: 2026-12-24T23:52:20.4564809+08:00
+
+> go 'test' './internal/agent' '-run' '^TestStopCancelsFinishingHookWithoutReclassifyingTurn$' '-count=3' '-v' '-timeout=2m'
+Started: 2026-12-24T23:52:20.4642669+08:00
+=== RUN   TestStopCancelsFinishingHookWithoutReclassifyingTurn
+--- PASS: TestStopCancelsFinishingHookWithoutReclassifyingTurn (0.59s)
+=== RUN   TestStopCancelsFinishingHookWithoutReclassifyingTurn
+--- PASS: TestStopCancelsFinishingHookWithoutReclassifyingTurn (0.51s)
+=== RUN   TestStopCancelsFinishingHookWithoutReclassifyingTurn
+--- PASS: TestStopCancelsFinishingHookWithoutReclassifyingTurn (0.48s)
+PASS
+ok  	win7harness/internal/agent	2.386s
+Exit: 0
+Ended: 2026-12-24T23:52:25.9912132+08:00
+
+DELIVERED BENCHMARK: this is the final post-change run (same unmodified OPT-001 fixture and flags as PRE). Other agent tests were paused for measurement. Supersedes the intermediate post-fix benchmark.
+OPT-001 fixture SHA256=CCCCF2C90938986842A3B0666408B0397AEE384F23BECA2775C84BAC0800F72E
+
+> go 'test' './internal/agent' '-run' '^$' '-bench' '^BenchmarkEngineSendBaseline$' '-benchmem' '-benchtime=20x' '-count=5' '-timeout=5m'
+Started: 2026-12-24T23:53:52.1015361+08:00
+goos: windows
+goarch: amd64
+pkg: win7harness/internal/agent
+cpu: AMD Ryzen 9 8940HX with Radeon Graphics        
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7700965 ns/op	   7303055 first-content-ns/op	         1.300 model-ms/op	 1216439 B/op	    1060 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7431690 ns/op	   7201585 first-content-ns/op	         1.050 model-ms/op	 1177682 B/op	    1075 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7089645 ns/op	   7063575 first-content-ns/op	         1.050 model-ms/op	 1203839 B/op	    1068 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7200365 ns/op	   6998780 first-content-ns/op	         1.150 model-ms/op	 1218011 B/op	    1056 allocs/op
+BenchmarkEngineSendBaseline/TextOnly-32         	      20	   7403185 ns/op	   7139545 first-content-ns/op	         1.400 model-ms/op	 1167643 B/op	    1060 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  19353060 ns/op	  19150985 first-content-ns/op	         2.400 model-ms/op	   4920595 read-file-ns/op	 2406566 B/op	    2430 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  19718495 ns/op	  19564980 first-content-ns/op	         2.300 model-ms/op	   5370385 read-file-ns/op	 2411234 B/op	    2430 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  18496750 ns/op	  18420210 first-content-ns/op	         2.150 model-ms/op	   4827090 read-file-ns/op	 2388357 B/op	    2390 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  21596175 ns/op	  21388405 first-content-ns/op	         2.500 model-ms/op	   5588585 read-file-ns/op	 2397473 B/op	    2429 allocs/op
+BenchmarkEngineSendBaseline/ReadFile-32         	      20	  25375335 ns/op	  25108735 first-content-ns/op	         2.650 model-ms/op	   6502660 read-file-ns/op	 2376921 B/op	    2403 allocs/op
+PASS
+ok  	win7harness/internal/agent	4.709s
+Exit: 0
+Ended: 2026-12-24T23:53:59.2855513+08:00
+
+DELIVERED FUNCTIONAL AND REGRESSION TESTS (isolated data home).
+WIN7HARNESS_HOME=C:\Users\zarak\Desktop\harness\.gocache\opt002-final-home-02d3020794cb4fb09f48929e8f8493c1
+
+> go 'test' './internal/agent' '-run' '^Test(RejectedSendPreservesActiveTurnWrites|EngineFinishesJournalBeforeAdmittingNextTurn|EnginePanicCompletionKeepsRecoveryJournal|StopCancelsFinishingHookWithoutReclassifyingTurn)$' '-count=5' '-v' '-timeout=5m'
+Started: 2026-12-24T23:54:57.7593684+08:00
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/plain
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment
+--- PASS: TestRejectedSendPreservesActiveTurnWrites (0.01s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/plain (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+--- PASS: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.12s)
+=== RUN   TestEnginePanicCompletionKeepsRecoveryJournal
+--- PASS: TestEnginePanicCompletionKeepsRecoveryJournal (0.10s)
+=== RUN   TestStopCancelsFinishingHookWithoutReclassifyingTurn
+--- PASS: TestStopCancelsFinishingHookWithoutReclassifyingTurn (0.52s)
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/plain
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment
+--- PASS: TestRejectedSendPreservesActiveTurnWrites (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/plain (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+--- PASS: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.06s)
+=== RUN   TestEnginePanicCompletionKeepsRecoveryJournal
+--- PASS: TestEnginePanicCompletionKeepsRecoveryJournal (0.09s)
+=== RUN   TestStopCancelsFinishingHookWithoutReclassifyingTurn
+--- PASS: TestStopCancelsFinishingHookWithoutReclassifyingTurn (0.50s)
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/plain
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment
+--- PASS: TestRejectedSendPreservesActiveTurnWrites (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/plain (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+--- PASS: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.06s)
+=== RUN   TestEnginePanicCompletionKeepsRecoveryJournal
+--- PASS: TestEnginePanicCompletionKeepsRecoveryJournal (0.10s)
+=== RUN   TestStopCancelsFinishingHookWithoutReclassifyingTurn
+--- PASS: TestStopCancelsFinishingHookWithoutReclassifyingTurn (0.51s)
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/plain
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment
+--- PASS: TestRejectedSendPreservesActiveTurnWrites (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/plain (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+--- PASS: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.06s)
+=== RUN   TestEnginePanicCompletionKeepsRecoveryJournal
+--- PASS: TestEnginePanicCompletionKeepsRecoveryJournal (0.08s)
+=== RUN   TestStopCancelsFinishingHookWithoutReclassifyingTurn
+--- PASS: TestStopCancelsFinishingHookWithoutReclassifyingTurn (0.53s)
+=== RUN   TestRejectedSendPreservesActiveTurnWrites
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/plain
+=== RUN   TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment
+--- PASS: TestRejectedSendPreservesActiveTurnWrites (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/plain (0.00s)
+    --- PASS: TestRejectedSendPreservesActiveTurnWrites/with_invalid_attachment (0.00s)
+=== RUN   TestEngineFinishesJournalBeforeAdmittingNextTurn
+--- PASS: TestEngineFinishesJournalBeforeAdmittingNextTurn (0.07s)
+=== RUN   TestEnginePanicCompletionKeepsRecoveryJournal
+--- PASS: TestEnginePanicCompletionKeepsRecoveryJournal (0.10s)
+=== RUN   TestStopCancelsFinishingHookWithoutReclassifyingTurn
+--- PASS: TestStopCancelsFinishingHookWithoutReclassifyingTurn (0.50s)
+PASS
+ok  	win7harness/internal/agent	4.248s
+Exit: 0
+Ended: 2026-12-24T23:55:04.5047313+08:00
+
+> go 'test' './internal/agent' './internal/llm' './cmd/win7harness' './cmd/pluginchat' './cmd/evolve' './cmd/bench' '-count=1' '-timeout=5m'
+Started: 2026-12-24T23:55:04.5166909+08:00
+?   	win7harness/cmd/pluginchat	[no test files]
+?   	win7harness/cmd/bench	[no test files]
+?   	win7harness/cmd/evolve	[no test files]
+ok  	win7harness/internal/agent	6.287s
+ok  	win7harness/internal/llm	2.815s
+ok  	win7harness/cmd/win7harness	0.872s
+Exit: 0
+Ended: 2026-12-24T23:55:14.8443760+08:00
+
+> go 'test' './internal/tools' '-run' '^Test(ReadFileAndOfficeFastPaths|ReadFileShowsEncodingAndNormalizesEOL)$' '-count=1' '-timeout=5m'
+Started: 2026-12-24T23:55:14.8538607+08:00
+ok  	win7harness/internal/tools	0.971s
+Exit: 0
+Ended: 2026-12-24T23:55:18.6020844+08:00
+
+> gofmt '-l' 'internal/agent/engine.go' 'internal/agent/multimodal.go' 'internal/agent/state.go' 'internal/agent/steer.go' 'internal/agent/steer_test.go' 'internal/agent/engine_lifecycle_test.go'
+Started: 2026-12-24T23:57:20.7640201+08:00
+Exit: 0
+Ended: 2026-12-24T23:57:21.0367242+08:00
+
+> git 'diff' '--check' '--' 'internal/agent'
+Started: 2026-12-24T23:57:21.0471346+08:00
+Exit: 0
+Ended: 2026-12-24T23:57:21.0991404+08:00
+
+> git 'check-ignore' '-v' '--' 'internal/agent/engine_lifecycle_test.go' 'docs/performance/opt-002/agent-validation.txt'
+Started: 2026-12-24T23:57:21.1071172+08:00
+Exit: 1
+Ended: 2026-12-24T23:57:21.1495484+08:00
+
+Final Worktree HEAD=6bee0835cc4f341df957212070fd5fd3a8fa3c57
+go.mod / go.sum / OPT-001 fixture untouched.
+Final SHA256:
+44FEE3C95CA63F49958A4A38E098777A6F253C8989168B0F01A0C223FA23E4CC internal/agent/engine.go
+43514C32FFBF19558A777198E05185DFC8E79B3F651BEBB9DEADF2551ACE2604 internal/agent/multimodal.go
+CC87C7EDAD5328CE3A92754FEB61D31E1E77F15D2AF25F2CC3AAD99C2EAF98DD internal/agent/state.go
+FDAE86A76F40E919BB173098F48A47AD300E1AA5CAED1266E0FED24672FB7B35 internal/agent/steer.go
+A097673D7EFB6470DB444DBEE928A8DEA2483AF4B0FEAB0A19A3E55A13CC5A9C internal/agent/steer_test.go
+12375740F8E08E2055EA5A194AA52C5617D272D2F3CDB282B13FD8A0B6DEEB87 internal/agent/engine_lifecycle_test.go
+CCCCF2C90938986842A3B0666408B0397AEE384F23BECA2775C84BAC0800F72E internal/agent/engine_baseline_test.go
+28A3287464D42955D89D761AD71B23FD45588DA17653CFAE7A312996475A86EA go.mod
+D6B67FF60E68B9CF6BC7DF0F57A4D32E1FD01BC13292A457F57B7D5EFBD0673E go.sum
+Durable original backup was re-opened at delivery.
+Backup CCCCF2C90938986842A3B0666408B0397AEE384F23BECA2775C84BAC0800F72E engine_baseline_test.go
+Backup F2B139C646353F7C4B26DF96E4CBA3E7F13EB422244135F52C137F5DB28A2B20 engine.go
+Backup BBBD0B98D3364B408985A10C6E785D283EBEA29D77ABC0721A7320D14A8E089A multimodal.go
+Backup 92B5797EC834BC6AAEF1BCD53B588C1A8B75A499E20A4682D27B7DD466745E5E state.go
+Backup 9765C35C6302E1604DEA1C4002624BF79342B7C5BED62AF00C185016A933B26D steer_test.go
+Backup 5B3F0FC55BC7B3370840F8A33A6899FB0092F77C8C70A39A77BCACE76A4403B9 steer.go

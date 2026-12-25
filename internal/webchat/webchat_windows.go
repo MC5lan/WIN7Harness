@@ -225,7 +225,7 @@ type sessionRuntime struct {
 	liveReasoning strings.Builder
 	liveStatus    string
 	lastError     string
-	// endSaved 表示 error/budget 事件已即时落盘，OnRunDone 不必重复保存同一份状态。
+	// endSaved 表示本轮的终态事件已即时落盘，OnRunDone 不必重复保存。
 	endSaved bool
 
 	// 插话排队与幂等（仅内存，应用重启后不保留）：steerMu 保护以下字段。
@@ -1779,11 +1779,11 @@ func (b *Backend) emit(ev agent.Event) {
 }
 
 func (b *Backend) onSessionRunDone(sid string) {
-	// error/budget 分支已在 emitFor 里即时保存并广播过 sessionsChanged，这里不重复写盘。
+	// 终态事件若已在 emitFor 里落盘，这里只刷新已解除 running 的侧栏状态。
 	if rt := b.runtimeFor(sid); rt == nil || !rt.consumeEndSaved() {
 		_ = b.saveSessionByID(sid)
-		b.dispatch("sessionsChanged", b.sessionsView())
 	}
+	b.dispatch("sessionsChanged", b.sessionsView())
 	// 用户主动停止：保留残留队列在暂停态，绝不自动消费；需要用户点“继续发送”。
 	if rt := b.runtimeFor(sid); rt != nil {
 		if rt.isSteerPaused() || (rt.eng != nil && rt.eng.WasUserStopped()) {
@@ -2001,23 +2001,24 @@ func (b *Backend) emitFor(sid string, ev agent.Event) {
 			msg["effort_fallback"] = true
 			core.Logf("webchat: reasoning effort downgraded to auto after fallback")
 		}
-		// turn_end 在引擎循环退出前即时保存一次并标记 endSaved，
-		// onSessionRunDone 看到标记后不再重复整份保存（此前同一轮会连存两次）。
-		if err := b.saveSessionByID(sid); err == nil {
-			if rt != nil {
-				rt.markEndSaved()
-			}
-			b.dispatch("sessionsChanged", b.sessionsView())
-		}
+		b.saveSessionBoundary(sid, rt)
 	case "error", "budget":
-		if err := b.saveSessionByID(sid); err == nil {
-			if rt != nil {
-				rt.markEndSaved()
-			}
-			b.dispatch("sessionsChanged", b.sessionsView())
-		}
+		b.saveSessionBoundary(sid, rt)
 	}
 	b.dispatch("agentEvent", msg)
+}
+
+// saveSessionBoundary 保留即时落盘；正在运行的引擎等 OnRunDone 再刷新侧栏。
+// 不会触发 OnRunDone 的事件（如目标收敛结束、排队发送失败）仍即时刷新。
+func (b *Backend) saveSessionBoundary(sid string, rt *sessionRuntime) {
+	if err := b.saveSessionByID(sid); err != nil {
+		return
+	}
+	if rt != nil && rt.eng != nil && rt.eng.Running() {
+		rt.markEndSaved()
+		return
+	}
+	b.dispatch("sessionsChanged", b.sessionsView())
 }
 
 // saveSessionAsync 异步单飞保存会话：同一次插话只保留一个保存 goroutine，
