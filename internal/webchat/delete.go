@@ -35,6 +35,8 @@ func (b *Backend) deleteSession(id string) (map[string]interface{}, error) {
 	if err := b.store.delete(id); err != nil {
 		return nil, err
 	}
+	// 清理该会话的工具卡展开状态等界面偏好，避免 web-ui-prefs.json 长期累积撞上 1 MiB 上限。
+	deleteUIPref("w7h.tools." + id)
 	removeSessionOrder(id)
 	b.dropRuntime(id)
 	current := b.activeSession()

@@ -75,14 +75,14 @@ func (s *Server) SetMetricsHook(fn func() interface{}) {
 // handleStop 停掉正在跑的任务。返回具体做了什么，手机端能直接看到结果。
 func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeJSON(w, 405, map[string]string{"error": "只接受 POST"})
+		writeJSON(w, 405, map[string]string{"error": remoteMsg(r, "只接受 POST", "POST only")})
 		return
 	}
 	s.mu.Lock()
 	fn := s.stopFn
 	s.mu.Unlock()
 	if fn == nil {
-		writeJSON(w, 503, map[string]string{"error": "本机未提供停止能力"})
+		writeJSON(w, 503, map[string]string{"error": remoteMsg(r, "本机未提供停止能力", "Stop is not available on this device")})
 		return
 	}
 	msg, ok := fn()
@@ -111,7 +111,7 @@ func (s *Server) handlePlans(w http.ResponseWriter, r *http.Request) {
 // handlePlanToggle 开关某条计划。
 func (s *Server) handlePlanToggle(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeJSON(w, 405, map[string]string{"error": "只接受 POST"})
+		writeJSON(w, 405, map[string]string{"error": remoteMsg(r, "只接受 POST", "POST only")})
 		return
 	}
 	var req struct {
@@ -123,14 +123,14 @@ func (s *Server) handlePlanToggle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(req.ID) == "" {
-		writeJSON(w, 400, map[string]string{"error": "缺少计划 ID"})
+		writeJSON(w, 400, map[string]string{"error": remoteMsg(r, "缺少计划 ID", "Missing plan ID")})
 		return
 	}
 	s.mu.Lock()
 	fn := s.planSwitch
 	s.mu.Unlock()
 	if fn == nil {
-		writeJSON(w, 503, map[string]string{"error": "本机未提供计划管理"})
+		writeJSON(w, 503, map[string]string{"error": remoteMsg(r, "本机未提供计划管理", "Plan management is not available on this device")})
 		return
 	}
 	ok, msg := fn(req.ID, req.On)
@@ -167,7 +167,7 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 // handleRevoke 吊销某台设备（踢下线）。
 func (s *Server) handleRevoke(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeJSON(w, 405, map[string]string{"error": "只接受 POST"})
+		writeJSON(w, 405, map[string]string{"error": remoteMsg(r, "只接受 POST", "POST only")})
 		return
 	}
 	var req struct {
@@ -181,12 +181,12 @@ func (s *Server) handleRevoke(w http.ResponseWriter, r *http.Request) {
 	fn := s.revokeFn
 	s.mu.Unlock()
 	if fn == nil {
-		writeJSON(w, 503, map[string]string{"error": "本机未提供设备管理"})
+		writeJSON(w, 503, map[string]string{"error": remoteMsg(r, "本机未提供设备管理", "Device management is not available on this device")})
 		return
 	}
 	name, ok := fn(strings.TrimSpace(req.Key))
 	if !ok {
-		writeJSON(w, 200, map[string]interface{}{"ok": false, "note": "没找到这台设备"})
+		writeJSON(w, 200, map[string]interface{}{"ok": false, "note": remoteMsg(r, "没找到这台设备", "Device not found")})
 		return
 	}
 	s.PushEvent("notice", "设备已吊销："+name)

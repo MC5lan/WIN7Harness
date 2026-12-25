@@ -3606,7 +3606,7 @@ async function pluginSettingsSubmit(id){
  catch(e){setMsgTo('pluginSettingsMsg',t('保存失败：')+e,'bad')}
 }
 // ── 语音输入：WebView2 采集 → 16 kHz 单声道 WAV → 服务插件转写 ──
-let voiceStream=null, voiceCtx=null, voiceNode=null, voiceChunks=[], voiceLimitTimer=null;
+let voiceStream=null, voiceCtx=null, voiceNode=null, voiceGain=null, voiceChunks=[], voiceLimitTimer=null, voiceStarting=false, voiceGen=0;
 function voiceSupported(){return !!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&(window.AudioContext||window.webkitAudioContext))}
 function voiceMsg(text,kind){
  const el=$('voiceMsg'),box=$('voiceStatus');if(!el)return;
@@ -3619,37 +3619,50 @@ function voiceMsg(text,kind){
 }
 function dismissVoiceMsg(){voiceMsg('')}
 async function toggleVoiceInput(){
+ if(voiceStarting)return;
  if(voiceStream){await stopVoiceInput(true);return}
  if(!voiceSupported()){voiceMsg(t('当前环境不支持麦克风'),'bad');return}
- let eng={};try{eng=await window.voiceEngine()||{}}catch(_){}
- if(!eng.id||eng.enabled===false){openToolSheet('extensions');setMsgTo('pluginServiceMsg',t('请先安装并启用语音插件'),'bad');return}
+ voiceStarting=true;
+ const gen=++voiceGen;
  try{
-  voiceStream=await navigator.mediaDevices.getUserMedia({audio:true});
+  let eng={};try{eng=await window.voiceEngine()||{}}catch(_){}
+  if(gen!==voiceGen)return;
+  if(!eng.id||eng.enabled===false){openToolSheet('extensions');setMsgTo('pluginServiceMsg',t('请先安装并启用语音插件'),'bad');return}
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  if(gen!==voiceGen||!$('micBtn')){try{stream.getTracks().forEach(x=>x.stop())}catch(_){}return}
+  voiceStream=stream;
   const AC=window.AudioContext||window.webkitAudioContext;
   voiceCtx=new AC();
   const src=voiceCtx.createMediaStreamSource(voiceStream);
   const node=voiceCtx.createScriptProcessor(4096,1,1);
+  const gain=voiceCtx.createGain();
+  gain.gain.value=0; // 静音接地，避免部分 Win7 声卡驱动产生回放底噪
   voiceChunks=[];
   node.onaudioprocess=e=>{voiceChunks.push(new Float32Array(e.inputBuffer.getChannelData(0)))};
-  src.connect(node);node.connect(voiceCtx.destination);
+  src.connect(node);node.connect(gain);gain.connect(voiceCtx.destination);
   voiceNode=node;
+  voiceGain=gain;
   $('micBtn').classList.add('recording');
   $('micBtn').title=t('停止并转写');
   voiceMsg(t('录音中，点击停止…最长 2 分钟'),'recording');
   voiceLimitTimer=setTimeout(()=>stopVoiceInput(true),120000);
- }catch(e){releaseVoice();$('micBtn').classList.remove('recording');voiceMsg(t('麦克风不可用：')+e,'bad')}
+ }catch(e){releaseVoice();const btn=$('micBtn');if(btn)btn.classList.remove('recording');voiceMsg(t('麦克风不可用：')+e,'bad')}
+ finally{voiceStarting=false}
 }
 function releaseVoice(){
+ voiceGen++;
  if(voiceLimitTimer){clearTimeout(voiceLimitTimer);voiceLimitTimer=null}
  if(voiceNode){try{voiceNode.disconnect()}catch(_){} voiceNode=null}
+ if(voiceGain){try{voiceGain.disconnect()}catch(_){} voiceGain=null}
  if(voiceCtx){try{voiceCtx.close()}catch(_){} voiceCtx=null}
- if(voiceStream){voiceStream.getTracks().forEach(x=>x.stop());voiceStream=null}
+ if(voiceStream){try{voiceStream.getTracks().forEach(x=>x.stop())}catch(_){} voiceStream=null}
+ voiceChunks=[];
 }
 async function stopVoiceInput(transcribe){
  const chunks=voiceChunks, rate=voiceCtx?voiceCtx.sampleRate:44100;
  releaseVoice();
  const btn=$('micBtn');if(btn){btn.classList.remove('recording');btn.title=t('语音输入（点击开始/停止）')}
- if(!transcribe||!chunks.length){voiceMsg('');return}
+ if(!transcribe||!chunks.length){chunks.length=0;voiceMsg('');return}
  if(btn)btn.disabled=true;
  voiceMsg(t('正在转写…'));
  try{
@@ -3659,7 +3672,7 @@ async function stopVoiceInput(transcribe){
   insertTranscription(text);
   voiceMsg('');
  }catch(e){voiceMsg(t('转写失败：')+e,'bad')}
- finally{if(btn)btn.disabled=false}
+ finally{chunks.length=0;if(btn)btn.disabled=false}
 }
 function mergeVoiceChunks(chunks){
  let n=0;for(const c of chunks)n+=c.length;

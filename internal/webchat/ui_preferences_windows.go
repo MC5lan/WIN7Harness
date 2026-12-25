@@ -70,6 +70,15 @@ func initialUIPrefsJSON() string {
 	}
 	return string(body)
 }
+
+// deleteUIPref 删除一项界面偏好；不存在时也安全，绝不阻断调用方主流程。
+func deleteUIPref(k string) {
+	if !validUIPrefKey(k) {
+		return
+	}
+	_ = saveUIPref(k, "")
+}
+
 func saveUIPref(k, v string) error {
 	if !validUIPrefKey(k) || len(v) > 64<<10 {
 		return errors.New("无效的界面偏好")

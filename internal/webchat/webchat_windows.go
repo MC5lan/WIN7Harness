@@ -15,6 +15,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -200,9 +202,7 @@ func Run(cfg *core.Config, opt Options) int {
 		b.stopStreamCoalescer()
 		b.stopScheduler()
 		browser.Shutdown()
-		if b.eng != nil {
-			b.eng.Stop()
-		}
+		b.shutdownAllRuntimes()
 		_, _ = b.stopRemote()
 		_ = b.saveCurrent()
 		saveWindowGeometry(win32.HWND(uintptr(w.Window())), b.cfg)
@@ -219,6 +219,9 @@ type sessionRuntime struct {
 	rec   *sessionRecord
 	model string
 	note  string
+
+	// lastUsed 最近一次被访问的时间，受 b.runtimesMu 保护；用于空闲运行时 LRU 淘汰。
+	lastUsed time.Time
 
 	liveMu        sync.Mutex
 	liveContent   strings.Builder
@@ -602,7 +605,7 @@ type Backend struct {
 
 func (b *Backend) bind() {
 	_ = b.bindLocalized("state", b.state)
-	_ = b.bindLocalized("send", b.send)
+	// 前端统一走 sendWithAttachments；b.send 仅保留给 Go 测试直接调用，不再暴露为全局绑定。
 	_ = b.bindLocalized("sendWithAttachments", b.sendWithAttachments)
 	_ = b.bindLocalized("steer", b.steer)
 	_ = b.bindLocalized("steerQueueRemove", b.steerQueueRemove)
@@ -650,7 +653,8 @@ func (b *Backend) bind() {
 	_ = b.bindLocalized("saveUIPref", saveUIPref)
 	_ = b.bindLocalized("addProvider", b.addProvider)
 	_ = b.bindLocalized("removeProvider", b.removeProvider)
-	_ = b.bindLocalized("probeEndpoint", b.probeEndpoint)
+	// 前端只调用 probeEndpointAsync（后台协程探测后回调 probeEndpointResult）；
+	// 同步 probeEndpoint 仅由 Go 测试直接调用，不再暴露为全局绑定。
 	_ = b.bindLocalized("probeEndpointAsync", b.probeEndpointAsync)
 	_ = b.bindLocalized("memoryList", b.memoryList)
 	_ = b.bindLocalized("memoryAdd", b.memoryAdd)
@@ -793,7 +797,11 @@ func (b *Backend) initEngine() {
 func (b *Backend) runtimeFor(id string) *sessionRuntime {
 	b.runtimesMu.Lock()
 	defer b.runtimesMu.Unlock()
-	return b.runtimes[id]
+	rt := b.runtimes[id]
+	if rt != nil {
+		rt.lastUsed = time.Now()
+	}
+	return rt
 }
 
 func (b *Backend) putRuntime(rt *sessionRuntime) {
@@ -805,7 +813,113 @@ func (b *Backend) putRuntime(rt *sessionRuntime) {
 	if b.runtimes == nil {
 		b.runtimes = map[string]*sessionRuntime{}
 	}
+	rt.lastUsed = time.Now()
 	b.runtimes[rt.rec.ID] = rt
+}
+
+// maxIdleRuntimes 返回可保留的空闲运行时数量上限。
+// 每个运行时都持有引擎与历史缓冲，32 位进程地址空间紧张，必须压得更低。
+func maxIdleRuntimes() int {
+	if strconv.IntSize == 64 {
+		return 6
+	}
+	return 2
+}
+
+// pruneIdleRuntimes 按 LRU 淘汰空闲会话运行时，降低 Win7（尤其 32 位）常驻内存。
+// keepID 为当前活动会话，永不淘汰；运行中或仍有排队消息的会话同样保留。
+func (b *Backend) pruneIdleRuntimes(keepID string) {
+	type idleEntry struct {
+		id       string
+		lastUsed time.Time
+	}
+	b.runtimesMu.Lock()
+	var idle []idleEntry
+	for id, rt := range b.runtimes {
+		if rt == nil || id == keepID {
+			continue
+		}
+		if rt.eng != nil && rt.eng.Running() {
+			continue
+		}
+		if rt.queuedSteerCount() > 0 {
+			continue
+		}
+		idle = append(idle, idleEntry{id: id, lastUsed: rt.lastUsed})
+	}
+	limit := maxIdleRuntimes()
+	if len(idle) <= limit {
+		b.runtimesMu.Unlock()
+		return
+	}
+	sort.Slice(idle, func(i, j int) bool {
+		if idle[i].lastUsed.Equal(idle[j].lastUsed) {
+			return idle[i].id < idle[j].id
+		}
+		return idle[i].lastUsed.Before(idle[j].lastUsed)
+	})
+	evict := make([]string, 0, len(idle)-limit)
+	for _, e := range idle[:len(idle)-limit] {
+		evict = append(evict, e.id)
+	}
+	b.runtimesMu.Unlock()
+
+	// 落盘必须在锁外：saveSessionByID 会获取 sessionMu，持 runtimesMu 调用
+	// 容易与其他路径形成锁顺序反转。
+	for _, id := range evict {
+		_ = b.saveSessionByID(id)
+	}
+
+	activeID := keepID
+	if active := b.activeSession(); active != nil && active.ID != "" {
+		activeID = active.ID
+	}
+	b.runtimesMu.Lock()
+	defer b.runtimesMu.Unlock()
+	for _, id := range evict {
+		if id == keepID || id == activeID {
+			continue
+		}
+		rt := b.runtimes[id]
+		if rt == nil {
+			continue
+		}
+		// 二次确认：落盘期间可能被重新唤起（开始运行或新增排队消息）。
+		if rt.eng != nil && rt.eng.Running() {
+			continue
+		}
+		if rt.queuedSteerCount() > 0 {
+			continue
+		}
+		delete(b.runtimes, id)
+	}
+}
+
+// shutdownAllRuntimes 退出时停止全部运行中的后台会话引擎并逐个落盘，
+// 避免只处理当前活动会话导致后台任务被丢下或消息丢失。
+func (b *Backend) shutdownAllRuntimes() {
+	type runtimeSnap struct {
+		id string
+		rt *sessionRuntime
+	}
+	b.runtimesMu.Lock()
+	snaps := make([]runtimeSnap, 0, len(b.runtimes))
+	for id, rt := range b.runtimes {
+		if rt != nil {
+			snaps = append(snaps, runtimeSnap{id: id, rt: rt})
+		}
+	}
+	b.runtimesMu.Unlock()
+	for _, s := range snaps {
+		if s.rt.eng != nil && s.rt.eng.Running() {
+			s.rt.eng.Stop()
+		}
+	}
+	for _, s := range snaps {
+		if s.rt.rec != nil {
+			_ = b.saveSessionByID(s.id)
+		}
+	}
 }
 
 func (b *Backend) dropRuntime(id string) {
@@ -875,6 +989,7 @@ func (b *Backend) startEngine(rec *sessionRecord) error {
 		b.attachSession(e, rec)
 		rt := &sessionRuntime{eng: e, rec: rec, model: used, note: b.note}
 		b.putRuntime(rt)
+		b.pruneIdleRuntimes(rec.ID)
 	}
 	return nil
 }
