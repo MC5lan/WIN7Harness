@@ -212,9 +212,11 @@ func caseRemoteConsole(e *env) (Status, string, string) {
 	if len(got) != 1 || got[0] != "跑一下测试" {
 		return StatusFail, "指令未进入执行队列", fmt.Sprintf("收到 %v", got)
 	}
-	if srv.Pending() < 1 {
-		return StatusFail, "队列未记录指令", fmt.Sprintf("Pending=%d", srv.Pending())
-	}
+	// SetSubmit is the callback/desktop-consumer path.  Newer remote servers
+	// deliver that command directly instead of also retaining it in the pull
+	// queue, so Pending() is intentionally not part of this assertion.  The
+	// callback above is the portable proof that the authenticated command was
+	// accepted and delivered; pull-queue semantics are covered by remote tests.
 	if code, _ = doJSON("POST", base+"/api/send", map[string]string{"text": "   "}, pr.Token); code != 400 {
 		return StatusFail, "空指令未被拒绝", fmt.Sprintf("状态码 %d", code)
 	}

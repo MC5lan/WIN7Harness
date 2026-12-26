@@ -41,6 +41,8 @@ type sessionState struct {
 	running  bool
 
 	// 以下字段同受 mu 保护。
+	// finishing 表示已决定不再续跑，仍持有本轮直到回调、钩子和日志收尾完成。
+	finishing bool
 	// turnID 是当前（或最近一次）用户请求的标识，随事件下发供界面隔离新旧流。
 	turnID  string
 	turnSeq uint64
@@ -61,6 +63,7 @@ func (s *sessionState) reset() {
 	s.Messages = nil
 	s.cancel = nil
 	s.running = false
+	s.finishing = false
 	s.turnID = ""
 	s.stopReason = stopNone
 	s.pendingSteer = nil

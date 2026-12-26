@@ -132,7 +132,7 @@ type Engine struct {
 	PlanApprove func(title, plan string, steps int) (decision, modified string)
 	// Emit 事件回调，必须快速返回（内部已做异步缓冲）。
 	Emit func(Event)
-	// OnRunDone 在后台 runAsync 循环彻底退出、且 e.running 置为 false 之后触发。
+	// OnRunDone 在后台循环和日志收尾完成、引擎空闲后触发；可启动下一轮。
 	OnRunDone func()
 	// turnLabel 是当前 turn_id 的原子镜像（类型 string），只在 setTurnLabel 里写入。
 	turnLabel atomic.Value
@@ -172,7 +172,7 @@ func New(c *llm.Client, model, workDir string) *Engine {
 	}
 }
 
-// Running 是否正在生成。
+// Running 报告引擎是否仍持有一轮任务（包括收尾）。
 func (e *Engine) Running() bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -193,7 +193,12 @@ func (e *Engine) RefreshProxy(mode, rawURL string) {
 // 也一律转为 stopUser 并丢弃尚未消费的插话/软转向请求，绝不自动续跑新 turn。
 func (e *Engine) Stop() {
 	e.mu.Lock()
-	if e.running {
+	if !e.running {
+		e.mu.Unlock()
+		return
+	}
+	// 已提交终态时仍取消收尾钩子，但不把正常完成的回复改成主动停止。
+	if !e.finishing {
 		e.stopReason = stopUser
 		e.pendingSteer = nil
 		e.pendingSoftSteer = nil
@@ -772,15 +777,21 @@ func (e *Engine) Usage() (tokIn, tokOut, turns int) {
 // runTurnEndHooks 每轮结束时执行 turn_end 钩子。
 func (e *Engine) runTurnEndHooks() {
 	ctx := &tools.Context{
+		Ctx:     e.parentCtx(),
 		WorkDir: e.WorkDir,
 		Progress: func(s string) {
 			e.emit(Event{Kind: "status", Text: s})
 		},
 	}
+	if ctx.Ctx.Err() != nil {
+		return
+	}
 	if _, note := tools.RunHooks(tools.HookTurnEnd, "", ctx); note != "" {
 		e.emit(Event{Kind: "notice", Text: note})
 	}
-	e.sinkProjectContract()
+	if ctx.Ctx.Err() == nil {
+		e.sinkProjectContract()
+	}
 }
 
 // sinkProjectContract 在真正改过代码后，把探测到的构建/测试命令等沉淀进
