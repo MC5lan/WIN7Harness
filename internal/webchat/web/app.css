@@ -1518,13 +1518,20 @@
     font-size: var(--fs-micro);
     text-transform: lowercase;
   }
-  .md-copy {
+  .md-code-actions {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    margin-left: auto;
+  }
+  .md-copy,
+  .md-wrap {
     flex: none;
     display: inline-flex;
     align-items: center;
     gap: 4px;
     min-height: 24px;
-    margin-left: auto;
     padding: 0 var(--sp-2);
     border: 1px solid var(--border-subtle);
     border-radius: var(--r-control);
@@ -1534,7 +1541,15 @@
     line-height: 1.2;
     opacity: .85;
   }
-  .md-copy:hover { opacity: 1; color: var(--text-primary); border-color: var(--border-strong); }
+  .md-copy:hover,
+  .md-wrap:hover { opacity: 1; color: var(--text-primary); border-color: var(--border-strong); }
+  .md-wrap.is-active { opacity: 1; border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent); }
+  .md-code.is-wrapped pre { overflow-x: hidden; }
+  .md-code.is-wrapped code,
+  .md-code.is-wrapped code .lc { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+  .md-code.is-wrapped code .cl { display: flex; align-items: flex-start; }
+  .md-code.is-wrapped code .ln { flex: none; }
+  .md-code.is-wrapped code .lc { flex: 1 1 auto; min-width: 0; }
   .md-table {
     width: 100%;
     margin: var(--sp-2) 0;

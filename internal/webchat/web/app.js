@@ -599,6 +599,14 @@ function formatMarkdownInto(container,text,appendMode){
       const wrap=document.createElement('div');wrap.className='md-code';
       const head=document.createElement('div');head.className='md-code-head';
       const lab=document.createElement('span');lab.className='md-lang';lab.textContent=lang||'';head.appendChild(lab);
+      const actions=document.createElement('div');actions.className='md-code-actions';
+      const wbtn=document.createElement('button');wbtn.type='button';wbtn.className='md-wrap';wbtn.title=t('自动换行');wbtn.setAttribute('aria-pressed','false');
+      wbtn.textContent=t('自动换行');
+      wbtn.addEventListener('click',()=>{
+        const on=wrap.classList.toggle('is-wrapped');
+        wbtn.classList.toggle('is-active',on);
+        wbtn.setAttribute('aria-pressed',on?'true':'false');
+      });
       const cbtn=document.createElement('button');cbtn.type='button';cbtn.className='md-copy';cbtn.title=t('复制代码');
       cbtn.innerHTML=ico('i-copy','ico-sm')+'<span>'+esc(t('复制'))+'</span>';
       const raw=buf.join('\n');
@@ -608,7 +616,9 @@ function formatMarkdownInto(container,text,appendMode){
       else{code.textContent=raw}
       pre.appendChild(code);
       cbtn.addEventListener('click',()=>{copyText(raw).then(ok=>showToast(ok?t('已复制代码'):t('复制失败'),!ok))});
-      head.appendChild(cbtn);
+      actions.appendChild(wbtn);
+      actions.appendChild(cbtn);
+      head.appendChild(actions);
       wrap.appendChild(head);
       wrap.appendChild(pre);
       if(buf.length>24){
@@ -1168,10 +1178,18 @@ function renderGroupMenu(){
   const shown=groups.filter(g=>!q||String(g.name||'').toLowerCase().includes(q)||String(g.workdir||'').toLowerCase().includes(q));
   box.innerHTML=shown.length?shown.map(g=>`<button type="button" class="groupmenu-item ${g.name===current?'current':''}" data-name="${esc(g.name)}" data-onclick="selectGroupFromMenu()">${ico('i-folder','ico-sm')}<span class="gname">${esc(g.name)}</span><small title="${esc(g.workdir||'')}">${esc(g.workdir||'')}</small>${g.name===current?ico('i-check','ico-sm'):''}</button>`).join(''):'<div class="groupmenu-empty">'+esc(t('没有匹配的分组'))+'</div>';
 }
+function closeComposerPopups(except){
+  if(except!=='attach')closeAttachMenu();
+  if(except!=='group')closeGroupMenu();
+  if(except!=='perm')closePermMenu();
+  if(except!=='runtime')closeRuntimeMenu();
+  if(except!=='assist')closeAssist();
+  closeNotices();
+}
 function toggleGroupMenu(){
   const m=$('groupMenu');if(!m)return;
   if(!m.hidden){closeGroupMenu();return}
-  closePermMenu();closeAssist();closeNotices();closeAttachMenu();
+  closeComposerPopups('group');
   renderGroupMenu();m.hidden=false;
   if($('groupChip'))$('groupChip').classList.add('open');
   const s=$('groupSearch');if(s){s.value='';s.focus()}
@@ -1371,7 +1389,7 @@ function renderPermMenu(){
 function togglePermMenu(){
   const m=$('permMenu');if(!m)return;
   if(!m.hidden){closePermMenu();return}
-  closeGroupMenu();closeRuntimeMenu();closeAttachMenu();closeAssist();closeNotices();
+  closeComposerPopups('perm');
   renderPermMenu();m.hidden=false;
   const c=$('permChip');if(c){c.classList.add('open');c.setAttribute('aria-expanded','true')}
 }
@@ -4776,7 +4794,7 @@ function populateRuntime(){
 function toggleRuntimeMenu(){
   const m=$('runtimeMenu');if(!m)return;
   if(!m.hidden){closeRuntimeMenu();return}
-  closePermMenu();closeGroupMenu();closeAssist();closeNotices();closeAttachMenu();
+  closeComposerPopups('runtime');
   runtimeMenuOpen=true;m.hidden=false;
   const f=$('runtimeModelFilter');if(f)f.value='';
   renderRuntimeMenu();
@@ -5151,7 +5169,7 @@ function clearAttachments(){
 function toggleAttachMenu(){
   const m=$('attachMenu');if(!m)return;
   if(!m.hidden){closeAttachMenu();return}
-  closePermMenu();closeGroupMenu();closeRuntimeMenu();closeAssist();closeNotices();
+  closeComposerPopups('attach');
   m.hidden=false;
   const b=$('attachBtn');if(b){b.classList.add('open');b.setAttribute('aria-expanded','true')}
 }
@@ -5503,7 +5521,7 @@ function assistOpen(){const p=$('assistPanel');return !!(p&&!p.hidden&&assistIte
 async function updateAssist(){
   const q=assistQuery();
   if(!q){closeAssist();return}
-  closePermMenu();closeGroupMenu();
+  closeComposerPopups('assist');
   const seq=++assistSeq;
   assistMode=q.marker;assistStart=q.start;
   const data=await ensureContextData();

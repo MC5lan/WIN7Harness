@@ -206,6 +206,7 @@ var I18N_EN = {
   '思考过程 · {n} 字': 'Reasoning · {n} chars',
   '回答': 'Answer',
   '复制代码': 'Copy code',
+  '自动换行': 'Word wrap',
   '复制': 'Copy',
   '已复制代码': 'Code copied',
   '复制失败': 'Copy failed',

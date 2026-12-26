@@ -475,6 +475,19 @@
     document.querySelectorAll('#runtimeEffortSeg button').length);
   window.toggleRuntimeMenu();
   check('runtime-menu-close', !!$('runtimeMenu') && $('runtimeMenu').hidden);
+  // 批次3：输入框 5 浮层互斥收口（runtimeMenu / groupMenu / assistPanel）
+  window.toggleRuntimeMenu();
+  window.toggleGroupMenu();
+  const groupClosedRuntime = !!$('runtimeMenu') && $('runtimeMenu').hidden && !!$('groupMenu') && !$('groupMenu').hidden;
+  input.value = '/';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await waitFor(() => $('assistPanel') && !$('assistPanel').hidden, 2500);
+  const assistClosedMenus = !!$('groupMenu') && $('groupMenu').hidden && !!$('runtimeMenu') && $('runtimeMenu').hidden;
+  check('composer-popups-exclusive', groupClosedRuntime && assistClosedMenus,
+    'groupClosedRuntime=' + groupClosedRuntime + ' assistClosedMenus=' + assistClosedMenus);
+  window.closeComposerPopups('');
+  input.value = '';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
   check('runtime-chip-no-native-select', !$('composerModel') && !$('composerEffort'));
   window.showView('settings');
   window.setSettingsTab('model');
@@ -977,6 +990,17 @@
   const codeWrap = mdProbe.querySelector('.md-code');
   check('code-block-header', !!codeWrap && codeWrap.tagName === 'DIV' && !!codeWrap.querySelector('.md-code-head .md-copy') && (codeWrap.querySelector('.md-lang') || {}).textContent === 'go' && !!codeWrap.querySelector('pre > code'),
     codeWrap ? codeWrap.tagName : 'missing');
+  // 批次3：代码块「自动换行」开关
+  const wrapBtn = codeWrap && codeWrap.querySelector('.md-code-head .md-wrap');
+  if (wrapBtn) {
+    wrapBtn.click();
+    const wrapOn = codeWrap.classList.contains('is-wrapped') && wrapBtn.getAttribute('aria-pressed') === 'true';
+    wrapBtn.click();
+    const wrapOff = !codeWrap.classList.contains('is-wrapped') && wrapBtn.getAttribute('aria-pressed') === 'false';
+    check('code-block-wrap-toggle', wrapOn && wrapOff, 'on=' + wrapOn + ' off=' + wrapOff);
+  } else {
+    check('code-block-wrap-toggle', false, 'missing .md-wrap');
+  }
   // 长代码折叠：>24 行初始 is-collapsed，pre 被 max-height:360px 裁剪，可展开
   const foldProbe = document.createElement('div');
   formatMarkdownInto(foldProbe, '```js\n' + Array.from({ length: 30 }, (_, i) => 'line' + i).join('\n') + '\n```');
