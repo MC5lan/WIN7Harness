@@ -140,6 +140,15 @@
     --act-heat-2: #EFB69E;
     --act-heat-3: #E38F6D;
     --act-heat-4: #C4633F;
+
+    /* 输入框内联高亮（@ 上下文 / / 指令） */
+    --composer-at-fg: #1D4ED8;
+    --composer-at-bg: #EAF2FF;
+    --composer-at-ring: #BFDBFE;
+    --composer-slash-fg: #6D28D9;
+    --composer-slash-bg: #F3EEFF;
+    --composer-slash-ring: #DDD6FE;
+    --composer-sel-bg: rgba(37, 99, 235, .24);
   }
 
   body[data-theme="dark"] {
@@ -197,6 +206,14 @@
     --act-heat-2: #5C3628;
     --act-heat-3: #8A4A32;
     --act-heat-4: #E08A6B;
+
+    --composer-at-fg: #93C5FD;
+    --composer-at-bg: #1A2B45;
+    --composer-at-ring: #2B4670;
+    --composer-slash-fg: #C4B5FD;
+    --composer-slash-bg: #291F42;
+    --composer-slash-ring: #473373;
+    --composer-sel-bg: rgba(96, 165, 250, .32);
   }
 
   body[data-theme="hc"] {
@@ -254,6 +271,14 @@
     --act-heat-2: #006633;
     --act-heat-3: #00994D;
     --act-heat-4: #00E070;
+
+    --composer-at-fg: #7AC8FF;
+    --composer-at-bg: #00264D;
+    --composer-at-ring: #7AC8FF;
+    --composer-slash-fg: #FFD700;
+    --composer-slash-bg: #2B2200;
+    --composer-slash-ring: #FFD700;
+    --composer-sel-bg: rgba(122, 200, 255, .42);
   }
 }
 
@@ -1561,20 +1586,83 @@
   .attachremove:hover { background: var(--surface-sunken); color: var(--text-primary); }
   .attachbtn { flex: none; }
   .attachbtn.open { background: var(--surface-sunken); color: var(--text-primary); }
+  .composer-input-wrap {
+    position: relative;
+    width: 100%;
+  }
+  .composer-backdrop,
   .composerbox textarea {
     display: block;
     width: 100%;
     min-height: 52px;
     max-height: 200px;
-    padding: 0;
+    padding: 2px 3px;
+    margin: 0;
     border: 0;
     border-radius: 0;
-    background: transparent;
+    font-family: var(--font-sans);
     font-size: var(--fs-base);
+    font-weight: 400;
+    font-style: normal;
     line-height: var(--lh-base);
+    letter-spacing: normal;
+    word-spacing: normal;
+    tab-size: 4;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: normal;
+    text-align: left;
+  }
+  .composer-backdrop {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+    background: transparent;
+    color: var(--text-primary);
+  }
+  .composer-backdrop[hidden] { display: none; }
+  .composerbox textarea {
+    position: relative;
+    z-index: 1;
+    background: transparent;
     resize: none;
   }
   .composerbox textarea:focus-visible { box-shadow: none; }
+  .composer-input-wrap.has-tokens:not(.is-composing) textarea {
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    caret-color: var(--text-primary);
+  }
+  .composer-input-wrap.has-tokens:not(.is-composing) textarea::placeholder {
+    color: var(--text-tertiary);
+    -webkit-text-fill-color: var(--text-tertiary);
+  }
+  .composer-input-wrap.has-tokens:not(.is-composing) textarea::selection {
+    background: var(--composer-sel-bg);
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
+  .composer-input-wrap.is-composing .composer-backdrop { visibility: hidden; }
+  .composer-tok {
+    border-radius: 4px;
+    padding: 1px 0;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .composer-tok-at {
+    color: var(--composer-at-fg);
+    background: var(--composer-at-bg);
+    box-shadow: 0 0 0 1px var(--composer-at-ring);
+  }
+  .composer-tok-slash {
+    color: var(--composer-slash-fg);
+    background: var(--composer-slash-bg);
+    box-shadow: 0 0 0 1px var(--composer-slash-ring);
+  }
   /* 语音输入状态条：独立成行，不再与工具栏按钮/选择器抢宽度 */
   .voice-status {
     display: flex;
@@ -2034,13 +2122,13 @@
     max-width: 240px;
     min-height: 26px;
     padding: 1px 2px 1px var(--sp-2);
-    border: 1px solid var(--border-subtle);
+    border: 1px solid var(--composer-at-ring);
     border-radius: var(--r-pill);
-    background: var(--surface-sunken);
+    background: var(--composer-at-bg);
     color: var(--text-secondary);
     font-size: var(--fs-micro);
   }
-  .mentionchip .mentionkind { color: var(--accent); }
+  .mentionchip .mentionkind { color: var(--composer-at-fg); }
   .mentionchip .attachname { max-width: 170px; }
 
   /* @ / / 候选面板：浮在输入框上方 */
@@ -2077,6 +2165,8 @@
   .aitem:hover, .aitem.sel { background: var(--surface-sunken); color: var(--text-primary); }
   .aitem span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .aitem small { flex: none; color: var(--text-tertiary); font-size: var(--fs-micro); }
+  .aitem-at .ico { color: var(--composer-at-fg); }
+  .aitem-slash .ico, .aitem-slash .alabel { color: var(--composer-slash-fg); }
 
   /* 任务看板 */
   .taskbtn { position: relative; }

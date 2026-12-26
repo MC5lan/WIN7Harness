@@ -170,7 +170,10 @@
           <div class="edit-resend-bar" id="editResendBar" hidden><span id="editResendLabel" data-i18n>正在编辑历史提问并重发</span><button type="button" class="ghost" data-onclick="cancelEditResend()" data-i18n>取消</button></div>
           <div class="attachbar" id="attachBar" hidden></div>
           <div class="mentionbar" id="mentionBar" hidden></div>
-          <textarea id="input" placeholder="有什么要我做的？直接说就行（@ 引用文件 · / 调指令 · Enter 发送）" autocomplete="off" rows="1" data-i18n-placeholder></textarea>
+          <div class="composer-input-wrap" id="inputWrap">
+            <div class="composer-backdrop" id="inputBackdrop" aria-hidden="true" hidden></div>
+            <textarea id="input" placeholder="有什么要我做的？直接说就行（@ 引用文件 · / 调指令 · Enter 发送）" autocomplete="off" rows="1" data-i18n-placeholder></textarea>
+          </div>
           <div class="voice-status" id="voiceStatus" hidden>
             <svg class="ico ico-sm" aria-hidden="true"><use href="#i-mic"/></svg>
             <span id="voiceMsg" role="status" aria-live="polite"></span>

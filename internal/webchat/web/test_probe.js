@@ -57,6 +57,48 @@
   input.value = 'probe input';
   input.dispatchEvent(new Event('input', { bubbles: true }));
   check('composer-editable', !input.disabled && input.value === 'probe input', input.value);
+  // 输入框 @ 与 / 内联高亮（镜像层 + 纯文本快路径 + IME 保护）
+  const inputWrap = $('inputWrap');
+  const inputBd = $('inputBackdrop');
+  input.value = '请查看 @文件:app.js 并解释';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  const atToks = inputBd ? Array.from(inputBd.querySelectorAll('.composer-tok-at')) : [];
+  check('composer-highlight-at',
+    !!inputWrap && inputWrap.classList.contains('has-tokens') && !!inputBd && !inputBd.hidden
+    && atToks.length === 1 && atToks[0].textContent === '@文件:app.js'
+    && inputBd.querySelectorAll('.composer-tok-slash').length === 0,
+    atToks.map(n => n.textContent).join(','));
+  input.value = '/theme 暗夜风格';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  const slashToks = inputBd ? Array.from(inputBd.querySelectorAll('.composer-tok-slash')) : [];
+  check('composer-highlight-slash',
+    !!inputWrap && inputWrap.classList.contains('has-tokens') && !!inputBd && !inputBd.hidden
+    && slashToks.length === 1 && slashToks[0].textContent === '/theme'
+    && inputBd.querySelectorAll('.composer-tok-at').length === 0,
+    slashToks.map(n => n.textContent).join(','));
+  input.value = '/plan 对比 user@example.com 和 /usr/bin/env 以及 @技能:review';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  const mixSlash = inputBd ? Array.from(inputBd.querySelectorAll('.composer-tok-slash')) : [];
+  const mixAt = inputBd ? Array.from(inputBd.querySelectorAll('.composer-tok-at')) : [];
+  check('composer-highlight-mixed-and-safe',
+    mixSlash.length === 1 && mixSlash[0].textContent === '/plan'
+    && mixAt.length === 1 && mixAt[0].textContent === '@技能:review',
+    'slash=' + mixSlash.map(n => n.textContent).join(',') + ' at=' + mixAt.map(n => n.textContent).join(','));
+  input.value = '普通输入内容';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  check('composer-highlight-plain-fastpath',
+    !!inputWrap && !inputWrap.classList.contains('has-tokens') && !!inputBd && inputBd.hidden && !inputBd.firstChild,
+    inputBd ? ('hidden=' + inputBd.hidden + ' children=' + inputBd.childNodes.length) : 'missing');
+  input.value = '@文件:app.js';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+  const composingOn = !!inputWrap && inputWrap.classList.contains('is-composing');
+  input.dispatchEvent(new Event('compositionend', { bubbles: true }));
+  const composingOff = !!inputWrap && !inputWrap.classList.contains('is-composing') && inputWrap.classList.contains('has-tokens');
+  check('composer-highlight-composing', composingOn && composingOff, 'on=' + composingOn + ' off=' + composingOff);
+  input.value = '';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  if (typeof closeAssist === 'function') closeAssist();
   check('composer-attachments', !!$('attachBar') && !!$('attachInput') && !!$('attachMenu') && typeof toggleAttachMenu === 'function' && typeof addAttachments === 'function' && typeof window.attachFiles === 'function' && typeof window.sendWithAttachments === 'function');
   check('steer-ui', !!$('steerMode') && !!$('steerModeLabel') && typeof toggleSteerMode === 'function' && typeof steerMsg === 'function' && typeof window.steer === 'function');
   check('steer-queue-ui', !!$('steerQueueBar') && $('steerQueueBar').hidden
@@ -388,6 +430,8 @@
   // 列表渲染是异步的：等到文件名真正出现再断言，避免高负载下 200ms 固定等待误判。
   await waitFor(() => String((($('knowledgeViewContent') || {}).textContent) || '').includes('probe-kb.txt'), 2500);
   check('knowledge-row-render', String((($('knowledgeViewContent') || {}).textContent) || '').includes('probe-kb.txt'));
+  // 探针直接调用了后端 importKnowledge（绕过 UI 清缓存），这里显式刷新上下文缓存，避免与上方高亮用例预热的缓存竞争。
+  if (typeof ensureContextData === 'function') await ensureContextData(true);
   input.value = '@probe-kb';
   input.dispatchEvent(new Event('input', { bubbles: true }));
   await waitFor(() => $('assistPanel') && !$('assistPanel').hidden && String($('assistPanel').textContent || '').indexOf('probe-kb.txt') >= 0, 2500);
