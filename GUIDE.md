@@ -531,12 +531,16 @@ rounds: 8
 
 ### 9.7 联网搜索（`web_search`）与可选搜索 API
 
-- 默认无需 API Key：`web_search` 按顺序尝试 DuckDuckGo（html/lite）与 Bing 公开结果页，只返回标题/链接/摘要，正文由 `web_fetch` 另抓。
+- 默认无需 API Key。使用公开搜索页时，含汉字的查询会先发送给搜狗，失败、无结果或明显偏题时再依次尝试 DuckDuckGo HTML、DuckDuckGo Lite 和 Bing。其他查询从 DuckDuckGo HTML 开始。搜索词会发送给实际尝试的来源，请勿输入机密信息。
+- 各来源依次尝试，每个公开入口最多 4 秒，每个 API 最多 6 秒，单次搜索共用 20 秒预算。短中文主题按标题和摘要做初步匹配，可能漏掉只用别名的结果。所有入口失败时，工具会列出各自的原因。
+- 搜索只返回线索。搜狗结果如有页面标注日期，查询含“最新”“近期”或“近况”时按日期从新到旧排列。日期和内容仍需用 `web_fetch` 核对原文。若抓到搜狗静态跳转页，工具会提示可识别的目标链接，不执行脚本。
+- 精简工具模式下，可在同一轮分别调用 `tool_load` 加载 `web_search` 和 `web_fetch`，下一轮再使用。也可用 `tool_search` 输入“web 搜索 网页”等多个词，命中词数较多的工具排在前面。
 - 可选 API（只从环境变量读取，不写入配置或日志）：
   - Serper：设置 `WIN7HARNESS_SERPER_API_KEY`（或 `SERPER_API_KEY`）。
   - SearXNG：设置 `WIN7HARNESS_SEARXNG_URL`（或 `SEARXNG_URL`），如 `http://127.0.0.1:8080`；实例需允许 `format=json`。
   - `WIN7HARNESS_SEARCH_PROVIDER=serper|searxng|html` 可强制来源（`html` 关闭 API）。
 - 配置了 API 时优先走 API，失败或为空自动回退公开 HTML 结果页；离线/纯内网模式下 `web_search` 整体禁用。
+- 如果多个搜索来源都提示“指向内网地址，已拒绝”，且地址集中在 `198.18.x.x` 或 `198.19.x.x`，请检查 DNS 或代理的虚拟地址（Fake IP）设置。项目会拦截这段保留地址，改写关键词通常无效。请让网络管理员确认搜索和原文域名能否解析到真实公网地址。
 
 ### 9.8 桌面控制（Computer Use 闭环）
 

@@ -78,6 +78,7 @@ Useful commands: `/help`, `/doctor`, `/status`, `/context`, `/model`, `/dir`, `/
 
 - **Multi-protocol models** — OpenAI Chat Completions / Responses, Anthropic Messages and Google Gemini; streaming, tool calls, reasoning effort, prompt cache, model discovery and automatic degradation.
 - **Coding agent** — file read/write/search, shell, tests, Git, LSP, code index, patch review, MCP, subagents, skills, parallel tasks and background goal loops.
+- **Web search** — Optional Serper or SearXNG support. Public search sends queries containing Han characters to Sogou first and starts other queries with DuckDuckGo. Each source has a time limit. Verify news dates against the original articles.
 - **Desktop and browser** — screenshots, mouse, windows, clipboard and UIA control trees; a dedicated WebView2/CDP browser core with isolated contexts, HAR, route mocks, device emulation, traces, screencasts and visual regression.
 - **Sessions and memory** — independent multi-session runs with mid-stream steer and queueing; project-level and user-level long-term memory with management UI, dynamic recall and optional auto-distillation.
 - **Plugins and voice** — a separate official plugin repository with a signed index, local ZIP / marketplace install, upgrade rollback and permission consent; WASM sandbox with capability grants; cloud and local Vosk voice plugins.

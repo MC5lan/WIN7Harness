@@ -20,11 +20,6 @@ import (
 	"win7harness/internal/core"
 )
 
-type apiSearchEngine struct {
-	name   string
-	search func(parent context.Context, query string, timeout time.Duration, limit int) ([]searchHit, error)
-}
-
 func webSearchEnv(names ...string) string {
 	for _, n := range names {
 		if v := strings.TrimSpace(os.Getenv(n)); v != "" {
@@ -34,25 +29,25 @@ func webSearchEnv(names ...string) string {
 	return ""
 }
 
-func configuredSearchAPIs() []apiSearchEngine {
+func configuredSearchAPIs() []searchSource {
 	pref := strings.ToLower(strings.TrimSpace(os.Getenv("WIN7HARNESS_SEARCH_PROVIDER")))
 	if pref == "html" || pref == "off" || pref == "none" {
 		return nil
 	}
-	var out []apiSearchEngine
+	var out []searchSource
 	if pref == "" || pref == "serper" {
 		if key := webSearchEnv("WIN7HARNESS_SERPER_API_KEY", "SERPER_API_KEY"); key != "" {
 			k := key
-			out = append(out, apiSearchEngine{name: "serper", search: func(parent context.Context, query string, timeout time.Duration, limit int) ([]searchHit, error) {
-				return searchSerper(parent, k, query, timeout, limit)
+			out = append(out, searchSource{name: "serper", search: func(parent context.Context, query string, limit int) ([]searchHit, error) {
+				return searchSerper(parent, k, query, webSearchAPITimeout, limit)
 			}})
 		}
 	}
 	if pref == "" || pref == "searxng" || pref == "searx" {
 		if base := webSearchEnv("WIN7HARNESS_SEARXNG_URL", "SEARXNG_URL"); base != "" {
 			b := base
-			out = append(out, apiSearchEngine{name: "searxng", search: func(parent context.Context, query string, timeout time.Duration, limit int) ([]searchHit, error) {
-				return searchSearXNG(parent, b, query, timeout, limit)
+			out = append(out, searchSource{name: "searxng", search: func(parent context.Context, query string, limit int) ([]searchHit, error) {
+				return searchSearXNG(parent, b, query, webSearchAPITimeout, limit)
 			}})
 		}
 	}
@@ -67,15 +62,15 @@ func searchSerper(parent context.Context, key, query string, timeout time.Durati
 	if err != nil {
 		return nil, err
 	}
-	if err := checkPublicURL(u); err != nil {
+	reqCtx, cancel := context.WithTimeout(parent, timeout)
+	defer cancel()
+	if err := checkPublicURLContext(reqCtx, u); err != nil {
 		return nil, err
 	}
 	payload, err := json.Marshal(map[string]interface{}{"q": query, "num": limit})
 	if err != nil {
 		return nil, err
 	}
-	reqCtx, cancel := context.WithTimeout(parent, timeout)
-	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, addr, bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
@@ -86,11 +81,11 @@ func searchSerper(parent context.Context, key, query string, timeout time.Durati
 	client := &http.Client{Timeout: timeout, Transport: safeTransport()}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("serper 请求失败: %v", err)
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("serper 返回 HTTP %s", resp.Status)
+		return nil, fmt.Errorf("返回 HTTP %s", resp.Status)
 	}
 	body, _, err := readLimited(resp.Body, webSearchAPIBodyLimit)
 	if err != nil {
@@ -117,11 +112,11 @@ func searchSearXNG(parent context.Context, base, query string, timeout time.Dura
 	client := &http.Client{Timeout: timeout, Transport: &http.Transport{Proxy: http.ProxyFromEnvironment}}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("searxng 请求失败: %v", err)
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("searxng 返回 HTTP %s", resp.Status)
+		return nil, fmt.Errorf("返回 HTTP %s", resp.Status)
 	}
 	body, _, err := readLimited(resp.Body, webSearchAPIBodyLimit)
 	if err != nil {

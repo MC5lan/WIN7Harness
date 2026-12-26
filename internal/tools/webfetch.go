@@ -163,6 +163,8 @@ func runWebFetch(ctx *Context, args map[string]interface{}) (Result, error) {
 	title := ""
 	if GetBool(args, "raw", false) {
 		// 原样返回，仅截断
+	} else if target := sogouRedirectTarget(resp.Request.URL, text); target != "" {
+		text = "这是搜狗跳转页，尚未读取原文。页面声明的目标地址为 " + target
 	} else if isTextual(ctype) {
 		title = pageTitle(text)
 		if strings.Contains(ctype, "html") || looksLikeHTML(text) {
@@ -340,6 +342,10 @@ func decodeFetchBody(body []byte, charset string) string {
 
 // checkPublicURL 拦截非 http(s) 与非公网目标。
 func checkPublicURL(u *url.URL) error {
+	return checkPublicURLContext(context.Background(), u)
+}
+
+func checkPublicURLContext(ctx context.Context, u *url.URL) error {
 	if u.Scheme != "http" && u.Scheme != "https" {
 		return fmt.Errorf("只支持 http / https 地址")
 	}
@@ -365,7 +371,7 @@ func checkPublicURL(u *url.URL) error {
 		}
 		return nil
 	}
-	ips, err := net.LookupIP(host)
+	ips, err := net.DefaultResolver.LookupIP(ctx, "ip", host)
 	if err != nil {
 		return fmt.Errorf("域名解析失败：%v", err)
 	}

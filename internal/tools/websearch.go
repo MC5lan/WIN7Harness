@@ -6,18 +6,22 @@ package tools
 // 设计取舍：
 //   - 不依赖任何 API Key。Win7 用户多半没条件申请搜索 API，开箱即用才是硬指标；
 //   - 可选：环境变量配置 Serper / SearXNG API 后优先走 API（见 websearch_api.go），失败回退 HTML；
-//   - 三家引擎按顺序回退，任意一家改版或被限流都不至于整体不可用；
+//   - 含汉字的查询优先搜狗，各引擎串行尝试，共用时间预算；
 //   - 只抓结果列表，不自动抓正文，避免一次调用把上下文塞满、也把选择权留给模型；
 //   - 解析函数与网络分离，可脱网用固定 HTML 断言，自检不依赖外网。
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"win7harness/internal/core"
 )
@@ -27,7 +31,7 @@ func init() {
 		Name: "web_search",
 		Desc: "联网搜索：给出关键词，返回标题 / 链接 / 摘要列表，用于查最新资料、找官网、找报错出处。" +
 			"拿到结果后挑最相关的地址再用 web_fetch 精读。不需要 API Key，默认走公开搜索结果页。" +
-			"结果只是线索，回答前应抓取正文核实；搜不到或全部失败时如实说明，不要凭记忆编造。",
+			"查新闻时核对正文和发布日期。各来源均失败时说明限制，不要反复换词或抓取搜索页。",
 		Schema: `{
   "type":"object",
   "properties":{
@@ -45,8 +49,10 @@ const (
 	webSearchDefault = 8
 	webSearchMax     = 15
 	// 结果页最多读 1MB：搜索页本身不大，超了基本是异常页。
-	webSearchBodyLimit = 1 << 20
-	webSearchTimeout   = 20 * time.Second
+	webSearchBodyLimit   = 1 << 20
+	webSearchTimeout     = 20 * time.Second
+	webSearchPageTimeout = 4 * time.Second
+	webSearchAPITimeout  = 6 * time.Second
 )
 
 // searchHit 一条搜索结果。
@@ -54,6 +60,7 @@ type searchHit struct {
 	Title   string
 	URL     string
 	Snippet string
+	Date    string // 搜索页标注的日期，仍需核实原文
 }
 
 func runWebSearch(ctx *Context, args map[string]interface{}) (Result, error) {
@@ -77,76 +84,161 @@ func runWebSearch(ctx *Context, args map[string]interface{}) (Result, error) {
 		query = q + " site:" + strings.TrimPrefix(strings.TrimPrefix(site, "http://"), "https://")
 	}
 
-	if ctx.Progress != nil {
+	if ctx != nil && ctx.Progress != nil {
 		ctx.Progress("搜索：" + query)
 	}
 
-	var lastErr error
-	var hits []searchHit
-	var engine string
-	for _, a := range configuredSearchAPIs() {
-		h, err := a.search(baseContext(ctx), query, webSearchTimeout, n)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		if len(h) == 0 {
-			lastErr = fmt.Errorf("%s 返回空结果", a.name)
-			continue
-		}
-		hits, engine = h, a.name
-		break
-	}
-	if len(hits) == 0 {
-		for _, e := range searchEngines {
-			h, err := e.search(baseContext(ctx), query, webSearchTimeout)
-			if err != nil {
-				lastErr = err
-				continue
-			}
-			if len(h) == 0 {
-				lastErr = fmt.Errorf("%s 返回空结果", e.name)
-				continue
-			}
-			hits, engine = h, e.name
-			break
-		}
-	}
-	if len(hits) == 0 {
-		msg := "搜索失败："
-		if lastErr != nil {
-			msg += lastErr.Error()
-		} else {
-			msg += "没有可用引擎"
-		}
-		return Result{}, fmt.Errorf("%s\n建议：换成英文关键词重试，或直接用 web_fetch 打开已知地址", msg)
-	}
-	if len(hits) > n {
-		hits = hits[:n]
+	hits, engine, err := searchWithFallback(baseContext(ctx), query, n, webSearchSources(q))
+	if err != nil {
+		return Result{}, err
 	}
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "关键词：%s\n来源：%s\n结果：%d 条\n---\n", query, engine, len(hits))
 	for i, h := range hits {
-		fmt.Fprintf(&b, "%d. %s\n", i+1, h.Title)
+		fmt.Fprintf(&b, "%d. %s", i+1, truncateRunes(h.Title, 200))
+		if h.Date != "" {
+			fmt.Fprintf(&b, "（搜索页标注 %s）", h.Date)
+		}
+		b.WriteByte('\n')
 		fmt.Fprintf(&b, "   %s\n", h.URL)
 		if h.Snippet != "" {
 			fmt.Fprintf(&b, "   %s\n", truncateRunes(h.Snippet, 240))
 		}
 	}
-	b.WriteString("---\n以上仅为搜索线索，挑最相关的地址用 web_fetch 抓正文后再下结论。")
+	b.WriteString("---\n以上仅为搜索线索，用 web_fetch 核实原文；涉及最新消息时核对发布日期，不要把旧闻当新消息。")
 	return Result{Output: b.String(), Title: "搜索"}, nil
+}
+
+type searchSource struct {
+	name   string
+	search func(context.Context, string, int) ([]searchHit, error)
+}
+
+func webSearchSources(q string) []searchSource {
+	sources := configuredSearchAPIs()
+	for _, page := range publicSearchEngines(q) {
+		sources = append(sources, searchSource{name: page.name, search: page.search})
+	}
+	return sources
+}
+
+// 串行执行，保留各来源的失败原因，避免最后一个空页掩盖网络故障。
+func searchWithFallback(parent context.Context, query string, n int, sources []searchSource) ([]searchHit, string, error) {
+	ctx, cancel := context.WithTimeout(parent, webSearchTimeout)
+	defer cancel()
+	var failures []string
+	for _, src := range sources {
+		if ctx.Err() != nil {
+			break
+		}
+		hits, err := src.search(ctx, query, n)
+		if err != nil {
+			failures = append(failures, src.name+" "+searchFailure(err))
+			continue
+		}
+		if len(hits) == 0 {
+			failures = append(failures, src.name+" 未解析到结果")
+			continue
+		}
+		if strings.Contains(query, "最新") || strings.Contains(query, "近期") || strings.Contains(query, "近况") {
+			sort.SliceStable(hits, func(i, j int) bool { return hits[i].Date > hits[j].Date })
+		}
+		if len(hits) > n {
+			hits = hits[:n]
+		}
+		return hits, src.name, nil
+	}
+	if parent.Err() != nil {
+		return nil, "", parent.Err()
+	}
+	if ctx.Err() != nil {
+		failures = append(failures, "搜索总时限已到")
+	}
+	return nil, "", fmt.Errorf("搜索失败：%s。请说明未能核实，勿反复改词或抓搜索页；如有已知原文地址，可用 web_fetch 核实", strings.Join(failures, "；"))
+}
+
+// 聚合错误时去掉 HTTP 请求地址，避免回显自建 API 地址或重复整段查询。
+func searchFailure(err error) string {
+	var requestErr *url.Error
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "请求超时"
+	case errors.As(err, &requestErr):
+		return "请求失败：" + truncateRunes(requestErr.Err.Error(), 120)
+	default:
+		return truncateRunes(err.Error(), 120)
+	}
+}
+
+// 只对以中文主题开头的短查询做保守检查。忽略空格和高亮标签带来的断词，
+// 不用年份、新闻等通用词判定命中。中英混合技术查询可能只有英文原文。
+func relevantSearchHits(query string, hits []searchHit) []searchHit {
+	var topic string
+	for _, word := range strings.Fields(query) {
+		if strings.HasPrefix(word, "site:") {
+			continue
+		}
+		if strings.IndexFunc(word, func(r rune) bool { return unicode.Is(unicode.Latin, r) }) >= 0 {
+			return hits
+		}
+		if topic == "" {
+			word = strings.Trim(word, "\"'“”")
+			switch word {
+			case "新闻", "最新", "最新的", "最新消息", "近期", "近况":
+				continue
+			}
+			topic = word
+		}
+	}
+	for _, suffix := range []string{"最新消息", "最新新闻", "新闻", "近况", "近期"} {
+		if strings.HasSuffix(topic, suffix) {
+			topic = strings.TrimSuffix(strings.TrimSuffix(topic, suffix), "的")
+			break
+		}
+	}
+	r := []rune(topic)
+	if len(r) < 2 || len(r) > 6 || strings.IndexFunc(topic, func(r rune) bool { return !unicode.Is(unicode.Han, r) }) >= 0 {
+		return hits
+	}
+	// 较长的自然语言提问可能只有核心词出现在标题里。
+	if len(r) >= 4 {
+		for i := 0; i+1 < len(r); i++ {
+			pair := string(r[i : i+2])
+			for _, hit := range hits {
+				if strings.Contains(hit.Title, pair) || strings.Contains(hit.Snippet, pair) {
+					return hits
+				}
+			}
+		}
+		return nil
+	}
+	out := hits[:0]
+	for _, hit := range hits {
+		text := strings.ReplaceAll(hit.Title+"\n"+hit.Snippet, " ", "")
+		if strings.Contains(text, topic) {
+			out = append(out, hit)
+		}
+	}
+	return out
 }
 
 // searchEngine 一家可回退的搜索来源。
 type searchEngine struct {
-	name   string
-	build  func(query string) string
-	parse  func(html string, limit int) []searchHit
-	accept string
+	name  string
+	build func(query string) string
+	parse func(html string, limit int) []searchHit
 }
 
-var searchEngines = []searchEngine{
+var sogouSearch = searchEngine{
+	name: "sogou",
+	build: func(q string) string {
+		return "https://www.sogou.com/web?query=" + url.QueryEscape(q)
+	},
+	parse: parseSogou,
+}
+
+var defaultSearchEngines = []searchEngine{
 	{
 		name: "duckduckgo",
 		build: func(q string) string {
@@ -170,13 +262,25 @@ var searchEngines = []searchEngine{
 	},
 }
 
-func (e searchEngine) search(parent context.Context, query string, timeout time.Duration) ([]searchHit, error) {
+var searchEngines = append([]searchEngine{sogouSearch}, defaultSearchEngines...)
+
+func publicSearchEngines(q string) []searchEngine {
+	if strings.IndexFunc(q, func(r rune) bool { return unicode.Is(unicode.Han, r) }) >= 0 {
+		return searchEngines
+	}
+	return defaultSearchEngines
+}
+
+func (e searchEngine) search(parent context.Context, query string, _ int) ([]searchHit, error) {
+	const timeout = webSearchPageTimeout
+	reqCtx, cancel := context.WithTimeout(parent, timeout)
+	defer cancel()
 	addr := e.build(query)
 	u, err := url.Parse(addr)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkPublicURL(u); err != nil {
+	if err := checkPublicURLContext(reqCtx, u); err != nil {
 		return nil, err
 	}
 	client := &http.Client{
@@ -186,14 +290,9 @@ func (e searchEngine) search(parent context.Context, query string, timeout time.
 			if len(via) >= 5 {
 				return fmt.Errorf("重定向超过 5 次")
 			}
-			return checkPublicURL(req.URL)
+			return checkPublicURLContext(reqCtx, req.URL)
 		},
 	}
-	if parent == nil {
-		parent = context.Background()
-	}
-	reqCtx, cancel := context.WithTimeout(parent, timeout)
-	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, addr, nil)
 	if err != nil {
 		return nil, err
@@ -204,75 +303,37 @@ func (e searchEngine) search(parent context.Context, query string, timeout time.
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%s 请求失败: %v", e.name, err)
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("%s 返回 HTTP %s", e.name, resp.Status)
+		return nil, fmt.Errorf("返回 HTTP %s", resp.Status)
 	}
 	body, _, err := readLimited(resp.Body, webSearchBodyLimit)
 	if err != nil {
-		return nil, fmt.Errorf("%s 读取失败: %v", e.name, err)
+		return nil, fmt.Errorf("读取失败: %v", err)
 	}
-	return e.parse(string(body), webSearchMax), nil
+	return e.parseResults(query, decodeFetchBody(body, charsetOf(resp.Header.Get("Content-Type"), body)))
+}
+
+// 只检查公开页面，已配置 API 的非空结果不会因启发式过滤而触发公网回退。
+func (e searchEngine) parseResults(query, page string) ([]searchHit, error) {
+	hits := e.parse(page, webSearchMax)
+	if len(hits) == 0 {
+		return nil, nil
+	}
+	if hits = relevantSearchHits(query, hits); len(hits) == 0 {
+		return nil, fmt.Errorf("结果与中文关键词不符")
+	}
+	return hits, nil
 }
 
 var (
-	reDDGResult = regexp.MustCompile(`(?is)<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>(.*?)</a>`)
-	reDDGSnip   = regexp.MustCompile(`(?is)<a[^>]+class="[^"]*result__snippet[^"]*"[^>]*>(.*?)</a>`)
-	reDDGLite   = regexp.MustCompile(`(?is)<a[^>]+class="[^"]*result-link[^"]*"[^>]+href="([^"]+)"[^>]*>(.*?)</a>`)
-	reDDGLiteS  = regexp.MustCompile(`(?is)<td[^>]+class="[^"]*result-snippet[^"]*"[^>]*>(.*?)</td>`)
-	reBingItem  = regexp.MustCompile(`(?is)<li class="b_algo".*?</li>`)
-	reBingLink  = regexp.MustCompile(`(?is)<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>`)
-	reBingSnip  = regexp.MustCompile(`(?is)<p[^>]*>(.*?)</p>`)
-	reTagStrip  = regexp.MustCompile(`(?s)<[^>]*>`)
+	reBingItem = regexp.MustCompile(`(?is)<li class="b_algo".*?</li>`)
+	reBingLink = regexp.MustCompile(`(?is)<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>`)
+	reBingSnip = regexp.MustCompile(`(?is)<p[^>]*>(.*?)</p>`)
+	reTagStrip = regexp.MustCompile(`(?s)<[^>]*>`)
 )
-
-// parseDDGHtml 解析 html.duckduckgo.com 结果页。
-func parseDDGHtml(page string, limit int) []searchHit {
-	links := reDDGResult.FindAllStringSubmatch(page, limit)
-	if len(links) == 0 {
-		return nil
-	}
-	snips := reDDGSnip.FindAllStringSubmatch(page, len(links))
-	out := make([]searchHit, 0, len(links))
-	for i, m := range links {
-		target := cleanDuckURL(m[1])
-		title := normText(m[2])
-		if target == "" || title == "" {
-			continue
-		}
-		hit := searchHit{Title: title, URL: target}
-		if i < len(snips) {
-			hit.Snippet = normText(snips[i][1])
-		}
-		out = append(out, hit)
-	}
-	return out
-}
-
-// parseDDGLite 解析 lite.duckduckgo.com 结果页（结构更简单，作为备用）。
-func parseDDGLite(page string, limit int) []searchHit {
-	links := reDDGLite.FindAllStringSubmatch(page, limit)
-	if len(links) == 0 {
-		return nil
-	}
-	snips := reDDGLiteS.FindAllStringSubmatch(page, len(links))
-	out := make([]searchHit, 0, len(links))
-	for i, m := range links {
-		target := cleanDuckURL(m[1])
-		title := normText(m[2])
-		if target == "" || title == "" {
-			continue
-		}
-		hit := searchHit{Title: title, URL: target}
-		if i < len(snips) {
-			hit.Snippet = normText(snips[i][1])
-		}
-		out = append(out, hit)
-	}
-	return out
-}
 
 // parseBing 解析 bing.com 结果页。
 func parseBing(page string, limit int) []searchHit {
@@ -286,8 +347,8 @@ func parseBing(page string, limit int) []searchHit {
 		if lm == nil {
 			continue
 		}
-		hit := searchHit{Title: normText(lm[2]), URL: htmlUnescape(strings.TrimSpace(lm[1]))}
-		if hit.URL == "" || hit.Title == "" || strings.HasPrefix(hit.URL, "javascript:") {
+		hit := searchHit{Title: normText(lm[2]), URL: cleanBingURL(htmlUnescape(strings.TrimSpace(lm[1])))}
+		if hit.URL == "" || hit.Title == "" {
 			continue
 		}
 		if sm := reBingSnip.FindStringSubmatch(it); sm != nil {
@@ -298,39 +359,24 @@ func parseBing(page string, limit int) []searchHit {
 	return out
 }
 
-// cleanDuckURL 把 DDG 的跳转链接还原成真实地址。
-// 形如 //duckduckgo.com/l/?uddg=<percent-encoded>&rut=...
-func cleanDuckURL(raw string) string {
-	s := htmlUnescape(strings.TrimSpace(raw))
-	if strings.HasPrefix(s, "//") {
-		s = "https:" + s
-	}
-	u, err := url.Parse(s)
+// Bing /ck/a 链接的 u=a1... 是 URL-safe base64 编码的原文地址。
+func cleanBingURL(raw string) string {
+	u, err := url.Parse(raw)
 	if err != nil {
 		return ""
 	}
-	// 只放行 http(s) 目标：javascript:/data: 链接绝不能进列表（UI 以 Markdown 渲染）
-	okScheme := func(v string) bool {
-		lu := strings.ToLower(strings.TrimSpace(v))
-		return strings.HasPrefix(lu, "http://") || strings.HasPrefix(lu, "https://")
-	}
-	if v := u.Query().Get("uddg"); v != "" {
-		if !okScheme(v) {
+	if (u.Hostname() == "www.bing.com" || u.Hostname() == "bing.com") && u.Path == "/ck/a" {
+		v := u.Query().Get("u")
+		if !strings.HasPrefix(v, "a1") {
 			return ""
 		}
-		return v
+		b, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(v[2:], "="))
+		if err != nil {
+			return ""
+		}
+		raw = string(b)
 	}
-	// 有的版本把目标地址放在 u= 参数里
-	if v := u.Query().Get("u"); okScheme(v) {
-		return v
-	}
-	if strings.Contains(u.Host, "duckduckgo.com") {
-		return ""
-	}
-	if !okScheme(s) {
-		return ""
-	}
-	return s
+	return searchHTTPURL(raw)
 }
 
 // normText 去标签、解实体、压空白，得到一行可读文本。
