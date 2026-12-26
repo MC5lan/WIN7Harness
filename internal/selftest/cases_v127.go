@@ -212,15 +212,29 @@ func caseRemoteConsole(e *env) (Status, string, string) {
 	if len(got) != 1 || got[0] != "跑一下测试" {
 		return StatusFail, "指令未进入执行队列", fmt.Sprintf("收到 %v", got)
 	}
-	// SetSubmit is the callback/desktop-consumer path.  Newer remote servers
-	// deliver that command directly instead of also retaining it in the pull
-	// queue, so Pending() is intentionally not part of this assertion.  The
-	// callback above is the portable proof that the authenticated command was
-	// accepted and delivered; pull-queue semantics are covered by remote tests.
+	if srv.Pending() != 0 {
+		return StatusFail, "回调模式不应堆积待拉取队列", fmt.Sprintf("Pending=%d", srv.Pending())
+	}
+	// 拉取队列模式：未注入 SetSubmit 时必须入队，由 TakeCommands 消费。
+	srv.SetSubmit(nil)
+	code, body = doJSON("POST", base+"/api/send", map[string]string{"text": "拉取模式指令"}, pr.Token)
+	if code != 200 {
+		return StatusFail, "拉取模式指令发送失败", fmt.Sprintf("状态码 %d，响应 %s", code, body)
+	}
+	if srv.Pending() != 1 {
+		return StatusFail, "拉取模式未入队", fmt.Sprintf("Pending=%d", srv.Pending())
+	}
+	taken := srv.TakeCommands(10)
+	if len(taken) != 1 || taken[0].Text != "拉取模式指令" {
+		return StatusFail, "拉取模式出队异常", fmt.Sprintf("取出 %d 条", len(taken))
+	}
+	if srv.Pending() != 0 {
+		return StatusFail, "拉取模式出队后队列未清空", fmt.Sprintf("Pending=%d", srv.Pending())
+	}
 	if code, _ = doJSON("POST", base+"/api/send", map[string]string{"text": "   "}, pr.Token); code != 400 {
 		return StatusFail, "空指令未被拒绝", fmt.Sprintf("状态码 %d", code)
 	}
-	return StatusPass, "配对、鉴权、指令投递全链路正常", "错误码 401、无 token 401、正确码换 token、指令已入队、空指令 400"
+	return StatusPass, "配对、鉴权、指令投递全链路正常", "错误码 401、无 token 401、正确码换 token、回调模式直投不堆积、拉取模式入队/出队正常、空指令 400"
 }
 
 // ST58 更新检查：清单解析、版本比较、架构匹配、SHA256 校验。

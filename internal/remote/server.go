@@ -855,12 +855,14 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 
+	// 先推送“已收到”再执行回调：回调内可能立即推送“已插话/已排入下一轮”，
+	// 顺序反过来会让手机端先看到结果通知、后看到收到通知。
+	s.PushEvent("notice", remoteMsg(r, "手机指令已收到：", "Phone command received: ")+text)
 	// 回调在锁外执行：submit 可能同步唤起引擎，持锁调用会把界面线程与
 	// HTTP 线程绑在一起，一个卡住两边都停。
 	if submit != nil {
 		submit(cmd)
 	}
-	s.PushEvent("notice", remoteMsg(r, "手机指令已收到：", "Phone command received: ")+text)
 	writeJSON(w, 200, map[string]string{"id": cmd.ID, "session_id": cmd.SessionID})
 }
 

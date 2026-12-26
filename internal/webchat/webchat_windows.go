@@ -804,6 +804,14 @@ func (b *Backend) runtimeFor(id string) *sessionRuntime {
 	return rt
 }
 
+// peekRuntime 读取运行时但不刷新 lastUsed；供侧栏轮询等非真实会话访问使用，
+// 避免 sessionsView 遍历全部会话时把所有空闲运行时的 lastUsed 刷成当前时间、破坏 LRU。
+func (b *Backend) peekRuntime(id string) *sessionRuntime {
+	b.runtimesMu.Lock()
+	defer b.runtimesMu.Unlock()
+	return b.runtimes[id]
+}
+
 func (b *Backend) putRuntime(rt *sessionRuntime) {
 	if rt == nil || rt.rec == nil {
 		return
@@ -929,7 +937,7 @@ func (b *Backend) dropRuntime(id string) {
 }
 
 func (b *Backend) sessionRunning(id string) bool {
-	rt := b.runtimeFor(id)
+	rt := b.peekRuntime(id)
 	return rt != nil && rt.eng != nil && rt.eng.Running()
 }
 
