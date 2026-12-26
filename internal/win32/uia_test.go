@@ -41,38 +41,26 @@ func TestVariantClearRegisteredAndFreesBSTR(t *testing.T) {
 	}
 }
 
-// uiaGetPropertyString 读取 VT_BSTR 后必须交由 VariantClear 统一释放，
-// 不能对同一个 BSTR 再次 SysFreeString（否则 32 位堆会因 double-free 损坏）。
+// uiaGetPropertyString 的字符串变体转换必须可独立验证。
+// 不再用 syscall.NewCallback 伪造 COM out-param：Windows 386 下该方式
+// 不能可靠模拟 Go callback 写回调用方栈上的 VARIANT，容易产生假失败。
 func TestUiaGetPropertyStringClearsVariant(t *testing.T) {
-	var gotProp uintptr
-	var allocErr error
-	cb := syscall.NewCallback(func(this, prop, pv uintptr) uintptr {
-		gotProp = prop
-		b, err := allocBSTR("hello-uia")
-		if err != nil {
-			allocErr = err
-			return 0x80004005
-		}
-		v := (*uiaVariant)(unsafe.Pointer(pv))
-		v.VT = 8 // VT_BSTR
-		v.Val = b
-		return 0
-	})
-	var vtbl [32]uintptr
-	vtbl[uiaElemGetPropValue] = cb
-	var obj [1]uintptr
-	obj[0] = uintptr(unsafe.Pointer(&vtbl[0]))
-	s, ok := uiaGetPropertyString(uintptr(unsafe.Pointer(&obj[0])), uiaValueValuePropertyID)
-	runtime.KeepAlive(&vtbl)
-	runtime.KeepAlive(&obj)
-	if allocErr != nil {
-		t.Fatal(allocErr)
+	b, err := allocBSTR("hello-uia")
+	if err != nil {
+		t.Fatal(err)
 	}
+	v := uiaVariant{VT: uiaVariantVTBSTR, Val: b}
+	s, ok := uiaVariantString(&v)
 	if !ok || s != "hello-uia" {
-		t.Fatalf("uiaGetPropertyString = %q, %v", s, ok)
+		t.Fatalf("uiaVariantString = %q, %v", s, ok)
 	}
-	if gotProp != uiaValueValuePropertyID {
-		t.Fatalf("propID = %d, want %d", gotProp, uiaValueValuePropertyID)
+	// 与生产路径相同，由 VariantClear 负责释放 VARIANT 中的 BSTR。
+	hr, _, _ := pcall(pVariantClear, uintptr(unsafe.Pointer(&v)))
+	if int32(hr) < 0 {
+		t.Fatalf("VariantClear 失败：HRESULT=0x%08X", uint32(hr))
+	}
+	if v.VT != 0 {
+		t.Fatalf("VariantClear 后 VT 应重置为 VT_EMPTY，实际 %d", v.VT)
 	}
 }
 

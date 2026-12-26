@@ -62,29 +62,19 @@ func (e *Engine) TrySendWithImages(userText string, images []string) bool {
 }
 
 func (e *Engine) trySendWithImages(userText string, images []string) bool {
-	// 先做耗时检查/图片处理，最后在一个临界区内一次性完成“置 running + 建 cancel + 入队”，
-	// 消除 Check-Then-Act 窗口：此前 Check(running) 与 set(running) 之间隔
-	// 两段耗时操作，用户在此窗口内点“停止”会被静默吞掉
-	// （e.cancel 仍是 nil，Stop() 找不到可取消对象）。
-	msg, err := BuildUserMessage(userText, images)
-	if err != nil {
-		// 图片问题不阻塞文本发送，先提示再继续
-		e.emit(Event{Kind: "error", Text: err.Error()})
+	// 忙时不读取附件文件；处理期间可能有别的发送抢先，仍以最终加锁检查为准。
+	if len(images) > 0 && e.Running() {
+		return false
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	// 新的一轮用户请求：清掉上一轮"改过代码"的标记，
-	// 否则纯问答也会触发自动验证，白跑一次构建。verifyMu 独立小锁，
-	// 可在 e.mu 临界区外调用。
-	e.turnState.resetWrite()
-	// 一次临界区完成：检查 running → 置位 → 挂 cancel → 追加消息。
-	// 此前两次临界区之间隔着耗时操作（读图/编码），Stop() 在此窗口只会看到 cancel==nil，
-	// 用户点“停止”被静默吞掉。
+	msg, err := BuildUserMessage(userText, images)
 	e.mu.Lock()
 	if e.running {
 		e.mu.Unlock()
-		cancel()
 		return false
 	}
+	// 只在取得新一轮所有权后重置写状态，不能影响正在运行的那一轮。
+	e.turnState.resetWrite()
+	ctx, cancel := context.WithCancel(context.Background())
 	e.running = true
 	e.cancel = cancel
 	e.turnID = e.nextTurnIDLocked()
@@ -100,9 +90,31 @@ func (e *Engine) trySendWithImages(userText string, images []string) bool {
 
 	// 详细日志在消息入队后立即开始；这样崩溃时至少能恢复用户原始任务。
 	e.beginTurnLog(msg)
+	if err != nil {
+		// 已接受发送：附件失败不阻塞文本，也不会作为旧 turn 的错误上报。
+		e.emit(Event{Kind: "error", Text: err.Error(), TurnID: turnID})
+	}
 	e.emit(Event{Kind: "turn_start", TurnID: turnID})
 	e.runAsync(ctx)
 	return true
+}
+
+// releaseRun 在日志收尾后释放引擎；保留 userStopped 供上层处理待发队列。
+func (e *Engine) releaseRun() {
+	e.mu.Lock()
+	cancel := e.cancel
+	e.running = false
+	e.finishing = false
+	e.cancel = nil
+	e.runCtx = nil
+	e.stopReason = stopNone
+	e.pendingSteer = nil
+	e.pendingSoftSteer = nil
+	e.inToolPhase = false
+	e.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 }
 
 // runAsync 在独立 goroutine 上跑 Agent 循环，负责收尾与 panic 兜底。
@@ -112,23 +124,17 @@ func (e *Engine) trySendWithImages(userText string, images []string) bool {
 func (e *Engine) runAsync(ctx context.Context) {
 	core.SafeGo("agent/multimodal.go:86", func() {
 		crashed := false
-		// 正常结束（含用户停止/模型报错）就删日志；panic 时保留，供下次启动恢复。
+		// 最后才释放占用：下一轮可在 OnRunDone 里立即接手同一会话日志。
+		defer func() {
+			e.releaseRun()
+			if cb := e.OnRunDone; cb != nil {
+				cb()
+			}
+		}()
+		// 正常结束（含用户停止/模型报错）先删日志；panic 时保留供恢复。
 		defer func() {
 			if !crashed {
 				e.finishTurnLog()
-			}
-		}()
-		defer func() {
-			e.mu.Lock()
-			e.running = false
-			e.cancel = nil
-			e.stopReason = stopNone
-			e.pendingSteer = nil
-			e.pendingSoftSteer = nil
-			e.inToolPhase = false
-			e.mu.Unlock()
-			if cb := e.OnRunDone; cb != nil {
-				cb()
 			}
 		}()
 		// 引擎跑在自己的 goroutine 上，panic 会被 Go 直接抛成进程级崩溃。
@@ -136,6 +142,9 @@ func (e *Engine) runAsync(ctx context.Context) {
 		defer func() {
 			if r := recover(); r != nil {
 				crashed = true
+				e.mu.Lock()
+				e.finishing = true
+				e.mu.Unlock()
 				stack := string(debug.Stack())
 				core.Logf("引擎 goroutine 崩溃: %v\n%s", r, stack)
 				core.WriteCrashReport("engine-panic", fmt.Sprintf("%v\n\n%s", r, stack))

@@ -520,14 +520,16 @@ func TestStopOverridesPendingSteer(t *testing.T) {
 		t.Fatal("Stop 后不应再被识别为插话取消")
 	}
 
-	// afterLoop 收尾后仍保留用户停止标记（直到下一次 Send/Retry）。
+	// afterLoop 已决定不续跑；只有 runAsync 在日志收尾后才能释放占用。
 	nextCtx, ok := e.afterLoop(loopResult{kind: loopEndAborted})
 	if ok || nextCtx != nil {
 		t.Fatalf("用户停止后不应自动续跑：ok=%v ctx=%v", ok, nextCtx != nil)
 	}
-	if e.Running() {
-		t.Fatal("收尾后 running 应为 false")
+	if !e.Running() {
+		t.Fatal("日志尚未收尾，不能提前释放占用")
 	}
+	// 此用例手工驱动 afterLoop，没有 runAsync 来执行最终释放。
+	e.releaseRun()
 	if !e.WasUserStopped() {
 		t.Fatal("收尾后 WasUserStopped 应保留到下一次 Send/Retry")
 	}

@@ -168,10 +168,13 @@ func (b *Backend) sendPlainToRuntime(rt *sessionRuntime, sid, text, clientMsgID 
 		})
 	}
 	if b.eng != nil && b.eng == rt.eng {
-		if _, err := b.sendWithAttachmentsEx(text, "[]", emit); err != nil {
+		sent, err := b.sendWithAttachmentsEx(text, "[]", emit)
+		if err != nil {
 			return "", err
 		}
-		return rt.eng.CurrentTurnID(), nil
+		// 暂存设置可能重建当前运行时；返回实际发送结果，不再读取旧引擎。
+		turnID, _ := sent["turn_id"].(string)
+		return turnID, nil
 	}
 	b.runGate.Lock()
 	defer b.runGate.Unlock()

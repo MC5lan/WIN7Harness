@@ -23,7 +23,7 @@ type SteerStatus int
 const (
 	// SteerAccepted：已接受插话并取消当前 turn，新一轮将在旧调用返回后自动开始。
 	SteerAccepted SteerStatus = iota
-	// SteerNotRunning：当前没有正在运行 turn（竞态：刚好已自然结束）。
+	// SteerNotRunning：没有可继续的 turn（包括已提交终态、正在收尾）。
 	SteerNotRunning
 	// SteerNeedsUserInput：当前阻塞在等待用户操作的闸门上（确认框/计划审批），只能排队。
 	SteerNeedsUserInput
@@ -99,7 +99,7 @@ func (e *Engine) SteerWithOptions(userText string, images []string, forceInterru
 	msg.Steer = true
 
 	e.mu.Lock()
-	if !e.running || e.turnID == "" {
+	if !e.running || e.finishing || e.turnID == "" {
 		e.mu.Unlock()
 		return SteerResult{Status: SteerNotRunning}
 	}
@@ -261,14 +261,12 @@ func (e *Engine) afterLoop(res loopResult) (context.Context, bool) {
 	req := e.pendingSteer
 	oldID := e.turnID
 	if req == nil {
-		e.running = false
-		e.cancel = nil
-		e.stopReason = stopNone
-		e.pendingSteer = nil
-		e.pendingSoftSteer = nil
-		e.inToolPhase = false
+		// 不再收插话或改写回复终态，继续拒绝新 Send/Retry，直到日志收尾完成。
+		e.finishing = true
 		e.mu.Unlock()
 		if res.kind == loopEndDone {
+			// 先交付已有回答，不让钩子延迟把正常结果送给调用方；回调、钩子
+			// 与日志全都结束后才允许下一轮取得所有权。
 			e.emit(Event{Kind: "turn_end", TurnID: oldID,
 				Text: fmt.Sprintf("%d", res.usage.TotalTokens), Usage: res.usage})
 			e.runTurnEndHooks()
