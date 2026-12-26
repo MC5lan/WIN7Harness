@@ -931,6 +931,29 @@
     !emptyBubble && nonToolBubbles.length === 2 && document.querySelectorAll('#chat .toolmsg .tool').length === 1,
     'nonTool=' + nonToolBubbles.length + ' empty=' + emptyBubble + ' tools=' + document.querySelectorAll('#chat .toolmsg .tool').length);
 
+  // 用户消息操作条：最新一条用户消息常驻可见、无 2px 悬停断层、复制不抛错、实时调用不重复挂载。
+  const lastUserMsg = document.querySelector('#chat .msg.user.is-last-user');
+  const lastUserBar = lastUserMsg && lastUserMsg.querySelector('.msg-actions');
+  const lastUserCopy = lastUserBar && lastUserBar.querySelector('.msg-copy-btn');
+  const lastUserEdit = lastUserBar && lastUserBar.querySelector('.msg-edit-btn');
+  if (lastUserBar) await waitFor(() => getComputedStyle(lastUserBar).opacity === '1', 500);
+  const lastUserStyle = lastUserBar ? getComputedStyle(lastUserBar) : null;
+  const lastUserGapOk = !!(lastUserMsg && lastUserBar && lastUserBar.getBoundingClientRect().top <= lastUserMsg.getBoundingClientRect().bottom + 1);
+  check('user-msg-actions-visible',
+    !!lastUserMsg && !!lastUserCopy && !!lastUserEdit && !!lastUserStyle && lastUserStyle.opacity === '1' && lastUserStyle.pointerEvents !== 'none',
+    lastUserStyle ? ('opacity=' + lastUserStyle.opacity + ' pe=' + lastUserStyle.pointerEvents) : 'missing');
+  check('user-msg-actions-no-gap', lastUserGapOk,
+    (lastUserMsg && lastUserBar) ? ('barTop=' + lastUserBar.getBoundingClientRect().top + ' msgBottom=' + lastUserMsg.getBoundingClientRect().bottom) : 'missing');
+  if (lastUserCopy) { lastUserCopy.click(); await sleep(100); }
+  const liveUser = addMsg('你', 'live-copy-test');
+  addUserMsgActions(liveUser, 'live-copy-raw');
+  addUserMsgActions(liveUser, 'live-copy-raw');
+  check('user-msg-actions-dedup',
+    liveUser.root.querySelectorAll('.msg-actions').length === 1 && liveUser.root.classList.contains('is-last-user') && (!lastUserMsg || !lastUserMsg.classList.contains('is-last-user')),
+    'bars=' + liveUser.root.querySelectorAll('.msg-actions').length);
+  if (liveUser.root && liveUser.root.parentNode) liveUser.root.remove();
+  syncLastUserMsg();
+
   const many = [];
   for (let i = 0; i < 200; i++) many.push({ role: 'user', text: 'm' + i });
   window.renderHistory(many);

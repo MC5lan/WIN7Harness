@@ -338,6 +338,7 @@ var I18N_EN = {
   '展开会话': 'Expand chats',
   // ── 消息操作与语音 ──
   '已复制到剪贴板': 'Copied to clipboard',
+  '已复制': 'Copied',
   '复制失败，请手动选中': 'Copy failed; select manually',
   '重新生成': 'Regenerate',
   '已复制提问': 'Prompt copied',

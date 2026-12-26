@@ -1564,11 +1564,12 @@ function renderHistory(hist,keepScroll){
     if(m.reasoning){const r=ensureReasoning(a);r.open=false;a.reasonChars=m.reasoning.length;setReasonLabel(a,t('思考过程 · {n} 字',{n:fmtNum(m.reasoning.length)}));a.reasonText.textContent=m.reasoning}
     for(let ti=0;ti<(m.tools||[]).length;ti++)addHistoryTool(m.tools[ti],appState.session_id+':'+i+':'+ti)
     if(isUser){
-      addUserMsgActions(a,m.text||'',uIdx++);
+      addUserMsgActions(a,m.text||'',uIdx++,false);
     }else if(hasText){
       addMsgActions(a,i===lastAstIdx);
     }
   }
+  syncLastUserMsg();
   setEmpty(list.length===0);
   if(keepScroll)chat.scrollTop=chat.scrollHeight-oldH+oldT;else chat.scrollTop=chat.scrollHeight;
   syncScrollBottomBtn();
@@ -2146,6 +2147,26 @@ function bubbleText(a){
   if(!el)return '';
   return String(el.innerText||el.textContent||'');
 }
+function markCopiedFeedback(btn){
+  if(!btn)return;
+  if(btn._copyTimer)clearTimeout(btn._copyTimer);
+  btn.classList.add('is-copied');
+  btn.innerHTML=ico('i-check','ico-sm');
+  btn.title=t('已复制');
+  btn.setAttribute('aria-label',t('已复制'));
+  btn._copyTimer=setTimeout(()=>{
+    btn.classList.remove('is-copied');
+    btn.innerHTML=ico('i-copy','ico-sm');
+    btn.title=t('复制');
+    btn.setAttribute('aria-label',t('复制'));
+    btn._copyTimer=null;
+  },1500);
+}
+function syncLastUserMsg(){
+  document.querySelectorAll('#chat .msg.user.is-last-user').forEach(el=>el.classList.remove('is-last-user'));
+  const users=document.querySelectorAll('#chat .msg.user');
+  if(users.length)users[users.length-1].classList.add('is-last-user');
+}
 function addMsgActions(a,isLast){
   if(!a||!a.root)return;
   if(isLast){
@@ -2158,7 +2179,7 @@ function addMsgActions(a,isLast){
     bar=document.createElement('div');bar.className='msg-actions';
     const btn=document.createElement('button');btn.type='button';btn.className='msg-act-btn';btn.title=t('复制');btn.setAttribute('aria-label',t('复制'));btn.innerHTML=ico('i-copy','ico-sm');
     btn.addEventListener('click',()=>{
-      copyText(bubbleText(a)).then(ok=>showToast(ok?t('已复制到剪贴板'):t('复制失败，请手动选中'),!ok)).catch(()=>showToast(t('复制失败，请手动选中'),true));
+      copyText(bubbleText(a)).then(ok=>{if(ok)markCopiedFeedback(btn);showToast(ok?t('已复制到剪贴板'):t('复制失败，请手动选中'),!ok)}).catch(()=>showToast(t('复制失败，请手动选中'),true));
     });
     bar.appendChild(btn);
     b.appendChild(bar);
@@ -2169,17 +2190,20 @@ function addMsgActions(a,isLast){
     bar.appendChild(rbtn);
   }
 }
-function addUserMsgActions(a,text,userIdx){
-  if(!a||!a.root)return;
-  const b=a.root.querySelector('.bubble');if(!b||b.querySelector('.msg-actions'))return;
+function addUserMsgActions(a,text,userIdx,syncLast){
+  if(!a||!a.root||a.root.querySelector('.msg-actions'))return;
+  if(!a.root.querySelector('.bubble'))return;
+  const idx=typeof userIdx==='number'?userIdx:Math.max(0,document.querySelectorAll('#chat .msg.user').length-1);
+  const copyVal=text!=null?String(text):String((a.text&&a.text.textContent)||'');
   const bar=document.createElement('div');bar.className='msg-actions';
-  const cbtn=document.createElement('button');cbtn.type='button';cbtn.className='msg-act-btn';cbtn.title=t('复制');cbtn.setAttribute('aria-label',t('复制'));cbtn.innerHTML=ico('i-copy','ico-sm');
+  const cbtn=document.createElement('button');cbtn.type='button';cbtn.className='msg-act-btn msg-copy-btn';cbtn.title=t('复制');cbtn.setAttribute('aria-label',t('复制'));cbtn.innerHTML=ico('i-copy','ico-sm');
   cbtn.addEventListener('click',()=>{
-    copyText(text||'').then(ok=>showToast(ok?t('已复制提问'):t('复制失败'),!ok)).catch(()=>showToast(t('复制失败'),true));
+    copyText(copyVal).then(ok=>{if(ok)markCopiedFeedback(cbtn);showToast(ok?t('已复制提问'):t('复制失败'),!ok)}).catch(()=>showToast(t('复制失败'),true));
   });
-  const ebtn=document.createElement('button');ebtn.type='button';ebtn.className='msg-act-btn';ebtn.title=t('编辑并重发');ebtn.setAttribute('aria-label',t('编辑并重发'));ebtn.innerHTML=ico('i-edit','ico-sm');
-  ebtn.addEventListener('click',()=>startEditResend(userIdx,text||''));
+  const ebtn=document.createElement('button');ebtn.type='button';ebtn.className='msg-act-btn msg-edit-btn';ebtn.title=t('编辑并重发');ebtn.setAttribute('aria-label',t('编辑并重发'));ebtn.innerHTML=ico('i-edit','ico-sm');
+  ebtn.addEventListener('click',()=>startEditResend(idx,copyVal));
   bar.appendChild(cbtn);bar.appendChild(ebtn);a.root.appendChild(bar);
+  if(syncLast!==false)syncLastUserMsg();
 }
 async function regenerateUI(){
   if(busy)return;
@@ -5017,7 +5041,9 @@ async function sendMsg(overrideMode){
   const names=attachments.map(a=>a.name).join(isEnLang()?', ':'、');
   const contextText=await resolveMentionContext();
   const payload=contextText?contextText+'\n\n'+text:text;
-  const userBubble=addMsg('你',(contextText?t('（含 {n} 项上下文）',{n:mentions.length})+'\n\n':'')+(text||t('（附件）'))+(names?'\n\n'+t('附件：')+names:''));
+  const displayUserText=(contextText?t('（含 {n} 项上下文）',{n:mentions.length})+'\n\n':'')+(text||t('（附件）'))+(names?'\n\n'+t('附件：')+names:'');
+  const userBubble=addMsg('你',displayUserText);
+  addUserMsgActions(userBubble,text||displayUserText);
   resetAssistant();activeTurnId='';setBusy(true);setStatus(t('思考中…'));ensureAssistant();
   try{
     const sr=await window.sendWithAttachments(payload,JSON.stringify(refs));
@@ -5027,6 +5053,7 @@ async function sendMsg(overrideMode){
     // 发送请求在进入引擎前失败：撤回乐观插入的用户气泡，避免看起来已经发送成功。
     resetAssistant();
     try{if(userBubble&&userBubble.root&&userBubble.root.parentNode)userBubble.root.remove()}catch(_){}
+    syncLastUserMsg();
     if(chat&&!chat.children.length)setEmpty(true);
     addMsg('WIN7 Harness',t('发送失败：')+e,'error');
     setBusy(false);setStatus(t('发送失败'));
@@ -5069,7 +5096,7 @@ function onEvent(ev){
       if(ev.turn_id)activeTurnId=ev.turn_id;
       if(ev.steer){
         resetAssistant();
-        if(ev.steer_message){addSteerDivider();markSteerUser(addMsg('你',ev.steer_message))}
+        if(ev.steer_message){addSteerDivider();const sb=addMsg('你',ev.steer_message);markSteerUser(sb);addUserMsgActions(sb,ev.steer_message)}
         setBusy(true);setStatus(t('已插话，继续生成…'))
       }
       if(!assistantEl)ensureAssistant();
@@ -5080,7 +5107,7 @@ function onEvent(ev){
       if(ev.new_turn_id)activeTurnId=ev.new_turn_id;
       settlePendingTools(t('已打断'));
       addSteerDivider(t('插话 · 工具完成后转向'));
-      if(ev.steer_message){markSteerUser(addMsg('你',ev.steer_message))}
+      if(ev.steer_message){const sb=addMsg('你',ev.steer_message);markSteerUser(sb);addUserMsgActions(sb,ev.steer_message)}
       resetAssistant();setBusy(true);setStatus(t('已收到插话，正在调整方向…'));ensureAssistant();
       break
     }
@@ -5101,7 +5128,7 @@ function onEvent(ev){
         markInterrupted(addMsg('WIN7 Harness',partial));
       }
       addSteerDivider();
-      if(ev.steer_message){markSteerUser(addMsg('你',ev.steer_message))}
+      if(ev.steer_message){const sb=addMsg('你',ev.steer_message);markSteerUser(sb);addUserMsgActions(sb,ev.steer_message)}
       activeTurnId=ev.new_turn_id||'';
       resetAssistant();
       setBusy(true);setStatus(t('已插话，正在修正方向…'));ensureAssistant();
@@ -5109,7 +5136,8 @@ function onEvent(ev){
     }
     case 'steer_sent':{
       // 排队消息在本轮自然结束后被后端自动发送（后端保证先于 turn_start 下发）。
-      addMsg('你',ev.text||'');
+      const sb=addMsg('你',ev.text||'');
+      addUserMsgActions(sb,ev.text||'');
       resetAssistant();setBusy(true);setStatus(t('正在发送排队的插话…'));ensureAssistant();
       break
     }

@@ -4652,7 +4652,8 @@
 .msg.user .text { line-height: 1.55; }
 .msg.user .msg-actions {
   position: absolute;
-  top: calc(100% + 2px);
+  top: 100%;
+  padding-top: 4px;
   right: 2px;
   margin-top: 0;
   gap: 2px;
@@ -4660,9 +4661,12 @@
   pointer-events: none;
 }
 .msg.user:hover .msg-actions,
-.msg.user:focus-within .msg-actions { opacity: 1; pointer-events: auto; }
+.msg.user:focus-within .msg-actions,
+.msg.user.is-last-user .msg-actions { opacity: 1; pointer-events: auto; }
 .msg.user .msg-actions button { width: 24px; min-height: 24px; }
 .msg.user .msg-actions button:hover { border-color: transparent; background: var(--surface-sunken); color: var(--text-primary); }
+.msg-actions button.is-copied,
+.msg.user .msg-actions button.is-copied { color: var(--status-ok); }
 .msg.steer .bubble { border-left: 0; border-color: var(--accent-border); background: var(--accent-soft); }
 
 /* 首字响应前：思考中… */
