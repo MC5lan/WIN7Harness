@@ -598,8 +598,10 @@ func (c *Client) do(ctx context.Context, body []byte) (*http.Response, error) {
 				wait = backoff(c.retryBase(), attempt)
 			}
 			core.Logf("llm: 上游返回 %d，第 %d 次重试，等待 %v", resp.StatusCode, attempt+1, wait)
-			io.Copy(io.Discard, io.LimitReader(resp.Body, 8192))
-			resp.Body.Close()
+			// Drain the complete retry response before closing it. Merely reading
+			// the first few KB prevents net/http from reusing the keep-alive
+			// connection, so every retry pays a new TCP/TLS handshake.
+			drainResponse(resp)
 		}
 		if !sleepCtx(ctx, wait) {
 			if err != nil {
@@ -612,8 +614,7 @@ func (c *Client) do(ctx context.Context, body []byte) (*http.Response, error) {
 		return nil, FriendlyNetErr(err)
 	}
 	if resp.StatusCode >= 400 {
-		data, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
-		resp.Body.Close()
+		data := readResponseError(resp)
 		msg := extractErr(data)
 		// 端点不支持 tools / max_tokens / stream_options 等参数时按协议自动降级重试一次
 		if resp.StatusCode == 400 || resp.StatusCode == 422 {
@@ -624,8 +625,7 @@ func (c *Client) do(ctx context.Context, body []byte) (*http.Response, error) {
 					return resp2, nil
 				}
 				if resp2 != nil {
-					d2, _ := io.ReadAll(io.LimitReader(resp2.Body, 8192))
-					resp2.Body.Close()
+					d2 := readResponseError(resp2)
 					return nil, &APIError{Status: resp2.StatusCode, Message: extractErr(d2)}
 				}
 			}
@@ -633,6 +633,30 @@ func (c *Client) do(ctx context.Context, body []byte) (*http.Response, error) {
 		return nil, &APIError{Status: resp.StatusCode, Message: msg}
 	}
 	return resp, nil
+}
+
+const maxErrorBodyBytes = 8192
+
+// drainResponse consumes and closes a response so the HTTP transport can put
+// the connection back in its idle pool.
+func drainResponse(resp *http.Response) {
+	if resp == nil || resp.Body == nil {
+		return
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+}
+
+// readResponseError keeps a bounded diagnostic snippet while draining any
+// remaining bytes for connection reuse.
+func readResponseError(resp *http.Response) []byte {
+	if resp == nil || resp.Body == nil {
+		return nil
+	}
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	return data
 }
 
 func (c *Client) tryPost(ctx context.Context, body []byte) (*http.Response, error) {
@@ -811,6 +835,10 @@ func wireMessages(msgs []Message) []Message {
 const (
 	maxContentBytes  = 8 << 20 // 单次回复正文上限 8MB
 	maxToolArgsBytes = 1 << 20 // 单个工具调用参数上限 1MB
+	// SSE providers may coalesce a whole completion into one data line. Leave
+	// room for JSON framing while keeping Scanner bounded; decoded content is
+	// still capped by maxContentBytes below.
+	maxSSELineBytes = maxContentBytes + 64<<10
 )
 
 // StreamIdleError 表示流式响应在规定空闲时间内未收到任何新字节。
@@ -870,7 +898,7 @@ func (c *Client) readSSETraced(ctx context.Context, cancelStream context.CancelF
 	var idleTimedOut int32
 
 	scanner := bufio.NewScanner(&activityReader{r: resp.Body, act: act})
-	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	scanner.Buffer(make([]byte, 0, 64*1024), maxSSELineBytes)
 
 	// 判断"这条流是正常说完的，还是半路被掐断的"：
 	// 正常结束时服务端一定会给出 [DONE] 或 finish_reason，两者都没有就到 EOF 的，
@@ -919,23 +947,25 @@ func (c *Client) readSSETraced(ctx context.Context, cancelStream context.CancelF
 	// 以空行分隔；同一事件里多个 data: 行必须用 \n 拼接后再解析。
 	// 之前按"一行 data 即一个完整 JSON"处理，多行 data 会被拆成两半、
 	// 两次解析失败、正文无声丢失。
-	type event struct{ data []string }
+	type event struct{ data bytes.Buffer }
 	var cur event
 	flush := func() (done bool, err error) {
-		if len(cur.data) == 0 {
+		if cur.data.Len() == 0 {
 			return false, nil
 		}
-		payload := strings.Join(cur.data, "\n")
-		cur.data = cur.data[:0]
-		if payload == "[DONE]" {
+		payload := cur.data.Bytes()
+		if bytes.Equal(payload, []byte("[DONE]")) {
+			cur.data.Reset()
 			sawDone = true
 			return true, nil
 		}
 		var ch chatChunk
-		if err := json.Unmarshal([]byte(payload), &ch); err != nil {
+		if err := json.Unmarshal(payload, &ch); err != nil {
+			cur.data.Reset()
 			malformed++
 			return false, nil
 		}
+		cur.data.Reset()
 		if ch.Error != nil && ch.Error.Message != "" {
 			return false, &APIError{Status: 200, Message: ch.Error.Message}
 		}
@@ -1033,7 +1063,10 @@ func (c *Client) readSSETraced(ctx context.Context, cancelStream context.CancelF
 		case strings.HasPrefix(line, "data:"):
 			payload := strings.TrimPrefix(line, "data:")
 			payload = strings.TrimPrefix(payload, " ")
-			cur.data = append(cur.data, payload)
+			if cur.data.Len() > 0 {
+				_ = cur.data.WriteByte('\n')
+			}
+			_, _ = cur.data.WriteString(payload)
 		default:
 			// 未知字段（id:/retry: 等）：忽略
 			continue

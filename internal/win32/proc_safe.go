@@ -97,6 +97,7 @@ var allProcs = []*syscall.LazyProc{
 	pCoUninitialize,
 	pSysAllocStringLen,
 	pSysFreeString,
+	pVariantClear,
 	pIsWindow,
 	pSendInput,
 	pSetCursorPos,

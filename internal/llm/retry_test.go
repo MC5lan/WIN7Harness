@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -41,6 +43,41 @@ func TestDoRetriesOn429ThenSucceeds(t *testing.T) {
 	}
 	if n := atomic.LoadInt32(&hits); n != 3 {
 		t.Fatalf("请求次数 = %d，期望 3（1 次原始 + 2 次重试）", n)
+	}
+}
+
+func TestDoDrainsRetryBodyForConnectionReuse(t *testing.T) {
+	var hits int32
+	var newConns int32
+	srv := httptest.NewServer(nil)
+	srv.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			atomic.AddInt32(&newConns, 1)
+		}
+	}
+	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if atomic.AddInt32(&hits, 1) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = io.WriteString(w, strings.Repeat("x", 64<<10))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{"ok":true}`)
+	})
+	defer srv.Close()
+
+	c := newTestClient(srv.URL)
+	c.MaxRetries = 1
+	resp, err := c.do(context.Background(), []byte(`{}`))
+	if err != nil {
+		t.Fatalf("重试应成功：%v", err)
+	}
+	resp.Body.Close()
+	if got := atomic.LoadInt32(&hits); got != 2 {
+		t.Fatalf("请求次数 = %d，期望 2", got)
+	}
+	if got := atomic.LoadInt32(&newConns); got != 1 {
+		t.Fatalf("重试响应体未排空，连接未复用：新连接 %d，期望 1", got)
 	}
 }
 

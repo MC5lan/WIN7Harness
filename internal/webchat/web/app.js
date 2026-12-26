@@ -5034,7 +5034,41 @@ async function stopGen(){
     }
   }catch(e){setBusy(false);setStatus(t('停止失败：')+e);refreshIdleTelemetry();if(currentView==='chat')addMsg('WIN7 Harness',t('停止失败：')+e,'error')}
 }
+// 将连续的流式正文/思考帧合并到一个短批次后再触碰 DOM。后端通常已经按
+// 60ms 合并，但本地桥/旧版本仍可能在一个 JS 回合内吐出几十个小帧；逐帧
+// appendText + scroll 会强制读取/写入布局，导致 Win7 软渲染掉帧。控制事件
+// （turn_end/error/停止/工具边界）到达时先同步 flush，保证事件顺序和收尾语义。
+let pendingStreamFrames=[], pendingStreamTimer=null;
+const streamBatchDelay=16;
+function flushPendingStreamFrames(){
+  if(pendingStreamTimer){clearTimeout(pendingStreamTimer);pendingStreamTimer=null}
+  if(!pendingStreamFrames.length)return;
+  const batch=pendingStreamFrames;
+  pendingStreamFrames=[];
+  for(const frame of batch)dispatchAgentEvent(frame);
+}
+function queueStreamFrame(ev){
+  const text=String(ev.text||'');
+  const last=pendingStreamFrames[pendingStreamFrames.length-1];
+  // 只合并同一 session/turn、同一种帧，避免并行会话串帧或 reasoning→content 的语义切换被吞掉。
+  if(last&&last.kind===ev.kind&&(last.turn_id||'')===(ev.turn_id||'')&&(last.session_id||'')===(ev.session_id||'')){
+    last.text=String(last.text||'')+text;
+  }else{
+    pendingStreamFrames.push(Object.assign({},ev,{text:text}));
+  }
+  if(!pendingStreamTimer)pendingStreamTimer=setTimeout(flushPendingStreamFrames,streamBatchDelay);
+}
 function onEvent(ev){
+  if(!ev||!ev.kind)return;
+  if(ev.kind==='content'||ev.kind==='reasoning'){
+    queueStreamFrame(ev);
+    return;
+  }
+  // 非流式控制事件必须观察到此前所有文本，尤其是 turn_end/error/停止。
+  flushPendingStreamFrames();
+  dispatchAgentEvent(ev);
+}
+function dispatchAgentEvent(ev){
   if(!ev||!ev.kind)return;
   // 多会话并行：后台会话的事件只更新侧栏运行态，不写进当前正在看的会话。
   if(ev.session_id&&appState.session_id&&ev.session_id!==appState.session_id){

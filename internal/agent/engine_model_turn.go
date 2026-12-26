@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -30,6 +31,11 @@ func (e *Engine) callModelTurn(ctx context.Context, msgs []llm.Message) modelTur
 
 	e.emit(Event{Kind: "status", Text: "思考中…"})
 	start := time.Now()
+	defs := e.toolDefsForTurn()
+	inputTokens := e.calibratedTokens(estimateMessagesTokens(msgs) + estimateToolDefsTokens(defs))
+	if inputTokens+128 >= e.contextWindow() {
+		return modelTurn{err: fmt.Errorf("上下文超出模型窗口（估算 %d/%d token，含工具定义）；请先 /compact、缩小提示或换更大上下文模型", inputTokens, e.contextWindow())}
+	}
 	var (
 		firstAt         time.Time
 		curPhase        string
@@ -90,7 +96,11 @@ func (e *Engine) callModelTurn(ctx context.Context, msgs []llm.Message) modelTur
 		lastEventAt = now
 	}
 
-	usage, err := e.Client.Chat(ctx, msgs, e.toolDefsForTurn(), e.Temp, e.maxOutputTokens(), llm.Handlers{
+	maxOut := e.maxOutputTokens()
+	if available := e.contextWindow() - inputTokens - 128; maxOut > available {
+		maxOut = available
+	}
+	usage, err := e.Client.Chat(ctx, msgs, defs, e.Temp, maxOut, llm.Handlers{
 		OnReasoning: func(s string) {
 			onPhase("reasoning")
 			reasoning.WriteString(s)

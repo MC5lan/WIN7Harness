@@ -112,6 +112,7 @@ var (
 	dOleaut32          = syscall.NewLazyDLL("oleaut32.dll")
 	pSysAllocStringLen = dOleaut32.NewProc("SysAllocStringLen")
 	pSysFreeString     = dOleaut32.NewProc("SysFreeString")
+	pVariantClear      = dOleaut32.NewProc("VariantClear")
 )
 
 type uiaPatternDef struct {
@@ -273,19 +274,35 @@ func uiaGetRect(el uintptr) RECT {
 	return r
 }
 
-// uiaGetPropertyString 通过 GetCurrentPropertyValue 读取字符串属性（释放返回的 BSTR）。
+// uiaTextRangeScrollIntoView 调用 IUIAutomationTextRange::ScrollIntoView(BOOL alignToTop)。
+// 该接口必须传 1 个 BOOL 参数（与无参的 IUIAutomationScrollItemPattern::ScrollIntoView 不同）；
+// 少传参数在 32 位 stdcall 下会破坏栈。
+func uiaTextRangeScrollIntoView(rng uintptr) {
+	_, _ = comCall(rng, uiaTextRangeScrollView, 1)
+}
+
+const uiaVariantVTBSTR = 8
+
+// uiaVariantString 将 VT_BSTR VARIANT 转成 Go 字符串。
+// 这里只处理不涉及 COM 调用的纯 Go 变体转换，便于在 Windows 386 上稳定测试。
+func uiaVariantString(v *uiaVariant) (string, bool) {
+	if v == nil || v.VT != uiaVariantVTBSTR || v.Val == 0 {
+		return "", false
+	}
+	return bstrToString(v.Val), true
+}
+
+// uiaGetPropertyString 通过 GetCurrentPropertyValue 读取字符串属性。
+// 返回的 VARIANT 可能持有 BSTR 等引用计数资源，统一由 VariantClear 释放；
+// 不要再单独 SysFreeString(v.Val)，否则会与 VariantClear 重复释放同一 BSTR。
 func uiaGetPropertyString(el uintptr, propID int32) (string, bool) {
 	var v uiaVariant
 	hr, _ := comCall(el, uiaElemGetPropValue, uintptr(propID), uintptr(unsafe.Pointer(&v)))
 	if int32(hr) < 0 {
 		return "", false
 	}
-	if v.VT == 8 && v.Val != 0 { // VT_BSTR
-		s := bstrToString(v.Val)
-		pcall(pSysFreeString, v.Val)
-		return s, true
-	}
-	return "", false
+	defer pcall(pVariantClear, uintptr(unsafe.Pointer(&v)))
+	return uiaVariantString(&v)
 }
 
 func uiaDescribe(el uintptr, path string, depth int) UIANode {
@@ -877,7 +894,7 @@ func UIAExecute(req UIARequest) (UIAResult, error) {
 				return res, hresultErr("Select", hr)
 			}
 		}
-		_, _ = comCall(found, uiaTextRangeScrollView)
+		uiaTextRangeScrollIntoView(found)
 		var mb uintptr
 		if hr, _ := comCall(found, uiaTextRangeGetText, 64, uintptr(unsafe.Pointer(&mb))); int32(hr) >= 0 && mb != 0 {
 			res.Text = bstrToString(mb)
