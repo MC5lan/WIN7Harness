@@ -1,0 +1,43 @@
+OPT-003 validation transcript (stdout/stderr merged)
+Recorded: 2026-12-25
+PWD=C:\Users\zarak\Desktop\harness
+HEAD=6bee0835cc4f341df957212070fd5fd3a8fa3c57
+Environment: Windows amd64, Go 1.20.14, CGO_ENABLED=0, AMD Ryzen 9 8940HX, 32 logical CPUs
+
+Pre-change SHA256 (recorded before OPT-003 edits):
+internal/agent/engine.go 44FEE3C95CA63F49958A4A38E098777A6F253C8989168B0F01A0C223FA23E4CC
+internal/agent/compact.go 42DAA959A9B4604C0E34E3D48336FD1B83C8AC20B980C8198CC2FDBEFED19102
+internal/agent/toolset.go 678E6CDB31C444027917FBAB5F30AECA6A0B22ABEEA78B3962D56AF0288B99BE
+internal/agent/engine_model_turn.go 5C5FA7A3DA4A2752C00C37AD0060BE04253FFB73C5A293E33EBF462E9058312C
+internal/agent/loop_state.go FB9310AB6623D5F717CABEDF525BFC234562554387417AD61D6EC840866F471C
+Working copies are retained under C:\Users\zarak\Desktop\harness\.gocache\opt003-agent-original for inspection; verify against the recorded pre-change hashes before using any copy for restore.
+
+Observed baseline before fix:
+go test ./internal/agent -run '^TestOPT003ContextBudgetIncludesTools$' -count=1 -v
+Exit: 1 (intentional reproducer)
+Observed: messages+tools=6265, contextTokenLimit=4000, system prompt=2803, core tool definitions=3112.
+
+> go test ./internal/agent -run '^TestOPT003|^TestToolDefs|^TestBuildContext|^TestPrompt' -count=3 -timeout=5m
+Exit: 0
+
+> go test ./internal/agent -run '^TestOPT003' -count=5 -timeout=5m
+Exit: 0
+
+> go test ./internal/agent -run '^$' -bench 'BenchmarkBuildContext(OPT003|SmallWindowOPT003)$' -benchmem -benchtime=100x -count=3 -timeout=5m
+Exit: 0
+After output (representative):
+128k turns_8 3.99–4.11 ms/op, 375034–375098 B/op, 582 allocs/op
+128k turns_40 3.96–4.38 ms/op, 393253–393293 B/op, 582 allocs/op
+128k turns_160 4.23–5.35 ms/op, 468445–468469 B/op, 582 allocs/op
+8k turns_8 5.60–6.18 ms/op, 454091–454160 B/op, 783 allocs/op
+8k turns_40 5.75–5.98 ms/op, 462675–462764 B/op, 783 allocs/op
+8k turns_160 5.69–6.02 ms/op, 501024–501082 B/op, 783 allocs/op
+
+> go test ./internal/agent -run '^$' -bench '^BenchmarkEngineSendBaseline$' -benchmem -benchtime=20x -count=3 -timeout=5m
+Exit: 0
+After output: TextOnly 7.146–7.760 ms/op; ReadFile 18.310–18.879 ms/op.
+This is a fresh host sample, not a claim of improvement over OPT-001/002.
+
+> go test ./internal/agent -count=1 -timeout=5m
+Exit: 1 (known restricted-host failures)
+Observed failures: TestExecToolAdmissionOrder (a.txt remained old), TestEngineInjectsReadTracker (snapshot .bak.tmp rename Access denied). No OPT-003 test failed in this command.
