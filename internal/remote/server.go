@@ -47,10 +47,12 @@ func newCSPNonce() string {
 
 // Command 手机投过来的一条指令。
 type Command struct {
-	ID        string    `json:"id"`
-	Text      string    `json:"text"`
-	SessionID string    `json:"session_id,omitempty"`
-	At        time.Time `json:"at"`
+	ID        string `json:"id"`
+	Text      string `json:"text"`
+	SessionID string `json:"session_id,omitempty"`
+	// Mode 仅在目标会话运行中时生效：inject_now（默认，插话）/ queue（排入下一轮）。
+	Mode string    `json:"mode,omitempty"`
+	At   time.Time `json:"at"`
 }
 
 // Event 推给手机的事件（AI 回复片段、状态变化）。
@@ -804,6 +806,7 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Text      string `json:"text"`
 		SessionID string `json:"session_id"`
+		Mode      string `json:"mode"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
@@ -823,22 +826,33 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": remoteMsg(r, "会话 ID 过长", "Session ID is too long")})
 		return
 	}
+	mode := strings.ToLower(strings.TrimSpace(req.Mode))
+	if mode != "" && mode != "inject_now" && mode != "queue" {
+		writeJSON(w, 400, map[string]string{"error": remoteMsg(r, "不支持的发送模式", "Unsupported send mode")})
+		return
+	}
 
 	s.mu.Lock()
 	s.cmdSeq++
-	cmd := Command{ID: "cmd-" + strconv.Itoa(s.cmdSeq), Text: text, SessionID: sessionID, At: time.Now()}
-	if len(s.cmds) >= MaxCommands {
-		s.mu.Unlock()
-		// 队列已满：明确拒绝而不是静默丢弃最旧的一条
-		writeJSON(w, 429, map[string]interface{}{
-			"error":      remoteMsg(r, "指令队列已满，本条未接收（请等待执行完或 /queue clear）", "Command queue is full; not accepted (wait or run /queue clear)"),
-			"queue_full": true,
-			"queued":     len(s.cmds),
-		})
-		return
-	}
-	s.cmds = append(s.cmds, cmd)
+	cmd := Command{ID: "cmd-" + strconv.Itoa(s.cmdSeq), Text: text, SessionID: sessionID, Mode: mode, At: time.Now()}
 	submit := s.submitFn
+	// 回调模式（桌面端已注入 SetSubmit）下指令由回调直接消费，不再堆积到 s.cmds：
+	// 否则没有消费者调用 TakeCommands，满 MaxCommands 后第 101 条起会永久 429，
+	// /api/status 的 pending 也会虚增。只有拉取模式才需要入队与队列上限检查。
+	if submit == nil {
+		if len(s.cmds) >= MaxCommands {
+			queued := len(s.cmds)
+			s.mu.Unlock()
+			// 队列已满：明确拒绝而不是静默丢弃最旧的一条
+			writeJSON(w, 429, map[string]interface{}{
+				"error":      remoteMsg(r, "指令队列已满，本条未接收（请等待执行完或 /queue clear）", "Command queue is full; not accepted (wait or run /queue clear)"),
+				"queue_full": true,
+				"queued":     queued,
+			})
+			return
+		}
+		s.cmds = append(s.cmds, cmd)
+	}
 	s.mu.Unlock()
 
 	// 回调在锁外执行：submit 可能同步唤起引擎，持锁调用会把界面线程与
@@ -865,6 +879,10 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 		wait = 15
 	}
 	deadline := time.Now().Add(time.Duration(wait) * time.Second)
+	// 长轮询：不占 CPU，也不用 WebSocket。复用同一个 timer 避免每 300ms 分配；
+	// 必须同时监听请求上下文，否则客户端断开后僵尸连接会一直占着并发槽位（上限 4）。
+	timer := time.NewTimer(300 * time.Millisecond)
+	defer timer.Stop()
 	for {
 		s.mu.Lock()
 		var out []Event
@@ -894,6 +912,17 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		time.Sleep(300 * time.Millisecond) // 长轮询：不占 CPU，也不用 WebSocket
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		timer.Reset(300 * time.Millisecond)
+		select {
+		case <-r.Context().Done():
+			return
+		case <-timer.C:
+		}
 	}
 }

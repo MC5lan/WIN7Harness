@@ -107,6 +107,7 @@ header{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-
 .brand{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:8px;background:var(--accent);color:var(--text-on-accent);font-size:15px;font-weight:700;letter-spacing:-.5px}
 img.brand{display:block;object-fit:contain;background:transparent}
 #targetSel{flex:1;min-width:0;height:34px;padding:0 6px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-raised);color:var(--text-primary);font:500 12px/1.4 var(--font-sans);text-overflow:ellipsis}
+#sendMode{flex:none;height:34px;padding:0 6px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-raised);color:var(--text-primary);font:500 12px/1.4 var(--font-sans)}
 #targetSel:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .brandtext{min-width:0}
 .h1{font-size:14px;font-weight:600;line-height:1.35;white-space:nowrap}
@@ -245,6 +246,10 @@ button:focus-visible,.tab:focus-visible,input:focus-visible,textarea:focus-visib
     <textarea id="txt" rows="1" placeholder="让它干点什么…（Ctrl+Enter 发送）" data-en="Tell it what to do… (Ctrl+Enter to send)"></textarea>
     <div class="composerbar">
       <select id="targetSel" aria-label="发送到会话" title="发送到会话"></select>
+      <select id="sendMode" class="hide" aria-label="发送方式" title="发送方式">
+        <option value="inject_now" data-en="Interject">插话</option>
+        <option value="queue" data-en="Queue">排队</option>
+      </select>
       <button id="btnSend" class="primary" type="button" data-en="Send">发送</button>
       <button id="btnStop" class="ghost" type="button" data-en="Stop">停止</button>
     </div>
@@ -266,7 +271,8 @@ var EN = {
   "最近使用 ":"Last used ","  · 到期 ":" · expires ","下线":"Revoke","还没有会话":"No chats yet",
   "← 返回会话列表":"← Back to chats","[工具] ":"[tool] ",
   "当前会话（跟随电脑）":"Current chat (follow PC)","已发送到：":"Sent to: ",
-  "发送到会话":"Send to chat","切换会话失败：":"Switch chat failed："
+  "发送到会话":"Send to chat","切换会话失败：":"Switch chat failed：",
+  "插话":"Interject","排队":"Queue","发送方式":"Send mode"
 };
 function tr(s){ if(LANG !== "en") return s; return Object.prototype.hasOwnProperty.call(EN, s) ? EN[s] : s; }
 function applyLang(){
@@ -323,6 +329,10 @@ function setTarget(id){
   targetSid = id || "";
   try { if(targetSid) localStorage.setItem("harness_target", targetSid); else localStorage.removeItem("harness_target"); } catch(e) {}
   syncTargetSelect();
+}
+function syncSendMode(busy){
+  var sel = $("sendMode"); if(!sel) return;
+  sel.className = busy ? "" : "hide";
 }
 $("targetSel").onchange = function(){ setTarget(this.value); };
 function setDot(on){$("dot").className = "dot" + (on?"":" off")}
@@ -490,6 +500,8 @@ function sendText(){
   var btn = $("btnSend"); if(btn) btn.disabled = true;
   var payload = {text: text};
   if(targetSid) payload.session_id = targetSid;
+  var modeSel = $("sendMode");
+  if(modeSel) payload.mode = modeSel.value;
   api("/api/send", payload).then(function(j){
     if(btn) btn.disabled = false;
     if(j.error){ tip(j.error, 4000); return }
@@ -534,6 +546,7 @@ function pollLive(){
       });
       if(j.status){
         var s = j.status;
+        syncSendMode(!!s.busy);
         $("st").textContent = (s.busy?tr("运行中"):tr("空闲")) + " · " + (s.model||"-") + " · " + tr("待办 ") + s.pending + (s.note?(" · "+s.note):"");
       }
       pollLive();

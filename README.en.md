@@ -82,7 +82,7 @@ Useful commands: `/help`, `/doctor`, `/status`, `/context`, `/model`, `/dir`, `/
 - **Sessions and memory** — independent multi-session runs with mid-stream steer and queueing; project-level and user-level long-term memory with management UI, dynamic recall and optional auto-distillation.
 - **Plugins and voice** — a separate official plugin repository with a signed index, local ZIP / marketplace install, upgrade rollback and permission consent; WASM sandbox with capability grants; cloud and local Vosk voice plugins.
 - **Office documents** — generate and read Word / Excel / PowerPoint / Visio, extract text from legacy `.doc` / `.xls` and PDF; pure-Go fallback when Office is unavailable.
-- **Remote and UI** — mobile remote console with reconnect, bidirectional approvals and multi-session commands; Chinese/English UI and light / dark / high-contrast themes.
+- **Remote and UI** — mobile remote console with reconnect, bidirectional approvals, multi-session commands and mid-run interject/queue; Chinese/English UI and light / dark / high-contrast themes.
 - **Safety and delivery** — permission modes and high-risk confirmations, local API key encryption, Ed25519 update signatures; per-user, all-users and portable USB installs; 89 offline self-checks.
 
 ---

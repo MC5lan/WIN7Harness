@@ -3,6 +3,8 @@
 package webchat
 
 import (
+	"crypto/subtle"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -69,7 +71,8 @@ func (b *Backend) startRemote() (map[string]interface{}, error) {
 		if b.eng == nil || !b.eng.Running() {
 			return "当前没有运行中的任务", false
 		}
-		b.eng.Stop()
+		// 统一走 b.stop()：除停止引擎外，还要暂停残留 steerQueue、推送队列变化并落盘。
+		_ = b.stop()
 		return "已请求停止当前任务", true
 	})
 
@@ -97,7 +100,8 @@ func (b *Backend) startRemote() (map[string]interface{}, error) {
 			if !d.LastSeen.IsZero() {
 				seen = d.LastSeen.Format("01-02 15:04")
 			}
-			out = append(out, remote.DeviceView{ID: d.ID, Name: d.Name + " · " + state, Seen: seen, Expires: d.ExpiresAt.Format("01-02 15:04")})
+			current := caller != "" && subtle.ConstantTimeCompare([]byte(d.TokenHash), []byte(caller)) == 1
+			out = append(out, remote.DeviceView{ID: d.ID, Name: d.Name + " · " + state, Seen: seen, Expires: d.ExpiresAt.Format("01-02 15:04"), Current: current})
 		}
 		return out
 	}, func(key string) (string, bool) {
@@ -141,13 +145,18 @@ func (b *Backend) startRemote() (map[string]interface{}, error) {
 	})
 	srv.SetMetricsHook(func() interface{} { return b.usage() })
 	srv.SetSessionSwitchHook(func(id string) error {
-		_, err := b.selectSession(id)
-		return err
+		st, err := b.selectSession(id)
+		if err != nil {
+			return err
+		}
+		b.dispatch("sessionState", st)
+		return nil
 	}, func() (string, error) {
 		st, err := b.newSession()
 		if err != nil {
 			return "", err
 		}
+		b.dispatch("sessionState", st)
 		id, _ := st["session_id"].(string)
 		return id, nil
 	})
@@ -181,11 +190,14 @@ func (b *Backend) handleRemoteCommand(c remote.Command) {
 	if target != "" {
 		rec := b.activeSession()
 		if rec == nil || rec.ID != target {
-			if _, err := b.selectSession(target); err != nil {
+			st, err := b.selectSession(target)
+			if err != nil {
 				core.Logf("webchat: remote switch session %s failed: %v", target, err)
 				b.pushRemoteEvent("err", "切换会话失败："+err.Error())
 				return
 			}
+			// 同步刷新桌面端页面，避免手机切了会话而电脑端还停在旧会话。
+			b.dispatch("sessionState", st)
 		}
 	}
 	rec := b.activeSession()
@@ -201,8 +213,47 @@ func (b *Backend) handleRemoteCommand(c remote.Command) {
 		return
 	}
 	if rt.eng.Running() {
-		core.Logf("webchat: remote command ignored (engine busy)")
-		b.pushRemoteEvent("notice", "电脑端正在生成中，本条指令未执行，请稍后重发")
+		// 目标会话正在生成：不再直接丢弃，按手机端选择的模式走 steer 插话 / 排队。
+		mode := strings.ToLower(strings.TrimSpace(c.Mode))
+		if mode == "" {
+			mode = "inject_now"
+		}
+		payload, err := json.Marshal(steerRequest{
+			SessionID:   rec.ID,
+			Mode:        mode,
+			Message:     c.Text,
+			ClientMsgID: c.ID,
+		})
+		if err != nil {
+			b.pushRemoteEvent("notice", "手机指令未执行："+err.Error())
+			return
+		}
+		res, err := b.steer(string(payload))
+		if err != nil {
+			core.Logf("webchat: remote steer failed: %v", err)
+			b.pushRemoteEvent("notice", "手机指令未执行："+err.Error())
+			return
+		}
+		switch res["status"] {
+		case "accepted":
+			b.pushRemoteEvent("notice", "已插话：当前任务将立即转向")
+		case "soft_accepted":
+			b.pushRemoteEvent("notice", "已插话：当前工具执行完后转向")
+		case "queued":
+			b.pushRemoteEvent("notice", "已排入下一轮")
+		case "sent_as_new":
+			b.pushRemoteEvent("notice", "当前任务刚好结束，已作为新消息发送")
+		case "queue_full":
+			b.pushRemoteEvent("notice", "排队消息已达上限，手机指令未执行")
+		case "duplicate":
+			b.pushRemoteEvent("notice", "重复指令已忽略")
+		default:
+			if msg, _ := res["message"].(string); msg != "" {
+				b.pushRemoteEvent("notice", "手机指令未执行："+msg)
+			} else {
+				b.pushRemoteEvent("notice", fmt.Sprintf("手机指令未执行（%v）", res["status"]))
+			}
+		}
 		return
 	}
 	if _, err := b.sendPlainToRuntime(rt, rec.ID, c.Text, "", true); err != nil {
