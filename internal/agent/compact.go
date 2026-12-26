@@ -51,6 +51,25 @@ func (e *Engine) contextTokenLimit() int {
 	return limit
 }
 
+// contextTokenBudget 计算本轮系统提示/工具定义占用后的历史预算。
+// 小窗口模型的固定提示可能已经超过 compactRatio；此时不能再用半窗
+// 预算误判为“还有历史空间”，但仍把请求控制在窗口减去最小输出余量内。
+func (e *Engine) contextTokenBudget(plan PromptPlan, toolTokens int) (base, budget int) {
+	base = e.calibratedTokens(estimateTokens(plan.StableText()) + estimateTokens(plan.DynamicText()) + toolTokens + 2)
+	budget = e.contextTokenLimit()
+	if base > budget {
+		budget = base
+	}
+	maxInput := e.contextWindow() - 512
+	if maxInput < 1 {
+		maxInput = 1
+	}
+	if budget > maxInput {
+		budget = maxInput
+	}
+	return base, budget
+}
+
 // compactIfNeeded 在上下文接近预算时自动压缩，返回是否发生压缩。
 func (e *Engine) compactIfNeeded(ctx context.Context) bool {
 	e.mu.Lock()
@@ -279,16 +298,17 @@ func (e *Engine) ContextInfo() (msgs, histTokens, window, limit int) {
 // ToolDefsStats 返回本轮工具定义数量与估算 token 数。
 func (e *Engine) ToolDefsStats() (n, tokens int) {
 	defs := e.toolDefsForTurn()
-	for _, d := range defs {
-		n++
-		tokens += estimateTokens(d.Function.Name) + estimateTokens(d.Function.Description) + estimateTokens(string(d.Function.Parameters))
-	}
+	n = len(defs)
+	tokens = estimateToolDefsTokens(defs)
 	return
 }
 
 // ToolDefsTokens 返回本轮工具定义的估算 token 数（计入上下文预算）。
 func (e *Engine) ToolDefsTokens() int {
-	defs := e.toolDefsForTurn()
+	return estimateToolDefsTokens(e.toolDefsForTurn())
+}
+
+func estimateToolDefsTokens(defs []llm.ToolDef) int {
 	total := 0
 	for _, d := range defs {
 		total += estimateTokens(d.Function.Name) + estimateTokens(d.Function.Description) + estimateTokens(string(d.Function.Parameters))

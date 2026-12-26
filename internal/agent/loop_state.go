@@ -48,5 +48,18 @@ func (e *Engine) compactNeeded() bool {
 	if retry := e.turnState.compactRetry(); !retry.IsZero() && time.Now().Before(retry) {
 		return false
 	}
-	return e.calibratedTokens(raw) >= e.contextTokenLimit()
+	if n < compactMin {
+		// compactIfNeeded 对短历史只会尝试就地压缩超长工具结果；
+		// 普通短历史若因固定提示超半窗而返回 true，会在状态机里反复空转。
+		return false
+	}
+	if e.calibratedTokens(raw) < e.contextTokenLimit() {
+		plan := e.buildPromptPlan()
+		base, budget := e.contextTokenBudget(plan, e.ToolDefsTokens())
+		if base > e.contextWindow()-512 {
+			return false
+		}
+		return e.calibratedTokens(raw)+base >= budget
+	}
+	return true
 }
