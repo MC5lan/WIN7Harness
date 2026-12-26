@@ -997,7 +997,7 @@ func (e *Engine) buildContext() []llm.Message {
 
 	// 预算按 token 算，而不是按字符。系统提示本身也计入，避免“系统提示已经超窗、
 	// 却还硬塞最后两条消息”的旧问题。
-	budget := e.contextTokenLimit()
+	_, budget := e.contextTokenBudget(plan, toolTokens)
 	total := e.calibratedTokens(estimateTokens(stableText) + estimateTokens(dynamicText) + toolTokens + 2)
 	start := len(hist)
 	for i := len(hist) - 1; i >= 0; i-- {
