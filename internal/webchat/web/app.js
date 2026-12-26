@@ -1277,7 +1277,7 @@ function closeShortcutHelp(){
  const m=$('shortcutModal');if(m)m.classList.remove('on');
  releaseModalFocus();
 }
-async function submitDelete(){if(!deleteID)return;const before=appState.session_id;try{const st=await window.sessionDelete(deleteID);closeDelete();applyState(st);if(st.session_id!==before){renderHistory(st.history||[]);showView('chat')}else if(currentView==='settings'){renderSettings()}}catch(e){const text=$('deleteText');if(text)text.textContent=t('删除失败：')+e}}
+async function submitDelete(){if(!deleteID)return;const deleted=deleteID,before=appState.session_id;try{const st=await window.sessionDelete(deleted);sessionDrafts.delete(deleted);closeDelete();applyState(st);if(st.session_id!==before){renderHistory(st.history||[]);showView('chat')}else if(currentView==='settings'){renderSettings()}}catch(e){const text=$('deleteText');if(text)text.textContent=t('删除失败：')+e}}
 async function restoreAllArchived(){try{const st=await window.sessionRestoreAll();applyState(st);if(currentView==='settings')renderSettings()}catch(e){if(currentView==='chat')addMsg('WIN7 Harness',t('恢复失败：')+e,'error')}}
 
 // ── 工作目录分组 ──
@@ -1550,12 +1550,42 @@ function archiveSessionFromButton(){return archiveSession(this.dataset.id,false)
 function exportSessionFromButton(){return exportSessionById(this.dataset.id)}
 function deleteSessionFromButton(){return deleteSessionByID(this.dataset.id)}
 function restoreAllFromButton(){return restoreAllArchived()}
-async function archiveSession(id,archived){hideSessionMenu();const before=appState.session_id;try{const st=await window.sessionArchive(id,archived);applyState(st);if(st.session_id!==before){renderHistory(st.history||[]);showView('chat')}else if(currentView==='settings'){renderSettings()}}catch(e){if(currentView==='chat')addMsg('WIN7 Harness',t('归档失败：')+e,'error');else setMsg(t('归档失败：')+e,'bad')}}function applyState(st){
+async function archiveSession(id,archived){hideSessionMenu();const before=appState.session_id;try{const st=await window.sessionArchive(id,archived);applyState(st);if(st.session_id!==before){renderHistory(st.history||[]);showView('chat')}else if(currentView==='settings'){renderSettings()}}catch(e){if(currentView==='chat')addMsg('WIN7 Harness',t('归档失败：')+e,'error');else setMsg(t('归档失败：')+e,'bad')}}const sessionDrafts=new Map();
+const SESSION_DRAFT_LIMIT=20;
+function saveSessionDraft(sid){
+  if(!sid||!input)return;
+  const text=input.value||'';
+  const list=mentions.map(m=>Object.assign({},m));
+  sessionDrafts.delete(sid);
+  if(!text&&!list.length)return;
+  sessionDrafts.set(sid,{text,mentions:list});
+  while(sessionDrafts.size>SESSION_DRAFT_LIMIT){
+    const oldest=sessionDrafts.keys().next().value;
+    sessionDrafts.delete(oldest);
+  }
+}
+function restoreSessionDraft(sid){
+  if(!input)return;
+  const d=(sid&&sessionDrafts.get(sid))||null;
+  input.value=d?d.text:'';
+  mentions=d&&Array.isArray(d.mentions)?d.mentions.map(m=>Object.assign({},m)):[];
+  if(typeof cancelEditResend==='function')cancelEditResend();
+  if(typeof closeAssist==='function')closeAssist();
+  renderMentions();
+  autoGrowInput();
+}
+function applyState(st){
   const prevWD=appState&&appState.workdir;
   const prevSID=appState&&appState.session_id;
   if(st&&st.session_id&&attachSessionID&&st.session_id!==attachSessionID)clearAttachments();
   if(st&&st.session_id)attachSessionID=st.session_id;
-  appState=st||{};
+  if(prevSID&&st&&st.session_id&&prevSID!==st.session_id){
+    saveSessionDraft(prevSID);
+    appState=st||{};
+    restoreSessionDraft(st.session_id);
+  }else{
+    appState=st||{};
+  }
   if(appState.history_has_more===undefined)appState.history_has_more=false;
   if($('sideWork')){const p=String(appState.workdir||'').replace(/[\\/]+$/,'');$('sideWork').textContent=p?p.split(/[\\/]/).pop():t('未设置工作区');$('sideWork').title=appState.workdir||t('点击设置工作区')}
   applyPermChip();
@@ -1670,7 +1700,7 @@ function restoreSessionLive(st){
     return;
   }
   if(st.last_error){
-    addMsg('WIN7 Harness',st.last_error,'error');
+    addErrorRetryAction(addMsg('WIN7 Harness',st.last_error,'error'));
     setStatus(t('出错'));
     return;
   }
@@ -5151,14 +5181,44 @@ async function pickImageFilesNative(){
 // ── @ 上下文 与 / 指令候选 ──
 let inputComposing=false, lastBackdropKey='';
 const COMPOSER_KIND_PREFIX={file:'@文件:',session:'@会话:',skill:'@技能:',knowledge:'@资料库:'};
+function addErrorRetryAction(a){
+  if(!a||!a.root)return;
+  if(!chat||!chat.querySelector('.msg.user'))return;
+  const b=a.root.querySelector('.bubble');
+  if(!b||b.querySelector('.err-actions'))return;
+  const row=document.createElement('div');row.className='err-actions';
+  const btn=document.createElement('button');btn.type='button';btn.className='err-retry-btn';
+  btn.innerHTML=ico('i-refresh','ico-sm')+'<span>'+esc(t('重试'))+'</span>';
+  btn.addEventListener('click',()=>{if(!busy)regenerateUI()});
+  row.appendChild(btn);b.appendChild(row);
+}
+function mentionLiteral(m){
+  const pre=COMPOSER_KIND_PREFIX[m&&m.kind];
+  const lab=String((m&&m.label)||'');
+  return (pre&&lab)?pre+lab:'';
+}
+function findMentionRange(text,lit){
+  if(!lit)return -1;
+  const len=text.length;
+  let from=0;
+  while(from<=len-lit.length){
+    const idx=text.indexOf(lit,from);
+    if(idx<0)return -1;
+    const prev=idx>0?text.charAt(idx-1):'';
+    const next=idx+lit.length<len?text.charAt(idx+lit.length):'';
+    const prevOk=!prev||!/[A-Za-z0-9._%+-]/.test(prev);
+    const nextOk=!next||/[\s,.;:!?)}\]"'，。；：！？、）】》」』]/.test(next);
+    if(prevOk&&nextOk)return idx;
+    from=idx+1;
+  }
+  return -1;
+}
 function composerMentionLiterals(){
   if(!mentions.length)return [];
   const seen=new Set(),out=[];
   for(const m of mentions){
-    const pre=COMPOSER_KIND_PREFIX[m&&m.kind];
-    const lab=String((m&&m.label)||'');
-    if(!pre||!lab)continue;
-    const lit=pre+lab;
+    const lit=mentionLiteral(m);
+    if(!lit)continue;
     if(!seen.has(lit)){seen.add(lit);out.push(lit)}
   }
   out.sort((a,b)=>b.length-a.length);
@@ -5276,7 +5336,37 @@ function renderMentions(){
   bar.innerHTML=mentions.map((m,i)=>`<span class="mentionchip"><span class="mentionkind">@${esc(kinds[m.kind]||m.kind)}</span><span class="attachname">${esc(m.label||m.ref)}</span><button type="button" class="attachremove" title="${esc(t('移除'))}" aria-label="${esc(t('移除上下文'))}" data-onclick="removeMention(${i})">${ico('i-x','ico-sm')}</button></span>`).join('');
   syncInputBackdrop();
 }
-function removeMention(i){mentions.splice(i,1);renderMentions();input.focus()}
+function removeMention(i){
+  const m=mentions[i];
+  mentions.splice(i,1);
+  if(m&&input){
+    const lit=mentionLiteral(m);
+    const v=input.value||'';
+    const idx=findMentionRange(v,lit);
+    if(idx>=0){
+      let start=idx,end=idx+lit.length;
+      if(v.charAt(end)===' ')end++;
+      else if(start>0&&v.charAt(start-1)===' ')start--;
+      input.value=v.slice(0,start)+v.slice(end);
+      try{input.setSelectionRange(start,start)}catch(e){}
+    }
+  }
+  renderMentions();
+  autoGrowInput();
+  if(input)input.focus();
+}
+function pruneRemovedMentions(){
+  if(!mentions.length||!input)return;
+  const v=input.value||'';
+  let changed=false;
+  const kept=[];
+  for(const m of mentions){
+    const lit=mentionLiteral(m);
+    if(lit&&findMentionRange(v,lit)<0){changed=true;continue}
+    kept.push(m);
+  }
+  if(changed){mentions=kept;renderMentions()}
+}
 function clearMentions(){if(!mentions.length)return;mentions=[];renderMentions()}
 async function ensureContextData(force){
   if(contextCache&&!force)return contextCache;
@@ -5347,8 +5437,17 @@ function renderAssist(){
   p.hidden=false;
   p.innerHTML=assistItems.map((x,i)=>`<button type="button" class="aitem ${x.kind==='command'?'aitem-slash':'aitem-at'} ${i===assistIndex?'sel':''}" data-onmouseenter="assistHover(${i})" data-onclick="insertAssist(${i})"><span>${ico(x.kind==='file'?'i-file':x.kind==='session'?'i-chat':x.kind==='skill'?'i-spark':x.kind==='knowledge'?'i-archive':'i-terminal','ico-sm')} <span class="alabel">${esc(x.label)}</span></span><small>${esc(x.hint||'')}</small></button>`).join('');
 }
-function assistHover(i){assistIndex=i;renderAssist()}
-function assistMove(d){if(!assistItems.length)return;assistIndex=(assistIndex+d+assistItems.length)%assistItems.length;renderAssist()}
+function syncAssistSel(scrollInto){
+  const p=$('assistPanel');if(!p)return;
+  const items=p.querySelectorAll('.aitem');
+  for(let i=0;i<items.length;i++){
+    const on=i===assistIndex;
+    items[i].classList.toggle('sel',on);
+    if(on&&scrollInto){try{items[i].scrollIntoView({block:'nearest'})}catch(e){}}
+  }
+}
+function assistHover(i){if(i===assistIndex)return;assistIndex=i;syncAssistSel(false)}
+function assistMove(d){if(!assistItems.length)return;assistIndex=(assistIndex+d+assistItems.length)%assistItems.length;syncAssistSel(true)}
 function insertAssist(i){
   const it=assistItems[i];if(!it)return;
   const pos=(input.selectionStart==null)?input.value.length:input.selectionStart;
@@ -5552,7 +5651,7 @@ function onEvent(ev){
       break;
     case 'notice':{const nt=ev.text||'';if(nt){setStatus(t(nt));showToast(t(nt))}refreshBell();break}
     case 'budget':{addMsg('WIN7 Harness',ev.text||t('预算已超限，已停止继续调用模型'),'error');settlePendingTools(t('已停止'));setBusy(false);setStatus(t('预算超限'));resetAssistant();activeTurnId='';refreshIdleTelemetry();break}
-    case 'error':addMsg('WIN7 Harness',ev.text||t('发生错误'),'error');settlePendingTools(t('已停止'));setBusy(false);setStatus(t('出错'));resetAssistant();activeTurnId='';refreshIdleTelemetry();break;
+    case 'error':addErrorRetryAction(addMsg('WIN7 Harness',ev.text||t('发生错误'),'error'));settlePendingTools(t('已停止'));setBusy(false);setStatus(t('出错'));resetAssistant();activeTurnId='';refreshIdleTelemetry();break;
     case 'status':{
       const stText=ev.text||'';
       if(stText==='已停止'||stText.indexOf('已停止（')===0||/^已停止/.test(stText)){
@@ -5585,7 +5684,7 @@ input.addEventListener('keydown',e=>{
     if(e.key==='ArrowDown'){e.preventDefault();assistMove(1);return}
     if(e.key==='ArrowUp'){e.preventDefault();assistMove(-1);return}
     if(e.key==='Escape'){e.preventDefault();closeAssist();return}
-    if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();insertAssist(assistIndex);return}
+    if((e.key==='Enter'||e.key==='Tab')&&!e.shiftKey&&!e.isComposing){e.preventDefault();insertAssist(assistIndex);return}
   }
   if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){
     if(appSettings.send_on_enter===false&&!e.ctrlKey&&!e.metaKey&&!e.altKey)return;
@@ -5595,7 +5694,7 @@ input.addEventListener('keydown',e=>{
     sendMsg()
   }
 });
-input.addEventListener('input',e=>{autoGrowInput();updateAssist()});
+input.addEventListener('input',e=>{pruneRemovedMentions();autoGrowInput();updateAssist()});
 input.addEventListener('scroll',()=>{const bd=$('inputBackdrop');if(bd&&!bd.hidden){bd.scrollTop=input.scrollTop;bd.scrollLeft=input.scrollLeft}});
 input.addEventListener('compositionstart',()=>{inputComposing=true;const w=$('inputWrap');if(w)w.classList.add('is-composing')});
 input.addEventListener('compositionend',()=>{inputComposing=false;const w=$('inputWrap');if(w)w.classList.remove('is-composing');syncInputBackdrop(true)});
@@ -5848,8 +5947,17 @@ function renderPalette(q){
     $('paletteList').innerHTML=paletteItems.map((x,i)=>`<button class="pitem ${i===paletteIndex?'sel':''}" data-onmouseenter="paletteHover(${i})" data-onclick="runPalette(${i})"><span>${esc(x.label)}</span><small>${esc(x.hint||'')}</small></button>`).join('');
   }
 }
-function paletteHover(i){paletteIndex=i;renderPalette($('paletteInput')?$('paletteInput').value:'')}
-function paletteMove(d){if(!paletteItems.length)return;paletteIndex=(paletteIndex+d+paletteItems.length)%paletteItems.length;const q=$('paletteInput')?$('paletteInput').value:'';renderPalette(q)}
+function syncPaletteSel(scrollInto){
+  const list=$('paletteList');if(!list)return;
+  const items=list.querySelectorAll('.pitem');
+  for(let i=0;i<items.length;i++){
+    const on=i===paletteIndex;
+    items[i].classList.toggle('sel',on);
+    if(on&&scrollInto){try{items[i].scrollIntoView({block:'nearest'})}catch(e){}}
+  }
+}
+function paletteHover(i){if(i===paletteIndex)return;paletteIndex=i;syncPaletteSel(false)}
+function paletteMove(d){if(!paletteItems.length)return;paletteIndex=(paletteIndex+d+paletteItems.length)%paletteItems.length;syncPaletteSel(true)}
 function runPalette(i){const item=paletteItems[i];closePalette();if(item&&item.run)item.run()}
 async function afterStartup(){
   ensurePortableControls();
@@ -5911,6 +6019,7 @@ document.addEventListener('click',e=>{const m=$('attachMenu');if(m&&!m.hidden&&!
 document.addEventListener('click',e=>{const m=$('groupMenu');if(m&&!m.hidden&&!e.target.closest('#groupMenu')&&!e.target.closest('#groupChip'))closeGroupMenu()});
 document.addEventListener('click',e=>{const m=$('permMenu');if(m&&!m.hidden&&!e.target.closest('#permMenu')&&!e.target.closest('#permChip'))closePermMenu()});
 document.addEventListener('click',e=>{if(taskPanelOpen&&!e.target.closest('#taskPanel')&&!e.target.closest('#taskBtn'))toggleTaskPanel(false)});
+document.addEventListener('click',e=>{if(assistOpen()&&!e.target.closest('#assistPanel')&&!e.target.closest('#inputWrap'))closeAssist()});
 const _sendMsg=sendMsg;
 sendMsg=async function(){
   const text=input.value.trim();
@@ -5918,7 +6027,7 @@ sendMsg=async function(){
   if(!attachments.length&&text.startsWith('/')){
     try{
       const r=await window.slash(text)||{};
-      input.value='';autoGrowInput();
+      input.value='';autoGrowInput();clearMentions();closeAssist();
       if(r.send){input.value=r.send;return _sendMsg()}
       if(r.action==='new'){showView('chat');await newSession();return}
       if(r.action&&r.action.startsWith('perm:')){
@@ -6096,6 +6205,9 @@ function filterSettingsNav(){
   });
 }
 
+function onSessionSearchKeydown(e){
+  if(e&&e.key==='Enter'&&!e.isComposing){e.preventDefault();searchSessionsUI()}
+}
 function onSessionSearchInput(){
   renderSessions();
   const q=(($('sessionSearch')&&$('sessionSearch').value)||'').trim();
@@ -6122,7 +6234,19 @@ function pickSearchSession(id){
   selectSession(id);
 }
 
-let chatFindHits=[], chatFindCur=-1;
+let chatFindHits=[], chatFindCur=-1, chatFindTimer=null, chatFindCapped=false;
+const CHAT_FIND_MAX_HITS=500;
+function scheduleChatFind(){
+  if(chatFindTimer){clearTimeout(chatFindTimer);chatFindTimer=null}
+  const delay=(document.body&&document.body.classList.contains('vm-mode'))?240:150;
+  chatFindTimer=setTimeout(()=>{chatFindTimer=null;runChatFind()},delay);
+}
+function onChatFindKeydown(e){
+  if(!e||e.key!=='Enter'||e.isComposing)return;
+  e.preventDefault();
+  if(chatFindTimer){clearTimeout(chatFindTimer);chatFindTimer=null;runChatFind();return}
+  stepChatFind(e.shiftKey?-1:1);
+}
 function openChatFind(){
   const bar=$('chatFindBar'), inp=$('chatFindInput');
   if(!bar||!inp)return;
@@ -6130,6 +6254,8 @@ function openChatFind(){
   if(inp.value)runChatFind();
 }
 function closeChatFind(){
+  if(chatFindTimer){clearTimeout(chatFindTimer);chatFindTimer=null}
+  chatFindCapped=false;
   clearChatFindMarks();
   const bar=$('chatFindBar');if(bar)bar.hidden=true;
   if($('chatFindCount'))$('chatFindCount').textContent='';
@@ -6143,6 +6269,8 @@ function clearChatFindMarks(){
   chatFindHits=[];chatFindCur=-1;
 }
 function runChatFind(){
+  if(chatFindTimer){clearTimeout(chatFindTimer);chatFindTimer=null}
+  chatFindCapped=false;
   clearChatFindMarks();
   const q=(($('chatFindInput')&&$('chatFindInput').value)||'').trim();
   const cnt=$('chatFindCount');
@@ -6158,12 +6286,15 @@ function runChatFind(){
   });
   const nodes=[];
   while(walker.nextNode())nodes.push(walker.currentNode);
-  nodes.forEach(node=>{
+  for(let ni=0;ni<nodes.length;ni++){
+    if(chatFindHits.length>=CHAT_FIND_MAX_HITS){chatFindCapped=true;break}
+    const node=nodes[ni];
     const text=node.nodeValue, low=text.toLowerCase();
     let idx=0, pos=low.indexOf(lowQ,idx);
-    if(pos<0)return;
+    if(pos<0)continue;
     const frag=document.createDocumentFragment();
     while(pos>=0){
+      if(chatFindHits.length>=CHAT_FIND_MAX_HITS){chatFindCapped=true;break}
       if(pos>idx)frag.appendChild(document.createTextNode(text.slice(idx,pos)));
       const mk=document.createElement('mark');mk.className='chat-hit';mk.textContent=text.slice(pos,pos+q.length);
       frag.appendChild(mk);chatFindHits.push(mk);
@@ -6171,7 +6302,7 @@ function runChatFind(){
     }
     if(idx<text.length)frag.appendChild(document.createTextNode(text.slice(idx)));
     node.parentNode.replaceChild(frag,node);
-  });
+  }
   if(chatFindHits.length){stepChatFind(1)}
   else if(cnt){cnt.textContent='0/0'}
 }
@@ -6182,5 +6313,5 @@ function stepChatFind(delta){
   const cur=chatFindHits[chatFindCur];
   cur.classList.add('cur');
   try{cur.scrollIntoView({block:'center',behavior:'auto'})}catch(e){}
-  if($('chatFindCount'))$('chatFindCount').textContent=(chatFindCur+1)+'/'+chatFindHits.length;
+  if($('chatFindCount'))$('chatFindCount').textContent=(chatFindCur+1)+'/'+chatFindHits.length+(chatFindCapped?'+':'');
 }

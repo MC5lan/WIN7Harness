@@ -97,7 +97,7 @@
 
       <div class="side-search">
         <svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>
-        <input id="sessionSearch" type="search" placeholder="搜索会话" autocomplete="off" data-oninput="onSessionSearchInput()" data-i18n-placeholder>
+        <input id="sessionSearch" type="search" placeholder="搜索会话" autocomplete="off" data-oninput="onSessionSearchInput()" data-onkeydown="onSessionSearchKeydown(event)" data-i18n-placeholder>
         <button type="button" class="side-search-btn" id="sessionFullSearchBtn" data-onclick="searchSessionsUI()" title="跨会话全文搜索" data-i18n-title data-i18n>全文</button>
       </div>
       <div id="sessionSearchResults" class="session-search-results" hidden></div>
@@ -131,7 +131,7 @@
   <main class="main">
     <div class="pane is-empty" id="chatpane">
       <div class="chat-findbar" id="chatFindBar" hidden>
-        <input id="chatFindInput" type="search" placeholder="在当前对话中查找…" autocomplete="off" data-oninput="runChatFind()" data-i18n-placeholder>
+        <input id="chatFindInput" type="search" placeholder="在当前对话中查找…" autocomplete="off" data-oninput="scheduleChatFind()" data-onkeydown="onChatFindKeydown(event)" data-i18n-placeholder>
         <span class="chat-find-count" id="chatFindCount"></span>
         <button type="button" class="ghost" data-onclick="stepChatFind(-1)" title="上一个" data-i18n-title data-i18n>上一个</button>
         <button type="button" class="ghost" data-onclick="stepChatFind(1)" title="下一个" data-i18n-title data-i18n>下一个</button>

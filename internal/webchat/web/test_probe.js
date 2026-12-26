@@ -738,6 +738,47 @@
     }
     window.closeAssist();
     input.value = '';
+    // 批次1：联想面板原地切选中项（不重建 DOM）+ Tab 补全 + 点击外部收起
+    input.value = '@';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await waitFor(() => $('assistPanel') && !$('assistPanel').hidden && $('assistPanel').children.length >= 2, 2500);
+    if ($('assistPanel') && $('assistPanel').children.length >= 2) {
+      const firstNodeBefore = $('assistPanel').children[0];
+      window.assistMove(1);
+      const reused = $('assistPanel').children[0] === firstNodeBefore && $('assistPanel').children[1].classList.contains('sel');
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+      const tabCompleted = $('assistPanel').hidden && input.value.length > 1;
+      window.clearMentions();
+      input.value = '@';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await waitFor(() => $('assistPanel') && !$('assistPanel').hidden, 2500);
+      document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      check('assist-no-rebuild-and-tab', reused && tabCompleted && $('assistPanel').hidden,
+        'reused=' + reused + ' tab=' + tabCompleted + ' closed=' + $('assistPanel').hidden);
+    } else {
+      check('assist-no-rebuild-and-tab', false, 'insufficient assist items');
+    }
+    window.closeAssist();
+    input.value = '';
+    // 批次1：@ 引用胶囊与输入框文本双向同步
+    input.value = '@';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await waitFor(() => $('assistPanel') && !$('assistPanel').hidden && $('assistPanel').children.length > 0, 2500);
+    window.insertAssist(0);
+    const syncedAdded = mentions.length === 1;
+    input.value = 'deleted';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    const prunedOk = mentions.length === 0 && $('mentionBar').hidden;
+    input.value = '@';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await waitFor(() => $('assistPanel') && !$('assistPanel').hidden && $('assistPanel').children.length > 0, 2500);
+    window.insertAssist(0);
+    window.removeMention(0);
+    const textClearedOk = mentions.length === 0 && input.value.trim() === '';
+    check('mention-two-way-sync', syncedAdded && prunedOk && textClearedOk,
+      'added=' + syncedAdded + ' pruned=' + prunedOk + ' cleared=' + textClearedOk);
+    window.closeAssist();
+    input.value = '';
     // 工具栏 @ 按钮已移除，但 openAssist('@') 调用路径（键盘联想同源）必须仍然可用。
     window.openAssist('@');
     await waitFor(() => $('assistPanel') && !$('assistPanel').hidden && $('assistPanel').children.length > 0, 2500);
@@ -1003,6 +1044,30 @@
   check('history-skip-empty-tool-bubble',
     !emptyBubble && nonToolBubbles.length === 2 && document.querySelectorAll('#chat .toolmsg .tool').length === 1,
     'nonTool=' + nonToolBubbles.length + ' empty=' + emptyBubble + ' tools=' + document.querySelectorAll('#chat .toolmsg .tool').length);
+
+  // 批次1：对话内查找回车跳转与防抖立即刷新
+  window.openChatFind();
+  const findInp = $('chatFindInput');
+  if (findInp) {
+    findInp.value = 'answer';
+    findInp.dispatchEvent(new Event('input', { bubbles: true }));
+    findInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    const c1 = ($('chatFindCount') || {}).textContent || '';
+    findInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true }));
+    const c2 = ($('chatFindCount') || {}).textContent || '';
+    check('chat-find-enter-and-cap', c1 === '1/1' && c2 === '1/1' && typeof CHAT_FIND_MAX_HITS === 'number', c1 + ' / ' + c2);
+  } else {
+    check('chat-find-enter-and-cap', false, 'missing #chatFindInput');
+  }
+  window.closeChatFind();
+
+  // 批次1：错误气泡带「重试」按钮
+  const beforeErrCount = document.querySelectorAll('#chat .msg').length;
+  window.agentEvent({ kind: 'error', text: 'probe error' });
+  const errMsgs = document.querySelectorAll('#chat .msg');
+  const lastErr = errMsgs.length > beforeErrCount ? errMsgs[errMsgs.length - 1] : null;
+  check('error-bubble-retry-btn', !!lastErr && !!lastErr.querySelector('.err-retry-btn'), lastErr ? lastErr.textContent.slice(0, 60) : 'missing');
+  if (lastErr && lastErr.parentNode) lastErr.remove();
 
   // 用户消息操作条：最新一条用户消息常驻可见、无 2px 悬停断层、复制不抛错、实时调用不重复挂载。
   const lastUserMsg = document.querySelector('#chat .msg.user.is-last-user');
@@ -1284,6 +1349,16 @@
   await window.newSession('probe-grp-b');
   check('new-session-per-group-isolated', idGrpB !== idGrpA && appState.session_id === idGrpB,
     'A=' + idGrpA + ' B=' + idGrpB + ' cur=' + appState.session_id);
+  // 批次1：切换会话时按会话隔离输入草稿
+  await window.selectSession(idGrpA);
+  input.value = 'draft-for-A';
+  await window.selectSession(idGrpB);
+  const clearedInB = input.value === '';
+  await window.selectSession(idGrpA);
+  const restoredInA = input.value === 'draft-for-A';
+  check('session-draft-isolation', clearedInB && restoredInA, 'clearedInB=' + clearedInB + ' restoredInA=' + restoredInA);
+  input.value = '';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
   // 切换工作区分组不得把当前会话搬家到目标分组
   await window.selectSession(idGrpA);
   const switchedSt = await window.workGroupSwitch('probe-grp-b');

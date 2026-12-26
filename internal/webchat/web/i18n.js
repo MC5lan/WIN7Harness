@@ -228,6 +228,7 @@ var I18N_EN = {
   '应用选中的 {n} 个片段': 'Apply {n} selected hunks',
   '审阅差异': 'Review diff',
   '全选': 'Select all',
+  '重试': 'Retry',
   '剪切': 'Cut',
   '粘贴': 'Paste',
   '复制整条消息': 'Copy full message',

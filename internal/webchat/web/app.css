@@ -1174,6 +1174,21 @@
     word-break: break-word;
   }
   .text.error { color: var(--status-bad); }
+  .err-actions { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
+  .err-retry-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-control);
+    background: var(--surface-overlay);
+    color: var(--text-primary);
+    font-size: var(--fs-micro);
+    cursor: pointer;
+  }
+  .err-retry-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 
   /* 用户消息：右对齐胶囊，归属一眼可辨 */
   .msg.user { grid-template-columns: minmax(0, 1fr); }
