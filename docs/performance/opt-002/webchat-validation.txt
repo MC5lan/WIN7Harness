@@ -1,0 +1,300 @@
+OPT-002 WebChat lifecycle validation (stdout/stderr merged)
+Recorded at 2026-12-24T23:34:39.8656984+08:00
+PWD=C:\Users\zarak\Desktop\harness
+HEAD=6bee0835cc4f341df957212070fd5fd3a8fa3c57
+Go=go version go1.20.14 windows/amd64
+Fixture requests are loopback only with direct proxy mode and retries disabled.
+Original recoverable copies: C:\Users\zarak\Desktop\harness\.gocache\opt002-webchat-original
+Original SHA256:
+  internal/webchat/attachments.go  F68851829BDD1CCDDE0615E40B33B2248070B2BEE267C9E09A7DEFBDF63A795A
+  internal/webchat/webchat_windows.go  B75423247F578CA8F5FF1B94F510864CF426B1C08820FED63F3534B126607400
+GOCACHE=C:\Users\zarak\Desktop\harness\.gocache; GOPROXY=off; GOSUMDB=off; CGO_ENABLED=0
+
+> gofmt -w internal/webchat/send_lifecycle_test.go
+Started: 2026-12-24T23:35:42.1399470+08:00
+Exit: 0
+Ended: 2026-12-24T23:35:42.1874753+08:00
+Test SHA256: 4DD0C978AC76FD8FEF2914493D1274363E350E42801C44CFE23AE46ACCDA18EF
+
+> go test ./internal/webchat -run ^Test(SendWhileRunningPreservesPendingSettings|SessionTerminalSidebarRefreshFollowsRunDone|SessionErrorOutsideRunRefreshesSidebarImmediately)$ -v -count=1 -timeout=3m
+Started: 2026-12-24T23:35:42.2092985+08:00
+=== RUN   TestSendWhileRunningPreservesPendingSettings
+    send_lifecycle_test.go:57: busy send returned map[], 配置未加载
+    send_lifecycle_test.go:60: rejected send consumed settings or changed the running engine
+--- FAIL: TestSendWhileRunningPreservesPendingSettings (0.07s)
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone/turn_end
+    send_lifecycle_test.go:140: sidebar refreshes = ["terminal event"], want one idle refresh at run done
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone/error
+    send_lifecycle_test.go:140: sidebar refreshes = ["bad sidebar payload" "terminal event"], want one idle refresh at run done
+--- FAIL: TestSessionTerminalSidebarRefreshFollowsRunDone (0.10s)
+    --- FAIL: TestSessionTerminalSidebarRefreshFollowsRunDone/turn_end (0.05s)
+    --- FAIL: TestSessionTerminalSidebarRefreshFollowsRunDone/error (0.05s)
+=== RUN   TestSessionErrorOutsideRunRefreshesSidebarImmediately
+    send_lifecycle_test.go:166: an error with no active run must not mark a run as saved
+--- FAIL: TestSessionErrorOutsideRunRefreshesSidebarImmediately (0.02s)
+FAIL
+FAIL	win7harness/internal/webchat	0.956s
+FAIL
+Exit: 1
+Ended: 2026-12-24T23:35:48.8059216+08:00
+
+> gofmt -w internal/webchat/attachments.go internal/webchat/webchat_windows.go
+Started: 2026-12-24T23:36:46.7109846+08:00
+Exit: 0
+Ended: 2026-12-24T23:36:46.7884654+08:00
+
+> go test ./internal/webchat -run ^(TestSendWhileRunningPreservesPendingSettings|TestSessionTerminalSidebarRefreshFollowsRunDone/error|TestSessionErrorOutsideRunRefreshesSidebarImmediately)$ -v -count=1 -timeout=3m
+Started: 2026-12-24T23:36:46.7982210+08:00
+=== RUN   TestSendWhileRunningPreservesPendingSettings
+--- PASS: TestSendWhileRunningPreservesPendingSettings (0.08s)
+=== RUN   TestSessionErrorOutsideRunRefreshesSidebarImmediately
+--- PASS: TestSessionErrorOutsideRunRefreshesSidebarImmediately (0.02s)
+PASS
+ok  	win7harness/internal/webchat	0.844s
+Exit: 0
+Ended: 2026-12-24T23:36:51.1435263+08:00
+
+Post-fix, against Agent lifecycle change (both tasks combined):
+Agent dependency SHA256: 0FFACD2EC20AD4FEB45A45C89573E0BE7FED47380887D4C93E587662F72AF309 steer.go, CF015F9385D67B520659FB28D633385731757BFC2972603E3507093182189F5B multimodal.go
+
+> go test ./internal/webchat -run ^Test(SendWhileRunningPreservesPendingSettings|SessionTerminalSidebarRefreshFollowsRunDone|SessionErrorOutsideRunRefreshesSidebarImmediately)$ -v -count=3 -timeout=3m
+Started: 2026-12-24T23:40:04.8146214+08:00
+=== RUN   TestSendWhileRunningPreservesPendingSettings
+--- PASS: TestSendWhileRunningPreservesPendingSettings (0.07s)
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone/turn_end
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone/error
+--- PASS: TestSessionTerminalSidebarRefreshFollowsRunDone (0.11s)
+    --- PASS: TestSessionTerminalSidebarRefreshFollowsRunDone/turn_end (0.06s)
+    --- PASS: TestSessionTerminalSidebarRefreshFollowsRunDone/error (0.05s)
+=== RUN   TestSessionErrorOutsideRunRefreshesSidebarImmediately
+--- PASS: TestSessionErrorOutsideRunRefreshesSidebarImmediately (0.02s)
+=== RUN   TestSendWhileRunningPreservesPendingSettings
+--- PASS: TestSendWhileRunningPreservesPendingSettings (0.02s)
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone/turn_end
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone/error
+--- PASS: TestSessionTerminalSidebarRefreshFollowsRunDone (0.11s)
+    --- PASS: TestSessionTerminalSidebarRefreshFollowsRunDone/turn_end (0.05s)
+    --- PASS: TestSessionTerminalSidebarRefreshFollowsRunDone/error (0.05s)
+=== RUN   TestSessionErrorOutsideRunRefreshesSidebarImmediately
+--- PASS: TestSessionErrorOutsideRunRefreshesSidebarImmediately (0.02s)
+=== RUN   TestSendWhileRunningPreservesPendingSettings
+--- PASS: TestSendWhileRunningPreservesPendingSettings (0.02s)
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone/turn_end
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone/error
+--- PASS: TestSessionTerminalSidebarRefreshFollowsRunDone (0.10s)
+    --- PASS: TestSessionTerminalSidebarRefreshFollowsRunDone/turn_end (0.05s)
+    --- PASS: TestSessionTerminalSidebarRefreshFollowsRunDone/error (0.05s)
+=== RUN   TestSessionErrorOutsideRunRefreshesSidebarImmediately
+--- PASS: TestSessionErrorOutsideRunRefreshesSidebarImmediately (0.02s)
+PASS
+ok  	win7harness/internal/webchat	1.206s
+Exit: 0
+Ended: 2026-12-24T23:40:10.4482027+08:00
+
+> Copy-Item backups to restore-verification and compare original SHA256 with Get-FileHash
+Started: 2026-12-24T23:41:11.5599649+08:00
+attachments.go F68851829BDD1CCDDE0615E40B33B2248070B2BEE267C9E09A7DEFBDF63A795A
+webchat_windows.go B75423247F578CA8F5FF1B94F510864CF426B1C08820FED63F3534B126607400
+Exit: 0
+Ended: 2026-12-24T23:41:11.6751354+08:00
+Working implementation was not overwritten.
+
+Existing path regression and delivered-source checks; WIN7HARNESS_HOME=C:\Users\zarak\Desktop\harness\.gocache\opt002-webchat-home-2aa1fa904b7244aaa200c672e9d6535b
+Dependency internal/agent/engine.go SHA256=D04FBFDEF2A76380F85B18C201193F82C40B6B7E799E562D789464FB2C15DB4F
+Dependency internal/agent/multimodal.go SHA256=43514C32FFBF19558A777198E05185DFC8E79B3F651BEBB9DEADF2551ACE2604
+Dependency internal/agent/steer.go SHA256=0FFACD2EC20AD4FEB45A45C89573E0BE7FED47380887D4C93E587662F72AF309
+Dependency internal/agent/state.go SHA256=CC87C7EDAD5328CE3A92754FEB61D31E1E77F15D2AF25F2CC3AAD99C2EAF98DD
+
+> go test ./internal/webchat -run ^Test(BackendSteer|BackendStop|DrainSteerQueue|EmitFor|HistoryViewSteer|EditResend|AttachFiles|BuildMessageWithAttachments|AttachmentOrigin|IsInlineText|BackgroundError|OnSessionRunDone|SlashGoal|SendWhileRunning|SessionTerminalSidebar|SessionErrorOutsideRun) -v -count=1 -timeout=3m
+Started: 2026-12-24T23:46:07.1573066+08:00
+=== RUN   TestAttachFilesSavesText
+--- PASS: TestAttachFilesSavesText (0.02s)
+=== RUN   TestBuildMessageWithAttachments
+--- PASS: TestBuildMessageWithAttachments (0.01s)
+=== RUN   TestAttachmentOriginReachesMessage
+--- PASS: TestAttachmentOriginReachesMessage (0.02s)
+=== RUN   TestIsInlineText
+--- PASS: TestIsInlineText (0.00s)
+=== RUN   TestEditResendKeepsSessionInSidebar
+--- PASS: TestEditResendKeepsSessionInSidebar (0.19s)
+=== RUN   TestSendWhileRunningPreservesPendingSettings
+--- PASS: TestSendWhileRunningPreservesPendingSettings (0.02s)
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone/turn_end
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone/error
+--- PASS: TestSessionTerminalSidebarRefreshFollowsRunDone (0.08s)
+    --- PASS: TestSessionTerminalSidebarRefreshFollowsRunDone/turn_end (0.04s)
+    --- PASS: TestSessionTerminalSidebarRefreshFollowsRunDone/error (0.04s)
+=== RUN   TestSessionErrorOutsideRunRefreshesSidebarImmediately
+--- PASS: TestSessionErrorOutsideRunRefreshesSidebarImmediately (0.01s)
+=== RUN   TestBackgroundErrorPersistedAndExposedInState
+--- PASS: TestBackgroundErrorPersistedAndExposedInState (0.03s)
+=== RUN   TestOnSessionRunDoneSkipsDuplicateSaveAfterEndEvent
+--- PASS: TestOnSessionRunDoneSkipsDuplicateSaveAfterEndEvent (0.03s)
+=== RUN   TestSlashGoalValidationAndEmptyLookback
+--- PASS: TestSlashGoalValidationAndEmptyLookback (0.00s)
+=== RUN   TestSlashGoalStartsBackgroundConvergence
+--- PASS: TestSlashGoalStartsBackgroundConvergence (0.04s)
+=== RUN   TestBackendSteerQueueAndIdempotency
+--- PASS: TestBackendSteerQueueAndIdempotency (0.02s)
+=== RUN   TestBackendSteerQueueIdleRaceFallsBackToSentAsNew
+--- PASS: TestBackendSteerQueueIdleRaceFallsBackToSentAsNew (0.03s)
+=== RUN   TestBackendStopPausesQueueAndDoesNotAutoDrain
+--- PASS: TestBackendStopPausesQueueAndDoesNotAutoDrain (0.06s)
+=== RUN   TestBackendSteerQueuePromoteIdle
+--- PASS: TestBackendSteerQueuePromoteIdle (0.04s)
+=== RUN   TestDrainSteerQueueConcurrentNoDuplicateSteerSent
+--- PASS: TestDrainSteerQueueConcurrentNoDuplicateSteerSent (0.10s)
+=== RUN   TestDrainSteerQueuePreemptedDoesNotEmitBubble
+--- PASS: TestDrainSteerQueuePreemptedDoesNotEmitBubble (0.05s)
+=== RUN   TestEmitForInterruptionDropsStaleTurnBuffer
+--- PASS: TestEmitForInterruptionDropsStaleTurnBuffer (0.02s)
+=== RUN   TestHistoryViewSteerFlagsRoundTrip
+--- PASS: TestHistoryViewSteerFlagsRoundTrip (0.01s)
+=== RUN   TestDrainSteerQueueSendsNextTurn
+--- PASS: TestDrainSteerQueueSendsNextTurn (0.02s)
+=== RUN   TestEmitForTurnSoftSteeredPayload
+--- PASS: TestEmitForTurnSoftSteeredPayload (0.02s)
+=== RUN   TestEmitForCoalescesStreamingAndPreservesOrder
+--- PASS: TestEmitForCoalescesStreamingAndPreservesOrder (0.01s)
+=== RUN   TestEmitForFlushesOnCoalesceTimer
+--- PASS: TestEmitForFlushesOnCoalesceTimer (0.07s)
+PASS
+ok  	win7harness/internal/webchat	1.612s
+Exit: 0
+Ended: 2026-12-24T23:46:12.0987791+08:00
+
+> git diff --check -- internal/webchat
+Started: 2026-12-24T23:46:12.1089264+08:00
+Exit: 0
+Ended: 2026-12-24T23:46:12.1613139+08:00
+
+> gofmt -l internal/webchat/attachments.go internal/webchat/webchat_windows.go internal/webchat/send_lifecycle_test.go
+Started: 2026-12-24T23:46:12.1718535+08:00
+Exit: 0
+Ended: 2026-12-24T23:46:12.2093498+08:00
+
+Follow-up (active-session fallback ID after pending settings): original internal/webchat/steer_windows.go SHA256=B75B1B66DBE1A72A131FAD2372FEFE685278BD33BBBCE22F319ABC36820118BE, backed up to .gocache/opt002-webchat-original.
+
+> gofmt -w internal/webchat/send_lifecycle_test.go
+Started: 2026-12-24T23:50:12.9378851+08:00
+Exit: 0
+Ended: 2026-12-24T23:50:13.0014261+08:00
+
+> go test ./internal/webchat -run ^TestSendPlainToRuntimeReturnsReplacementEngineTurnID$ -v -count=1 -timeout=3m
+Started: 2026-12-24T23:50:13.0112812+08:00
+=== RUN   TestSendPlainToRuntimeReturnsReplacementEngineTurnID
+    send_lifecycle_test.go:158: returned turn_id="t2", want replacement turn_start turn_id="t1"
+--- FAIL: TestSendPlainToRuntimeReturnsReplacementEngineTurnID (0.15s)
+FAIL
+FAIL	win7harness/internal/webchat	0.970s
+FAIL
+Exit: 1
+Ended: 2026-12-24T23:50:17.4464535+08:00
+
+> gofmt -w internal/webchat/steer_windows.go internal/webchat/send_lifecycle_test.go
+Started: 2026-12-24T23:52:43.9819583+08:00
+Exit: 0
+Ended: 2026-12-24T23:52:44.0300386+08:00
+
+> go test ./internal/webchat -run ^TestSendPlainToRuntimeReturnsReplacementEngineTurnID$ -v -count=3 -timeout=3m
+Started: 2026-12-24T23:52:44.0410826+08:00
+=== RUN   TestSendPlainToRuntimeReturnsReplacementEngineTurnID
+--- PASS: TestSendPlainToRuntimeReturnsReplacementEngineTurnID (0.14s)
+=== RUN   TestSendPlainToRuntimeReturnsReplacementEngineTurnID
+--- PASS: TestSendPlainToRuntimeReturnsReplacementEngineTurnID (0.08s)
+=== RUN   TestSendPlainToRuntimeReturnsReplacementEngineTurnID
+--- PASS: TestSendPlainToRuntimeReturnsReplacementEngineTurnID (0.08s)
+PASS
+ok  	win7harness/internal/webchat	1.077s
+Exit: 0
+Ended: 2026-12-24T23:52:49.4191446+08:00
+
+Final combined regression and source/runtime inputs; WIN7HARNESS_HOME=C:\Users\zarak\Desktop\harness\.gocache\opt002-webchat-final-home-2fed981f16964a5ebd56058830b58730
+internal/agent/engine.go SHA256=44FEE3C95CA63F49958A4A38E098777A6F253C8989168B0F01A0C223FA23E4CC
+internal/agent/multimodal.go SHA256=43514C32FFBF19558A777198E05185DFC8E79B3F651BEBB9DEADF2551ACE2604
+internal/agent/steer.go SHA256=FDAE86A76F40E919BB173098F48A47AD300E1AA5CAED1266E0FED24672FB7B35
+internal/agent/state.go SHA256=CC87C7EDAD5328CE3A92754FEB61D31E1E77F15D2AF25F2CC3AAD99C2EAF98DD
+internal/webchat/attachments.go SHA256=3848B4474F388043B826E14DAEFB4D444625CD54DEF3AF28CD07EE313A3B6440
+internal/webchat/webchat_windows.go SHA256=94C04189DF06486A3A64422B550F52822D8A638C8A2F05962E2B7636117E5379
+internal/webchat/steer_windows.go SHA256=4A2D0D8844C02DAEFA562EE52F040C1BB622461F22D076211C8AA8A5C271AFB0
+internal/webchat/send_lifecycle_test.go SHA256=5F4C554448B0E5D7EBA2ACEFD1C681500D95C856527CA493FE179E141F0AF708
+
+> go test ./internal/webchat -run ^Test(BackendSteer|BackendStop|DrainSteerQueue|EmitFor|HistoryViewSteer|EditResend|AttachFiles|BuildMessageWithAttachments|AttachmentOrigin|IsInlineText|BackgroundError|OnSessionRunDone|SlashGoal|SendWhileRunning|SendPlainToRuntime|SessionTerminalSidebar|SessionErrorOutsideRun) -v -count=1 -timeout=3m
+Started: 2026-12-24T23:54:47.8360590+08:00
+=== RUN   TestAttachFilesSavesText
+--- PASS: TestAttachFilesSavesText (0.01s)
+=== RUN   TestBuildMessageWithAttachments
+--- PASS: TestBuildMessageWithAttachments (0.02s)
+=== RUN   TestAttachmentOriginReachesMessage
+--- PASS: TestAttachmentOriginReachesMessage (0.02s)
+=== RUN   TestIsInlineText
+--- PASS: TestIsInlineText (0.00s)
+=== RUN   TestEditResendKeepsSessionInSidebar
+--- PASS: TestEditResendKeepsSessionInSidebar (0.17s)
+=== RUN   TestSendWhileRunningPreservesPendingSettings
+--- PASS: TestSendWhileRunningPreservesPendingSettings (0.03s)
+=== RUN   TestSendPlainToRuntimeReturnsReplacementEngineTurnID
+--- PASS: TestSendPlainToRuntimeReturnsReplacementEngineTurnID (0.10s)
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone/turn_end
+=== RUN   TestSessionTerminalSidebarRefreshFollowsRunDone/error
+--- PASS: TestSessionTerminalSidebarRefreshFollowsRunDone (0.08s)
+    --- PASS: TestSessionTerminalSidebarRefreshFollowsRunDone/turn_end (0.04s)
+    --- PASS: TestSessionTerminalSidebarRefreshFollowsRunDone/error (0.04s)
+=== RUN   TestSessionErrorOutsideRunRefreshesSidebarImmediately
+--- PASS: TestSessionErrorOutsideRunRefreshesSidebarImmediately (0.01s)
+=== RUN   TestBackgroundErrorPersistedAndExposedInState
+--- PASS: TestBackgroundErrorPersistedAndExposedInState (0.03s)
+=== RUN   TestOnSessionRunDoneSkipsDuplicateSaveAfterEndEvent
+--- PASS: TestOnSessionRunDoneSkipsDuplicateSaveAfterEndEvent (0.03s)
+=== RUN   TestSlashGoalValidationAndEmptyLookback
+--- PASS: TestSlashGoalValidationAndEmptyLookback (0.00s)
+=== RUN   TestSlashGoalStartsBackgroundConvergence
+--- PASS: TestSlashGoalStartsBackgroundConvergence (0.04s)
+=== RUN   TestBackendSteerQueueAndIdempotency
+--- PASS: TestBackendSteerQueueAndIdempotency (0.02s)
+=== RUN   TestBackendSteerQueueIdleRaceFallsBackToSentAsNew
+--- PASS: TestBackendSteerQueueIdleRaceFallsBackToSentAsNew (0.03s)
+=== RUN   TestBackendStopPausesQueueAndDoesNotAutoDrain
+--- PASS: TestBackendStopPausesQueueAndDoesNotAutoDrain (0.06s)
+=== RUN   TestBackendSteerQueuePromoteIdle
+--- PASS: TestBackendSteerQueuePromoteIdle (0.04s)
+=== RUN   TestDrainSteerQueueConcurrentNoDuplicateSteerSent
+--- PASS: TestDrainSteerQueueConcurrentNoDuplicateSteerSent (0.10s)
+=== RUN   TestDrainSteerQueuePreemptedDoesNotEmitBubble
+--- PASS: TestDrainSteerQueuePreemptedDoesNotEmitBubble (0.05s)
+=== RUN   TestEmitForInterruptionDropsStaleTurnBuffer
+--- PASS: TestEmitForInterruptionDropsStaleTurnBuffer (0.02s)
+=== RUN   TestHistoryViewSteerFlagsRoundTrip
+--- PASS: TestHistoryViewSteerFlagsRoundTrip (0.01s)
+=== RUN   TestDrainSteerQueueSendsNextTurn
+--- PASS: TestDrainSteerQueueSendsNextTurn (0.02s)
+=== RUN   TestEmitForTurnSoftSteeredPayload
+--- PASS: TestEmitForTurnSoftSteeredPayload (0.02s)
+=== RUN   TestEmitForCoalescesStreamingAndPreservesOrder
+--- PASS: TestEmitForCoalescesStreamingAndPreservesOrder (0.01s)
+=== RUN   TestEmitForFlushesOnCoalesceTimer
+--- PASS: TestEmitForFlushesOnCoalesceTimer (0.07s)
+PASS
+ok  	win7harness/internal/webchat	1.739s
+Exit: 0
+Ended: 2026-12-24T23:54:52.1034060+08:00
+
+> git diff --check -- internal/webchat
+Started: 2026-12-24T23:54:52.1144138+08:00
+Exit: 0
+Ended: 2026-12-24T23:54:52.1739736+08:00
+
+> gofmt -l internal/webchat/attachments.go internal/webchat/webchat_windows.go internal/webchat/steer_windows.go internal/webchat/send_lifecycle_test.go
+Started: 2026-12-24T23:54:52.1844017+08:00
+Exit: 0
+Ended: 2026-12-24T23:54:52.2219494+08:00
+
+> Copy-Item -LiteralPath .gocache/opt002-webchat-original/steer_windows.go -Destination .gocache/opt002-webchat-original/restore-verification; Get-FileHash
+steer_windows.go restored SHA256=B75B1B66DBE1A72A131FAD2372FEFE685278BD33BBBCE22F319ABC36820118BE, backup SHA256=B75B1B66DBE1A72A131FAD2372FEFE685278BD33BBBCE22F319ABC36820118BE
+Exit: 0 (the modified file was not overwritten)
