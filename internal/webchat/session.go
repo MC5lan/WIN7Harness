@@ -963,17 +963,126 @@ func sessionTitle(text string) string {
 	return string(r)
 }
 
+func isToolImageSourceName(name string) bool {
+	switch name {
+	case "read_image", "browser_observe", "desktop_screenshot", "desktop_clipboard",
+		"desktop_mouse", "desktop_window", "desktop_uia", "send_keys":
+		return true
+	}
+	return false
+}
+
+func extractQuotedImageNames(content string) []string {
+	const prefix = "图片「"
+	const suffix = "」"
+	var names []string
+	rest := content
+	for {
+		i := strings.Index(rest, prefix)
+		if i < 0 {
+			break
+		}
+		rest = rest[i+len(prefix):]
+		j := strings.Index(rest, suffix)
+		if j < 0 {
+			break
+		}
+		name := strings.TrimSpace(rest[:j])
+		if name != "" {
+			names = append(names, name)
+		}
+		rest = rest[j+len(suffix):]
+	}
+	return names
+}
+
+// extractMessageImageMeta 只提取轻量的图片定位/引用元数据，绝不把 base64 data URL 放入历史 JSON。
+func extractMessageImageMeta(parts []llm.Part, msgIdx int, content string, isToolImg bool) []map[string]interface{} {
+	if len(parts) == 0 {
+		return nil
+	}
+	var names []string
+	if !isToolImg && content != "" {
+		names = extractQuotedImageNames(content)
+	}
+	var out []map[string]interface{}
+	n := 0
+	for j, p := range parts {
+		if p.Type != "image_url" || p.ImageURL == nil || strings.TrimSpace(p.ImageURL.URL) == "" {
+			continue
+		}
+		n++
+		name := ""
+		if n-1 < len(names) {
+			name = names[n-1]
+		} else if isToolImg {
+			name = fmt.Sprintf("工具图片 %d", n)
+		} else {
+			name = fmt.Sprintf("图片 %d", n)
+		}
+		meta := map[string]interface{}{
+			"msg_idx":  msgIdx,
+			"part_idx": j,
+			"name":     name,
+		}
+		if strings.HasPrefix(p.ImageURL.URL, sessionImageRefPrefix) {
+			meta["ref"] = strings.TrimPrefix(p.ImageURL.URL, sessionImageRefPrefix)
+		}
+		out = append(out, meta)
+	}
+	return out
+}
+
+func attachToolImages(out []map[string]interface{}, imgMeta []map[string]interface{}) bool {
+	for i := len(out) - 1; i >= 0; i-- {
+		tools, ok := out[i]["tools"].([]map[string]interface{})
+		if !ok || len(tools) == 0 {
+			continue
+		}
+		targetIdx := -1
+		for j := len(tools) - 1; j >= 0; j-- {
+			name, _ := tools[j]["name"].(string)
+			if isToolImageSourceName(name) {
+				targetIdx = j
+				break
+			}
+		}
+		if targetIdx < 0 {
+			targetIdx = len(tools) - 1
+		}
+		existing, _ := tools[targetIdx]["images"].([]map[string]interface{})
+		tools[targetIdx]["images"] = append(existing, imgMeta...)
+		out[i]["tools"] = tools
+		return true
+	}
+	return false
+}
+
 func historyView(msgs []llm.Message) []map[string]interface{} {
+	return historyViewAt(msgs, 0)
+}
+
+func historyViewAt(msgs []llm.Message, startOffset int) []map[string]interface{} {
 	out := make([]map[string]interface{}, 0, len(msgs))
-	for _, m := range msgs {
+	for i, m := range msgs {
+		absIdx := startOffset + i
 		switch m.Role {
 		case "user":
-			if strings.TrimSpace(m.Content) != "" {
+			hasText := strings.TrimSpace(m.Content) != ""
+			imgMeta := extractMessageImageMeta(m.Parts, absIdx, m.Content, !hasText)
+			if hasText {
 				item := map[string]interface{}{"role": "你", "text": m.Content}
 				if m.Steer {
 					item["steer"] = true
 				}
+				if len(imgMeta) > 0 {
+					item["images"] = imgMeta
+				}
 				out = append(out, item)
+			} else if len(imgMeta) > 0 {
+				if !attachToolImages(out, imgMeta) {
+					out = append(out, map[string]interface{}{"role": "WIN7 Harness", "text": "", "images": imgMeta})
+				}
 			}
 		case "assistant":
 			item := map[string]interface{}{"role": "WIN7 Harness", "text": m.Content}
@@ -1044,7 +1153,7 @@ func historyPage(msgs []llm.Message, before, limit int) (items []map[string]inte
 			userOffset++
 		}
 	}
-	return historyView(msgs[start:end]), start, start > 0, userOffset
+	return historyViewAt(msgs[start:end], start), start, start > 0, userOffset
 }
 
 func isReusableEmptySession(rec *sessionRecord) bool {

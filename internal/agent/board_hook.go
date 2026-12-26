@@ -95,8 +95,10 @@ func (e *Engine) flushPendingImages() {
 		parts = append(parts, llm.ImagePart(u))
 	}
 	e.mu.Lock()
+	msgIdx := len(e.Messages)
 	e.Messages = append(e.Messages, llm.Message{Role: "user", Parts: parts})
 	e.mu.Unlock()
+	e.emit(Event{Kind: "tool_images", MsgIdx: msgIdx, Count: len(imgs)})
 }
 
 // stripImageMarkers 去掉工具输出里的图片载荷，只留可读描述。

@@ -5,6 +5,8 @@ package win32
 import (
 	"errors"
 	"os"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -624,6 +626,54 @@ func ShellOpen(path string) bool {
 	op, _ := syscall.UTF16PtrFromString("open")
 	f, _ := syscall.UTF16PtrFromString(path)
 	r, _, _ := pcall(pShellExecuteW, 0, ptr(unsafe.Pointer(op)), ptr(unsafe.Pointer(f)), 0, 0, SW_SHOWNORMAL)
+	return r > 32
+}
+
+// RevealInExplorer 在 Windows 资源管理器中打开父目录并高亮选中指定文件。
+// 复用已登记的 ShellExecuteW（不新增 Win32 导出）；拒绝引号与控制字符防止参数注入。
+func RevealInExplorer(path string) bool {
+	p := strings.TrimSpace(path)
+	if p == "" || strings.ContainsAny(p, "\"\r\n\x00") {
+		return false
+	}
+	clean := filepath.Clean(p)
+	op, err := syscall.UTF16PtrFromString("open")
+	if err != nil {
+		return false
+	}
+	exe, err := syscall.UTF16PtrFromString("explorer.exe")
+	if err != nil {
+		return false
+	}
+	params, err := syscall.UTF16PtrFromString(`/select,"` + clean + `"`)
+	if err != nil {
+		return false
+	}
+	r, _, _ := pcall(pShellExecuteW, 0, ptr(unsafe.Pointer(op)), ptr(unsafe.Pointer(exe)), ptr(unsafe.Pointer(params)), 0, SW_SHOWNORMAL)
+	return r > 32
+}
+
+// OpenWithDialog 调用 Windows 系统原生「打开方式」对话框。
+// Win7 的 shell32.dll,OpenAs_RunDLL 要求路径不带双引号，否则会把字面引号算进文件名导致报错。
+func OpenWithDialog(path string) bool {
+	p := strings.TrimSpace(path)
+	if p == "" || strings.ContainsAny(p, "\"\r\n\x00") {
+		return false
+	}
+	clean := filepath.Clean(p)
+	op, err := syscall.UTF16PtrFromString("open")
+	if err != nil {
+		return false
+	}
+	exe, err := syscall.UTF16PtrFromString("rundll32.exe")
+	if err != nil {
+		return false
+	}
+	params, err := syscall.UTF16PtrFromString("shell32.dll,OpenAs_RunDLL " + clean)
+	if err != nil {
+		return false
+	}
+	r, _, _ := pcall(pShellExecuteW, 0, ptr(unsafe.Pointer(op)), ptr(unsafe.Pointer(exe)), ptr(unsafe.Pointer(params)), 0, SW_SHOWNORMAL)
 	return r > 32
 }
 

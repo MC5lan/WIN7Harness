@@ -717,6 +717,11 @@ func (b *Backend) bind() {
 	_ = b.bindLocalized("checkUpdate", b.checkUpdate)
 	_ = b.bindLocalized("openKnownPath", b.openKnown)
 	_ = b.bindLocalized("openPath", b.openPath)
+	_ = b.bindLocalized("revealPath", b.revealPath)
+	_ = b.bindLocalized("previewImage", b.previewImage)
+	_ = b.bindLocalized("previewFile", b.previewFile)
+	_ = b.bindLocalized("openFileDefault", b.openFileDefault)
+	_ = b.bindLocalized("openFileWith", b.openFileWith)
 	_ = b.bindLocalized("openExternalURL", b.openExternalURL)
 	_ = b.bindLocalized("browseWorkDir", b.browseWorkDir)
 	_ = b.bindLocalized("browseCA", b.browseCA)
@@ -2128,6 +2133,9 @@ func (b *Backend) emitFor(sid string, ev agent.Event) {
 			core.Logf("webchat: reasoning effort downgraded to auto after fallback")
 		}
 		b.saveSessionBoundary(sid, rt)
+	case "tool_images":
+		msg["msg_idx"] = ev.MsgIdx
+		msg["count"] = ev.Count
 	case "error", "budget":
 		b.saveSessionBoundary(sid, rt)
 	}

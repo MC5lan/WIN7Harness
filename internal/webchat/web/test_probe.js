@@ -1042,6 +1042,47 @@
   check('tool-args-summary', !!toolPreview && toolPreview.textContent === 'go test ./...' && !!toolRawArgs && toolRawArgs.textContent.indexOf('"cmd"') >= 0,
     toolPreview ? toolPreview.textContent : 'missing');
 
+  // 产出物快速定位 + 会话内轻量图片芯片 + 右侧文件预览侧栏 + 文件右键菜单
+  check('media-bindings-present',
+    typeof window.revealPath === 'function' &&
+    typeof window.previewImage === 'function' &&
+    typeof window.previewFile === 'function' &&
+    typeof window.openFileDefault === 'function' &&
+    typeof window.openFileWith === 'function',
+    typeof window.revealPath + '/' + typeof window.previewImage + '/' + typeof window.previewFile + '/' + typeof window.openFileDefault + '/' + typeof window.openFileWith);
+  const mediaMdProbe = document.createElement('div');
+  formatMarkdownInto(mediaMdProbe, '[报告](docs/report.md) ![截图](docs/a.png) [原图](docs/b.jpg)');
+  check('markdown-local-file-and-img-chips',
+    mediaMdProbe.querySelectorAll('.chat-file-chip').length === 1 && mediaMdProbe.querySelectorAll('.chat-img-chip').length === 2,
+    mediaMdProbe.innerHTML);
+  window.renderHistory([
+    { role: '你', text: '看图', images: [{ msg_idx: 0, part_idx: 0, name: 'u.png' }] },
+    { role: 'assistant', tools: [{ name: 'write_file', args: '{"path":"docs/out.md"}' }] }
+  ]);
+  check('history-media-and-artifact-chips',
+    document.querySelectorAll('.msg.user .chat-img-chip').length === 1 &&
+    document.querySelectorAll('.toolmsg .tool-chips .chat-file-chip').length === 1,
+    document.querySelectorAll('.msg.user .chat-img-chip').length + '/' + document.querySelectorAll('.toolmsg .tool-chips .chat-file-chip').length);
+  const probeFileChip = document.querySelector('.toolmsg .tool-chips .chat-file-chip');
+  if (probeFileChip) {
+    probeFileChip.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 120 }));
+    const ctxEl = $('textCtxMenu');
+    const labels = ctxEl ? Array.from(ctxEl.querySelectorAll('button')).map(b => b.textContent) : [];
+    const wantLabels = ['右侧预览', '打开文件', '打开方式…', '复制文件路径', '在资源管理器中打开'];
+    check('file-chip-contextmenu',
+      !!$('filePreviewPanel') && !!ctxEl && !ctxEl.hidden && wantLabels.every(l => labels.includes(l)),
+      labels.join(','));
+    hideTextCtxMenu();
+  } else {
+    check('file-chip-contextmenu', false, 'missing .chat-file-chip');
+  }
+  window.agentEvent({ kind: 'tool_start', id: 'probe-shot', name: 'desktop_screenshot', args: '{}' });
+  window.agentEvent({ kind: 'tool_end', id: 'probe-shot', name: 'desktop_screenshot', err: false, dur_ms: 5, text: '已截取桌面' });
+  window.agentEvent({ kind: 'tool_images', msg_idx: 2, count: 1 });
+  check('live-tool-image-chip',
+    document.querySelectorAll('.toolmsg .tool-chips .chat-img-chip').length === 1,
+    document.querySelectorAll('.toolmsg .tool-chips .chat-img-chip').length);
+
   window.showView('chat');
   window.renderHistory([{ role: 'WIN7 Harness', text: 'start' }]);
   const longText = Array.from({ length: 100 }, (_, i) => '自动滚动检查行 ' + i).join('\n');
