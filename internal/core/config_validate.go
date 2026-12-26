@@ -222,14 +222,7 @@ func (c *Config) Normalize() {
 	if c.FontScale < 80 || c.FontScale > 200 {
 		c.FontScale = 100
 	}
-	switch strings.ToLower(strings.TrimSpace(c.Theme)) {
-	case "light":
-		c.Theme = "light"
-	case "hc", "high-contrast", "highcontrast", "contrast":
-		c.Theme = "hc"
-	default:
-		c.Theme = "dark"
-	}
+	c.Theme = NormalizeThemeRef(c.Theme)
 	c.Language = NormalizeLanguage(c.Language)
 	if c.RemotePort < 1024 || c.RemotePort > 65535 {
 		c.RemotePort = 8765

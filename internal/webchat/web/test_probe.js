@@ -748,6 +748,35 @@
     check('theme-custom-accent', false, 'missing color inputs');
     check('theme-custom-reset', false, 'missing color inputs');
   }
+  const hasThemeBindings = typeof window.themeList === 'function' && typeof window.themeSave === 'function' && typeof window.themeDelete === 'function';
+  check('theme-bindings-ready', hasThemeBindings);
+  if (hasThemeBindings) {
+    const savedTheme = await window.themeSave({
+      id: 'probe-forest',
+      name: 'Probe Forest',
+      description: 'probe json theme',
+      base: 'dark',
+      seeds: { bg: '#111A16', panel: '#18241F', accent: '#4ADE80' },
+      tokens: { '--status-ok': '#4ADE80' }
+    });
+    check('user-theme-save', !!(savedTheme && savedTheme.theme && savedTheme.theme.id === 'probe-forest'));
+    await refreshUserThemes(true);
+    await sleep(80);
+    const utCard = document.querySelector('#settingsContent .user-theme-card[data-user-theme-id="probe-forest"]');
+    const utSw = utCard && utCard.querySelector('.theme-swatch i:nth-child(3)');
+    check('user-theme-card-render', !!utCard && !!utSw && !!utSw.style.background, utSw ? utSw.style.background : 'missing');
+    if (utCard) {
+      selectUserThemeCard('probe-forest');
+      await sleep(80);
+      const utAccent = getComputedStyle(document.body).getPropertyValue('--accent').trim().toLowerCase();
+      check('user-theme-apply', $('s_theme').value === 'custom:probe-forest' && utAccent === '#4ade80' && document.body.dataset.theme === 'dark',
+        $('s_theme').value + '/' + utAccent + '/' + document.body.dataset.theme);
+    }
+    const delTheme = await window.themeDelete('probe-forest');
+    await refreshUserThemes(true);
+    selectThemeCard('light');
+    check('user-theme-delete', !!(delTheme && delTheme.ok) && !document.querySelector('#settingsContent .user-theme-card[data-user-theme-id="probe-forest"]'));
+  }
 
   window.openSettingsTab('model');
   await sleep(150);

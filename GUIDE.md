@@ -264,7 +264,7 @@ WIN7 Harness 是一个能在 **Windows 7 SP1** 上运行的本地 AI 编程智�
 | `/perm` | 权限设置 |
 | `/remote`、`/phone` | 远程指挥台 |
 | `/browser` | 浏览器自动化 |
-| `/theme`、`/font` | 外观 |
+| `/theme [描述]`、`/font` | 无参数打开外观设置；带描述时由 AI 生成并保存 JSON 主题（`<DataDir>/themes/*.json`） |
 | `/compare` | 并列比较 |
 | `/export` | 导出当前会话 Markdown |
 | `/resume` | 恢复上次中断任务 |
@@ -840,7 +840,7 @@ dist/browser-run.exe testdata/runner/01_navigate_expect.yaml `
 
 设置 → 外观与交互：
 
-- 主题：**浅色 · Studio Light / 深色 · Studio Dark** 双主力主题（可视化预览卡与下拉框同步，顶栏一键切换即时生效，不重建会话引擎）；`高对比` 保留用于老配置兼容。
+- 主题：**浅色 · Studio Light / 深色 · Studio Dark** 双主力主题（可视化预览卡即时生效，不重建会话引擎）；`高对比` 保留用于老配置兼容。支持**声明式 JSON 自定义主题**：保存在 `<DataDir>/themes/*.json`（纯 CSS 颜色令牌，零壁纸零动画），可在「自定义」调色卡直接「保存为预设」，或输入 `/theme <描述>` 由内置 `theme` 技能调用 `theme_save` 生成后在「已保存的主题」中一键应用/删除。
 - **界面语言**：支持 简体中文 / English / 跟随系统（`auto`，按系统 UI 语言选择）。设置 → 外观与交互的「界面语言」下拉或命令面板「切换界面语言」均可即时切换并保存；只更新轻量偏好，不覆盖主题、不重建会话引擎。界面文案与设置/面板/弹窗/toast、后端返回的常见错误消息、托盘菜单、手机远程页（按浏览器 `Accept-Language`）都会跟随切换；模型回复、会话标题、用户输入以及未收录的错误原文保持原样（中文）。`WIN7H_LANG=zh-CN|en` 可覆盖系统语言探测。
 - 对话字号：80%–200%。
 - Enter 发送 / Shift+Enter 换行。

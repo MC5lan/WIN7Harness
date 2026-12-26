@@ -2786,6 +2786,27 @@
     cursor: pointer;
   }
   .theme-custom-controls button { min-height: 26px; padding: 0 var(--sp-2); font-size: var(--fs-micro); }
+  .theme-save-name { flex: 1 1 110px; min-width: 96px; height: 26px; min-height: 26px; padding: 0 var(--sp-2); font-size: var(--fs-micro); }
+  .user-theme-toolbar { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); flex-wrap: wrap; }
+  .user-theme-toolbar button { min-height: 28px; padding: 0 var(--sp-2); font-size: var(--fs-micro); display: inline-flex; align-items: center; gap: 6px; }
+  .user-theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .user-theme-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: var(--surface-page);
+  }
+  .user-theme-card.is-active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .user-theme-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .user-theme-head b { font-size: var(--fs-sm); font-weight: 500; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .user-theme-badge { flex: none; padding: 1px 6px; border-radius: var(--r-pill); background: var(--surface-sunken); color: var(--text-tertiary); font-size: var(--fs-micro); }
+  .user-theme-card small { color: var(--text-tertiary); font-size: var(--fs-micro); line-height: 1.45; }
+  .user-theme-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; }
+  .user-theme-actions .user-theme-apply { min-height: 26px; padding: 0 var(--sp-2); font-size: var(--fs-micro); }
+  .user-theme-empty { grid-column: 1 / -1; padding: 12px; border: 1px dashed var(--border-strong); border-radius: 8px; color: var(--text-tertiary); font-size: var(--fs-micro); line-height: 1.5; }
 
   /* ── 端点 / 提供方卡片 ── */
   .prov-list { display: flex; flex-direction: column; gap: var(--sp-2); }

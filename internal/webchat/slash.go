@@ -28,7 +28,7 @@ func (b *Backend) slashList() []map[string]interface{} {
 		{"/doctor", "自检与诊断"}, {"/selftest", "自检"}, {"/diagnostics", "诊断"},
 		{"/update", "检查更新"}, {"/status", "状态与用量"}, {"/usage", "用量"},
 		{"/cost", "成本"}, {"/context", "上下文设置"}, {"/perm", "权限设置"},
-		{"/remote", "远程指挥台"}, {"/browser", "浏览器自动化"}, {"/theme", "主题"}, {"/compare", "并列比较"},
+		{"/remote", "远程指挥台"}, {"/browser", "浏览器自动化"}, {"/theme", "主题（/theme 打开外观，/theme <描述> 由 AI 生成）"}, {"/compare", "并列比较"},
 		{"/export", "导出会话"}, {"/resume", "恢复中断任务"},
 		{"/undo", "撤销当前会话最近一次文件改动"},
 		{"/compact", "压缩早期对话为摘要，释放上下文"},
@@ -51,7 +51,7 @@ func (b *Backend) slashList() []map[string]interface{} {
 const slashHelp = `可用命令：
 /help · /new · /settings · /model · /dir · /workspace
 /doctor · /selftest · /diagnostics · /update · /status · /usage · /cost
-/context · /perm · /remote · /browser · /theme · /compare · /export · /resume
+/context · /perm · /remote · /browser · /theme [描述] · /compare · /export · /resume
 /undo · /compact · /plan [off] · /goal <目标>
 /memory（管理长期记忆） · /remember <内容>（记住用户级长期记忆）
 也可以直接输入 /自定义命令（来自 .harness/commands 或全局 commands 目录）。`
@@ -97,8 +97,22 @@ func (b *Backend) slash(text string) slashResult {
 		return slashResult{Handled: true, Action: "settings:remote"}
 	case "/browser":
 		return slashResult{Handled: true, Action: "settings:browser"}
-	case "/theme", "/font":
+	case "/font":
 		return slashResult{Handled: true, Action: "settings:look"}
+	case "/theme":
+		desc := strings.TrimSpace(rest)
+		if desc == "" {
+			return slashResult{Handled: true, Action: "settings:look"}
+		}
+		if b.eng == nil {
+			return slashResult{Handled: true, Text: "模型尚未配置，无法由 AI 生成主题；可输入 /theme 打开外观设置手动调整。"}
+		}
+		return slashResult{Handled: true, Send: "请使用内置的 theme 技能（theme_list / theme_save），为 WIN7Harness 设计并保存一套符合以下描述的声明式 JSON 界面主题：\n" +
+			desc + "\n\n要求：\n" +
+			"1. 若当前工具列表没有 theme_list / theme_save，先调用 tool_load 加载它们。\n" +
+			"2. 只使用纯 CSS 颜色令牌（无壁纸、无动画、无透明度叠层），兼容 Windows 7 与 WebView2 109。\n" +
+			"3. 填写合规的 id、name、description、base（light/dark/hc）、核心三色 bg/panel/accent（#RRGGBB），按需补充白名单 tokens，确保文字对比度符合 WCAG AA。\n" +
+			"4. 调用 theme_save 保存完成后，简要说明配色并提示我前往「设置 → 外观与交互」（或输入 /theme）点击「应用」。"}
 	case "/compare":
 		return slashResult{Handled: true, Action: "settings:compare"}
 	case "/memory", "/memories":

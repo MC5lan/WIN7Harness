@@ -1610,9 +1610,67 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;',
 function selOpts(list,cur){return (list||[]).map(x=>'<option value="'+esc(x[0])+'"'+(x[0]===cur?' selected':'')+'>'+esc(x[1])+'</option>').join('')}
 function presetOpts(list,cur){const vals=(list||[]).map(x=>[String(x[0]),x[1]]);const c=cur==null?'':String(cur);if(c!==''&&!vals.some(x=>x[0]===c))vals.push([c,t('当前值 ')+c]);return selOpts(vals,c)}
 function setMsg(text,cls){const el=$('settingsMsg');if(!el)return;el.textContent=text||'';el.className='settings-foot settings-headmsg'+(cls?' '+cls:'')}
+// ── 声明式 JSON 主题（<DataDir>/themes/*.json）与三色自定义 ──
+const CUSTOM_THEME_KEY='win7h.theme.custom';
+const CUSTOM_VARS=['--surface-page','--surface-raised','--surface-sunken','--surface-overlay','--text-primary','--text-secondary','--text-tertiary','--border-subtle','--border-strong','--accent','--accent-hover','--accent-soft','--accent-border'];
+const THEME_TOKEN_ALLOWLIST=new Set([
+  '--surface-page','--surface-raised','--surface-sunken','--surface-overlay',
+  '--border-subtle','--border-strong',
+  '--text-primary','--text-secondary','--text-tertiary','--text-on-accent',
+  '--accent','--accent-hover','--accent-soft','--accent-border',
+  '--status-ok','--status-ok-soft','--status-bad','--status-bad-soft','--status-warn','--status-warn-soft',
+  '--tok-kw','--tok-str','--tok-num','--tok-tag','--tok-attr'
+]);
+let customThemeValue=null;
+let userThemes=[];
+let activeThemeInlineKeys=[];
+let activeUserThemeId='';
+function isHexColor(v){return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(String(v||'').trim())}
+function findUserTheme(ref){
+  const s=String(ref||'').trim().toLowerCase();
+  if(!s.startsWith('custom:'))return null;
+  const id=s.slice(7);
+  return userThemes.find(x=>String(x.id||'').toLowerCase()===id)||null;
+}
+function clearThemeInlineVars(){
+  const st=document.body.style;
+  CUSTOM_VARS.forEach(k=>st.removeProperty(k));
+  activeThemeInlineKeys.forEach(k=>st.removeProperty(k));
+  activeThemeInlineKeys=[];
+}
 function applyTheme(theme){
-  const t=String(theme||'light').toLowerCase();
-  document.body.dataset.theme=t==='dark'?'dark':(t==='hc'||t==='high-contrast')?'hc':'light';
+  const raw=String(theme||'light').trim();
+  const low=raw.toLowerCase();
+  if(low.startsWith('custom:')){
+    const ut=findUserTheme(low);
+    if(ut){
+      const base=ut.base==='dark'?'dark':(ut.base==='hc'?'hc':'light');
+      document.body.dataset.theme=base;
+      clearThemeInlineVars();
+      if(ut.seeds&&isHex(ut.seeds.bg)&&isHex(ut.seeds.panel)&&isHex(ut.seeds.accent)){
+        applyThemeSeeds(ut.seeds);
+      }
+      if(ut.tokens&&typeof ut.tokens==='object'){
+        const st=document.body.style;
+        for(const k in ut.tokens){
+          const val=String(ut.tokens[k]||'').trim();
+          if(THEME_TOKEN_ALLOWLIST.has(k)&&isHexColor(val)){
+            st.setProperty(k,val);
+            activeThemeInlineKeys.push(k);
+          }
+        }
+      }
+      activeUserThemeId=ut.id;
+      return;
+    }
+    activeUserThemeId='';
+    clearThemeInlineVars();
+    document.body.dataset.theme='light';
+    return;
+  }
+  activeUserThemeId='';
+  clearThemeInlineVars();
+  document.body.dataset.theme=low==='dark'?'dark':(low==='hc'||low==='high-contrast')?'hc':'light';
   applySavedAccent();
 }
 function applyUiPrefs(){
@@ -1675,9 +1733,6 @@ async function cycleTheme(){
   }
 }
 // ── 自定义主题：背景 / 面板 / 强调三色，存 localStorage（尽力持久化） ──
-const CUSTOM_THEME_KEY='win7h.theme.custom';
-const CUSTOM_VARS=['--surface-page','--surface-raised','--surface-sunken','--surface-overlay','--text-primary','--text-secondary','--text-tertiary','--border-subtle','--border-strong','--accent','--accent-hover','--accent-soft','--accent-border'];
-let customThemeValue=null;
 function isHex(v){return /^#[0-9a-fA-F]{6}$/.test(String(v||'').trim())}
 function hexToRgb(h){const s=String(h||'').replace('#','');if(s.length!==6)return null;const n=parseInt(s,16);return [(n>>16)&255,(n>>8)&255,n&255]}
 function mixHex(a,b,ratio){
@@ -1710,10 +1765,8 @@ function applyAccentVars(hex,base){
   st.setProperty('--accent-soft',mixHex(hex,b,dark?0.78:0.9));
   st.setProperty('--accent-border',mixHex(hex,b,dark?0.55:0.62));
 }
-// 把自定义主题写成 body 的内联令牌：背景/面板由用户选，文字与描边按背景明度推导，保证可读。
-function applyCustomTheme(){
-  const t=customTheme();
-  if(!t)return false;
+function applyThemeSeeds(t){
+  if(!t||!isHex(t.bg)||!isHex(t.panel)||!isHex(t.accent))return false;
   const dark=relLum(t.bg)<0.5;
   const txt=dark?'#F3F4F6':'#111827';
   const st=document.body.style;
@@ -1727,6 +1780,13 @@ function applyCustomTheme(){
   st.setProperty('--border-subtle',mixHex(txt,t.bg,0.86));
   st.setProperty('--border-strong',mixHex(txt,t.bg,0.74));
   applyAccentVars(t.accent,t.bg);
+  return true;
+}
+// 把自定义主题写成 body 的内联令牌：背景/面板由用户选，文字与描边按背景明度推导，保证可读。
+function applyCustomTheme(){
+  const t=customTheme();
+  if(!t)return false;
+  applyThemeSeeds(t);
   syncCustomPreview();
   return true;
 }
@@ -1763,8 +1823,7 @@ function syncCustomPreview(){
 function resetCustomAccent(){
   customThemeValue=null;
   lsSet(CUSTOM_THEME_KEY,'');lsSet('win7h.accent','');
-  const st=document.body.style;
-  CUSTOM_VARS.forEach(k=>st.removeProperty(k));
+  clearThemeInlineVars();
   syncCustomPreview();
   syncThemeCards();
 }
@@ -1772,20 +1831,121 @@ function applySavedAccent(){applyCustomTheme()}
 function selectThemeCard(id){
   if(customTheme())resetCustomAccent();
   const t=THEME_CATALOG.some(x=>x.id===id)?id:'light';
-  const changed=(document.body.dataset.theme||'light')!==t;
+  const changed=!!activeUserThemeId||(document.body.dataset.theme||'light')!==t;
+  activeUserThemeId='';
   previewTheme(t);
   const sel=$('s_theme');if(sel)sel.value=t;
   syncThemeCards();
   if(changed){markSettingsDirty();scheduleSettingsAutoSave(250)}
 }
+function selectUserThemeCard(id){
+  const ref='custom:'+String(id||'').trim().toLowerCase();
+  if(!findUserTheme(ref))return;
+  if(customTheme())resetCustomAccent();
+  const changed=(appSettings&&appSettings.theme)!==ref;
+  previewTheme(ref);
+  const sel=$('s_theme');if(sel)sel.value=ref;
+  syncThemeCards();
+  if(changed){markSettingsDirty();scheduleSettingsAutoSave(250)}
+}
+function syncUserThemeSwatches(){
+  document.querySelectorAll('.user-theme-card[data-user-theme-id]').forEach(card=>{
+    const id=card.getAttribute('data-user-theme-id');
+    const ut=userThemes.find(x=>x.id===id);
+    if(ut&&ut.seeds){
+      const sw=card.querySelectorAll('.theme-swatch i');
+      if(sw.length===3){
+        sw[0].style.background=ut.seeds.bg;
+        sw[1].style.background=ut.seeds.panel;
+        sw[2].style.background=ut.seeds.accent;
+      }
+    }
+    const on=!!activeUserThemeId&&activeUserThemeId===id&&!customAccent();
+    card.classList.toggle('is-active',on);
+    const btn=card.querySelector('.user-theme-apply');
+    if(btn)btn.textContent=on?t('当前使用'):t('应用');
+  });
+}
+function isLookSettingsVisible(){
+  return (currentView==='settings'||(sheetOpen()&&sheetView==='settings'))&&settingsTab==='look';
+}
+async function refreshUserThemes(rerender){
+  if(typeof window.themeList!=='function')return userThemes;
+  try{
+    const r=await window.themeList()||{};
+    userThemes=Array.isArray(r.themes)?r.themes:[];
+    if(appSettings)appSettings.user_themes=userThemes;
+    if(appSettings&&String(appSettings.theme||'').toLowerCase().startsWith('custom:')){
+      applyTheme(appSettings.theme);
+    }
+    if(rerender&&isLookSettingsVisible())renderSettings();
+    else syncThemeCards();
+    return userThemes;
+  }catch(e){
+    showToast(t('读取主题列表失败：')+e,true);
+    return userThemes;
+  }
+}
+function makeThemeSlug(name){
+  const s=String(name||'').toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^[-_]+|[-_]+$/g,'').slice(0,40);
+  if(s&&['light','dark','hc','high-contrast','highcontrast','contrast','custom','default'].indexOf(s)<0)return s;
+  return 'theme-'+Date.now().toString(36);
+}
+async function saveQuickCustomTheme(){
+  const bg=String(($('s_accent_bg')||{}).value||'').trim();
+  const panel=String(($('s_accent_panel')||{}).value||'').trim();
+  const accent=String(($('s_accent')||{}).value||'').trim();
+  if(!isHex(bg)||!isHex(panel)||!isHex(accent)){showToast(t('请选择有效的三色色值'),true);return}
+  const rawName=String(($('s_theme_save_name')||{}).value||'').trim();
+  const name=rawName||(t('自定义主题')+' '+(userThemes.length+1));
+  const id=makeThemeSlug(rawName);
+  const base=relLum(bg)<0.5?'dark':'light';
+  try{
+    const res=await window.themeSave({id,name,base,seeds:{bg,panel,accent}});
+    if(!res||!res.theme){showToast(t('保存主题失败'),true);return}
+    userThemes=Array.isArray(res.themes)?res.themes:userThemes;
+    const ref='custom:'+res.theme.id;
+    resetCustomAccent();
+    if(appSettings){appSettings.user_themes=userThemes;appSettings.theme=ref}
+    applyTheme(ref);
+    await queueSave(()=>window.saveLookPrefs({theme:ref}));
+    resetSettingsBaseline();
+    if(isLookSettingsVisible())renderSettings();
+    showToast(t('已保存主题：{name}',{name:res.theme.name}));
+  }catch(e){showToast(t('保存主题失败：')+e,true)}
+}
+async function deleteUserThemeUI(id){
+  if(!id)return;
+  try{
+    const res=await window.themeDelete(id)||{};
+    userThemes=Array.isArray(res.themes)?res.themes:[];
+    if(appSettings)appSettings.user_themes=userThemes;
+    if(res.active&&appSettings&&appSettings.theme!==res.active){
+      appSettings.theme=res.active;
+      if(settingsBaseline)settingsBaseline.theme=res.active;
+      applyTheme(res.active);
+    }
+    if(isLookSettingsVisible())renderSettings();
+    else syncThemeCards();
+    showToast(t('已删除主题'));
+  }catch(e){showToast(t('删除主题失败：')+e,true)}
+}
+function promptAIThemeUI(){
+  if(sheetOpen())closeSheet();
+  showView('chat');
+  fillPrompt('/theme ');
+}
 function syncThemeCards(){
   const cur=document.body.dataset.theme||'light';
+  const hasQuick=!!customAccent();
+  const hasUser=!!activeUserThemeId&&!hasQuick;
   document.querySelectorAll('.theme-card[data-theme-id]').forEach(b=>{
-    const on=b.getAttribute('data-theme-id')===cur;
+    const on=!hasQuick&&!hasUser&&b.getAttribute('data-theme-id')===cur;
     b.classList.toggle('is-active',on);
     b.setAttribute('aria-pressed',on?'true':'false');
   });
-  const cc=$('themeCustomCard');if(cc)cc.classList.toggle('is-active',!!customAccent());
+  const cc=$('themeCustomCard');if(cc)cc.classList.toggle('is-active',hasQuick);
+  syncUserThemeSwatches();
 }
 // 设置脏值：以"上次保存/加载时的值"为基准，逐字段比对当前表单值。
 // 之前的实现是单向锁存器，任何 input/change（包括改回原值）都会永久点亮"未保存"，
@@ -2549,9 +2709,15 @@ function settingsPrefsHTML(){
 function settingsLookHTML(){
   const p=appSettings||{};
   const themeCards=THEME_CATALOG.map(th=>`<button type="button" class="theme-card" data-theme-id="${th.id}" data-onclick="selectThemeCard('${th.id}')" aria-pressed="false"><span class="theme-swatch"><i></i><i></i><i></i></span><b>${esc(t(th.name))}</b><small>${esc(t(th.desc))}</small></button>`).join('');
-  const customCard=`<div class="theme-card theme-card-custom" id="themeCustomCard"><span class="theme-swatch theme-swatch-custom"><i></i><i></i><i></i></span><b>${esc(t('自定义'))}</b><small>${esc(t('背景 / 面板 / 强调色，立即预览'))}</small><div class="theme-custom-controls"><input id="s_accent_bg" type="color" title="${esc(t('背景色'))}" aria-label="${esc(t('自定义背景色'))}" data-oninput="applyCustomThemeFields()"><input id="s_accent_panel" type="color" title="${esc(t('面板色'))}" aria-label="${esc(t('自定义面板色'))}" data-oninput="applyCustomThemeFields()"><input id="s_accent" type="color" title="${esc(t('强调色'))}" aria-label="${esc(t('自定义强调色'))}" data-oninput="applyCustomThemeFields()"><button type="button" data-onclick="resetCustomAccent()">${esc(t('恢复默认'))}</button></div></div>`;
+  const customCard=`<div class="theme-card theme-card-custom" id="themeCustomCard"><span class="theme-swatch theme-swatch-custom"><i></i><i></i><i></i></span><b>${esc(t('自定义'))}</b><small>${esc(t('背景 / 面板 / 强调色，立即预览'))}</small><div class="theme-custom-controls"><input id="s_accent_bg" type="color" title="${esc(t('背景色'))}" aria-label="${esc(t('自定义背景色'))}" data-oninput="applyCustomThemeFields()"><input id="s_accent_panel" type="color" title="${esc(t('面板色'))}" aria-label="${esc(t('自定义面板色'))}" data-oninput="applyCustomThemeFields()"><input id="s_accent" type="color" title="${esc(t('强调色'))}" aria-label="${esc(t('自定义强调色'))}" data-oninput="applyCustomThemeFields()"><input id="s_theme_save_name" class="theme-save-name" type="text" maxlength="32" placeholder="${esc(t('名称（可选）'))}" aria-label="${esc(t('主题名称'))}"><button type="button" data-onclick="saveQuickCustomTheme()">${esc(t('保存为预设'))}</button><button type="button" data-onclick="resetCustomAccent()">${esc(t('恢复默认'))}</button></div></div>`;
+  const userCards=userThemes.length?userThemes.map(th=>{
+    const baseLabel=th.base==='dark'?t('深色'):th.base==='hc'?t('高对比'):t('浅色');
+    return `<div class="user-theme-card" data-user-theme-id="${esc(th.id)}"><span class="theme-swatch"><i></i><i></i><i></i></span><div class="user-theme-head"><b>${esc(th.name||th.id)}</b><span class="user-theme-badge">${esc(baseLabel)}</span></div>${th.description?`<small>${esc(th.description)}</small>`:''}<div class="user-theme-actions"><button type="button" class="user-theme-apply" data-onclick="selectUserThemeCard('${esc(th.id)}')">${esc(t('应用'))}</button><button type="button" class="iconbtn" title="${esc(t('删除主题'))}" aria-label="${esc(t('删除主题'))}" data-onclick="deleteUserThemeUI('${esc(th.id)}')">${ico('i-x','ico-sm')}</button></div></div>`;
+  }).join(''):`<div class="user-theme-empty">${esc(t('暂无已保存的自定义主题。可在上方调色后点「保存为预设」，或点「用 AI 生成（/theme）」让助手创建。'))}</div>`;
+  const userToolbar=`<div class="user-theme-toolbar"><button type="button" data-onclick="promptAIThemeUI()">${ico('i-spark','ico-sm')} ${esc(t('用 AI 生成（/theme）'))}</button><button type="button" class="ghost" data-onclick="refreshUserThemes(true)">${ico('i-refresh','ico-sm')} ${esc(t('刷新'))}</button></div>`;
   const theme=[
-    setBlockRowHTML(t('主题'),`<div class="theme-grid">${themeCards}${customCard}</div><input type="hidden" id="s_theme" value="${esc(p.theme||'light')}">`,t('主题令牌集中在 app.css 的 tokens 层；切换主题只改配色，不重建会话引擎。'))
+    setBlockRowHTML(t('主题'),`<div class="theme-grid">${themeCards}${customCard}</div><input type="hidden" id="s_theme" value="${esc(p.theme||'light')}">`,t('主题令牌集中在 app.css 的 tokens 层；切换主题只改配色，不重建会话引擎。')),
+    setBlockRowHTML(t('已保存的主题'),`${userToolbar}<div class="user-theme-grid">${userCards}</div>`,t('声明式 JSON 主题保存在数据目录 themes/ 下；仅使用纯 CSS 颜色令牌，零壁纸零动画，兼顾 Win7 流畅度。'))
   ];
   const langNow=normalizeLangPref(p.language||'auto');
   const ui=[
@@ -4768,7 +4934,7 @@ async function saveSettingsForm(opts){
     return false;
   }
 }
-async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};resetSettingsBaseline();const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyUiLanguage(appSettings.language||'auto');applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(st.running||st.last_error)restoreSessionLive(st);else if(!st.ready)setStatus(st.note?t(st.note):t('模型未配置'));else setStatus('');showView('chat');refreshIdleTelemetry();refreshBell();refreshTaskBoard();syncFullscreenState();if(appSettings.check_update_on_start&&!appSettings.offline_mode)setTimeout(()=>{checkUpdateUI()},1500);const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();closePermMenu();openSettingsTab('perm')})}catch(e){setStatus(t('初始化失败：')+e)}}
+async function init(){try{const st=await window.state()||{};appSettings=await window.settings()||{};userThemes=Array.isArray(appSettings.user_themes)?appSettings.user_themes:[];resetSettingsBaseline();const wg=st.workgroups||{};if(!defaultGroup&&wg.current)defaultGroup=wg.current;applyUiLanguage(appSettings.language||'auto');applyTheme(appSettings.theme);applyUiPrefs();applyState(st);renderMentions();renderSettings();const has=renderHistory(st.history);if(st.running||st.last_error)restoreSessionLive(st);else if(!st.ready)setStatus(st.note?t(st.note):t('模型未配置'));else setStatus('');showView('chat');refreshIdleTelemetry();refreshBell();refreshTaskBoard();syncFullscreenState();if(appSettings.check_update_on_start&&!appSettings.offline_mode)setTimeout(()=>{checkUpdateUI()},1500);const pc=$('permChip');if(pc)pc.addEventListener('contextmenu',ev=>{ev.preventDefault();closePermMenu();openSettingsTab('perm')})}catch(e){setStatus(t('初始化失败：')+e)}}
 async function newSession(groupName){
   if(!(await guardDirty(()=>{})))return appState;
   try{
@@ -5164,6 +5330,10 @@ function onEvent(ev){
       }
       setStatus((ev.name||t('工具'))+(ev.err?' '+t('失败'):' '+t('完成')));
       if(ev.name==='todo_write'||ev.name==='task'||ev.name==='task_list')refreshTaskBoard();
+      if((ev.name==='theme_save'||ev.name==='theme_delete')&&!ev.err){
+        refreshUserThemes(true);
+        if(ev.name==='theme_save')showToast(t('新主题已保存，可在「设置 → 外观与交互」中应用'));
+      }
       scroll();break
     }
     case 'turn_end':
