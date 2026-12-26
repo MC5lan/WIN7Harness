@@ -567,6 +567,20 @@
   </div>
 </div>
 
+<div class="modal" id="imgPreviewModal" data-onclick="onImgPreviewBackdrop(event)">
+  <div class="dialog dialog-lg" role="dialog" aria-modal="true" aria-labelledby="imgPreviewTitle">
+    <h3 id="imgPreviewTitle" data-i18n>图片预览</h3>
+    <div class="modalbody img-preview-body">
+      <img id="imgPreviewImg" class="img-preview-img" alt="">
+      <p class="help" id="imgPreviewMeta"></p>
+    </div>
+    <div class="actions">
+      <div class="actions-left"></div>
+      <div class="actions-right"><button type="button" data-onclick="closeImgPreview()" data-i18n>关闭</button></div>
+    </div>
+  </div>
+</div>
+
 <script nonce="{{APP_NONCE}}">
 {{APP_JS}}
 </script>

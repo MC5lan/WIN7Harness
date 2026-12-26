@@ -1202,6 +1202,18 @@
     background: var(--surface-sunken);
   }
   .msg.user .text { font-size: var(--fs-base); }
+  .user-ctx-badge {
+    display: inline-flex;
+    width: fit-content;
+    margin-bottom: 6px;
+    padding: 1px 8px;
+    border: 1px solid var(--composer-at-ring);
+    border-radius: var(--r-pill);
+    background: var(--composer-at-bg);
+    color: var(--composer-at-fg);
+    font-size: var(--fs-micro);
+    line-height: 1.5;
+  }
 
   /* 工具轮次：左侧轨道线，替代隐藏头像的手工对齐 */
   .msg.toolmsg .avatar {
@@ -1362,10 +1374,29 @@
     word-break: break-word;
   }
   .tool .targs { color: var(--text-secondary); }
+  .targs-wrap { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-2); }
+  .targs-wrap .targs { flex: 1 1 auto; min-width: 0; }
   .tool .tdetail { margin-top: var(--sp-2); max-height: 300px; overflow: auto; color: var(--text-secondary); }
   .tool .tresult { margin: var(--sp-2) 0 0; max-height: 300px; overflow: auto; padding: var(--sp-2); border-left: 2px solid var(--status-bad); background: var(--surface-sunken); color: var(--text-primary); }
   .tool .toutput { margin-top: var(--sp-2); }
-  .tool .toutput summary { cursor: pointer; color: var(--text-secondary); font-size: var(--fs-sm); }
+  .tool .toutput summary { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); cursor: pointer; color: var(--text-secondary); font-size: var(--fs-sm); }
+  .tool-copy-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 24px;
+    padding: 0 7px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-control);
+    background: var(--surface-overlay);
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: var(--fs-micro);
+    cursor: pointer;
+  }
+  .tool-copy-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .tool-copy-btn.is-copied { border-color: var(--status-ok); color: var(--status-ok); }
   .tool .toutput .tresult { border-left-color: var(--border-strong); }
   /* 工具内的 diff 卡片：对齐 OpenCode 的文件头 + 增删统计 */
   .tdiff { margin-top: var(--sp-2); border: 1px solid var(--border-subtle); border-radius: var(--r-control); overflow: hidden; }
@@ -1584,6 +1615,10 @@
     color: var(--text-tertiary);
   }
   .attachthumb img { width: 100%; height: 100%; object-fit: cover; }
+  .attachthumb.is-previewable { padding: 0; border: 0; cursor: zoom-in; }
+  .attachthumb.is-previewable:hover { outline: 2px solid var(--accent); }
+  .img-preview-body { text-align: center; }
+  .img-preview-img { max-width: 100%; max-height: 68vh; object-fit: contain; border-radius: var(--r-control); border: 1px solid var(--border-subtle); background: var(--surface-sunken); }
   .attachname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .attachsize { color: var(--text-tertiary); white-space: nowrap; }
   .attachremove {

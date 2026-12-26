@@ -1069,6 +1069,66 @@
   check('error-bubble-retry-btn', !!lastErr && !!lastErr.querySelector('.err-retry-btn'), lastErr ? lastErr.textContent.slice(0, 60) : 'missing');
   if (lastErr && lastErr.parentNode) lastErr.remove();
 
+  // 批次2：已发送用户气泡保留上下文徽标与 @ / / 胶囊高亮
+  const richUser = addMsg('你', '（含 2 项上下文）\n\n/plan 检查 @文件:app.js 并对比 user@example.com');
+  const richBadge = richUser && richUser.root && richUser.root.querySelector('.user-ctx-badge');
+  const richAt = richUser && richUser.root ? Array.from(richUser.root.querySelectorAll('.composer-tok-at')) : [];
+  const richSlash = richUser && richUser.root ? Array.from(richUser.root.querySelectorAll('.composer-tok-slash')) : [];
+  check('user-bubble-inline-tokens',
+    !!richBadge && richBadge.textContent === '（含 2 项上下文）'
+    && richAt.length === 1 && richAt[0].textContent === '@文件:app.js'
+    && richSlash.length === 1 && richSlash[0].textContent === '/plan',
+    'badge=' + (richBadge ? richBadge.textContent : 'none') + ' at=' + richAt.length + ' slash=' + richSlash.length);
+  if (richUser && richUser.root && richUser.root.parentNode) richUser.root.remove();
+
+  // 批次2：空输入框 ↑/↓ 回填历史提示词与 Esc 取消编辑重发
+  recordSentPrompt('probe-hist-1');
+  recordSentPrompt('probe-hist-2');
+  input.value = '';
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+  const h1 = input.value;
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+  const h2 = input.value;
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+  const h3 = input.value;
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+  const h4 = input.value;
+  startEditResend(0, 'edit-me');
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  const editCancelled = editingUserIdx === -1 && $('editResendBar').hidden;
+  check('composer-history-recall-and-esc',
+    h1 === 'probe-hist-2' && h2 === 'probe-hist-1' && h3 === 'probe-hist-2' && h4 === '' && editCancelled,
+    [h1, h2, h3, h4, editCancelled].join('|'));
+  input.value = '';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+
+  // 批次2：图片附件点击放大预览弹窗（关闭时清空 src）
+  const savedAttach = attachments.slice();
+  const samplePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  attachments = [{ name: 'probe-1px.png', path: 'probe-1px.png', kind: 'image', size: 68, preview: samplePng }];
+  renderAttachments();
+  const thumbBtn = document.querySelector('#attachBar .attachthumb.is-previewable');
+  if (thumbBtn) thumbBtn.click();
+  const prevOpen = $('imgPreviewModal') && $('imgPreviewModal').classList.contains('on') && String(($('imgPreviewImg') || {}).src || '').indexOf('data:image/png') === 0;
+  window.closeImgPreview();
+  const prevClosed = $('imgPreviewModal') && !$('imgPreviewModal').classList.contains('on') && !$('imgPreviewImg').getAttribute('src');
+  check('attachment-image-preview-modal', !!thumbBtn && prevOpen && prevClosed, 'btn=' + !!thumbBtn + ' open=' + prevOpen + ' closed=' + prevClosed);
+  attachments = savedAttach;
+  renderAttachments();
+
+  // 批次2：工具参数与输出一键复制按钮
+  window.agentEvent({ kind: 'tool_start', id: 'probe-copy-tool', name: 'run_command', args: '{"cmd":"echo hi"}' });
+  window.agentEvent({ kind: 'tool_end', id: 'probe-copy-tool', name: 'run_command', err: false, dur_ms: 5, text: 'hi\n' });
+  const copyToolCard = currentTool['probe-copy-tool'];
+  const hasArgsCopy = !!copyToolCard && !!copyToolCard.querySelector('.targs-wrap .tool-copy-btn');
+  const hasOutCopy = !!copyToolCard && !!copyToolCard.querySelector('.toutput .tool-copy-btn');
+  check('tool-output-copy-btn', hasArgsCopy && hasOutCopy, 'args=' + hasArgsCopy + ' out=' + hasOutCopy);
+  if (copyToolCard) {
+    const row = copyToolCard.closest('.msg.toolmsg');
+    if (row && row.parentNode) row.remove();
+    delete currentTool['probe-copy-tool'];
+  }
+
   // 用户消息操作条：最新一条用户消息常驻可见、无 2px 悬停断层、复制不抛错、实时调用不重复挂载。
   const lastUserMsg = document.querySelector('#chat .msg.user.is-last-user');
   const lastUserBar = lastUserMsg && lastUserMsg.querySelector('.msg-actions');
