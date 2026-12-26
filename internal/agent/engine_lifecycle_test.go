@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -18,6 +19,30 @@ import (
 )
 
 const lifecycleFinishSSE = "data: {\"choices\":[{\"delta\":{\"content\":\"done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+
+// finishingHookCommand deliberately uses only commands available in cmd.exe.
+// The Windows 386 test process can resolve a different system directory via
+// WOW64 redirection, so relying on powershell.exe makes this lifecycle test
+// fail before the hook has a chance to create its marker file.
+func finishingHookCommand() string {
+	if runtime.GOOS == "windows" {
+		return `echo started > hook.started & ping -n 31 127.0.0.1 >nul`
+	}
+	return "echo started > hook.started; exec sleep 30"
+}
+
+func TestFinishingHookCommandWindowsDoesNotRequirePowerShell(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows hook command only")
+	}
+	cmd := finishingHookCommand()
+	if strings.Contains(strings.ToLower(cmd), "powershell") {
+		t.Fatalf("finishing hook must not depend on PowerShell: %q", cmd)
+	}
+	if !strings.Contains(strings.ToLower(cmd), "ping -n") {
+		t.Fatalf("finishing hook must keep a long-running cmd.exe-compatible wait: %q", cmd)
+	}
+}
 
 func TestRejectedSendPreservesActiveTurnWrites(t *testing.T) {
 	for _, tc := range []struct {
@@ -210,10 +235,7 @@ func TestStopCancelsFinishingHookWithoutReclassifyingTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	logDir := t.TempDir()
-	cmd := "echo started > hook.started; exec sleep 30"
-	if runtime.GOOS == "windows" {
-		cmd = `powershell.exe -NoProfile -NonInteractive -Command "Set-Content -LiteralPath hook.started -Value started; Start-Sleep -Seconds 30"`
-	}
+	cmd := finishingHookCommand()
 	oldCfg := core.Get()
 	cfg := core.DefaultConfig()
 	cfg.Hooks = []core.Hook{{Event: "turn_end", Command: cmd, TimeoutSec: 12}}
