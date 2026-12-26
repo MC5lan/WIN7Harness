@@ -281,6 +281,17 @@ func uiaTextRangeScrollIntoView(rng uintptr) {
 	_, _ = comCall(rng, uiaTextRangeScrollView, 1)
 }
 
+const uiaVariantVTBSTR = 8
+
+// uiaVariantString 将 VT_BSTR VARIANT 转成 Go 字符串。
+// 这里只处理不涉及 COM 调用的纯 Go 变体转换，便于在 Windows 386 上稳定测试。
+func uiaVariantString(v *uiaVariant) (string, bool) {
+	if v == nil || v.VT != uiaVariantVTBSTR || v.Val == 0 {
+		return "", false
+	}
+	return bstrToString(v.Val), true
+}
+
 // uiaGetPropertyString 通过 GetCurrentPropertyValue 读取字符串属性。
 // 返回的 VARIANT 可能持有 BSTR 等引用计数资源，统一由 VariantClear 释放；
 // 不要再单独 SysFreeString(v.Val)，否则会与 VariantClear 重复释放同一 BSTR。
@@ -291,11 +302,7 @@ func uiaGetPropertyString(el uintptr, propID int32) (string, bool) {
 		return "", false
 	}
 	defer pcall(pVariantClear, uintptr(unsafe.Pointer(&v)))
-	if v.VT == 8 && v.Val != 0 { // VT_BSTR
-		s := bstrToString(v.Val)
-		return s, true
-	}
-	return "", false
+	return uiaVariantString(&v)
 }
 
 func uiaDescribe(el uintptr, path string, depth int) UIANode {
