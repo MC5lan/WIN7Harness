@@ -89,6 +89,12 @@ func TestWriteHighStandardVSDXSwimlaneAndMultiPage(t *testing.T) {
 		}
 	}
 
+	// Verify document.xml defines default StyleSheet ID="0"
+	docXML := readZipFile(t, out, "visio/document.xml")
+	if !strings.Contains(docXML, `<StyleSheet ID="0"`) {
+		t.Fatalf("visio/document.xml missing default StyleSheet ID=\"0\": %s", docXML)
+	}
+
 	// Verify SVG preview was generated
 	svgBytes, err := os.ReadFile(svg)
 	if err != nil || !strings.Contains(string(svgBytes), "<svg") || !strings.Contains(string(svgBytes), "<polyline") {

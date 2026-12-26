@@ -43,7 +43,11 @@ func (r LintReport) Summary() string {
 	return strings.TrimSpace(b.String())
 }
 
-var placeholderRe = regexp.MustCompile(`\{\{[^{}]{1,64}\}\}`)
+var (
+	placeholderRe  = regexp.MustCompile(`\{\{[^{}]{1,64}\}\}`)
+	txBodyBlockRe  = regexp.MustCompile(`(?s)<p:txBody\b[^>]*>(.*?)</p:txBody>`)
+	calcPrTagRe    = regexp.MustCompile(`<calcPr(?:[\s>/]|$)`)
+)
 
 type relsDoc struct {
 	Relationships []relEntry `xml:"Relationship"`
@@ -89,6 +93,8 @@ func LintOOXMLZip(zipPath string, requiredParts []string, checkPlaceholders ...b
 	}
 
 	seenPlaceholders := map[string]bool{}
+	slideMasterThemes := map[string]string{}
+	notesMasterThemes := map[string]string{}
 	budget := NewZipBudget()
 
 	for name, f := range entries {
@@ -127,11 +133,30 @@ func LintOOXMLZip(zipPath string, requiredParts []string, checkPlaceholders ...b
 			}
 		}
 
+		// Verify semantic rules for PPTX / XLSX OOXML compatibility (e.g. Office 2013).
+		if (strings.HasPrefix(low, "ppt/slides/slide") || strings.HasPrefix(low, "ppt/notesslides/notesslide")) && strings.HasSuffix(low, ".xml") {
+			for _, m := range txBodyBlockRe.FindAllStringSubmatch(string(raw), -1) {
+				if !strings.Contains(m[1], "<a:p") {
+					rep.Valid = false
+					rep.Errors = append(rep.Errors, fmt.Sprintf("%s 中存在不含 <a:p> 的空 <p:txBody>（PowerPoint 2013 会报错打不开）", name))
+					break
+				}
+			}
+		}
+		if low == "xl/workbook.xml" {
+			if n := len(calcPrTagRe.FindAllStringIndex(string(raw), -1)); n > 1 {
+				rep.Valid = false
+				rep.Errors = append(rep.Errors, fmt.Sprintf("%s 中存在 %d 个 <calcPr> 节点（Excel 2013 会提示文件损坏）", name, n))
+			}
+		}
+
 		// Verify .rels internal targets exist in the zip archive.
 		if strings.HasSuffix(low, ".rels") {
 			var rd relsDoc
 			if err := xml.Unmarshal(raw, &rd); err == nil {
 				baseDir := relBaseDir(name)
+				isSlideMasterRel := strings.HasPrefix(low, "ppt/slidemasters/_rels/slidemaster") && strings.HasSuffix(low, ".xml.rels")
+				isNotesMasterRel := strings.HasPrefix(low, "ppt/notesmasters/_rels/notesmaster") && strings.HasSuffix(low, ".xml.rels")
 				for _, rel := range rd.Relationships {
 					if strings.EqualFold(strings.TrimSpace(rel.TargetMode), "External") {
 						continue
@@ -156,8 +181,21 @@ func LintOOXMLZip(zipPath string, requiredParts []string, checkPlaceholders ...b
 						rep.Valid = false
 						rep.Errors = append(rep.Errors, fmt.Sprintf("%s 中的关系 %s 指向不存在的部件: %s", name, rel.ID, resolved))
 					}
+					if strings.HasSuffix(strings.ToLower(rel.Type), "/relationships/theme") {
+						if isSlideMasterRel {
+							slideMasterThemes[resolved] = name
+						} else if isNotesMasterRel {
+							notesMasterThemes[resolved] = name
+						}
+					}
 				}
 			}
+		}
+	}
+	for themePath, smRel := range slideMasterThemes {
+		if nmRel, dup := notesMasterThemes[themePath]; dup {
+			rep.Valid = false
+			rep.Errors = append(rep.Errors, fmt.Sprintf("slideMaster (%s) 与 notesMaster (%s) 共用了同一个主题部件 %s（PowerPoint 2013 会报错打不开）", smRel, nmRel, themePath))
 		}
 	}
 	return rep

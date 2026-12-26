@@ -1,8 +1,11 @@
 package xlsx
 
 import (
+	"archive/zip"
 	"fmt"
+	"io"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/xuri/excelize/v2"
@@ -106,7 +109,50 @@ func TestWriteHighStandardWorkbookAndTemplate(t *testing.T) {
 		t.Fatalf("expected 00123 preserved, got %q", idVal)
 	}
 
-	// Test Template Filling
+	// Verify single <calcPr> with fullCalcOnLoad="1"
+	wbXML := readZipEntry(t, out, "xl/workbook.xml")
+	if c := strings.Count(wbXML, "<calcPr"); c != 1 {
+		t.Fatalf("expected exactly 1 <calcPr> in xl/workbook.xml, got %d: %s", c, wbXML)
+	}
+	if !strings.Contains(wbXML, `fullCalcOnLoad="1"`) {
+		t.Fatalf("expected fullCalcOnLoad=\"1\" in xl/workbook.xml: %s", wbXML)
+	}
+
+	// Verify chart series name is quoted literal formula instead of bare identifier
+	chartXML := readZipEntry(t, out, "xl/charts/chart1.xml")
+	if strings.Contains(chartXML, `<f>营收</f>`) {
+		t.Fatalf("expected quoted or cell-ref series name, got bare <f>营收</f>: %s", chartXML)
+	}
+	if !strings.Contains(chartXML, `<f>&#34;营收&#34;</f>`) && !strings.Contains(chartXML, `<f>"营收"</f>`) && !strings.Contains(chartXML, `<v>营收</v>`) {
+		t.Fatalf("unexpected chart1.xml series name markup: %s", chartXML)
+	}
+
+	// Test Template Filling (also after deleting Sheet1 so sheet part index diverges from list index)
+	reorderedTpl := filepath.Join(dir, "reordered_tpl.xlsx")
+	tf := excelize.NewFile()
+	_, _ = tf.NewSheet("保留A")
+	_, _ = tf.NewSheet("目标B")
+	_ = tf.DeleteSheet("Sheet1")
+	_ = tf.SetCellValue("目标B", "A1", "原值")
+	if err := tf.SaveAs(reorderedTpl); err != nil {
+		t.Fatal(err)
+	}
+	_ = tf.Close()
+
+	reorderedOut := filepath.Join(dir, "reordered_out.xlsx")
+	rres, err := FillTemplate(reorderedTpl, reorderedOut, TemplateSpec{
+		SheetName:  "目标B",
+		CellValues: map[string]interface{}{"B1": "=10+20"},
+	})
+	if err != nil || !rres.Lint.Valid {
+		t.Fatalf("reordered FillTemplate failed: err=%v res=%+v", err, rres)
+	}
+	rTbl, _, err := coreutil.LoadXLSXFile(reorderedOut, "目标B")
+	if err != nil || len(rTbl.Columns) < 2 || rTbl.Columns[1] != "30" {
+		t.Fatalf("expected formula cache 30 on reordered sheet 目标B, got err=%v tbl=%+v", err, rTbl)
+	}
+
+	// Test Template Filling on generated workbook
 	filled := filepath.Join(dir, "模板填充结果.xlsx")
 	tres, err := FillTemplate(out, filled, TemplateSpec{
 		SheetName:    "明细说明",
@@ -135,8 +181,10 @@ func TestStreamWriterThreshold32BitSafe(t *testing.T) {
 		Sheets: []SheetSpec{
 			{
 				Name:    "海量明细",
+				Title:   "大表标题",
 				Headers: []string{"编号", "金额", "双倍"},
 				Rows:    rows,
+				Charts:  []ChartSpec{{Type: "col", Title: "忽略图表", Series: []ChartSeries{{Name: "金额", Values: "海量明细!$B$2:$B$10"}}}},
 			},
 		},
 	})
@@ -149,4 +197,26 @@ func TestStreamWriterThreshold32BitSafe(t *testing.T) {
 	if !res.Lint.Valid {
 		t.Fatalf("streamed lint errors: %v", res.Lint.Errors)
 	}
+	if len(res.Lint.Warnings) == 0 {
+		t.Fatalf("expected warning about dropped features in streamed mode")
+	}
+}
+
+func readZipEntry(t *testing.T, zipPath, name string) string {
+	t.Helper()
+	zr, err := zip.OpenReader(zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	for _, f := range zr.File {
+		if f.Name == name {
+			rc, _ := f.Open()
+			b, _ := io.ReadAll(rc)
+			rc.Close()
+			return string(b)
+		}
+	}
+	t.Fatalf("%s not found in %s", name, zipPath)
+	return ""
 }

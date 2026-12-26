@@ -222,6 +222,7 @@ $job = $xml.ppt_job
 
 $app = $null
 $pres = $null
+$script:startedOwnApp = $false
 
 function Release-Com($obj) {
   if ($obj -ne $null) {
@@ -233,6 +234,7 @@ function Create-PPTApp() {
   $names = @("POWERPNT", "wpp")
   $before = @{}
   foreach ($p in (Get-Process -Name $names -ErrorAction SilentlyContinue)) { $before[$p.Id] = $true }
+  $script:startedOwnApp = ($before.Count -eq 0)
   foreach ($progId in @("PowerPoint.Application", "KWPP.Application")) {
     try {
       $p = New-Object -ComObject $progId
@@ -285,7 +287,9 @@ try {
     Release-Com $pres
   }
   if ($app -ne $null) {
-    try { $app.Quit() } catch {}
+    if ($script:startedOwnApp) {
+      try { $app.Quit() } catch {}
+    }
     Release-Com $app
   }
   [GC]::Collect()

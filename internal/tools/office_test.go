@@ -311,4 +311,7 @@ func TestOfficePowerShellScriptsDoNotAssignReadOnlyPID(t *testing.T) {
 			t.Fatalf("%s assigns to PowerShell read-only automatic variable $PID", name)
 		}
 	}
+	if !strings.Contains(pptPSScript, "$script:startedOwnApp") || !strings.Contains(pptPSScript, "if ($script:startedOwnApp)") {
+		t.Fatalf("pptPSScript must guard $app.Quit() with $script:startedOwnApp so existing user PowerPoint is not closed")
+	}
 }

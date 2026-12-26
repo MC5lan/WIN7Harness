@@ -84,9 +84,13 @@ func buildNumberingXML() string {
 </w:numbering>`
 }
 
-func buildSettingsXML() string {
-	return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+func buildSettingsXML(updateFields bool) string {
+	if updateFields {
+		return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:updateFields w:val="true"/>
 </w:settings>`
+	}
+	return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>`
 }

@@ -109,19 +109,26 @@ func replacePPTXPlaceholders(xmlStr string, reps map[string]string) (string, int
 			return para
 		}
 
-		// Try direct replacement first
-		direct := para
+		// Try direct per-<a:t> text replacement first so XML tags/attributes are never mutated.
 		directHits := 0
-		for k, v := range reps {
-			if k == "" {
-				continue
+		direct := aTRe.ReplaceAllStringFunc(para, func(tag string) string {
+			m := aTRe.FindStringSubmatchIndex(tag)
+			if len(m) < 4 {
+				return tag
 			}
-			ek, ev := xmlAttr(k), xmlAttr(v)
-			if strings.Contains(direct, ek) {
-				directHits += strings.Count(direct, ek)
-				direct = strings.ReplaceAll(direct, ek, ev)
+			txt := unescapeXMLText(tag[m[2]:m[3]])
+			updated := txt
+			for k, v := range reps {
+				if k != "" && strings.Contains(updated, k) {
+					directHits += strings.Count(updated, k)
+					updated = strings.ReplaceAll(updated, k, v)
+				}
 			}
-		}
+			if updated == txt {
+				return tag
+			}
+			return tag[:m[2]] + xmlAttr(updated) + tag[m[3]:]
+		})
 		stillSplit := false
 		ms2 := aTRe.FindAllStringSubmatch(direct, -1)
 		var jb strings.Builder

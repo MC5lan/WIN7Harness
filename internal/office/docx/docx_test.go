@@ -107,6 +107,24 @@ func TestWriteHighStandardDocxAllThemesAndFeatures(t *testing.T) {
 	if !strings.Contains(stylesXML, "FangSong_GB2312") || !strings.Contains(stylesXML, `w:line="560"`) {
 		t.Fatalf("gov_gb9704 styles missing FangSong_GB2312 or 28pt exact line spacing")
 	}
+	// TOC=true must enable updateFields; TOC=false must omit it.
+	if s := readZipEntry(t, out, "word/settings.xml"); !strings.Contains(s, `w:updateFields w:val="true"`) {
+		t.Fatalf("expected w:updateFields in settings.xml when TOC=true, got: %s", s)
+	}
+	if s := readZipEntry(t, govOut, "word/settings.xml"); strings.Contains(s, `w:updateFields`) {
+		t.Fatalf("expected no w:updateFields in settings.xml when TOC=false, got: %s", s)
+	}
+	// Headerless table must not style first data row as header.
+	noHdrOut := filepath.Join(dir, "nohdr.docx")
+	nres, err := WriteDocument(noHdrOut, DocumentSpec{
+		Blocks: []BlockSpec{{Type: "table", Rows: [][]string{{"数据1", "数据2"}, {"数据3", "数据4"}}}},
+	})
+	if err != nil || !nres.Lint.Valid {
+		t.Fatalf("nohdr failed: err=%v res=%+v", err, nres)
+	}
+	if d := readZipEntry(t, noHdrOut, "word/document.xml"); strings.Contains(d, `<w:tblHeader/>`) {
+		t.Fatalf("headerless table should not emit <w:tblHeader/>: %s", d)
+	}
 }
 
 func TestFillTemplateFragmentedRunsAndRowCloning(t *testing.T) {
@@ -151,6 +169,39 @@ func TestFillTemplateFragmentedRunsAndRowCloning(t *testing.T) {
 	docXML := readZipEntry(t, outPath, "word/document.xml")
 	if !strings.Contains(docXML, "第50周") || !strings.Contains(docXML, "Word 引擎") {
 		t.Fatalf("template output missing expected text: %s", docXML)
+	}
+	// Verify header/footer replacement with plain key does not mutate XML tags,
+	// and cloning a row containing empty cells (<w:p/>) still writes values.
+	emptyCellOut := filepath.Join(dir, "empty_cells.docx")
+	emptyTpl := filepath.Join(dir, "empty_tpl.docx")
+	var ebuf bytes.Buffer
+	ezw := zip.NewWriter(&ebuf)
+	for k, v := range map[string]string{
+		"[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+		"_rels/.rels":         `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`,
+		"word/document.xml":   `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:val w:x="keep"/></w:rPr><w:t>Hello keep</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p/></w:tc><w:tc><w:p><w:pPr/></w:p></w:tc></w:tr></w:tbl></w:body></w:document>`,
+	} {
+		w, _ := ezw.Create(k)
+		_, _ = w.Write([]byte(v))
+	}
+	_ = ezw.Close()
+	if err := os.WriteFile(emptyTpl, ebuf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	eres, err := FillTemplate(emptyTpl, emptyCellOut, TemplateSpec{
+		Replacements: map[string]string{"keep": "REPLACED"},
+		TableIndex:   1,
+		AppendRows:   [][]string{{"空列值1", "空列值2"}},
+	})
+	if err != nil || !eres.Lint.Valid {
+		t.Fatalf("empty cell FillTemplate failed: err=%v res=%+v", err, eres)
+	}
+	edoc := readZipEntry(t, emptyCellOut, "word/document.xml")
+	if !strings.Contains(edoc, `w:x="keep"`) || !strings.Contains(edoc, `Hello REPLACED`) {
+		t.Fatalf("direct replacement mutated XML attribute or missed text: %s", edoc)
+	}
+	if !strings.Contains(edoc, "空列值1") || !strings.Contains(edoc, "空列值2") {
+		t.Fatalf("empty cell row append dropped values: %s", edoc)
 	}
 }
 

@@ -128,7 +128,7 @@ const vsdxDocumentXML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   <DocumentSettings TopPage="0" DefaultTextStyle="0" DefaultLineStyle="0" DefaultFillStyle="0" DefaultGuideStyle="0">
     <GlueSettings>9</GlueSettings><SnapSettings>65847</SnapSettings><SnapExtensions>34</SnapExtensions>
   </DocumentSettings>
-  <Colors/><FaceNames/><StyleSheets/>
+  <Colors/><FaceNames/><StyleSheets><StyleSheet ID="0" NameU="No Style" Name="No Style"><Cell N="EnableLineProps" V="1"/><Cell N="EnableFillProps" V="1"/><Cell N="EnableTextProps" V="1"/><Cell N="HideForApply" V="0"/></StyleSheet></StyleSheets>
   <DocumentSheet NameU="TheDoc" IsCustomNameU="1" Name="TheDoc" IsCustomName="1"/>
 </VisioDocument>`
 

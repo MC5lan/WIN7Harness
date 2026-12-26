@@ -52,7 +52,7 @@ func writeTableBlock(b *strings.Builder, t themeConfig, blk BlockSpec, availWidt
 	b.WriteString(`</w:tblGrid>`)
 
 	for rIdx, row := range allRows {
-		isHeader := (hasHeader && rIdx == 0) || (!hasHeader && rIdx == 0)
+		isHeader := hasHeader && rIdx == 0
 		isLast := blk.HighlightLast && rIdx == len(allRows)-1 && len(allRows) > 1
 		b.WriteString(`<w:tr><w:trPr><w:cantSplit/>`)
 		if isHeader && repeatHeader {

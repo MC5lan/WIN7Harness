@@ -46,6 +46,7 @@ func WriteWorkbook(outPath string, spec WorkbookSpec) (*BuildResult, error) {
 	formulaCells := map[string][]string{}
 	totalRows := 0
 	anyStreamed := false
+	var warnings []string
 
 	for idx, s := range spec.Sheets {
 		sName := sanitizeSheetName(s.Name, idx, usedNames)
@@ -63,6 +64,9 @@ func WriteWorkbook(outPath string, spec WorkbookSpec) (*BuildResult, error) {
 		streamed := len(s.Rows) > streamRowThreshold && len(s.Merges) == 0
 		if streamed {
 			anyStreamed = true
+			if dropped := droppedStreamFeatures(s); len(dropped) > 0 {
+				warnings = append(warnings, fmt.Sprintf("工作表 %q 行数超过 %d 行，已启用低内存流式写入，以下高级特性已跳过：%s", sName, streamRowThreshold, strings.Join(dropped, "、")))
+			}
 			if err := writeSheetStreamed(f, sc, sName, s); err != nil {
 				return nil, err
 			}
@@ -93,6 +97,7 @@ func WriteWorkbook(outPath string, spec WorkbookSpec) (*BuildResult, error) {
 		"xl/styles.xml",
 		"xl/worksheets/sheet1.xml",
 	})
+	lint.Warnings = append(lint.Warnings, warnings...)
 
 	return &BuildResult{
 		OutputPath: outPath,
@@ -599,6 +604,38 @@ func applyConditionalFormats(f *excelize.File, sc *styleCache, sheet string, cfs
 		}
 	}
 	return nil
+}
+
+func droppedStreamFeatures(s SheetSpec) []string {
+	var dropped []string
+	if strings.TrimSpace(s.Title) != "" {
+		dropped = append(dropped, "标题横幅")
+	}
+	if strings.TrimSpace(s.Subtitle) != "" {
+		dropped = append(dropped, "副标题")
+	}
+	if len(s.SummaryRow) > 0 {
+		dropped = append(dropped, "合计行")
+	}
+	for _, cf := range s.ColumnFormats {
+		if strings.TrimSpace(cf) != "" {
+			dropped = append(dropped, "列数字格式")
+			break
+		}
+	}
+	if strings.TrimSpace(s.FreezePane) != "" {
+		dropped = append(dropped, "冻结窗格")
+	}
+	if s.AutoFilter {
+		dropped = append(dropped, "表头筛选")
+	}
+	if len(s.ConditionalFormats) > 0 {
+		dropped = append(dropped, "条件格式")
+	}
+	if len(s.Charts) > 0 {
+		dropped = append(dropped, "原生图表")
+	}
+	return dropped
 }
 
 func maxSheetCols(s SheetSpec) int {

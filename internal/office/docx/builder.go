@@ -138,7 +138,7 @@ func WriteDocument(outPath string, spec DocumentSpec) (*BuildResult, error) {
 		{"word/_rels/document.xml.rels", []byte(buildDocRelsXML(rc.rels))},
 		{"word/styles.xml", []byte(buildStylesXML(t))},
 		{"word/numbering.xml", []byte(buildNumberingXML())},
-		{"word/settings.xml", []byte(buildSettingsXML())},
+		{"word/settings.xml", []byte(buildSettingsXML(spec.TOC))},
 		{"word/header1.xml", []byte(buildHeaderXML(t, headerTxt))},
 		{"word/footer1.xml", []byte(buildFooterXML(t, strings.TrimSpace(spec.FooterText), showPageNum))},
 	}

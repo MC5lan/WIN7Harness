@@ -72,6 +72,41 @@ func TestLintOOXMLZip(t *testing.T) {
 	if rep3.Valid || len(rep3.Errors) == 0 {
 		t.Fatalf("expected malformed XML error, got valid=%v", rep3.Valid)
 	}
+
+	// 4. Shared theme between slideMaster and notesMaster (PowerPoint 2013 fails to open)
+	sharedTheme := filepath.Join(dir, "shared_theme.pptx")
+	buildTestZip(t, sharedTheme, map[string]string{
+		"[Content_Types].xml":                       `<Types/>`,
+		"ppt/theme/theme1.xml":                      `<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"/>`,
+		"ppt/slideMasters/_rels/slideMaster1.xml.rels": `<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>`,
+		"ppt/notesMasters/_rels/notesMaster1.xml.rels": `<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>`,
+	})
+	rep4 := LintOOXMLZip(sharedTheme, nil)
+	if rep4.Valid || !strings.Contains(strings.Join(rep4.Errors, "\n"), "共用了同一个主题部件") {
+		t.Fatalf("expected shared theme lint error, got: %+v", rep4)
+	}
+
+	// 5. Empty <p:txBody> without <a:p> (PowerPoint 2013 fails to open)
+	emptyTx := filepath.Join(dir, "empty_tx.pptx")
+	buildTestZip(t, emptyTx, map[string]string{
+		"[Content_Types].xml":   `<Types/>`,
+		"ppt/slides/slide1.xml": `<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:bodyPr/><a:lstStyle/></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`,
+	})
+	rep5 := LintOOXMLZip(emptyTx, nil)
+	if rep5.Valid || !strings.Contains(strings.Join(rep5.Errors, "\n"), "空 <p:txBody>") {
+		t.Fatalf("expected empty txBody lint error, got: %+v", rep5)
+	}
+
+	// 6. Duplicate <calcPr> in xl/workbook.xml (Excel 2013 prompts repair)
+	dupCalc := filepath.Join(dir, "dup_calc.xlsx")
+	buildTestZip(t, dupCalc, map[string]string{
+		"[Content_Types].xml": `<Types/>`,
+		"xl/workbook.xml":     `<workbook><calcPr calcId="122211"></calcPr><calcPr calcId="152511" fullCalcOnLoad="1"/></workbook>`,
+	})
+	rep6 := LintOOXMLZip(dupCalc, nil)
+	if rep6.Valid || !strings.Contains(strings.Join(rep6.Errors, "\n"), "<calcPr>") {
+		t.Fatalf("expected duplicate calcPr lint error, got: %+v", rep6)
+	}
 }
 
 func TestHelpersAndImageValidation(t *testing.T) {
