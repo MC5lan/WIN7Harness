@@ -154,6 +154,12 @@ func (e *Engine) RunGoalAsync(goal string) bool {
 	ctx, cancel := context.WithCancel(context.Background())
 	e.running = true
 	e.cancel = cancel
+	// RunGoalAsync does not use the regular runAsync loop, so it must still
+	// publish its cancellation context for nested sub-agents/tools.  Without
+	// this, spawnSub falls back to context.Background and Stop only cancels the
+	// goal coordinator; a blocked child request remains alive until its own
+	// long timeout.
+	e.runCtx = ctx
 	e.mu.Unlock()
 
 	core.SafeGo("agent/goal_engine.go:155", func() {
@@ -161,6 +167,7 @@ func (e *Engine) RunGoalAsync(goal string) bool {
 			e.mu.Lock()
 			e.running = false
 			e.cancel = nil
+			e.runCtx = nil
 			e.mu.Unlock()
 			e.emit(Event{Kind: "turn_end"})
 		}()

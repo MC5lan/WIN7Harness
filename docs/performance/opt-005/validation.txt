@@ -1,0 +1,46 @@
+OPT-005 validation log
+======================
+
+Workspace: C:\Users\zarak\Desktop\harness
+Branch: main
+Baseline commit: 6bee083
+
+Observed pre-fix behavior (temporary reverse of this round's two runCtx lines;
+restored immediately afterward):
+  Command: go test ./internal/agent -run '^TestOPT005RunGoalAsyncCancelsNestedSubAgent$' -count=1 -timeout=8s
+  Exit: 1
+  Result: test timed out after 8s while the second httptest request remained in
+          llm.Client.tryPost; the server handler was still waiting on
+          r.Context().Done(). This is the deterministic cancellation regression.
+
+Delivered validation:
+  Command: go test ./internal/agent -run '^TestOPT005RunGoalAsyncCancelsNestedSubAgent$' -count=3 -timeout=30s
+  Exit: 0
+  Output: ok win7harness/internal/agent 0.910s
+
+  Command: go test ./internal/agent -run '^(TestOPT005RunGoalAsyncCancelsNestedSubAgent|TestGoalRunner|TestEnforceRoundLimit)' -count=3 -timeout=2m
+  Exit: 0
+  Output: ok win7harness/internal/agent 0.902s
+
+  Command: go test -race ./internal/agent -run '^TestOPT005RunGoalAsyncCancelsNestedSubAgent$' -count=1 -timeout=2m
+  Exit: 1
+  Output: test binary failed to start with Windows
+          "Illegal System DLL Relocation". No Go race report was produced.
+
+  Command: git diff --check
+  Exit: 0
+
+No numerical benchmark was added: the fixture intentionally blocks an HTTP
+request and measures bounded cancellation, not throughput. A real-model or
+Win7/WebView2 performance claim is out of scope.
+
+SHA256 (before -> after):
+  internal/agent/goal_engine.go
+    before CA772C4332DB347E0A2F28AC3C8A80697C223580C0D681D411D1E0234D7A8B3E
+    after  0D524999096B645DC19A10020975B20625E8095278128282A34E0AF78BC80BA1
+  internal/agent/opt005_test.go
+    after  3FBF5BB4A7E1D4EE723F9510E5742AC70193C68B730DFBA4F9E9EE32B69275A3
+
+Recovery: review the shared worktree first; reverse only the two runCtx lines in
+goal_engine.go and remove the new test/docs. Do not use git restore on the full
+repository because OPT-001~004 and user changes are intentionally uncommitted.

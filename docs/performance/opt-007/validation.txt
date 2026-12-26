@@ -1,0 +1,33 @@
+OPT-007 validation log
+======================
+
+Workspace: C:\Users\zarak\Desktop\harness
+Branch: main
+
+Command:
+  powershell -NoProfile -ExecutionPolicy Bypass -File internal/webchat/web/opt007_stream_test.ps1
+
+Exit: 0
+Output:
+  {"current_appendChild":42,"baseline_appendChild":141,"merged_text_length":100,"turn_finalized":true,"error_visible":true,"cancel_status":true,"status":"已停止"}
+
+Fixture details:
+  - headless Chrome/Edge loads the real WebChat HTML/CSS/i18n/app resources.
+  - bridge functions return deterministic local state; no model, network, WebView2 or Go backend is used.
+  - 100 same-kind reasoning frames are submitted in one JS turn, followed by turn_end.
+  - content + error and content + status(已停止) are then submitted to verify control-event flush and visible terminal states.
+  - Node.appendChild is counted only during the probe; current app.js is compared to HEAD:app.js using the same fixture.
+
+Observed baseline (HEAD app.js):
+  appendChild=141; merged text length=100; turn_finalized=true.
+
+Observed delivered version:
+  appendChild=42; merged text length=100; turn_finalized=true; error_visible=true; cancel_status=true.
+
+Additional checks:
+  git diff --check
+  Exit: 0
+
+Not run / not claimed:
+  - full Go test suite, race tests, real model/network, WebView2 rendering, Win7 VM, external CI;
+  - no numerical throughput/TTFT/FPS claim is made from this DOM-operation fixture.

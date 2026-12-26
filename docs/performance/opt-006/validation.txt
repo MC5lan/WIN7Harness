@@ -1,0 +1,48 @@
+OPT-006 validation log
+======================
+
+Workspace: C:\Users\zarak\Desktop\harness
+Branch: main
+Baseline commit: 6bee083
+
+Observed pre-fix behavior (source-level concurrency trace):
+  StartBackgroundSandboxed inserts bgTask into bgStore, unlocks bgStore, then
+  calls startBgProc and only afterward calls setProc. task_kill can therefore
+  set killed=true while proc is nil; the old setProc had no return value and
+  the start path had no post-attach kill. The termination request was lost.
+  This is a deterministic lock/state ordering issue; the old path had no
+  injectable process hook, so no unsafe real process was started to widen the
+  race in this validation run.
+
+Delivered validation:
+  Command: go test ./internal/tools -run '^TestOPT006' -count=10 -timeout=30s
+  Exit: 0
+  Result: ok win7harness/internal/tools 2.171s
+
+  Command: go test ./internal/tools -run '^(TestOPT006|TestBackground(DefaultTTL|ExplicitTTL)|TestRunTask(ReadOnlyParallel|WriteFallsBackToSerial|PartialFailure))$' -count=3 -timeout=2m
+  Exit: 0
+  Result: ok win7harness/internal/tools 5.925s
+
+  Command: git diff --check
+  Exit: 0
+
+  Command: go test -race ./internal/tools -run '^TestOPT006' -count=1 -timeout=2m
+  Exit: 1
+  Result: test binary failed to start with Windows "Illegal System DLL Relocation";
+          no Go race report was produced.
+
+The full internal/tools package was not used as a green gate: existing browser,
+low-integrity sandbox, and snapshot-directory tests depend on unavailable or
+restricted host facilities in this environment.
+
+SHA256 (before -> after):
+  internal/tools/bgtask.go
+    before B744FE88AC0C0A02E7B52C36E3DCB340229456D65B4309739B5D26C717F3D705
+    after  8C55B2896C99810BC071405B036B066EA29AF464F58988355437FF0AE8594B7C
+  internal/tools/opt006_test.go
+    after  2F265338A52FE7C03FBC9B9C103DEACFC4874532105BB754DA96EDF89741089C
+
+Recovery: review the shared worktree first; reverse only the setProc return
+value and the post-attach p.kill() in bgtask.go, then remove opt006_test.go and
+this docs/performance/opt-006 directory. Do not use git restore on the full
+repository because other OPT and user changes are intentionally uncommitted.
