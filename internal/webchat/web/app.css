@@ -3263,6 +3263,8 @@
   .ctxmenu button:hover { background: var(--surface-sunken); }
   .ctxmenu button.danger { color: var(--status-bad); }
   .ctxmenu button.danger:hover { background: var(--status-bad-soft); color: var(--status-bad); }
+  .ctxmenu.text-ctxmenu { min-width: 148px; }
+  .ctxmenu button:disabled { opacity: .42; cursor: default; pointer-events: none; }
 
   /* ── 命令面板 ── */
   .palette {

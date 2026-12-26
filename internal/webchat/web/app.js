@@ -495,7 +495,9 @@ function addMsg(role,text,cls){
   const tx=document.createElement('div');tx.className='text'+(cls?' '+cls:'');
   if(user)tx.textContent=text;else formatMarkdownInto(tx,text);
   b.appendChild(who);b.appendChild(tx);d.appendChild(av);d.appendChild(b);chat.appendChild(d);scroll();
-  return {root:d,text:tx}
+  const obj={root:d,text:tx};
+  d._msgObj=obj;
+  return obj
 }
 function ensureAssistant(){
   if(assistantEl)return assistantEl;
@@ -1173,7 +1175,75 @@ async function pickLocalFolderGroup(){
   }catch(e){showToast(t('选择文件夹失败：')+e,true)}
 }
 function hideSessionMenu(){if(sessionMenu)sessionMenu.hidden=true}
-function showSessionMenu(s,x,y){sessionMenu.textContent='';const head=document.createElement('div');head.className='ctxhead';head.textContent=s.title||t('新会话');sessionMenu.appendChild(head);const rename=document.createElement('button');rename.textContent=t('重命名');rename.onclick=e=>{e.stopPropagation();hideSessionMenu();showRename(s)};sessionMenu.appendChild(rename);const grp=document.createElement('button');grp.textContent=t('移动到分组…');grp.onclick=e=>{e.stopPropagation();hideSessionMenu();showGroup(s)};sessionMenu.appendChild(grp);const b=document.createElement('button');b.textContent=s.archived?t('恢复会话'):t('归档会话');b.onclick=e=>{e.stopPropagation();archiveSession(s.id,!s.archived)};sessionMenu.appendChild(b);const exp=document.createElement('button');exp.textContent=t('导出 Markdown');exp.onclick=e=>{e.stopPropagation();exportSessionById(s.id)};sessionMenu.appendChild(exp);const iso=document.createElement('button');iso.textContent=s.isolated?t('移除隔离工作区…'):t('创建隔离工作区…');iso.onclick=e=>{e.stopPropagation();hideSessionMenu();sessionIsolateForm(s.id,!!s.isolated)};sessionMenu.appendChild(iso);if(s.isolated){const od=document.createElement('button');od.textContent=t('打开隔离目录');od.onclick=e=>{e.stopPropagation();hideSessionMenu();window.openPath(s.isolated_dir).catch(err=>showToast(t('打开目录失败：')+err,true))};sessionMenu.appendChild(od)}const del=document.createElement('button');del.className='danger';del.textContent=t('删除会话');del.onclick=e=>{e.stopPropagation();hideSessionMenu();showDelete(s)};sessionMenu.appendChild(del);sessionMenu.hidden=false;const w=sessionMenu.offsetWidth||170,h=sessionMenu.offsetHeight||48;sessionMenu.style.left=Math.max(8,Math.min(x,innerWidth-w-8))+'px';sessionMenu.style.top=Math.max(8,Math.min(y,innerHeight-h-8))+'px'}
+const textCtxMenu=$('textCtxMenu');
+function hideTextCtxMenu(){if(textCtxMenu){textCtxMenu.hidden=true;textCtxMenu.textContent=''}}
+function showTextCtxMenu(items,x,y){
+  if(!textCtxMenu||!items||!items.length)return;
+  hideSessionMenu();
+  textCtxMenu.textContent='';
+  items.forEach(it=>{
+    const b=document.createElement('button');
+    b.type='button';
+    b.setAttribute('role','menuitem');
+    b.textContent=it.label;
+    if(it.disabled)b.disabled=true;
+    b.addEventListener('mousedown',e=>e.preventDefault());
+    b.addEventListener('click',e=>{
+      e.stopPropagation();
+      hideTextCtxMenu();
+      if(!it.disabled&&typeof it.run==='function')it.run();
+    });
+    textCtxMenu.appendChild(b);
+  });
+  textCtxMenu.hidden=false;
+  const w=textCtxMenu.offsetWidth||150,h=textCtxMenu.offsetHeight||44;
+  textCtxMenu.style.left=Math.max(8,Math.min(x,innerWidth-w-8))+'px';
+  textCtxMenu.style.top=Math.max(8,Math.min(y,innerHeight-h-8))+'px';
+}
+function isEditableTextInput(el){
+  if(!el||!el.tagName)return false;
+  const tag=el.tagName.toLowerCase();
+  if(tag==='textarea')return true;
+  if(tag!=='input')return false;
+  const ty=String(el.type||'text').toLowerCase();
+  return ty==='text'||ty==='search'||ty==='url'||ty==='email'||ty==='tel'||ty==='number'||ty==='password';
+}
+function readSelectionText(){
+  try{return String((typeof getSelection==='function'&&getSelection().toString())||'')}catch(e){return ''}
+}
+function pasteIntoInput(el,start,end){
+  if(!el)return;
+  try{el.focus({preventScroll:true})}catch(e){try{el.focus()}catch(_){}}
+  const insertText=txt=>{
+    try{
+      if(typeof el.setRangeText==='function'){
+        el.setRangeText(txt,start,end,'end');
+      }else{
+        const v=String(el.value||'');
+        el.value=v.slice(0,start)+txt+v.slice(end);
+      }
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+      return true;
+    }catch(e){return false}
+  };
+  const fallback=()=>{
+    try{
+      if(typeof el.setSelectionRange==='function')el.setSelectionRange(start,end);
+      if(document.execCommand&&document.execCommand('paste'))return;
+    }catch(e){}
+    showToast(t('请使用 Ctrl+V 粘贴'));
+  };
+  try{
+    if(navigator.clipboard&&navigator.clipboard.readText){
+      navigator.clipboard.readText().then(txt=>{
+        if(!insertText(String(txt==null?'':txt)))fallback();
+      },fallback);
+      return;
+    }
+  }catch(e){}
+  fallback();
+}
+function showSessionMenu(s,x,y){hideTextCtxMenu();sessionMenu.textContent='';const head=document.createElement('div');head.className='ctxhead';head.textContent=s.title||t('新会话');sessionMenu.appendChild(head);const rename=document.createElement('button');rename.textContent=t('重命名');rename.onclick=e=>{e.stopPropagation();hideSessionMenu();showRename(s)};sessionMenu.appendChild(rename);const grp=document.createElement('button');grp.textContent=t('移动到分组…');grp.onclick=e=>{e.stopPropagation();hideSessionMenu();showGroup(s)};sessionMenu.appendChild(grp);const b=document.createElement('button');b.textContent=s.archived?t('恢复会话'):t('归档会话');b.onclick=e=>{e.stopPropagation();archiveSession(s.id,!s.archived)};sessionMenu.appendChild(b);const exp=document.createElement('button');exp.textContent=t('导出 Markdown');exp.onclick=e=>{e.stopPropagation();exportSessionById(s.id)};sessionMenu.appendChild(exp);const iso=document.createElement('button');iso.textContent=s.isolated?t('移除隔离工作区…'):t('创建隔离工作区…');iso.onclick=e=>{e.stopPropagation();hideSessionMenu();sessionIsolateForm(s.id,!!s.isolated)};sessionMenu.appendChild(iso);if(s.isolated){const od=document.createElement('button');od.textContent=t('打开隔离目录');od.onclick=e=>{e.stopPropagation();hideSessionMenu();window.openPath(s.isolated_dir).catch(err=>showToast(t('打开目录失败：')+err,true))};sessionMenu.appendChild(od)}const del=document.createElement('button');del.className='danger';del.textContent=t('删除会话');del.onclick=e=>{e.stopPropagation();hideSessionMenu();showDelete(s)};sessionMenu.appendChild(del);sessionMenu.hidden=false;const w=sessionMenu.offsetWidth||170,h=sessionMenu.offsetHeight||48;sessionMenu.style.left=Math.max(8,Math.min(x,innerWidth-w-8))+'px';sessionMenu.style.top=Math.max(8,Math.min(y,innerHeight-h-8))+'px'}
 let renameID='';
 function showRename(s){renameID=s.id;const modal=$('renameModal'),input=$('renameInput'),err=$('renameError');if(!modal||!input)return;input.value=s.title||'';if(err)err.textContent='';modal.classList.add('on');focusModal('renameModal','#renameInput');setTimeout(()=>{try{input.select()}catch(e){}},40)}
 function closeRename(){const modal=$('renameModal');if(modal)modal.classList.remove('on');renameID='';releaseModalFocus()}
@@ -2355,6 +2425,7 @@ function addUserMsgActions(a,text,userIdx,syncLast){
   if(!a.root.querySelector('.bubble'))return;
   const idx=typeof userIdx==='number'?userIdx:Math.max(0,document.querySelectorAll('#chat .msg.user').length-1);
   const copyVal=text!=null?String(text):String((a.text&&a.text.textContent)||'');
+  a.root._copyText=copyVal;
   const bar=document.createElement('div');bar.className='msg-actions';
   const cbtn=document.createElement('button');cbtn.type='button';cbtn.className='msg-act-btn msg-copy-btn';cbtn.title=t('复制');cbtn.setAttribute('aria-label',t('复制'));cbtn.innerHTML=ico('i-copy','ico-sm');
   cbtn.addEventListener('click',()=>{
@@ -5442,12 +5513,80 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
     if(sideOpen){toggleSide(false);return}
     const m=$('modal');if(m&&m.classList.contains('on'))answerConfirm(false);
-    hideModal();hideSessionMenu();closeRename();closeDelete();
+    hideModal();hideSessionMenu();hideTextCtxMenu();closeRename();closeDelete();
   }
 });
-document.addEventListener('click',e=>{if(sessionMenu&&!sessionMenu.hidden&&!sessionMenu.contains(e.target))hideSessionMenu()});
-document.addEventListener('scroll',hideSessionMenu,true);
-window.addEventListener('resize',()=>{hideSessionMenu();if(innerWidth>760&&sideOpen)toggleSide(false)});
+document.addEventListener('click',e=>{
+  if(sessionMenu&&!sessionMenu.hidden&&!sessionMenu.contains(e.target))hideSessionMenu();
+  if(textCtxMenu&&!textCtxMenu.hidden&&!textCtxMenu.contains(e.target))hideTextCtxMenu();
+});
+document.addEventListener('contextmenu',e=>{
+  if(e.defaultPrevented)return;
+  const target=e.target&&e.target.nodeType===1?e.target:(e.target&&e.target.parentElement);
+  if(!target)return;
+  if(isEditableTextInput(target)){
+    e.preventDefault();
+    const val=String(target.value||'');
+    const isPwd=String(target.type||'').toLowerCase()==='password';
+    let start=val.length,end=val.length;
+    try{
+      if(typeof target.selectionStart==='number'&&typeof target.selectionEnd==='number'){
+        start=target.selectionStart;end=target.selectionEnd;
+      }
+    }catch(_){}
+    const sel=val.slice(start,end);
+    const ro=!!(target.readOnly||target.disabled);
+    const items=[
+      {label:t('剪切'),disabled:!sel||ro||isPwd,run:()=>{
+        copyText(sel).then(ok=>{
+          if(!ok){showToast(t('复制失败'),true);return}
+          try{
+            if(typeof target.setRangeText==='function')target.setRangeText('',start,end,'end');
+            else target.value=val.slice(0,start)+val.slice(end);
+            target.dispatchEvent(new Event('input',{bubbles:true}));
+          }catch(_){}
+        });
+      }},
+      {label:t('复制'),disabled:!sel||isPwd,run:()=>{
+        copyText(sel).then(ok=>showToast(ok?t('已复制到剪贴板'):t('复制失败'),!ok)).catch(()=>showToast(t('复制失败'),true));
+      }},
+      {label:t('粘贴'),disabled:ro,run:()=>pasteIntoInput(target,start,end)},
+      {label:t('全选'),disabled:!val.length,run:()=>{
+        try{target.focus({preventScroll:true})}catch(_){try{target.focus()}catch(__){}}
+        try{target.select()}catch(_){}
+      }}
+    ];
+    showTextCtxMenu(items,e.clientX,e.clientY);
+    return;
+  }
+  const msgEl=target.closest('#chat .msg:not(.toolmsg)');
+  if(msgEl){
+    const sel=readSelectionText();
+    const codeEl=target.closest('.md-code');
+    const codePre=codeEl&&codeEl.querySelector('pre code');
+    const codeRaw=codePre?String(codePre.textContent||''):'';
+    const isUser=msgEl.classList.contains('user');
+    const fullText=isUser
+      ?(typeof msgEl._copyText==='string'?msgEl._copyText:String((msgEl.querySelector('.text')&&msgEl.querySelector('.text').textContent)||''))
+      :(msgEl._msgObj?bubbleText(msgEl._msgObj):String((msgEl.querySelector('.text')&&(msgEl.querySelector('.text').innerText||msgEl.querySelector('.text').textContent))||''));
+    const items=[];
+    if(sel)items.push({label:t('复制'),run:()=>copyText(sel).then(ok=>showToast(ok?t('已复制选中内容'):t('复制失败'),!ok)).catch(()=>showToast(t('复制失败'),true))});
+    if(fullText&&fullText.trim())items.push({label:t('复制整条消息'),run:()=>copyText(fullText).then(ok=>showToast(ok?(isUser?t('已复制提问'):t('已复制到剪贴板')):t('复制失败'),!ok)).catch(()=>showToast(t('复制失败'),true))});
+    if(codeRaw)items.push({label:t('复制代码'),run:()=>copyText(codeRaw).then(ok=>showToast(ok?t('已复制代码'):t('复制失败'),!ok)).catch(()=>showToast(t('复制失败'),true))});
+    if(items.length){
+      e.preventDefault();
+      showTextCtxMenu(items,e.clientX,e.clientY);
+    }
+    return;
+  }
+  const sel=readSelectionText();
+  if(sel){
+    e.preventDefault();
+    showTextCtxMenu([{label:t('复制'),run:()=>copyText(sel).then(ok=>showToast(ok?t('已复制选中内容'):t('复制失败'),!ok)).catch(()=>showToast(t('复制失败'),true))}],e.clientX,e.clientY);
+  }
+});
+document.addEventListener('scroll',()=>{hideSessionMenu();hideTextCtxMenu()},true);
+window.addEventListener('resize',()=>{hideSessionMenu();hideTextCtxMenu();if(innerWidth>760&&sideOpen)toggleSide(false)});
 function portablePrompt(mode, afterSave){
   pwdMode=mode==='set'?'set':'unlock';
   pwdAfterSave=!!afterSave;

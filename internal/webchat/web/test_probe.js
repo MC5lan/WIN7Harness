@@ -983,6 +983,30 @@
   if (liveUser.root && liveUser.root.parentNode) liveUser.root.remove();
   syncLastUserMsg();
 
+  // 极简右键菜单：消息区（用户/助手）与输入框在 WebView2 非 Debug 下也可右键复制/粘贴。
+  const textCtxEl = $('textCtxMenu');
+  const userTx = lastUserMsg && lastUserMsg.querySelector('.text');
+  if (textCtxEl && userTx) {
+    userTx.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 120 }));
+    const labels = Array.from(textCtxEl.querySelectorAll('button')).map(b => b.textContent.trim());
+    check('text-ctxmenu-user-msg', !textCtxEl.hidden && labels.indexOf('复制整条消息') >= 0, labels.join(','));
+    hideTextCtxMenu();
+  }
+  const astTx = document.querySelector('#chat .msg:not(.toolmsg):not(.user) .text');
+  if (textCtxEl && astTx) {
+    astTx.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 140 }));
+    const labels = Array.from(textCtxEl.querySelectorAll('button')).map(b => b.textContent.trim());
+    check('text-ctxmenu-assistant-msg', !textCtxEl.hidden && labels.indexOf('复制整条消息') >= 0, labels.join(','));
+    hideTextCtxMenu();
+  }
+  const textCompEl = $('input');
+  if (textCtxEl && textCompEl) {
+    textCompEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 160, clientY: 200 }));
+    const labels = Array.from(textCtxEl.querySelectorAll('button')).map(b => b.textContent.trim());
+    check('text-ctxmenu-input', !textCtxEl.hidden && labels.length === 4 && labels[0] === '剪切' && labels[3] === '全选', labels.join(','));
+    hideTextCtxMenu();
+  }
+
   const many = [];
   for (let i = 0; i < 200; i++) many.push({ role: 'user', text: 'm' + i });
   window.renderHistory(many);
