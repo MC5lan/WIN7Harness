@@ -234,15 +234,20 @@ func SessionIndex(dir string, limit int) ([]SessionBrief, error) {
 		}
 		cands = uniq
 	}
-	allIDs := make(map[string]bool, len(cands))
-	for _, cd := range cands {
-		allIDs[cd.id] = true
-	}
 	// 注意 keep 是按去重前的数量算的；dedup 后长度可能变小，
 	// 这里必须判断 keep < len(cands)，否则 cands[:keep] 会把底层数组里的
 	// 重复项重新扩出来（长度在 capacity 内不会被 panic）。
 	if keep > 0 && keep < len(cands) {
 		cands = cands[:keep]
+	}
+	// 缓存只服务于本次可能被解析的候选集。旧实现把所有目录项都放进
+	// cache（即使 keep 只取最新几十条），导致长会话库每次有一个文件变化
+	// 都要 marshal + 原子写整个历史缓存；连续 N 次保存会形成 O(N²) 的写放大。
+	// 截断后再建立 allIDs，把缓存大小绑定到 keep（默认最多 120 条）。
+	// 未入选的旧会话下次重新成为候选时会按需重建摘要，正确性不变。
+	allIDs := make(map[string]bool, len(cands))
+	for _, cd := range cands {
+		allIDs[cd.id] = true
 	}
 
 	cache := loadSessionIndexCache(dir)

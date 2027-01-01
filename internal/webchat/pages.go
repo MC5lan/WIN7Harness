@@ -388,42 +388,33 @@ func (b *Backend) openKnown(kind string) error {
 	return nil
 }
 
-// openPath 打开任意已修改文件所在的目录。只允许工作区及已知数据目录内的路径，
-// 避免网页侧借这个绑定探测/打开无关目录。
+// openPath 打开任意已修改文件所在的目录；文件存在时在资源管理器中高亮选中。
+// 统一复用 parseLocalTarget + isAllowedLocalPath 白名单校验。
 func (b *Backend) openPath(path string) error {
-	path = strings.TrimSpace(path)
-	if path == "" {
-		return os.ErrInvalid
-	}
-	abs, err := filepath.Abs(path)
+	abs, err := parseLocalTarget(path, b.workDir)
 	if err != nil {
 		return err
 	}
-	abs = filepath.Clean(abs)
-	allowed := false
-	within := func(root string) bool {
-		r, err := filepath.Abs(strings.TrimSpace(root))
-		if err != nil || strings.TrimSpace(root) == "" {
-			return false
-		}
-		r = filepath.Clean(r)
-		return abs == r || strings.HasPrefix(strings.ToLower(abs), strings.ToLower(r)+string(os.PathSeparator))
-	}
-	if within(b.workDir) {
-		allowed = true
-	}
-	if !allowed {
-		for _, p := range []string{core.ConfigPath(), core.LogPath(), core.CrashDir(), b.knowledge().root, b.researchStore().root} {
-			if within(p) {
-				allowed = true
-				break
-			}
-		}
-	}
-	if !allowed {
+	if !b.isAllowedLocalPath(abs) {
 		return os.ErrPermission
 	}
-	if !win32.ShellOpen(filepath.Dir(abs)) {
+	if st, err := os.Stat(abs); err == nil {
+		var ok bool
+		if st.IsDir() {
+			ok = shellOpenFunc(abs)
+		} else {
+			ok = revealInExplorerFunc(abs)
+		}
+		if !ok {
+			return os.ErrNotExist
+		}
+		return nil
+	}
+	dir := filepath.Dir(abs)
+	if !b.isAllowedLocalPath(dir) {
+		return os.ErrPermission
+	}
+	if !shellOpenFunc(dir) {
 		return os.ErrNotExist
 	}
 	return nil

@@ -74,10 +74,15 @@ func (t *bgTask) finish(code int) {
 }
 
 // setProc / getProc 保证 proc 字段的可见性（启动 goroutine 与 kill 路径之间）。
-func (t *bgTask) setProc(p *bgProc) {
+// 返回值表示 task_kill 是否在进程句柄挂接前已经发出终止请求。
+// StartBackgroundSandboxed 在这种竞态下必须立即补发一次 kill，不能让
+// “已终止”的后台任务因为 proc 尚未挂上而逃逸。
+func (t *bgTask) setProc(p *bgProc) (killed bool) {
 	t.mu.Lock()
 	t.proc = p
+	killed = t.killed
 	t.mu.Unlock()
+	return killed
 }
 
 func (t *bgTask) getProc() *bgProc {
@@ -205,7 +210,11 @@ func StartBackgroundSandboxed(cmdline, cwd string, ttl time.Duration, sandboxMod
 		t.finish(-1)
 		return t, err
 	}
-	t.setProc(p)
+	if t.setProc(p) {
+		// task_kill 可能在 startBgProc 返回前命中；此时 kill 路径看不到
+		// proc，必须在挂接后补杀，避免报告“已终止”但进程实际继续运行。
+		p.kill()
+	}
 	core.SafeGo("tools/bgtask.go:167", func() {
 		code := p.wait()
 		t.finish(code)

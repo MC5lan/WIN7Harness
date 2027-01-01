@@ -1,0 +1,63 @@
+OPT-008 local validation transcript (stdout/stderr merged)
+Recorded: 2026-12-25T19:48:21.5430096+08:00
+PWD=C:\Users\zarak\Desktop\harness
+HEAD=6bee0835cc4f341df957212070fd5fd3a8fa3c57
+Go=go version go1.20.14 windows/amd64
+Pre-existing worktree changes in other packages were preserved; this round touched only internal/session and docs/performance/opt-008.
+
+> go test ./internal/session -count=1 -timeout=5m
+ok  	win7harness/internal/session	25.611s
+Exit: 0
+
+> go test ./internal/session -run ^(TestSessionIndexCacheBoundedToCandidates|TestSessionLinesReleasesFileHandle|TestSessionIndexGzipFixture)$ -count=3 -timeout=2m
+Exit: 255
+
+> go test ./internal/session -run ^$ -bench ^BenchmarkSessionIndexCacheUpdate$ -benchmem -benchtime=10x -count=3 -timeout=5m
+goos: windows
+goarch: amd64
+pkg: win7harness/internal/session
+cpu: AMD Ryzen 9 8940HX with Radeon Graphics        
+BenchmarkSessionIndexCacheUpdate-32    	      10	  14566360 ns/op	  263159 B/op	    2141 allocs/op
+BenchmarkSessionIndexCacheUpdate-32    	      10	  11205460 ns/op	  259533 B/op	    2138 allocs/op
+BenchmarkSessionIndexCacheUpdate-32    	      10	  11819680 ns/op	  259463 B/op	    2138 allocs/op
+PASS
+ok  	win7harness/internal/session	62.922s
+Exit: 0
+
+> git diff --check
+Exit: 0
+
+Not run: full repository go test ./..., real provider/API, Win7 VM, WebView2, race/CGO matrix, external CI.
+---
+> go test ./internal/session -run='^(TestSessionIndexCacheBoundedToCandidates|TestSessionLinesReleasesFileHandle|TestSessionIndexGzipFixture)$' -count=3 -timeout=2m
+ok  	win7harness/internal/session	1.106s
+Exit: 0
+> go test ./internal/session -run '^$' -bench '^BenchmarkSessionIndexCacheUpdate$' -benchmem -benchtime=10x -count=3 -timeout=5m
+goos: windows
+goarch: amd64
+pkg: win7harness/internal/session
+cpu: AMD Ryzen 9 8940HX with Radeon Graphics        
+BenchmarkSessionIndexCacheUpdate-32    	      10	  12037410 ns/op	  260337 B/op	    2140 allocs/op
+BenchmarkSessionIndexCacheUpdate-32    	      10	  11334600 ns/op	  261913 B/op	    2140 allocs/op
+BenchmarkSessionIndexCacheUpdate-32    	      10	  10719870 ns/op	  261861 B/op	    2140 allocs/op
+PASS
+ok  	win7harness/internal/session	2.704s
+Exit: 0
+> git diff --check
+Exit: 0
+Not run: full repository go test ./..., real provider/API, Win7 VM, WebView2, race/CGO matrix, external CI.
+Pre-fix deterministic regression (temporary restore of sessindex.go.orig, then restored delivered file):
+> go test ./internal/session -run '^TestSessionIndexCacheBoundedToCandidates$' -count=1 -timeout=30s
+Exit: 1
+Observed: cache contained entries=200 after shrinking limit from 100 to 1; delivered code bounds it to <=4.
+
+SHA256 after delivery:
+internal/session/sessindex.go 99407585E7CBDFE5BB5059D11FA322A556BE0E7DD88BD0E184E724F7C9D94EC0
+internal/session/sessindex_test.go A0C8A7447EC6C2DEF89609F97D367B37D29769CEAF7DB3F2470FC4FCDC8CF46F
+internal/session/snapshot.go 3BB2B2284D7AD562A8BC5766AAD80A94F07FE02912C04EFB3A48C5FFE4EBF20E
+internal/session/opt008_test.go 9AF76FB151FFA28FA6DE3721E0933F0EAD2398A260F6FD362102A470E17A54A3
+> go test ./internal/session -run 'Snapshot' -count=3 -timeout=5m
+Exit: 0
+Observed: snapshot retention, same_as anchoring, restore and cross-conversation isolation tests all passed.
+> go vet ./internal/session
+Exit: 0

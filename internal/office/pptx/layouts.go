@@ -296,6 +296,12 @@ func (sc *slideRenderContext) renderChart(b *strings.Builder, s SlideSpec) {
 	}
 	top := sc.bodyTop(s)
 	h := 6200000 - top
+	if len(s.Chart.Series) == 0 {
+		*sc.warnings = append(*sc.warnings, fmt.Sprintf("第 %d 页（%s）图表缺少数据系列（series 为空），已渲染占位提示", sc.slideIdx+1, sc.deck.Slides[sc.slideIdx].Title))
+		b.WriteString(roundRectShapeXML(sc.allocID(), "ChartEmpty", marginX, top, contentW, h, sc.pal.CardBg, sc.pal.CardBorder, 12700))
+		b.WriteString(plainTextBoxXML(sc.allocID(), "ChartEmptyMsg", marginX+200000, top+h/2-300000, contentW-400000, 600000, "图表暂无数据系列", 1500, false, sc.pal.MutedText, "ctr"))
+		return
+	}
 	*sc.chartSeq++
 	cNum := *sc.chartSeq
 	cName := fmt.Sprintf("ppt/charts/chart%d.xml", cNum)
@@ -399,15 +405,21 @@ func (sc *slideRenderContext) renderImageText(b *strings.Builder, s SlideSpec) {
 		relID := sc.addRel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/image", "../media/"+mName)
 
 		boxH := h - 420000
-		drawW := imgZoneW
-		drawH := drawW * hPx / wPx
-		if drawH > boxH {
-			drawH = boxH
-			drawW = drawH * wPx / hPx
+		drawW := int64(imgZoneW)
+		drawH := drawW * int64(hPx) / int64(wPx)
+		if drawH > int64(boxH) {
+			drawH = int64(boxH)
+			drawW = drawH * int64(wPx) / int64(hPx)
 		}
-		imgX := marginX + (imgZoneW-drawW)/2
-		imgY := top + (boxH-drawH)/2
-		b.WriteString(pictureShapeXML(sc.allocID(), relID, imgX, imgY, drawW, drawH))
+		if drawW < 1 {
+			drawW = 1
+		}
+		if drawH < 1 {
+			drawH = 1
+		}
+		imgX := marginX + (imgZoneW-int(drawW))/2
+		imgY := top + (boxH-int(drawH))/2
+		b.WriteString(pictureShapeXML(sc.allocID(), relID, imgX, imgY, int(drawW), int(drawH)))
 		if strings.TrimSpace(s.ImageCaption) != "" {
 			b.WriteString(plainTextBoxXML(sc.allocID(), "ImgCap", marginX, top+boxH+60000, imgZoneW, 340000, s.ImageCaption, 1100, false, sc.pal.MutedText, "ctr"))
 		}
@@ -470,6 +482,9 @@ func bulletTextBoxXML(id int, name string, x, y, cx, cy int, items []string, sz 
 	b.WriteString(fmt.Sprintf(`<p:sp><p:nvSpPr><p:cNvPr id="%d" name="%s"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>`, id, xmlAttr(name)))
 	b.WriteString(fmt.Sprintf(`<p:spPr><a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>`, x, y, cx, cy))
 	b.WriteString(`<p:txBody><a:bodyPr wrap="square"><a:normAutofit/></a:bodyPr><a:lstStyle/>`)
+	if len(items) == 0 {
+		b.WriteString(`<a:p><a:endParaRPr lang="zh-CN"/></a:p>`)
+	}
 	for _, item := range items {
 		b.WriteString(fmt.Sprintf(`<a:p><a:pPr marL="285750" indent="-285750"><a:spcAft><a:spcPts val="800"/></a:spcAft><a:buClr><a:srgbClr val="%s"/></a:buClr><a:buChar char="▸"/></a:pPr><a:r><a:rPr lang="zh-CN" sz="%d"><a:solidFill><a:srgbClr val="%s"/></a:solidFill><a:latin typeface="Microsoft YaHei"/><a:ea typeface="Microsoft YaHei"/></a:rPr><a:t>`, bulletColor, sz, color))
 		writeEscaped(&b, item)

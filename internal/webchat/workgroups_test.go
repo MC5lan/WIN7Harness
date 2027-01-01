@@ -95,6 +95,71 @@ func TestContextResolveFile(t *testing.T) {
 	}
 }
 
+func TestContextFilesBoundedBFSAndSkipDirs(t *testing.T) {
+	dir := t.TempDir()
+	mustWrite := func(rel string) {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustWrite("a/b/c/app.js")
+	mustWrite("a/b/c/d/too_deep.go")
+	mustWrite(".harness/skills/demo.md")
+	for _, skip := range []string{".git/config", "node_modules/pkg/index.js", "dist/out.exe", "third_party/lib/a.c", "vendor/mod/v.go"} {
+		mustWrite(skip)
+	}
+	b := &Backend{workDir: dir}
+	items := b.contextFiles()
+	seen := make(map[string]bool, len(items))
+	for _, it := range items {
+		seen[it["name"].(string)] = true
+	}
+	if !seen["a/b/c/app.js"] {
+		t.Fatalf("expected 4-level file a/b/c/app.js in results")
+	}
+	if seen["a/b/c/d/too_deep.go"] {
+		t.Fatalf("unexpected 5-level file a/b/c/d/too_deep.go in results")
+	}
+	if !seen[".harness/skills/demo.md"] {
+		t.Fatalf("expected .harness/skills/demo.md in results")
+	}
+	for _, bad := range []string{".git/config", "node_modules/pkg/index.js", "dist/out.exe", "third_party/lib/a.c", "vendor/mod/v.go"} {
+		if seen[bad] {
+			t.Fatalf("skipped dir file leaked into results: %s", bad)
+		}
+	}
+	// 上限截断测试：超过 contextFileMaxItems 时必须严格截断。
+	bigDir := t.TempDir()
+	for i := 0; i < contextFileMaxItems+25; i++ {
+		name := filepath.Join(bigDir, "f"+string(rune('a'+(i%26)))+strings.Repeat("x", 0)+"_"+itoaTest(i)+".txt")
+		if err := os.WriteFile(name, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b2 := &Backend{workDir: bigDir}
+	if got := len(b2.contextFiles()); got > contextFileMaxItems {
+		t.Fatalf("contextFiles exceeded max items: got=%d max=%d", got, contextFileMaxItems)
+	}
+}
+
+func itoaTest(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var buf [20]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(buf[i:])
+}
+
 func TestWorkGroupSwitchKeepsSessionGroup(t *testing.T) {
 	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
 	cfg := core.DefaultConfig()

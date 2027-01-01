@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"win7harness/internal/commands"
 	"win7harness/internal/skills"
@@ -63,52 +64,88 @@ func (b *Backend) contextList() map[string]interface{} {
 	}
 }
 
+const (
+	contextFileMaxDepth   = 4
+	contextFileMaxItems   = 400
+	contextFileScanBudget = 150 * time.Millisecond
+)
+
+var contextSkipDirs = map[string]bool{
+	".git":         true,
+	"node_modules": true,
+	"dist":         true,
+	"third_party":  true,
+	"vendor":       true,
+	"target":       true,
+	"bin":          true,
+	"obj":          true,
+	"__pycache__":  true,
+	".venv":        true,
+	"venv":         true,
+	".idea":        true,
+	".vscode":      true,
+	".next":        true,
+	".cache":       true,
+	"coverage":     true,
+	"out":          true,
+}
+
 func (b *Backend) contextFiles() []map[string]interface{} {
 	root := strings.TrimSpace(b.workDir)
 	out := make([]map[string]interface{}, 0)
 	if root == "" {
 		return out
 	}
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return out
+	type queueItem struct {
+		abs   string
+		rel   string
+		depth int
 	}
-	sort.Slice(entries, func(i, j int) bool {
-		if entries[i].IsDir() != entries[j].IsDir() {
-			return entries[i].IsDir()
-		}
-		return strings.ToLower(entries[i].Name()) < strings.ToLower(entries[j].Name())
-	})
+	started := time.Now()
+	queue := []queueItem{{abs: root, rel: "", depth: 0}}
 	names := make([]string, 0, 160)
-	for _, e := range entries {
-		if len(names) >= 160 {
-			break
-		}
-		name := e.Name()
-		if strings.HasPrefix(name, ".") && name != ".harness" {
+	for len(queue) > 0 && len(names) < contextFileMaxItems && time.Since(started) < contextFileScanBudget {
+		cur := queue[0]
+		queue = queue[1:]
+		entries, err := os.ReadDir(cur.abs)
+		if err != nil {
 			continue
 		}
-		if e.IsDir() {
-			names = append(names, name+"/")
-			sub, serr := os.ReadDir(filepath.Join(root, name))
-			if serr != nil {
+		sort.Slice(entries, func(i, j int) bool {
+			if entries[i].IsDir() != entries[j].IsDir() {
+				return entries[i].IsDir()
+			}
+			return strings.ToLower(entries[i].Name()) < strings.ToLower(entries[j].Name())
+		})
+		for _, e := range entries {
+			if len(names) >= contextFileMaxItems || time.Since(started) >= contextFileScanBudget {
+				break
+			}
+			name := e.Name()
+			low := strings.ToLower(name)
+			if strings.HasPrefix(name, ".") && name != ".harness" {
 				continue
 			}
-			sort.Slice(sub, func(i, j int) bool {
-				return strings.ToLower(sub[i].Name()) < strings.ToLower(sub[j].Name())
-			})
-			for _, se := range sub {
-				if len(names) >= 160 {
-					break
-				}
-				if se.IsDir() || strings.HasPrefix(se.Name(), ".") {
+			rel := name
+			if cur.rel != "" {
+				rel = cur.rel + "/" + name
+			}
+			if e.IsDir() {
+				if contextSkipDirs[low] {
 					continue
 				}
-				names = append(names, filepath.ToSlash(filepath.Join(name, se.Name())))
+				names = append(names, rel+"/")
+				if cur.depth+1 < contextFileMaxDepth {
+					queue = append(queue, queueItem{
+						abs:   filepath.Join(cur.abs, name),
+						rel:   rel,
+						depth: cur.depth + 1,
+					})
+				}
+				continue
 			}
-			continue
+			names = append(names, filepath.ToSlash(rel))
 		}
-		names = append(names, filepath.ToSlash(name))
 	}
 	for _, n := range names {
 		out = append(out, map[string]interface{}{"name": n, "dir": strings.HasSuffix(n, "/")})

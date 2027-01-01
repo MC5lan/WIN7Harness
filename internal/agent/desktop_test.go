@@ -21,6 +21,8 @@ func TestCollectImagesFromDesktopScreenshot(t *testing.T) {
 	if strings.Contains(stripped, "[[img:") || !strings.Contains(stripped, "已截取桌面") {
 		t.Fatalf("stripImageMarkers 结果不符：%q", stripped)
 	}
+	var events []Event
+	e.Emit = func(ev Event) { events = append(events, ev) }
 	e.flushPendingImages()
 	if len(e.Messages) == 0 {
 		t.Fatal("flushPendingImages 应追加多模态消息")
@@ -31,6 +33,21 @@ func TestCollectImagesFromDesktopScreenshot(t *testing.T) {
 	}
 	if len(e.pendingImgs) != 0 {
 		t.Fatalf("flush 后 pendingImgs 应清空：%v", e.pendingImgs)
+	}
+	found := false
+	for _, ev := range events {
+		if ev.Kind == "tool_images" {
+			found = true
+			if ev.MsgIdx != len(e.Messages)-1 || ev.Count != 1 {
+				t.Fatalf("tool_images 元数据不符：%+v (msgs=%d)", ev, len(e.Messages))
+			}
+			if strings.Contains(ev.Text, "data:image/") || strings.Contains(ev.Detail, "data:image/") {
+				t.Fatalf("tool_images 不应携带 base64：%+v", ev)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("flushPendingImages 应发出 tool_images 事件：%v", events)
 	}
 }
 

@@ -57,6 +57,48 @@
   input.value = 'probe input';
   input.dispatchEvent(new Event('input', { bubbles: true }));
   check('composer-editable', !input.disabled && input.value === 'probe input', input.value);
+  // 输入框 @ 与 / 内联高亮（镜像层 + 纯文本快路径 + IME 保护）
+  const inputWrap = $('inputWrap');
+  const inputBd = $('inputBackdrop');
+  input.value = '请查看 @文件:app.js 并解释';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  const atToks = inputBd ? Array.from(inputBd.querySelectorAll('.composer-tok-at')) : [];
+  check('composer-highlight-at',
+    !!inputWrap && inputWrap.classList.contains('has-tokens') && !!inputBd && !inputBd.hidden
+    && atToks.length === 1 && atToks[0].textContent === '@文件:app.js'
+    && inputBd.querySelectorAll('.composer-tok-slash').length === 0,
+    atToks.map(n => n.textContent).join(','));
+  input.value = '/theme 暗夜风格';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  const slashToks = inputBd ? Array.from(inputBd.querySelectorAll('.composer-tok-slash')) : [];
+  check('composer-highlight-slash',
+    !!inputWrap && inputWrap.classList.contains('has-tokens') && !!inputBd && !inputBd.hidden
+    && slashToks.length === 1 && slashToks[0].textContent === '/theme'
+    && inputBd.querySelectorAll('.composer-tok-at').length === 0,
+    slashToks.map(n => n.textContent).join(','));
+  input.value = '/plan 对比 user@example.com 和 /usr/bin/env 以及 @技能:review';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  const mixSlash = inputBd ? Array.from(inputBd.querySelectorAll('.composer-tok-slash')) : [];
+  const mixAt = inputBd ? Array.from(inputBd.querySelectorAll('.composer-tok-at')) : [];
+  check('composer-highlight-mixed-and-safe',
+    mixSlash.length === 1 && mixSlash[0].textContent === '/plan'
+    && mixAt.length === 1 && mixAt[0].textContent === '@技能:review',
+    'slash=' + mixSlash.map(n => n.textContent).join(',') + ' at=' + mixAt.map(n => n.textContent).join(','));
+  input.value = '普通输入内容';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  check('composer-highlight-plain-fastpath',
+    !!inputWrap && !inputWrap.classList.contains('has-tokens') && !!inputBd && inputBd.hidden && !inputBd.firstChild,
+    inputBd ? ('hidden=' + inputBd.hidden + ' children=' + inputBd.childNodes.length) : 'missing');
+  input.value = '@文件:app.js';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+  const composingOn = !!inputWrap && inputWrap.classList.contains('is-composing');
+  input.dispatchEvent(new Event('compositionend', { bubbles: true }));
+  const composingOff = !!inputWrap && !inputWrap.classList.contains('is-composing') && inputWrap.classList.contains('has-tokens');
+  check('composer-highlight-composing', composingOn && composingOff, 'on=' + composingOn + ' off=' + composingOff);
+  input.value = '';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  if (typeof closeAssist === 'function') closeAssist();
   check('composer-attachments', !!$('attachBar') && !!$('attachInput') && !!$('attachMenu') && typeof toggleAttachMenu === 'function' && typeof addAttachments === 'function' && typeof window.attachFiles === 'function' && typeof window.sendWithAttachments === 'function');
   check('steer-ui', !!$('steerMode') && !!$('steerModeLabel') && typeof toggleSteerMode === 'function' && typeof steerMsg === 'function' && typeof window.steer === 'function');
   check('steer-queue-ui', !!$('steerQueueBar') && $('steerQueueBar').hidden
@@ -388,6 +430,8 @@
   // 列表渲染是异步的：等到文件名真正出现再断言，避免高负载下 200ms 固定等待误判。
   await waitFor(() => String((($('knowledgeViewContent') || {}).textContent) || '').includes('probe-kb.txt'), 2500);
   check('knowledge-row-render', String((($('knowledgeViewContent') || {}).textContent) || '').includes('probe-kb.txt'));
+  // 探针直接调用了后端 importKnowledge（绕过 UI 清缓存），这里显式刷新上下文缓存，避免与上方高亮用例预热的缓存竞争。
+  if (typeof ensureContextData === 'function') await ensureContextData(true);
   input.value = '@probe-kb';
   input.dispatchEvent(new Event('input', { bubbles: true }));
   await waitFor(() => $('assistPanel') && !$('assistPanel').hidden && String($('assistPanel').textContent || '').indexOf('probe-kb.txt') >= 0, 2500);
@@ -431,6 +475,19 @@
     document.querySelectorAll('#runtimeEffortSeg button').length);
   window.toggleRuntimeMenu();
   check('runtime-menu-close', !!$('runtimeMenu') && $('runtimeMenu').hidden);
+  // 批次3：输入框 5 浮层互斥收口（runtimeMenu / groupMenu / assistPanel）
+  window.toggleRuntimeMenu();
+  window.toggleGroupMenu();
+  const groupClosedRuntime = !!$('runtimeMenu') && $('runtimeMenu').hidden && !!$('groupMenu') && !$('groupMenu').hidden;
+  input.value = '/';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await waitFor(() => $('assistPanel') && !$('assistPanel').hidden, 2500);
+  const assistClosedMenus = !!$('groupMenu') && $('groupMenu').hidden && !!$('runtimeMenu') && $('runtimeMenu').hidden;
+  check('composer-popups-exclusive', groupClosedRuntime && assistClosedMenus,
+    'groupClosedRuntime=' + groupClosedRuntime + ' assistClosedMenus=' + assistClosedMenus);
+  window.closeComposerPopups('');
+  input.value = '';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
   check('runtime-chip-no-native-select', !$('composerModel') && !$('composerEffort'));
   window.showView('settings');
   window.setSettingsTab('model');
@@ -694,6 +751,47 @@
     }
     window.closeAssist();
     input.value = '';
+    // 批次1：联想面板原地切选中项（不重建 DOM）+ Tab 补全 + 点击外部收起
+    input.value = '@';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await waitFor(() => $('assistPanel') && !$('assistPanel').hidden && $('assistPanel').children.length >= 2, 2500);
+    if ($('assistPanel') && $('assistPanel').children.length >= 2) {
+      const firstNodeBefore = $('assistPanel').children[0];
+      window.assistMove(1);
+      const reused = $('assistPanel').children[0] === firstNodeBefore && $('assistPanel').children[1].classList.contains('sel');
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+      const tabCompleted = $('assistPanel').hidden && input.value.length > 1;
+      window.clearMentions();
+      input.value = '@';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await waitFor(() => $('assistPanel') && !$('assistPanel').hidden, 2500);
+      document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      check('assist-no-rebuild-and-tab', reused && tabCompleted && $('assistPanel').hidden,
+        'reused=' + reused + ' tab=' + tabCompleted + ' closed=' + $('assistPanel').hidden);
+    } else {
+      check('assist-no-rebuild-and-tab', false, 'insufficient assist items');
+    }
+    window.closeAssist();
+    input.value = '';
+    // 批次1：@ 引用胶囊与输入框文本双向同步
+    input.value = '@';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await waitFor(() => $('assistPanel') && !$('assistPanel').hidden && $('assistPanel').children.length > 0, 2500);
+    window.insertAssist(0);
+    const syncedAdded = mentions.length === 1;
+    input.value = 'deleted';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    const prunedOk = mentions.length === 0 && $('mentionBar').hidden;
+    input.value = '@';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await waitFor(() => $('assistPanel') && !$('assistPanel').hidden && $('assistPanel').children.length > 0, 2500);
+    window.insertAssist(0);
+    window.removeMention(0);
+    const textClearedOk = mentions.length === 0 && input.value.trim() === '';
+    check('mention-two-way-sync', syncedAdded && prunedOk && textClearedOk,
+      'added=' + syncedAdded + ' pruned=' + prunedOk + ' cleared=' + textClearedOk);
+    window.closeAssist();
+    input.value = '';
     // 工具栏 @ 按钮已移除，但 openAssist('@') 调用路径（键盘联想同源）必须仍然可用。
     window.openAssist('@');
     await waitFor(() => $('assistPanel') && !$('assistPanel').hidden && $('assistPanel').children.length > 0, 2500);
@@ -747,6 +845,35 @@
   } else {
     check('theme-custom-accent', false, 'missing color inputs');
     check('theme-custom-reset', false, 'missing color inputs');
+  }
+  const hasThemeBindings = typeof window.themeList === 'function' && typeof window.themeSave === 'function' && typeof window.themeDelete === 'function';
+  check('theme-bindings-ready', hasThemeBindings);
+  if (hasThemeBindings) {
+    const savedTheme = await window.themeSave({
+      id: 'probe-forest',
+      name: 'Probe Forest',
+      description: 'probe json theme',
+      base: 'dark',
+      seeds: { bg: '#111A16', panel: '#18241F', accent: '#4ADE80' },
+      tokens: { '--status-ok': '#4ADE80' }
+    });
+    check('user-theme-save', !!(savedTheme && savedTheme.theme && savedTheme.theme.id === 'probe-forest'));
+    await refreshUserThemes(true);
+    await sleep(80);
+    const utCard = document.querySelector('#settingsContent .user-theme-card[data-user-theme-id="probe-forest"]');
+    const utSw = utCard && utCard.querySelector('.theme-swatch i:nth-child(3)');
+    check('user-theme-card-render', !!utCard && !!utSw && !!utSw.style.background, utSw ? utSw.style.background : 'missing');
+    if (utCard) {
+      selectUserThemeCard('probe-forest');
+      await sleep(80);
+      const utAccent = getComputedStyle(document.body).getPropertyValue('--accent').trim().toLowerCase();
+      check('user-theme-apply', $('s_theme').value === 'custom:probe-forest' && utAccent === '#4ade80' && document.body.dataset.theme === 'dark',
+        $('s_theme').value + '/' + utAccent + '/' + document.body.dataset.theme);
+    }
+    const delTheme = await window.themeDelete('probe-forest');
+    await refreshUserThemes(true);
+    selectThemeCard('light');
+    check('user-theme-delete', !!(delTheme && delTheme.ok) && !document.querySelector('#settingsContent .user-theme-card[data-user-theme-id="probe-forest"]'));
   }
 
   window.openSettingsTab('model');
@@ -863,6 +990,17 @@
   const codeWrap = mdProbe.querySelector('.md-code');
   check('code-block-header', !!codeWrap && codeWrap.tagName === 'DIV' && !!codeWrap.querySelector('.md-code-head .md-copy') && (codeWrap.querySelector('.md-lang') || {}).textContent === 'go' && !!codeWrap.querySelector('pre > code'),
     codeWrap ? codeWrap.tagName : 'missing');
+  // 批次3：代码块「自动换行」开关
+  const wrapBtn = codeWrap && codeWrap.querySelector('.md-code-head .md-wrap');
+  if (wrapBtn) {
+    wrapBtn.click();
+    const wrapOn = codeWrap.classList.contains('is-wrapped') && wrapBtn.getAttribute('aria-pressed') === 'true';
+    wrapBtn.click();
+    const wrapOff = !codeWrap.classList.contains('is-wrapped') && wrapBtn.getAttribute('aria-pressed') === 'false';
+    check('code-block-wrap-toggle', wrapOn && wrapOff, 'on=' + wrapOn + ' off=' + wrapOff);
+  } else {
+    check('code-block-wrap-toggle', false, 'missing .md-wrap');
+  }
   // 长代码折叠：>24 行初始 is-collapsed，pre 被 max-height:360px 裁剪，可展开
   const foldProbe = document.createElement('div');
   formatMarkdownInto(foldProbe, '```js\n' + Array.from({ length: 30 }, (_, i) => 'line' + i).join('\n') + '\n```');
@@ -904,6 +1042,47 @@
   check('tool-args-summary', !!toolPreview && toolPreview.textContent === 'go test ./...' && !!toolRawArgs && toolRawArgs.textContent.indexOf('"cmd"') >= 0,
     toolPreview ? toolPreview.textContent : 'missing');
 
+  // 产出物快速定位 + 会话内轻量图片芯片 + 右侧文件预览侧栏 + 文件右键菜单
+  check('media-bindings-present',
+    typeof window.revealPath === 'function' &&
+    typeof window.previewImage === 'function' &&
+    typeof window.previewFile === 'function' &&
+    typeof window.openFileDefault === 'function' &&
+    typeof window.openFileWith === 'function',
+    typeof window.revealPath + '/' + typeof window.previewImage + '/' + typeof window.previewFile + '/' + typeof window.openFileDefault + '/' + typeof window.openFileWith);
+  const mediaMdProbe = document.createElement('div');
+  formatMarkdownInto(mediaMdProbe, '[报告](docs/report.md) ![截图](docs/a.png) [原图](docs/b.jpg)');
+  check('markdown-local-file-and-img-chips',
+    mediaMdProbe.querySelectorAll('.chat-file-chip').length === 1 && mediaMdProbe.querySelectorAll('.chat-img-chip').length === 2,
+    mediaMdProbe.innerHTML);
+  window.renderHistory([
+    { role: '你', text: '看图', images: [{ msg_idx: 0, part_idx: 0, name: 'u.png' }] },
+    { role: 'assistant', tools: [{ name: 'write_file', args: '{"path":"docs/out.md"}' }] }
+  ]);
+  check('history-media-and-artifact-chips',
+    document.querySelectorAll('.msg.user .chat-img-chip').length === 1 &&
+    document.querySelectorAll('.toolmsg .tool-chips .chat-file-chip').length === 1,
+    document.querySelectorAll('.msg.user .chat-img-chip').length + '/' + document.querySelectorAll('.toolmsg .tool-chips .chat-file-chip').length);
+  const probeFileChip = document.querySelector('.toolmsg .tool-chips .chat-file-chip');
+  if (probeFileChip) {
+    probeFileChip.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 120 }));
+    const ctxEl = $('textCtxMenu');
+    const labels = ctxEl ? Array.from(ctxEl.querySelectorAll('button')).map(b => b.textContent) : [];
+    const wantLabels = ['右侧预览', '打开文件', '打开方式…', '复制文件路径', '在资源管理器中打开'];
+    check('file-chip-contextmenu',
+      !!$('filePreviewPanel') && !!ctxEl && !ctxEl.hidden && wantLabels.every(l => labels.includes(l)),
+      labels.join(','));
+    hideTextCtxMenu();
+  } else {
+    check('file-chip-contextmenu', false, 'missing .chat-file-chip');
+  }
+  window.agentEvent({ kind: 'tool_start', id: 'probe-shot', name: 'desktop_screenshot', args: '{}' });
+  window.agentEvent({ kind: 'tool_end', id: 'probe-shot', name: 'desktop_screenshot', err: false, dur_ms: 5, text: '已截取桌面' });
+  window.agentEvent({ kind: 'tool_images', msg_idx: 2, count: 1 });
+  check('live-tool-image-chip',
+    document.querySelectorAll('.toolmsg .tool-chips .chat-img-chip').length === 1,
+    document.querySelectorAll('.toolmsg .tool-chips .chat-img-chip').length);
+
   window.showView('chat');
   window.renderHistory([{ role: 'WIN7 Harness', text: 'start' }]);
   const longText = Array.from({ length: 100 }, (_, i) => '自动滚动检查行 ' + i).join('\n');
@@ -930,6 +1109,137 @@
   check('history-skip-empty-tool-bubble',
     !emptyBubble && nonToolBubbles.length === 2 && document.querySelectorAll('#chat .toolmsg .tool').length === 1,
     'nonTool=' + nonToolBubbles.length + ' empty=' + emptyBubble + ' tools=' + document.querySelectorAll('#chat .toolmsg .tool').length);
+
+  // 批次1：对话内查找回车跳转与防抖立即刷新
+  window.openChatFind();
+  const findInp = $('chatFindInput');
+  if (findInp) {
+    findInp.value = 'answer';
+    findInp.dispatchEvent(new Event('input', { bubbles: true }));
+    findInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    const c1 = ($('chatFindCount') || {}).textContent || '';
+    findInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true }));
+    const c2 = ($('chatFindCount') || {}).textContent || '';
+    check('chat-find-enter-and-cap', c1 === '1/1' && c2 === '1/1' && typeof CHAT_FIND_MAX_HITS === 'number', c1 + ' / ' + c2);
+  } else {
+    check('chat-find-enter-and-cap', false, 'missing #chatFindInput');
+  }
+  window.closeChatFind();
+
+  // 批次1：错误气泡带「重试」按钮
+  const beforeErrCount = document.querySelectorAll('#chat .msg').length;
+  window.agentEvent({ kind: 'error', text: 'probe error' });
+  const errMsgs = document.querySelectorAll('#chat .msg');
+  const lastErr = errMsgs.length > beforeErrCount ? errMsgs[errMsgs.length - 1] : null;
+  check('error-bubble-retry-btn', !!lastErr && !!lastErr.querySelector('.err-retry-btn'), lastErr ? lastErr.textContent.slice(0, 60) : 'missing');
+  if (lastErr && lastErr.parentNode) lastErr.remove();
+
+  // 批次2：已发送用户气泡保留上下文徽标与 @ / / 胶囊高亮
+  const richUser = addMsg('你', '（含 2 项上下文）\n\n/plan 检查 @文件:app.js 并对比 user@example.com');
+  const richBadge = richUser && richUser.root && richUser.root.querySelector('.user-ctx-badge');
+  const richAt = richUser && richUser.root ? Array.from(richUser.root.querySelectorAll('.composer-tok-at')) : [];
+  const richSlash = richUser && richUser.root ? Array.from(richUser.root.querySelectorAll('.composer-tok-slash')) : [];
+  check('user-bubble-inline-tokens',
+    !!richBadge && richBadge.textContent === '（含 2 项上下文）'
+    && richAt.length === 1 && richAt[0].textContent === '@文件:app.js'
+    && richSlash.length === 1 && richSlash[0].textContent === '/plan',
+    'badge=' + (richBadge ? richBadge.textContent : 'none') + ' at=' + richAt.length + ' slash=' + richSlash.length);
+  if (richUser && richUser.root && richUser.root.parentNode) richUser.root.remove();
+
+  // 批次2：空输入框 ↑/↓ 回填历史提示词与 Esc 取消编辑重发
+  recordSentPrompt('probe-hist-1');
+  recordSentPrompt('probe-hist-2');
+  input.value = '';
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+  const h1 = input.value;
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+  const h2 = input.value;
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+  const h3 = input.value;
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+  const h4 = input.value;
+  startEditResend(0, 'edit-me');
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  const editCancelled = editingUserIdx === -1 && $('editResendBar').hidden;
+  check('composer-history-recall-and-esc',
+    h1 === 'probe-hist-2' && h2 === 'probe-hist-1' && h3 === 'probe-hist-2' && h4 === '' && editCancelled,
+    [h1, h2, h3, h4, editCancelled].join('|'));
+  input.value = '';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+
+  // 批次2：图片附件点击放大预览弹窗（关闭时清空 src）
+  const savedAttach = attachments.slice();
+  const samplePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  attachments = [{ name: 'probe-1px.png', path: 'probe-1px.png', kind: 'image', size: 68, preview: samplePng }];
+  renderAttachments();
+  const thumbBtn = document.querySelector('#attachBar .attachthumb.is-previewable');
+  if (thumbBtn) thumbBtn.click();
+  const prevOpen = $('imgPreviewModal') && $('imgPreviewModal').classList.contains('on') && String(($('imgPreviewImg') || {}).src || '').indexOf('data:image/png') === 0;
+  window.closeImgPreview();
+  const prevClosed = $('imgPreviewModal') && !$('imgPreviewModal').classList.contains('on') && !$('imgPreviewImg').getAttribute('src');
+  check('attachment-image-preview-modal', !!thumbBtn && prevOpen && prevClosed, 'btn=' + !!thumbBtn + ' open=' + prevOpen + ' closed=' + prevClosed);
+  attachments = savedAttach;
+  renderAttachments();
+
+  // 批次2：工具参数与输出一键复制按钮
+  window.agentEvent({ kind: 'tool_start', id: 'probe-copy-tool', name: 'run_command', args: '{"cmd":"echo hi"}' });
+  window.agentEvent({ kind: 'tool_end', id: 'probe-copy-tool', name: 'run_command', err: false, dur_ms: 5, text: 'hi\n' });
+  const copyToolCard = currentTool['probe-copy-tool'];
+  const hasArgsCopy = !!copyToolCard && !!copyToolCard.querySelector('.targs-wrap .tool-copy-btn');
+  const hasOutCopy = !!copyToolCard && !!copyToolCard.querySelector('.toutput .tool-copy-btn');
+  check('tool-output-copy-btn', hasArgsCopy && hasOutCopy, 'args=' + hasArgsCopy + ' out=' + hasOutCopy);
+  if (copyToolCard) {
+    const row = copyToolCard.closest('.msg.toolmsg');
+    if (row && row.parentNode) row.remove();
+    delete currentTool['probe-copy-tool'];
+  }
+
+  // 用户消息操作条：最新一条用户消息常驻可见、无 2px 悬停断层、复制不抛错、实时调用不重复挂载。
+  const lastUserMsg = document.querySelector('#chat .msg.user.is-last-user');
+  const lastUserBar = lastUserMsg && lastUserMsg.querySelector('.msg-actions');
+  const lastUserCopy = lastUserBar && lastUserBar.querySelector('.msg-copy-btn');
+  const lastUserEdit = lastUserBar && lastUserBar.querySelector('.msg-edit-btn');
+  if (lastUserBar) await waitFor(() => getComputedStyle(lastUserBar).opacity === '1', 500);
+  const lastUserStyle = lastUserBar ? getComputedStyle(lastUserBar) : null;
+  const lastUserGapOk = !!(lastUserMsg && lastUserBar && lastUserBar.getBoundingClientRect().top <= lastUserMsg.getBoundingClientRect().bottom + 1);
+  check('user-msg-actions-visible',
+    !!lastUserMsg && !!lastUserCopy && !!lastUserEdit && !!lastUserStyle && lastUserStyle.opacity === '1' && lastUserStyle.pointerEvents !== 'none',
+    lastUserStyle ? ('opacity=' + lastUserStyle.opacity + ' pe=' + lastUserStyle.pointerEvents) : 'missing');
+  check('user-msg-actions-no-gap', lastUserGapOk,
+    (lastUserMsg && lastUserBar) ? ('barTop=' + lastUserBar.getBoundingClientRect().top + ' msgBottom=' + lastUserMsg.getBoundingClientRect().bottom) : 'missing');
+  if (lastUserCopy) { lastUserCopy.click(); await sleep(100); }
+  const liveUser = addMsg('你', 'live-copy-test');
+  addUserMsgActions(liveUser, 'live-copy-raw');
+  addUserMsgActions(liveUser, 'live-copy-raw');
+  check('user-msg-actions-dedup',
+    liveUser.root.querySelectorAll('.msg-actions').length === 1 && liveUser.root.classList.contains('is-last-user') && (!lastUserMsg || !lastUserMsg.classList.contains('is-last-user')),
+    'bars=' + liveUser.root.querySelectorAll('.msg-actions').length);
+  if (liveUser.root && liveUser.root.parentNode) liveUser.root.remove();
+  syncLastUserMsg();
+
+  // 极简右键菜单：消息区（用户/助手）与输入框在 WebView2 非 Debug 下也可右键复制/粘贴。
+  const textCtxEl = $('textCtxMenu');
+  const userTx = lastUserMsg && lastUserMsg.querySelector('.text');
+  if (textCtxEl && userTx) {
+    userTx.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 120 }));
+    const labels = Array.from(textCtxEl.querySelectorAll('button')).map(b => b.textContent.trim());
+    check('text-ctxmenu-user-msg', !textCtxEl.hidden && labels.indexOf('复制整条消息') >= 0, labels.join(','));
+    hideTextCtxMenu();
+  }
+  const astTx = document.querySelector('#chat .msg:not(.toolmsg):not(.user) .text');
+  if (textCtxEl && astTx) {
+    astTx.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 140 }));
+    const labels = Array.from(textCtxEl.querySelectorAll('button')).map(b => b.textContent.trim());
+    check('text-ctxmenu-assistant-msg', !textCtxEl.hidden && labels.indexOf('复制整条消息') >= 0, labels.join(','));
+    hideTextCtxMenu();
+  }
+  const textCompEl = $('input');
+  if (textCtxEl && textCompEl) {
+    textCompEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 160, clientY: 200 }));
+    const labels = Array.from(textCtxEl.querySelectorAll('button')).map(b => b.textContent.trim());
+    check('text-ctxmenu-input', !textCtxEl.hidden && labels.length === 4 && labels[0] === '剪切' && labels[3] === '全选', labels.join(','));
+    hideTextCtxMenu();
+  }
 
   const many = [];
   for (let i = 0; i < 200; i++) many.push({ role: 'user', text: 'm' + i });
@@ -1164,6 +1474,16 @@
   await window.newSession('probe-grp-b');
   check('new-session-per-group-isolated', idGrpB !== idGrpA && appState.session_id === idGrpB,
     'A=' + idGrpA + ' B=' + idGrpB + ' cur=' + appState.session_id);
+  // 批次1：切换会话时按会话隔离输入草稿
+  await window.selectSession(idGrpA);
+  input.value = 'draft-for-A';
+  await window.selectSession(idGrpB);
+  const clearedInB = input.value === '';
+  await window.selectSession(idGrpA);
+  const restoredInA = input.value === 'draft-for-A';
+  check('session-draft-isolation', clearedInB && restoredInA, 'clearedInB=' + clearedInB + ' restoredInA=' + restoredInA);
+  input.value = '';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
   // 切换工作区分组不得把当前会话搬家到目标分组
   await window.selectSession(idGrpA);
   const switchedSt = await window.workGroupSwitch('probe-grp-b');

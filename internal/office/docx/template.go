@@ -133,38 +133,47 @@ func replacePlaceholdersInXML(xmlStr string, reps map[string]string) (string, in
 			return para
 		}
 
-		// Try direct per-run replacement first if no key is split across runs.
-		directPara := para
+		// Try direct per-<w:t> text replacement first so XML tags/attributes are never mutated.
 		directHits := 0
-		for k, v := range reps {
-			if k == "" {
-				continue
+		directPara := tTextRe.ReplaceAllStringFunc(para, func(tag string) string {
+			m := tTextRe.FindStringSubmatchIndex(tag)
+			if len(m) < 4 {
+				return tag
 			}
-			escK := xmlAttr(k)
-			escV := xmlAttr(v)
-			if strings.Contains(directPara, escK) {
-				directHits += strings.Count(directPara, escK)
-				directPara = strings.ReplaceAll(directPara, escK, escV)
+			txt := unescapeXMLText(tag[m[2]:m[3]])
+			updated := txt
+			for k, v := range reps {
+				if k != "" && strings.Contains(updated, k) {
+					directHits += strings.Count(updated, k)
+					updated = strings.ReplaceAll(updated, k, v)
+				}
 			}
-		}
+			if updated == txt {
+				return tag
+			}
+			return tag[:m[2]] + xmlAttr(updated) + tag[m[3]:]
+		})
 		// Check if any key remains split across runs in directPara.
 		stillSplit := false
+		ms := tTextRe.FindAllStringSubmatch(directPara, -1)
+		var jb strings.Builder
+		for _, m := range ms {
+			jb.WriteString(unescapeXMLText(m[1]))
+		}
+		joinedAfter := jb.String()
 		for k := range reps {
-			if k == "" {
-				continue
-			}
-			// Re-check concatenated text of directPara
-			ms := tTextRe.FindAllStringSubmatch(directPara, -1)
-			var jb strings.Builder
-			for _, m := range ms {
-				jb.WriteString(unescapeXMLText(m[1]))
-			}
-			if strings.Contains(jb.String(), k) {
+			if k != "" && strings.Contains(joinedAfter, k) {
 				stillSplit = true
 				break
 			}
 		}
 		if !stillSplit {
+			totalHits += directHits
+			return directPara
+		}
+
+		// If nested <w:p> exists (e.g. textbox inside paragraph), avoid coalescing across paragraph boundaries.
+		if idx := strings.IndexByte(para, '>'); idx >= 0 && strings.Contains(para[idx+1:], "<w:p") {
 			totalHits += directHits
 			return directPara
 		}
@@ -232,8 +241,25 @@ func populateRowCells(templateTR string, values []string) string {
 			val = values[ci]
 		}
 		ci++
-		// Replace text in first <w:p> inside cell, preserving tcPr & pPr & rPr
+		// Replace text in first <w:p> inside cell, preserving tcPr & pPr & rPr.
 		firstR := rBlockRe.FindString(tc)
+		if firstR == "" {
+			newRun := `<w:r><w:t xml:space="preserve">` + xmlAttr(val) + `</w:t></w:r>`
+			if idx := strings.Index(tc, "</w:p>"); idx >= 0 {
+				return tc[:idx] + newRun + tc[idx:]
+			}
+			if idx := strings.Index(tc, "<w:p/>"); idx >= 0 {
+				return tc[:idx] + `<w:p>` + newRun + `</w:p>` + tc[idx+len("<w:p/>"):]
+			}
+			if loc := regexp.MustCompile(`<w:p\b[^>]*/>`).FindStringIndex(tc); loc != nil {
+				openTag := strings.TrimSuffix(tc[loc[0]:loc[1]], "/>") + ">"
+				return tc[:loc[0]] + openTag + newRun + `</w:p>` + tc[loc[1]:]
+			}
+			if idx := strings.LastIndex(tc, "</w:tc>"); idx >= 0 {
+				return tc[:idx] + `<w:p>` + newRun + `</w:p>` + tc[idx:]
+			}
+			return tc
+		}
 		rPr := rPrRe.FindString(firstR)
 		newRun := "<w:r>" + rPr + `<w:t xml:space="preserve">` + xmlAttr(val) + `</w:t></w:r>`
 		replaced := false

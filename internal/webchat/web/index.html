@@ -97,7 +97,7 @@
 
       <div class="side-search">
         <svg class="ico ico-sm" aria-hidden="true"><use href="#i-search"/></svg>
-        <input id="sessionSearch" type="search" placeholder="搜索会话" autocomplete="off" data-oninput="onSessionSearchInput()" data-i18n-placeholder>
+        <input id="sessionSearch" type="search" placeholder="搜索会话" autocomplete="off" data-oninput="onSessionSearchInput()" data-onkeydown="onSessionSearchKeydown(event)" data-i18n-placeholder>
         <button type="button" class="side-search-btn" id="sessionFullSearchBtn" data-onclick="searchSessionsUI()" title="跨会话全文搜索" data-i18n-title data-i18n>全文</button>
       </div>
       <div id="sessionSearchResults" class="session-search-results" hidden></div>
@@ -128,10 +128,28 @@
     <div class="taskpanel-body" id="taskPanelBody"></div>
   </aside>
 
+  <aside class="filepanel" id="filePreviewPanel" hidden aria-label="文件预览" data-i18n-aria>
+    <div class="filepanel-head">
+      <div class="filepanel-titlewrap">
+        <b class="filepanel-title" id="filePreviewTitle" data-i18n>文件预览</b>
+        <div class="filepanel-path" id="filePreviewPath"></div>
+      </div>
+      <div class="filepanel-actions">
+        <button type="button" class="ghost filepanel-act" id="filePreviewModeBtn" hidden data-onclick="toggleFilePreviewMode()" data-i18n>源码</button>
+        <button type="button" class="iconbtn" id="filePreviewCopyBtn" data-onclick="copyPreviewedFilePath()" title="复制文件路径" aria-label="复制文件路径" data-i18n-title data-i18n-aria><svg class="ico ico-sm" aria-hidden="true"><use href="#i-copy"/></svg></button>
+        <button type="button" class="iconbtn" id="filePreviewOpenBtn" data-onclick="openPreviewedFileDefault()" title="打开文件" aria-label="打开文件" data-i18n-title data-i18n-aria><svg class="ico ico-sm" aria-hidden="true"><use href="#i-file"/></svg></button>
+        <button type="button" class="iconbtn" id="filePreviewRevealBtn" data-onclick="revealPreviewedFile()" title="在资源管理器中打开" aria-label="在资源管理器中打开" data-i18n-title data-i18n-aria><svg class="ico ico-sm" aria-hidden="true"><use href="#i-folder"/></svg></button>
+        <button type="button" class="iconbtn" data-onclick="closeFilePreview()" title="关闭" aria-label="关闭文件预览" data-i18n-title data-i18n-aria><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </div>
+    </div>
+    <div class="filepanel-meta" id="filePreviewMeta"></div>
+    <div class="filepanel-body" id="filePreviewBody"></div>
+  </aside>
+
   <main class="main">
     <div class="pane is-empty" id="chatpane">
       <div class="chat-findbar" id="chatFindBar" hidden>
-        <input id="chatFindInput" type="search" placeholder="在当前对话中查找…" autocomplete="off" data-oninput="runChatFind()" data-i18n-placeholder>
+        <input id="chatFindInput" type="search" placeholder="在当前对话中查找…" autocomplete="off" data-oninput="scheduleChatFind()" data-onkeydown="onChatFindKeydown(event)" data-i18n-placeholder>
         <span class="chat-find-count" id="chatFindCount"></span>
         <button type="button" class="ghost" data-onclick="stepChatFind(-1)" title="上一个" data-i18n-title data-i18n>上一个</button>
         <button type="button" class="ghost" data-onclick="stepChatFind(1)" title="下一个" data-i18n-title data-i18n>下一个</button>
@@ -170,7 +188,10 @@
           <div class="edit-resend-bar" id="editResendBar" hidden><span id="editResendLabel" data-i18n>正在编辑历史提问并重发</span><button type="button" class="ghost" data-onclick="cancelEditResend()" data-i18n>取消</button></div>
           <div class="attachbar" id="attachBar" hidden></div>
           <div class="mentionbar" id="mentionBar" hidden></div>
-          <textarea id="input" placeholder="有什么要我做的？直接说就行（@ 引用文件 · / 调指令 · Enter 发送）" autocomplete="off" rows="1" data-i18n-placeholder></textarea>
+          <div class="composer-input-wrap" id="inputWrap">
+            <div class="composer-backdrop" id="inputBackdrop" aria-hidden="true" hidden></div>
+            <textarea id="input" placeholder="有什么要我做的？直接说就行（@ 引用文件 · / 调指令 · Enter 发送）" autocomplete="off" rows="1" data-i18n-placeholder></textarea>
+          </div>
           <div class="voice-status" id="voiceStatus" hidden>
             <svg class="ico ico-sm" aria-hidden="true"><use href="#i-mic"/></svg>
             <span id="voiceMsg" role="status" aria-live="polite"></span>
@@ -387,6 +408,7 @@
 </div>
 
 <div class="ctxmenu" id="sessionMenu" hidden></div>
+<div class="ctxmenu text-ctxmenu" id="textCtxMenu" role="menu" hidden></div>
 
 <div class="modal" id="renameModal">
   <div class="dialog dialog-xs" role="dialog" aria-modal="true" aria-labelledby="renameTitle">
@@ -559,6 +581,20 @@
     <div class="actions">
       <div class="actions-left"></div>
       <div class="actions-right"><button data-onclick="closeDelete()" data-i18n>取消</button><button class="danger" data-onclick="submitDelete()" data-i18n>删除</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="imgPreviewModal" data-onclick="onImgPreviewBackdrop(event)">
+  <div class="dialog dialog-lg" role="dialog" aria-modal="true" aria-labelledby="imgPreviewTitle">
+    <h3 id="imgPreviewTitle" data-i18n>图片预览</h3>
+    <div class="modalbody img-preview-body">
+      <img id="imgPreviewImg" class="img-preview-img" alt="">
+      <p class="help" id="imgPreviewMeta"></p>
+    </div>
+    <div class="actions">
+      <div class="actions-left"><button type="button" id="imgPreviewRevealBtn" hidden data-onclick="revealPreviewedImage()" data-i18n>定位文件</button></div>
+      <div class="actions-right"><button type="button" data-onclick="closeImgPreview()" data-i18n>关闭</button></div>
     </div>
   </div>
 </div>

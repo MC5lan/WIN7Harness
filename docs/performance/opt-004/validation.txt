@@ -1,0 +1,58 @@
+OPT-004 local validation transcript (stdout/stderr merged)
+Recorded: 2026-12-25
+PWD=C:\Users\zarak\Desktop\harness
+HEAD=6bee0835cc4f341df957212070fd5fd3a8fa3c57
+Environment: Windows amd64, Go 1.20.14, CGO_ENABLED=0, AMD Ryzen 9 8940HX, 32 logical CPUs
+
+Pre-existing worktree status (preserved; not authored by OPT-004):
+ M internal/agent/compact.go
+ M internal/agent/engine.go
+ M internal/agent/engine_model_turn.go
+ M internal/agent/loop_state.go
+ M internal/agent/multimodal.go
+ M internal/agent/state.go
+ M internal/agent/steer.go
+ M internal/agent/steer_test.go
+ M internal/webchat/attachments.go
+ M internal/webchat/steer_windows.go
+ M internal/webchat/webchat_windows.go
+ ?? docs/performance/
+ ?? internal/agent/context_opt003_test.go
+ ?? internal/agent/engine_baseline_test.go
+ ?? internal/agent/engine_lifecycle_test.go
+ ?? internal/webchat/send_lifecycle_test.go
+
+OPT-004 production/test SHA256 after edits:
+internal/llm/client.go DE31F49C0B52852E8F2086253DD42AE3F69FB9BC8813F21EC9939638BE4794B5
+internal/llm/protocol.go 9B938256FB79208EDF18E2612461272DAE0475D74E23376B0932F2517259C68B
+internal/llm/retry_test.go 16E7BE81E10FACF9A581E8D473764AA3F7D8827B8F7D63F8102C6E803098F05E
+internal/llm/stream_completeness_test.go A8DBB2438B0431A0284F88D4D42834FFEC86518AD47599E58F98DAAD82E18EBD
+internal/llm/opt004_test.go 93C388D77B396EA801DCAA64BB19DB050C80BF852850FCB083D53A94407297CA
+
+> gofmt -w internal/llm/client.go internal/llm/protocol.go internal/llm/retry_test.go internal/llm/stream_completeness_test.go internal/llm/opt004_test.go
+Exit: 0
+
+> go test ./internal/llm -run 'TestDoDrainsRetryBodyForConnectionReuse|TestReadSSEAcceptsLargeSingleDataLine|TestReadSSESupportsMultilineDataEvent' -count=3 -v -timeout=5m
+Exit: 0
+Observed: all three tests passed in each of three repetitions; the retry fixture returned a 64 KiB 503 body and observed one server connection.
+
+> go test ./internal/llm -run '^$' -bench '^BenchmarkOPT004StreamParser$' -benchmem -benchtime=100x -count=3 -timeout=5m
+Exit: 0
+Observed:
+BenchmarkOPT004StreamParser-32 100 173376 ns/op 239435 B/op 1701 allocs/op
+BenchmarkOPT004StreamParser-32 100 163229 ns/op 239514 B/op 1702 allocs/op
+BenchmarkOPT004StreamParser-32 100 173179 ns/op 239398 B/op 1701 allocs/op
+
+> go test ./internal/llm -count=1 -timeout=5m
+Exit: 0
+
+> go test ./internal/agent -run '^(TestEngineSendBaseline|TestEngineLoopWritesTurnLog|TestOPT003|TestBuildContextTrimsByTokenBudget|TestShrinkLargeToolMessages)$' -count=1 -timeout=5m
+Exit: 0
+
+> go test ./internal/llm -run '^(TestDoRetriesOn429ThenSucceeds|TestDoRetriesOn503Exhausted|TestChatResume|TestStream|TestReadSSE)' -count=1 -timeout=5m
+Exit: 0
+
+> git diff --check
+Exit: 0
+
+Not run: full repository `go test ./...`, real provider/API, WebView2/Win7 VM, race/CGO matrix, external CI. No commit or push performed.

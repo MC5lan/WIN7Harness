@@ -38,6 +38,14 @@ var snapMu sync.Mutex
 var (
 	snapshotPruneAt time.Time
 	snapshotWrites  int
+	// snapshotConvCounts 避免每次快照写入都 WalkDir 当前会话目录。
+	// 首次遇到某个根目录时建立一次计数；之后按成功写入增量，只有超过
+	// 保留上限才触发局部 prune。长会话从每次 O(N) 扫描降为稳态 O(1)。
+	snapshotConvCounts = make(map[string]int)
+	// snapshotSameCache 按会话缓存最近已知的内容锚点，避免每次写入都
+	// WalkDir 全部历史来做 same_as 去重。缓存失效时 findSameContent 会回扫
+	// 一次并重建；键数量有界，长驻进程不会随会话数无限增长。
+	snapshotSameCache = make(map[string]map[string]snapshotEntry)
 )
 
 // SnapshotsDir 快照目录。
@@ -336,8 +344,11 @@ func SnapshotFileFor(conv, path string) error {
 	if err := core.WriteFileAtomic(filepath.Join(dir, id+".json"), body, 0o644); err != nil {
 		return err
 	}
+	if meta.SHA256 != "" && meta.SameAs == "" && !meta.Oversize {
+		rememberSnapshotAnchor(root, conv, id, filepath.Join(dir, id+".json"), filepath.Join(dir, id+".bak"), meta.SHA256)
+	}
 	// 当前会话每次写都做局部保留；全局字节上限/孤儿清理按 64 次或 1 分钟节流。
-	pruneConvSnapshots(root, conv, snapshotRetain)
+	pruneConvSnapshotsIfNeeded(root, conv, snapshotRetain)
 	snapshotWrites++
 	if snapshotPruneAt.IsZero() || snapshotWrites%64 == 0 || time.Since(snapshotPruneAt) >= time.Minute {
 		pruneSnapshots(root, snapshotRetain)
@@ -418,7 +429,10 @@ func SnapshotBackupFor(conv, path, backupPath string) error {
 	if err := core.WriteFileAtomic(filepath.Join(dir, id+".json"), body, 0o644); err != nil {
 		return err
 	}
-	pruneConvSnapshots(root, conv, snapshotRetain)
+	if meta.SHA256 != "" && meta.SameAs == "" && !meta.Oversize {
+		rememberSnapshotAnchor(root, conv, id, filepath.Join(dir, id+".json"), filepath.Join(dir, id+".bak"), meta.SHA256)
+	}
+	pruneConvSnapshotsIfNeeded(root, conv, snapshotRetain)
 	snapshotWrites++
 	if snapshotPruneAt.IsZero() || snapshotWrites%64 == 0 || time.Since(snapshotPruneAt) >= time.Minute {
 		pruneSnapshots(root, snapshotRetain)
@@ -453,7 +467,7 @@ func SnapshotNewFileFor(conv, path string) error {
 	if err := core.WriteFileAtomic(filepath.Join(dir, id+".json"), body, 0o644); err != nil {
 		return err
 	}
-	pruneConvSnapshots(root, conv, snapshotRetain)
+	pruneConvSnapshotsIfNeeded(root, conv, snapshotRetain)
 	snapshotWrites++
 	if snapshotPruneAt.IsZero() || snapshotWrites%64 == 0 || time.Since(snapshotPruneAt) >= time.Minute {
 		pruneSnapshots(root, snapshotRetain)
@@ -467,25 +481,60 @@ func SnapshotNewFileFor(conv, path string) error {
 // 多会话长跑时，旧实现每写一次文件都要扫全量快照树。
 func findSameContent(root, conv, hash string) string {
 	convRoot := filepath.Join(root, sanitizeSnapConv(conv))
-	entries := scanSnapshots(convRoot)
-	n := 0
-	for i := len(entries) - 1; i >= 0 && n < snapshotSameAsCheck; i-- {
-		e := entries[i]
-		n++
-		if !e.metaOK || e.meta.ConvID != conv {
-			continue
+	anchors, ok := snapshotSameCache[convRoot]
+	if !ok {
+		anchors = make(map[string]snapshotEntry)
+		for _, e := range scanSnapshots(convRoot) {
+			if e.metaOK && e.meta.ConvID == conv && e.meta.SHA256 != "" &&
+				e.meta.SameAs == "" && e.meta.Existed && !e.meta.Oversize {
+				anchors[e.meta.SHA256] = e
+			}
 		}
-		if e.meta.SHA256 == "" {
-			// 没有指纹的老快照无法廉价复核，宁可不重复存，不做 same_as。
-			continue
+		if len(snapshotSameCache) >= 256 {
+			for old := range snapshotSameCache {
+				delete(snapshotSameCache, old)
+				break
+			}
 		}
-		if e.meta.SHA256 == hash && e.meta.Existed && !e.meta.Oversize && e.meta.SameAs == "" {
-			// 只锚定真正持有 .bak 的条目（same_as==""），链长始终 ≤1；
-			// 否则内容不变时链会无限增长，回滚直接爆深度上限。
+		snapshotSameCache[convRoot] = anchors
+	}
+	if e, found := anchors[hash]; found {
+		if _, err := os.Stat(e.bakPath); err == nil {
 			return e.id
 		}
+		// prune 可能刚删除/提升了锚；丢弃这个缓存项并回扫一次重建。
+		delete(anchors, hash)
+		for _, fresh := range scanSnapshots(convRoot) {
+			if fresh.metaOK && fresh.meta.ConvID == conv && fresh.meta.SHA256 == hash &&
+				fresh.meta.SameAs == "" && fresh.meta.Existed && !fresh.meta.Oversize {
+				anchors[hash] = fresh
+				return fresh.id
+			}
+		}
+		return ""
 	}
+	// 未命中时通常是新内容，不再扫描整个目录；缓存由写入成功后的
+	// rememberSnapshotAnchor 更新。这样连续新内容写入不会产生 O(N²) 扫描。
 	return ""
+}
+
+func rememberSnapshotAnchor(root, conv, id, jsonPath, bakPath, hash string) {
+	if hash == "" {
+		return
+	}
+	convRoot := filepath.Join(root, sanitizeSnapConv(conv))
+	anchors := snapshotSameCache[convRoot]
+	if anchors == nil {
+		if len(snapshotSameCache) >= 256 {
+			for old := range snapshotSameCache {
+				delete(snapshotSameCache, old)
+				break
+			}
+		}
+		anchors = make(map[string]snapshotEntry)
+		snapshotSameCache[convRoot] = anchors
+	}
+	anchors[hash] = snapshotEntry{id: id, jsonPath: jsonPath, bakPath: bakPath, meta: snapshotMeta{ConvID: conv, SHA256: hash, Existed: true}}
 }
 
 // UndoResult 撤销结果。
@@ -789,6 +838,38 @@ func pruneConvSnapshots(root, conv string, keep int) {
 		_ = os.Remove(v.bakPath)
 		delete(victims, vid)
 	}
+}
+
+// pruneConvSnapshotsIfNeeded 在写入完成后维护当前会话的快照计数。
+// 计数只作为加速层：首次使用/触发上限时仍以磁盘扫描为准，避免进程重启
+// 或外部文件变更导致保留数失真。
+func pruneConvSnapshotsIfNeeded(root, conv string, keep int) {
+	if keep <= 0 {
+		return
+	}
+	key := filepath.Join(root, sanitizeSnapConv(conv))
+	count, ok := snapshotConvCounts[key]
+	if !ok {
+		count = len(scanSnapshots(key))
+		if len(snapshotConvCounts) >= 256 {
+			// 计数只是加速层，不能无限随会话 ID 增长；淘汰一个旧键后
+			// 下次使用它会重新从磁盘校准。
+			for old := range snapshotConvCounts {
+				delete(snapshotConvCounts, old)
+				break
+			}
+		}
+	} else {
+		// 调用方已成功写入一条新 .json；内存计数只需递增，不再扫目录。
+		count++
+	}
+	if count <= keep {
+		snapshotConvCounts[key] = count
+		return
+	}
+	pruneConvSnapshots(root, conv, keep)
+	// prune 可能因损坏锚点而暂时保留超限条目，重新以磁盘结果校准。
+	snapshotConvCounts[key] = len(scanSnapshots(key))
 }
 
 // pruneSnapshots 双限保留：每会话最多 keep 条 + 全局 .bak 总字节 snapshotMaxTotalB。

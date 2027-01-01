@@ -177,6 +177,9 @@ var defaultToolMeta = map[string]Tool{
 	"memory_list":          {Category: "memory", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "model-notes"},
 	"memory_search":        {Category: "memory", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "model-notes"},
 	"memory_save":          {Category: "memory", Effects: EffectHarnessState, Trust: "model-notes"},
+	"theme_list":           {Category: "ui", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "user"},
+	"theme_save":           {Category: "ui", Effects: EffectHarnessState, Trust: "user"},
+	"theme_delete":         {Category: "ui", Effects: EffectHarnessState, Trust: "user"},
 	"skill_list":           {Category: "skills", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "user", Core: true},
 	"skill_use":            {Category: "skills", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "user", Core: true},
 	"tool_search":          {Category: "skills", Effects: EffectRead, ReadOnly: true, ParallelSafe: true, Trust: "system", Core: true},
@@ -207,6 +210,7 @@ var planSafeTools = map[string]bool{
 	"todo_write":    true,
 	"memory_list":   true,
 	"memory_search": true,
+	"theme_list":    true,
 	"task":          true,
 }
 
@@ -457,7 +461,7 @@ func NeedsApproval(name string, args map[string]interface{}) bool {
 	}
 	// 记忆文件写在 .harness 下，不属于工作区源码，但也应经过审批；
 	// 不标 EffectWrite 是为了避免 memory_save 触发一次无意义的构建/测试验证。
-	if name == "memory_save" {
+	if name == "memory_save" || name == "theme_save" || name == "theme_delete" {
 		return true
 	}
 	// browser_act 会提交/修改网页状态，虽然影响面不标 Write/Exec，仍按写类处理。

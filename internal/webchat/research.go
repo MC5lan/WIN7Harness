@@ -372,7 +372,7 @@ func (b *Backend) runResearch(run researchRun, d researchDepth, source string) {
 }
 
 func researchPrompt(query string, d researchDepth, source string) string {
-	sourceGuide := "1. 先检查工具；如果 web_search / web_fetch 还不可用，用 tool_search 加载它们。\n" +
+	sourceGuide := "1. 先检查工具；如果缺少 web_search 或 web_fetch，用 tool_load 分别加载缺少的工具。\n" +
 		"2. 至少进行 " + fmt.Sprintf("%d", d.Searches) + " 次不同关键词/角度的搜索，抓取关键来源正文，不能只看搜索摘要。\n"
 	switch source {
 	case "intranet":
@@ -382,7 +382,7 @@ func researchPrompt(query string, d researchDepth, source string) string {
 		sourceGuide = "1. 本次研究限定为【纯本地工作区/知识库来源】：请使用 read_file、grep_search、glob_files、list_dir 等本地工具检索当前工作区与本地文档，禁止联网调用 web_search / web_fetch。\n" +
 			"2. 至少从 " + fmt.Sprintf("%d", d.Searches) + " 个不同文件或检索关键词角度交叉核查细节。\n"
 	case "web":
-		sourceGuide = "1. 本次研究优先使用【公网搜索】：如果 web_search / web_fetch 还不可用，用 tool_search 加载它们。\n" +
+		sourceGuide = "1. 本次研究优先使用【公网搜索】：如果缺少 web_search 或 web_fetch，用 tool_load 分别加载缺少的工具。\n" +
 			"2. 至少进行 " + fmt.Sprintf("%d", d.Searches) + " 次不同关键词/角度的搜索，抓取关键来源正文，不能只看搜索摘要。\n"
 	}
 	return "你是 WIN7 Harness 的深度研究助理。请对下面的问题做一次可核查的研究，最终只输出 Markdown 报告。\n\n" +

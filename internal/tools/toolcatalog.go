@@ -39,24 +39,44 @@ func init() {
 }
 
 func runToolSearch(ctx *Context, args map[string]interface{}) (Result, error) {
-	q := strings.ToLower(strings.TrimSpace(Get(args, "query")))
-	var lines []string
+	terms := strings.Fields(strings.ToLower(Get(args, "query")))
+	type match struct {
+		score int
+		line  string
+	}
+	var matches []match
 	for _, t := range All() {
 		if t.Hidden || t.Core {
 			continue
 		}
 		hay := strings.ToLower(t.Name + " " + t.Category + " " + t.Desc)
-		if q != "" && !strings.Contains(hay, q) {
+		score := 0
+		for _, term := range terms {
+			if strings.Contains(hay, term) {
+				score++
+			}
+		}
+		if len(terms) > 0 && score == 0 {
 			continue
 		}
-		lines = append(lines, fmt.Sprintf("- %s（%s）：%s", t.Name, t.Category, firstToolLine(t.Desc)))
+		matches = append(matches, match{score, fmt.Sprintf("- %s（%s）：%s", t.Name, t.Category, firstToolLine(t.Desc))})
 	}
-	sort.Strings(lines)
-	if len(lines) == 0 {
+	sort.Slice(matches, func(i, j int) bool {
+		if matches[i].score != matches[j].score {
+			return matches[i].score > matches[j].score
+		}
+		return matches[i].line < matches[j].line
+	})
+	if len(matches) == 0 {
 		return Result{Output: "没有匹配的扩展工具。core 工具已经默认可用；换个关键词再试。"}, nil
 	}
-	if len(lines) > 30 {
-		lines = append(lines[:30], "…（结果过多，请缩小关键词）")
+	var lines []string
+	for i, m := range matches {
+		if i == 30 {
+			lines = append(lines, "…（结果过多，请缩小关键词）")
+			break
+		}
+		lines = append(lines, m.line)
 	}
 	return Result{
 		Output:  "可用扩展工具：\n" + strings.Join(lines, "\n") + "\n\n需要哪个就调用 tool_load，下一轮会加入工具列表。",

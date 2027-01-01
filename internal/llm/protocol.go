@@ -383,7 +383,7 @@ func (c *Client) scanProtocolSSE(ctx context.Context, cancelStream context.Cance
 	var idleTimedOut int32
 
 	scanner := bufio.NewScanner(&activityReader{r: resp.Body, act: act})
-	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	scanner.Buffer(make([]byte, 0, 64*1024), maxSSELineBytes)
 
 	idleLimit := c.streamIdleTimeout()
 	tickInterval := c.WatchdogInterval
@@ -421,15 +421,15 @@ func (c *Client) scanProtocolSSE(ctx context.Context, cancelStream context.Cance
 
 	sawDone := false
 	eventName := ""
-	var dataLines []string
+	var dataLines bytes.Buffer
 	flush := func() (bool, error) {
-		if len(dataLines) == 0 {
+		if dataLines.Len() == 0 {
 			eventName = ""
 			return false, nil
 		}
-		payload := strings.Join(dataLines, "\n")
+		payload := dataLines.String()
 		event := eventName
-		dataLines = dataLines[:0]
+		dataLines.Reset()
 		eventName = ""
 		if payload == "[DONE]" {
 			sawDone = true
@@ -464,7 +464,10 @@ func (c *Client) scanProtocolSSE(ctx context.Context, cancelStream context.Cance
 		if strings.HasPrefix(line, "data:") {
 			payload := strings.TrimPrefix(line, "data:")
 			payload = strings.TrimPrefix(payload, " ")
-			dataLines = append(dataLines, payload)
+			if dataLines.Len() > 0 {
+				_ = dataLines.WriteByte('\n')
+			}
+			_, _ = dataLines.WriteString(payload)
 		}
 	}
 	if handlerErr == nil && !stopped {

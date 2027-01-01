@@ -2,6 +2,7 @@ package pptx
 
 import (
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -60,6 +61,9 @@ func buildChartXML(cs *ChartSpec, pal themePalette) string {
 		b.WriteString(`<c:val><c:numLit><c:formatCode>General</c:formatCode>`)
 		b.WriteString(fmt.Sprintf(`<c:ptCount val="%d"/>`, len(ser.Values)))
 		for vi, val := range ser.Values {
+			if math.IsNaN(val) || math.IsInf(val, 0) {
+				val = 0
+			}
 			b.WriteString(fmt.Sprintf(`<c:pt idx="%d"><c:v>%g</c:v></c:pt>`, vi, val))
 		}
 		b.WriteString(`</c:numLit></c:val></c:ser>`)
@@ -83,8 +87,12 @@ func buildChartXML(cs *ChartSpec, pal themePalette) string {
 	}
 
 	if !isPie {
-		b.WriteString(fmt.Sprintf(`<c:catAx><c:axId val="1001"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:tickLblPos val="nextTo"/><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1000"><a:solidFill><a:srgbClr val="%s"/></a:solidFill></a:defRPr></a:pPr></a:p></c:txPr><c:crossAx val="1002"/></c:catAx>`, pal.MutedText))
-		b.WriteString(fmt.Sprintf(`<c:valAx><c:axId val="1002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="%s"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:tickLblPos val="nextTo"/><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1000"><a:solidFill><a:srgbClr val="%s"/></a:solidFill></a:defRPr></a:pPr></a:p></c:txPr><c:crossAx val="1001"/><c:crossBetween val="between"/></c:valAx>`, pal.CardBorder, pal.MutedText))
+		catPos, valPos := "b", "l"
+		if ct == "bar" {
+			catPos, valPos = "l", "b"
+		}
+		b.WriteString(fmt.Sprintf(`<c:catAx><c:axId val="1001"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="%s"/><c:tickLblPos val="nextTo"/><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1000"><a:solidFill><a:srgbClr val="%s"/></a:solidFill></a:defRPr></a:pPr></a:p></c:txPr><c:crossAx val="1002"/></c:catAx>`, catPos, pal.MutedText))
+		b.WriteString(fmt.Sprintf(`<c:valAx><c:axId val="1002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="%s"/><c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="%s"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:tickLblPos val="nextTo"/><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1000"><a:solidFill><a:srgbClr val="%s"/></a:solidFill></a:defRPr></a:pPr></a:p></c:txPr><c:crossAx val="1001"/><c:crossBetween val="between"/></c:valAx>`, valPos, pal.CardBorder, pal.MutedText))
 	}
 
 	b.WriteString(`</c:plotArea>`)

@@ -46,6 +46,9 @@ type Event struct {
 	Reason string
 	// Steer 仅 turn_start 携带：本轮是否由插话触发。
 	Steer bool
+	// MsgIdx / Count 仅 tool_images 携带：合成图片消息在 e.Messages 中的下标与图片数（不含 base64）。
+	MsgIdx int
+	Count  int
 }
 
 // Engine 驱动一次对话。

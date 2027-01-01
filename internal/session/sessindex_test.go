@@ -3,6 +3,7 @@ package session
 import (
 	"compress/gzip"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -195,6 +196,16 @@ func TestSessionIndexGzipFixture(t *testing.T) {
 	if total != 1 || len(lines) != 1 || lines[0].Text != "压缩内容测试" {
 		t.Fatalf("gzip SessionLines 错误：total=%d lines=%+v", total, lines)
 	}
+	// gzip 路径也必须同时关闭 gzip reader 与底层文件句柄；否则 Windows
+	// 下后续会话归档/替换会收到 sharing violation。
+	gp := filepath.Join(dir, id+".json.gz")
+	replacement := gp + ".replacement"
+	if err := os.WriteFile(replacement, []byte("replacement"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(replacement, gp); err != nil {
+		t.Fatalf("gzip 会话读取后文件句柄仍被占用，无法替换：%v", err)
+	}
 }
 
 func TestSessionIndexListsBakOnlySession(t *testing.T) {
@@ -236,5 +247,58 @@ func TestSessionIndexDeduplicatesCopies(t *testing.T) {
 			names = append(names, e.Name())
 		}
 		t.Fatalf(".json 与 .json.bak 同时存在时应去重，实际 %d 条：%+v files=%v", len(briefs), briefs, names)
+	}
+}
+
+// 索引缓存只应保留本次预选候选，而不是把整个历史会话库复制到
+// .sessions-index.json。否则每次最新会话更新都要 marshal 全量缓存，长会话
+// 库连续保存会出现 O(N²) 的写放大。
+func TestSessionIndexCacheBoundedToCandidates(t *testing.T) {
+	dir := t.TempDir()
+	for i := 0; i < 200; i++ {
+		id := fmt.Sprintf("%016x", i+1)
+		writeSessionFixture(t, dir, id, "会话", fmt.Sprintf("2026-11-%02dT10:00:00+08:00", i%28+1), []map[string]interface{}{
+			msg("user", fmt.Sprintf("消息 %d", i), "2026-11-16T10:00:00+08:00"),
+		})
+	}
+	// 先用较大窗口建立一个包含整个库的缓存，再缩小到手机端常用的
+	// limit=1；缩小后旧实现仍会保留历史条目，后续每次写都要 marshal 它们。
+	if _, err := SessionIndex(dir, 100); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SessionIndex(dir, 1); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(sessionIndexCachePath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cf sessionIndexCacheFile
+	if err := json.Unmarshal(raw, &cf); err != nil {
+		t.Fatal(err)
+	}
+	// limit=1 的预选兜底是 4 条；去重后缓存不得超过这 4 条。
+	if len(cf.Entries) > 4 {
+		t.Fatalf("索引缓存不应保留未入选的历史会话：entries=%d", len(cf.Entries))
+	}
+}
+
+// 流式扫描结束后必须释放底层文件句柄；Windows 下句柄未关闭会使后续
+// 删除/替换会话文件失败。这里在读取后立即替换同一文件作为回归门禁。
+func TestSessionLinesReleasesFileHandle(t *testing.T) {
+	dir := t.TempDir()
+	id := "abcd000000000001"
+	p := writeSessionFixture(t, dir, id, "句柄释放", "2026-11-16T10:03:30+08:00", []map[string]interface{}{
+		msg("user", "可替换", "2026-11-16T10:00:00+08:00"),
+	})
+	if _, _, err := SessionLines(dir, id, 0, 10); err != nil {
+		t.Fatal(err)
+	}
+	replacement := p + ".replacement"
+	if err := os.WriteFile(replacement, []byte("replacement"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(replacement, p); err != nil {
+		t.Fatalf("读取后会话文件仍被占用，无法替换：%v", err)
 	}
 }

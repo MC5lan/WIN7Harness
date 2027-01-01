@@ -73,6 +73,23 @@ func TestSlashListNameHasSingleSlash(t *testing.T) {
 	}
 }
 
+func TestSlashTheme(t *testing.T) {
+	b := &Backend{workDir: t.TempDir()}
+	res := b.slash("/theme")
+	if !res.Handled || res.Action != "settings:look" {
+		t.Fatalf("/theme 无参应跳转外观设置：%+v", res)
+	}
+	res = b.slash("/theme 复古绿终端")
+	if !res.Handled || res.Send != "" || !strings.Contains(res.Text, "模型尚未配置") {
+		t.Fatalf("/theme 无引擎应提示配置模型：%+v", res)
+	}
+	b.eng = &agent.Engine{}
+	res = b.slash("/theme 复古绿终端")
+	if !res.Handled || !strings.Contains(res.Send, "theme_save") || !strings.Contains(res.Send, "复古绿终端") {
+		t.Fatalf("/theme 带描述应展开 AI 生成提示：%+v", res)
+	}
+}
+
 func TestSlashPlanTogglesPlanModeAcrossEngines(t *testing.T) {
 	t.Setenv("WIN7HARNESS_HOME", t.TempDir())
 	cfg := core.DefaultConfig()

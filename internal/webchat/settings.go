@@ -209,7 +209,11 @@ func (b *Backend) applySettingsNow(f settingsForm) (map[string]interface{}, erro
 		b.syncCurrentGroupWorkDir(wd)
 	}
 
-	cfg.Theme = choose(f.Theme, []string{"light", "dark", "hc"}, "light")
+	if strings.TrimSpace(f.Theme) == "" {
+		cfg.Theme = "light"
+	} else {
+		cfg.Theme = core.NormalizeThemeRef(f.Theme)
+	}
 	cfg.FontScale = intClamp(f.FontScale, 80, 200, 100)
 	// 语言为空表示旧表单未携带该字段，保留原值，避免自动保存把语言冲掉。
 	if lang := strings.TrimSpace(f.Language); lang != "" {
@@ -321,7 +325,11 @@ func (b *Backend) saveLookPrefs(f lookPrefsForm) (map[string]interface{}, error)
 		return nil, errors.New("配置未加载")
 	}
 	if f.Theme != nil {
-		b.cfg.Theme = choose(*f.Theme, []string{"light", "dark", "hc"}, "light")
+		if strings.TrimSpace(*f.Theme) == "" {
+			b.cfg.Theme = "light"
+		} else {
+			b.cfg.Theme = core.NormalizeThemeRef(*f.Theme)
+		}
 	}
 	if f.Language != nil {
 		b.cfg.Language = core.NormalizeLanguage(*f.Language)
@@ -380,6 +388,10 @@ func (b *Backend) settingsView() map[string]interface{} {
 			"builtin":    isBuiltinProviderID(x.ID),
 		})
 	}
+	userThemes, _ := core.ListUIThemes()
+	if userThemes == nil {
+		userThemes = []core.UITheme{}
+	}
 	return map[string]interface{}{
 		"provider_id":  p.ID,
 		"providers":    providers,
@@ -402,6 +414,7 @@ func (b *Backend) settingsView() map[string]interface{} {
 		"subagent_timeout_sec": cfg.SubAgentTimeoutSec,
 
 		"theme":            cfg.Theme,
+		"user_themes":      userThemes,
 		"font_scale":       cfg.FontScale,
 		"language":         core.NormalizeLanguage(cfg.Language),
 		"send_on_enter":    cfg.SendOnEnter,

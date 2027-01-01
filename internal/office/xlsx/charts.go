@@ -35,8 +35,12 @@ func addSheetCharts(f *excelize.File, sheetName string, charts []ChartSpec, data
 			if cat == "" {
 				cat = strings.TrimSpace(cs.CategoriesRange)
 			}
+			name := strings.TrimSpace(s.Name)
+			if name != "" && !strings.Contains(name, "!") && !(strings.HasPrefix(name, `"`) && strings.HasSuffix(name, `"`)) {
+				name = `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+			}
 			series = append(series, excelize.ChartSeries{
-				Name:       s.Name,
+				Name:       name,
 				Categories: cat,
 				Values:     s.Values,
 			})
