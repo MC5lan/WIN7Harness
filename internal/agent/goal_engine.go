@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"win7harness/internal/core"
@@ -12,8 +13,13 @@ import (
 
 // Board 返回任务看板（懒初始化），界面与命令共用同一份实时视图。
 func (e *Engine) Board() *TaskBoard {
-	e.boardOnce.Do(func() { e.board = NewTaskBoard() })
-	return e.board
+	e.boardMu.Lock()
+	if e.board == nil {
+		e.board = NewTaskBoard()
+	}
+	b := e.board
+	e.boardMu.Unlock()
+	return b
 }
 
 // RunGoal 以"拆解 → 逐步执行 → 整体验证"的收敛循环推进一个目标，
@@ -37,7 +43,7 @@ func (e *Engine) RunGoal(ctx context.Context, goal string) *GoalReport {
 			board.SetPhase(step)
 			defer board.SetPhase("")
 			prompt := goalStepPrompt(goal, step, round)
-			return e.spawnSub(prompt, "目标第 "+itoa(round)+" 轮："+step, false)
+			return e.spawnSub(prompt, "目标第 "+strconv.Itoa(round)+" 轮："+step, false)
 		},
 		OnEvent: func(s string) {
 			e.emit(Event{Kind: "status", Text: s})
@@ -134,7 +140,7 @@ func parsePlanSteps(raw string) ([]string, error) {
 
 func goalStepPrompt(goal, step string, round int) string {
 	return "【目标收敛循环】整体目标：" + goal + "\n" +
-		"当前第 " + itoa(round) + " 轮，本次只做这一步：" + step + "\n" +
+		"当前第 " + strconv.Itoa(round) + " 轮，本次只做这一步：" + step + "\n" +
 		"要求：直接动手完成这一步并给出可核对的结果；不要越界去做其它步骤；" +
 		"若这一步涉及改代码，改完请自检编译或测试是否通过。"
 }
@@ -153,23 +159,26 @@ func (e *Engine) RunGoalAsync(goal string) bool {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	e.running = true
+	e.finishing = false
 	e.cancel = cancel
-	// RunGoalAsync does not use the regular runAsync loop, so it must still
-	// publish its cancellation context for nested sub-agents/tools.  Without
-	// this, spawnSub falls back to context.Background and Stop only cancels the
-	// goal coordinator; a blocked child request remains alive until its own
-	// long timeout.
 	e.runCtx = ctx
+	e.turnID = e.nextTurnIDLocked()
+	turnID := e.turnID
+	e.stopReason = stopNone
+	e.pendingSteer = nil
+	e.pendingSoftSteer = nil
+	e.inToolPhase = false
+	e.userStopped = false
+	e.setTurnLabel(turnID)
 	e.mu.Unlock()
 
 	core.SafeGo("agent/goal_engine.go:155", func() {
 		defer func() {
-			e.mu.Lock()
-			e.running = false
-			e.cancel = nil
-			e.runCtx = nil
-			e.mu.Unlock()
-			e.emit(Event{Kind: "turn_end"})
+			e.emit(Event{Kind: "turn_end", TurnID: turnID})
+			e.releaseRun()
+			if cb := e.OnRunDone; cb != nil {
+				cb()
+			}
 		}()
 		rep := e.RunGoal(ctx, goal)
 		e.mu.Lock()

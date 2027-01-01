@@ -106,9 +106,9 @@ type Engine struct {
 	contextCacheState
 	turnLogState
 
-	// board 是给任务侧栏用的实时任务视图（懒初始化）。
-	board     *TaskBoard
-	boardOnce sync.Once
+	// board 是给任务侧栏用的实时任务视图（懒初始化，由 boardMu 保护）。
+	boardMu sync.Mutex
+	board   *TaskBoard
 
 	// 子 Agent 相关：depth=0 为主 Agent，>0 表示由 task 工具派生。
 	depth    int
@@ -229,9 +229,14 @@ func (e *Engine) WasUserStopped() bool {
 // 全量清空语义：消息 + 失败计数 + 写标志 + 压缩计数 + 全部统计与用量账本，
 // 否则“新会话”看板接着累加、上一会话的同参数失败硬护栏跨会话误伤。
 func (e *Engine) Reset() {
+	// 先取消待触发的自动记忆沉淀，避免旧会话定时器串写到新会话。
+	e.cancelAutoMemory()
 	// 组件各自负责字段与锁，Engine 不再手写 9 段清零逻辑，
 	// 避免以后新增字段时漏掉某一个状态桶。
 	e.sessionState.reset()
+	e.mu.Lock()
+	e.runCtx = nil
+	e.mu.Unlock()
 	e.setTurnLabel("")
 	e.fail.reset()
 	e.progress.reset()
@@ -247,8 +252,9 @@ func (e *Engine) Reset() {
 	e.usageLedger.reset()
 	e.toolStatsState.reset()
 	e.imageBufferState.reset()
+	e.boardMu.Lock()
 	e.board = nil
-	e.boardOnce = sync.Once{}
+	e.boardMu.Unlock()
 }
 
 // Retry 丢弃最后一条用户消息之后的所有上下文，按同样的输入重新生成一次。
@@ -314,6 +320,7 @@ func (e *Engine) LoadHistory(msgs []llm.Message) {
 	}
 	e.mu.Lock()
 	e.Messages = out
+	e.resetGen++
 	e.mu.Unlock()
 }
 
@@ -440,13 +447,13 @@ func (e *Engine) loop(ctx context.Context) loopResult {
 				e.logPhase(phaseDone, round)
 				return e.steeredResult(ctx)
 			}
-			if e.compactNeeded() {
+			if needCompact, prePlan := e.compactNeededWithPlan(); needCompact {
 				phase = phaseCompact
 				break
+			} else {
+				msgs := e.buildContextWithPlan(prePlan)
+				turn = e.callModelTurn(ctx, msgs)
 			}
-
-			msgs := e.buildContext()
-			turn = e.callModelTurn(ctx, msgs)
 			if turn.err != nil {
 				// 插话打断：保留已生成正文，交给 runAsync 写入历史并续跑新一轮。
 				if e.isSteerStop() {
@@ -541,8 +548,9 @@ func (e *Engine) execTool(name, rawArgs string) (string, string) {
 	}
 	out, detail := e.execToolRaw(name, rawArgs)
 	if strings.HasPrefix(out, "错误：") {
-		hint, _ := e.fail.note(name, key, out)
-		return Diagnose(name, out).Format(out) + hint, detail
+		d := Diagnose(name, out)
+		hint, _ := e.fail.noteDiag(key, d)
+		return d.Format(out) + hint, detail
 	}
 	e.fail.reset()
 	if warn := e.progress.observe(name, rawArgs, out); warn != "" {
@@ -605,60 +613,7 @@ func (e *Engine) execToolRaw(name, rawArgs string) (out, detail string) {
 			return errOut, ""
 		}
 	}
-	ctx := &tools.Context{
-		PreApproved: preApproved,
-		SessionID:   e.SessionID(),
-		// Ctx 必须注入当前引擎循环的取消上下文：run_command/run_tests 等
-		// 工具靠它把“用户点停止”变成杀整棵进程树，而不是等 timeout。
-		Ctx:     e.parentCtx(),
-		Agents:  core.LoadAgentDefsCached(e.WorkDir),
-		WorkDir: e.WorkDir,
-		Confirm: func(title, detail string) bool {
-			if e.Confirm == nil {
-				return false
-			}
-			return e.confirmGate(title, detail)
-		},
-		ConfirmDiff: func(title, path string, hunks []core.DiffHunk, allowPartial bool) []int {
-			if e.ConfirmDiff == nil {
-				// 未注入富差分 UI 时退化为旧的纯文本确认：全接受或全拒绝。
-				if e.Confirm == nil {
-					return nil
-				}
-				body := core.UnifiedDiff("", "", path, 3)
-				for _, h := range hunks {
-					for _, l := range h.Lines {
-						body += string(l.Prefix) + l.Text + "\n"
-					}
-				}
-				if e.confirmGate(title, body) {
-					all := make([]int, len(hunks))
-					for i := range all {
-						all[i] = i
-					}
-					return all
-				}
-				return nil
-			}
-			return e.confirmDiffGate(title, path, hunks, allowPartial)
-		},
-		Progress: func(s string) {
-			e.emit(Event{Kind: "status", Text: s})
-		},
-		MaxSubTasks:     e.MaxSubTasks,
-		HistoryDir:      core.SessionsDir(),
-		SubTaskMaxChars: e.SubTaskMaxChars,
-		SkillLoaded:     e.SkillLoaded,
-		MarkSkillLoaded: e.MarkSkillLoaded,
-		LoadTool:        e.LoadTool,
-		Reads:           e.reads,
-		SandboxMode:     e.SandboxMode,
-	}
-	if e.depth == 0 {
-		ctx.Spawn = e.spawnSub
-		ctx.SpawnNamed = e.spawnSubWithDef
-		ctx.SpawnBatch = e.SpawnBatch
-	}
+	ctx := e.toolContext(preApproved)
 	if block, note := tools.RunHooks(tools.HookPreTool, name, ctx); block {
 		if note == "" {
 			note = "钩子以非零退出码结束"
@@ -670,6 +625,9 @@ func (e *Engine) execToolRaw(name, rawArgs string) (out, detail string) {
 
 	res, err := t.Run(ctx, args)
 	if err != nil {
+		if res.Trust != "" {
+			t.Trust = res.Trust
+		}
 		return toolErrorText(t, name, err, res.FailureArtifacts), ""
 	}
 	e.touchIndex(name, args)
@@ -747,7 +705,11 @@ func toolErrorText(t tools.Tool, name string, err error, extra ...string) string
 			msg += "\n\n" + e
 		}
 	}
-	if t.Trust == "external" {
+	trust := t.Trust
+	if trust == "" {
+		trust = tools.TrustOf(name)
+	}
+	if trust == "external" {
 		msg = wrapUntrustedToolOutput(name, msg)
 	}
 	return "错误：" + msg
@@ -914,10 +876,8 @@ func friendlyErr(err error) string {
 	return "请求失败：" + msg
 }
 
-// buildPromptPlan 组装本轮系统提示，并记录分段统计供 /context 查看。
-func (e *Engine) buildPromptPlan() PromptPlan { return e.buildPromptPlanWith(false) }
-
-func (e *Engine) buildPromptPlanWith(minimal bool) PromptPlan {
+// computePromptPlan 只读组装本轮系统提示，不修改 promptState。
+func (e *Engine) computePromptPlan(minimal bool) PromptPlan {
 	name, body := e.activeSkillState()
 	opt := PromptOptions{
 		PlanMode:         e.PlanMode,
@@ -932,7 +892,10 @@ func (e *Engine) buildPromptPlanWith(minimal bool) PromptPlan {
 	if e.toolAllow != nil {
 		opt.AllowedTools = e.allowedToolList()
 	}
-	plan := buildPromptPlan(e.WorkDir, opt)
+	return buildPromptPlan(e.WorkDir, opt)
+}
+
+func (e *Engine) recordPromptPlan(plan PromptPlan, minimal bool) {
 	text := plan.Text()
 	hash := stablePromptHash(plan)
 	e.promptMu.Lock()
@@ -950,6 +913,14 @@ func (e *Engine) buildPromptPlanWith(minimal bool) PromptPlan {
 		e.promptPrefixHash = hash
 	}
 	e.promptMu.Unlock()
+}
+
+// buildPromptPlan 组装本轮系统提示，并记录分段统计供 /context 查看。
+func (e *Engine) buildPromptPlan() PromptPlan { return e.buildPromptPlanWith(false) }
+
+func (e *Engine) buildPromptPlanWith(minimal bool) PromptPlan {
+	plan := e.computePromptPlan(minimal)
+	e.recordPromptPlan(plan, minimal)
 	return plan
 }
 
@@ -972,13 +943,23 @@ func (e *Engine) PromptPrefixInfo() (hash string, breaks int) {
 
 // buildContext 组装上下文：系统提示 + 历史消息（按 token 预算裁剪）。
 func (e *Engine) buildContext() []llm.Message {
+	return e.buildContextWithPlan(nil)
+}
+
+func (e *Engine) buildContextWithPlan(prePlan *PromptPlan) []llm.Message {
 	e.mu.Lock()
 	hist := make([]llm.Message, len(e.Messages))
 	copy(hist, e.Messages)
 	e.mu.Unlock()
 	hist = trimOldToolImages(hist)
 
-	plan := e.buildPromptPlan()
+	var plan PromptPlan
+	if prePlan != nil {
+		plan = *prePlan
+		e.recordPromptPlan(plan, false)
+	} else {
+		plan = e.buildPromptPlan()
+	}
 	// 先按完整资料组装；如果系统提示 + 工具定义已经超过压缩预算，
 	// 临时裁掉项目文档/技能索引/记忆，优先保证安全规则和当前任务能发出。
 	toolTokens := e.ToolDefsTokens()
@@ -1034,13 +1015,6 @@ func planModeBlock() string {
 - 本轮只发送只读工具（读取、检索、诊断、技能/记忆查询、todo 计划）；写入、修改、删除、执行命令类工具不会出现在工具列表里，强行调用也会被拒绝。
 - 你的产出是一份可执行的改动方案：涉及哪些文件、每处改什么、为什么、如何验证。
 - 方案给出后请用户确认，由用户执行 /plan 退出计划模式再实施，不要反复尝试被拒绝的工具。`
-}
-
-func osName() string {
-	if runtime.GOOS == "windows" {
-		return "Windows"
-	}
-	return runtime.GOOS
 }
 
 // isWin7Host 用 RtlGetVersion 的真实版本判断，不依赖 GetVersionEx
@@ -1119,5 +1093,3 @@ func firstLine(s string, n int) string {
 	}
 	return s
 }
-
-var _ = core.AppName

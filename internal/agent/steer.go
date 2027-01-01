@@ -99,7 +99,7 @@ func (e *Engine) SteerWithOptions(userText string, images []string, forceInterru
 	msg.Steer = true
 
 	e.mu.Lock()
-	if !e.running || e.finishing || e.turnID == "" {
+	if !e.running || e.finishing || e.turnID == "" || e.stopReason == stopUser {
 		e.mu.Unlock()
 		return SteerResult{Status: SteerNotRunning}
 	}

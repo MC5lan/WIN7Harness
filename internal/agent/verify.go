@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 	"win7harness/internal/policy"
@@ -138,7 +139,7 @@ func (e *Engine) autoVerify(ctx context.Context, tries *int) (report string, ran
 	}
 	if *tries >= limit {
 		e.emit(Event{Kind: "notice", Text: "自动验证已达上限（" +
-			itoa(limit) + " 次），仍未全绿。请查看上面的失败摘要后自行决定是否继续。"})
+			strconv.Itoa(limit) + " 次），仍未全绿。请查看上面的失败摘要后自行决定是否继续。"})
 		return "", false
 	}
 	if !e.autoVerifyApproved() {
@@ -164,27 +165,4 @@ func (e *Engine) autoVerify(ctx context.Context, tries *int) (report string, ran
 		return "", true
 	}
 	return res.Report + "\n\n" + tools.HumanVerifyHint, true
-}
-
-// itoa 避免为一个整数格式化引入 strconv 到热点路径（可读性优先，量级极小）。
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var buf [12]byte
-	i := len(buf)
-	neg := n < 0
-	if neg {
-		n = -n
-	}
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
-	}
-	if neg {
-		i--
-		buf[i] = '-'
-	}
-	return string(buf[i:])
 }

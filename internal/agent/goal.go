@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -49,7 +50,7 @@ func (r *GoalReport) Summary() string {
 	}
 	switch r.Stop {
 	case "achieved":
-		return "目标已达成（" + r.Progress() + "，共 " + itoa(r.Rounds) + " 轮）"
+		return "目标已达成（" + r.Progress() + "，共 " + strconv.Itoa(r.Rounds) + " 轮）"
 	case "max-rounds":
 		return "已达轮数上限，未通过验证（" + r.Progress() + "）"
 	case "stalled":

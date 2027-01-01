@@ -36,30 +36,41 @@ func (p loopPhase) String() string {
 // compactNeeded 只做判定，不执行压缩；真正的压缩放在 phaseCompact 状态里。
 // 这样状态机可以先把“要压缩”记录到 turnlog，再做耗时操作。
 func (e *Engine) compactNeeded() bool {
+	need, _ := e.compactNeededWithPlan()
+	return need
+}
+
+// compactNeededWithPlan 在判定是否需要压缩的同时，如已构造了只读 PromptPlan 则一并返回，
+// 供同轮 buildContextWithPlan 复用，避免每轮两次读盘/组装系统提示。
+func (e *Engine) compactNeededWithPlan() (bool, *PromptPlan) {
 	e.mu.Lock()
 	hist := make([]llm.Message, len(e.Messages))
 	copy(hist, e.Messages)
 	n := len(hist)
 	e.mu.Unlock()
-	raw := estimateMessagesTokens(trimOldToolImages(hist))
 	if n < 2 {
-		return false
+		return false, nil
 	}
 	if retry := e.turnState.compactRetry(); !retry.IsZero() && time.Now().Before(retry) {
-		return false
+		return false, nil
 	}
+	raw := estimateMessagesTokens(trimOldToolImages(hist))
+	overLimit := e.calibratedTokens(raw) >= e.contextTokenLimit()
 	if n < compactMin {
-		// compactIfNeeded 对短历史只会尝试就地压缩超长工具结果；
-		// 普通短历史若因固定提示超半窗而返回 true，会在状态机里反复空转。
-		return false
+		// 短历史不做摘要压缩；仅当历史本身超预算且存在可原地裁剪的超大工具输出时才进入 phaseCompact，
+		// 避免普通短历史反复空转，同时确保单条超大工具输出能被及时裁剪。
+		return overLimit && hasLargeToolMessages(hist), nil
 	}
-	if e.calibratedTokens(raw) < e.contextTokenLimit() {
-		plan := e.buildPromptPlan()
-		base, budget := e.contextTokenBudget(plan, e.ToolDefsTokens())
-		if base > e.contextWindow()-512 {
-			return false
-		}
-		return e.calibratedTokens(raw)+base >= budget
+	if overLimit {
+		return true, nil
 	}
-	return true
+	plan := e.computePromptPlan(false)
+	base, budget := e.contextTokenBudget(plan, e.ToolDefsTokens())
+	if base > e.contextWindow()-512 {
+		return false, &plan
+	}
+	if e.calibratedTokens(raw)+base >= budget {
+		return true, nil
+	}
+	return false, &plan
 }
