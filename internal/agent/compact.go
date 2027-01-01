@@ -70,32 +70,54 @@ func (e *Engine) contextTokenBudget(plan PromptPlan, toolTokens int) (base, budg
 	return base, budget
 }
 
+const toolTokBudget = 2500
+
+func hasLargeToolMessages(msgs []llm.Message) bool {
+	for i := range msgs {
+		if msgs[i].Role == "tool" && estimateTokens(msgs[i].Content) > toolTokBudget {
+			return true
+		}
+	}
+	return false
+}
+
 // compactIfNeeded 在上下文接近预算时自动压缩，返回是否发生压缩。
+// 与 compactNeeded 使用一致的预算判定；若本轮未能缩减任何消息（例如无法切分或无超大工具结果），
+// 设置退避截止时间，避免状态机在 phaseThinking <-> phaseCompact 之间空转死循环。
 func (e *Engine) compactIfNeeded(ctx context.Context) bool {
+	if !e.compactNeeded() {
+		return false
+	}
 	e.mu.Lock()
-	raw := estimateMessagesTokens(e.Messages)
 	n := len(e.Messages)
 	e.mu.Unlock()
-	size := e.calibratedTokens(raw)
-	if size < e.contextTokenLimit() || n < 2 {
-		return false
-	}
-	// 摘要失败后退避两分钟，避免每轮都重试同一个失败请求。
-	retryAt := e.turnState.compactRetry()
-	if !retryAt.IsZero() && time.Now().Before(retryAt) {
-		return false
-	}
 	// 消息条数少但单条极大（一次 grep/test 输出、超长文件）时，
 	// 摘要压缩没有可切的历史；先把超大工具结果就地压成摘要。
 	if n < compactMin {
-		return e.shrinkLargeToolMessages(ctx)
+		if e.shrinkLargeToolMessages(ctx) {
+			e.turnState.setCompactRetry(time.Time{})
+			return true
+		}
+		e.turnState.setCompactRetry(time.Now().Add(2 * time.Minute))
+		return false
 	}
-	if _, err := e.Compact(ctx); err == nil {
-		e.turnState.setCompactRetry(time.Time{})
-		// 摘要后仍可能因为最近几条超大工具结果超预算；就地压缩，避免下一轮再次触发。
-		e.shrinkLargeToolMessages(ctx)
-		return true
-	} else if ctx.Err() == nil {
+	didCompact, _, err := e.compactInternal(ctx)
+	if err == nil {
+		if didCompact {
+			e.turnState.setCompactRetry(time.Time{})
+			// 摘要后仍可能因为最近几条超大工具结果超预算；就地压缩，避免下一轮再次触发。
+			e.shrinkLargeToolMessages(ctx)
+			return true
+		}
+		// 历史无法切分（如全是单轮 tool 消息）：尝试就地裁剪超大工具输出；仍无进展则退避防空转。
+		if e.shrinkLargeToolMessages(ctx) {
+			e.turnState.setCompactRetry(time.Time{})
+			return true
+		}
+		e.turnState.setCompactRetry(time.Now().Add(2 * time.Minute))
+		return false
+	}
+	if ctx.Err() == nil {
 		e.turnState.setCompactRetry(time.Now().Add(2 * time.Minute))
 	}
 	return false
@@ -104,7 +126,6 @@ func (e *Engine) compactIfNeeded(ctx context.Context) bool {
 // shrinkLargeToolMessages 在无法做历史摘要时，把单条超大工具结果压回预算内。
 // 不删除消息、不破坏 tool 配对，只替换内容；全文可由 artifact/重新读取找回。
 func (e *Engine) shrinkLargeToolMessages(ctx context.Context) bool {
-	const toolTokBudget = 2500
 	e.mu.Lock()
 	changed := 0
 	for i := range e.Messages {
@@ -126,13 +147,20 @@ func (e *Engine) shrinkLargeToolMessages(ctx context.Context) bool {
 
 // Compact 把早期对话压缩成摘要，保留最近若干条原文。供自动压缩与 /compact 命令共用。
 func (e *Engine) Compact(ctx context.Context) (string, error) {
+	_, msg, err := e.compactInternal(ctx)
+	return msg, err
+}
+
+func (e *Engine) compactInternal(ctx context.Context) (bool, string, error) {
 	e.mu.Lock()
 	hist := make([]llm.Message, len(e.Messages))
 	copy(hist, e.Messages)
+	gen := e.resetGen
+	origLen := len(e.Messages)
 	e.mu.Unlock()
 
 	if len(hist) < compactMin {
-		return "当前对话较短，无需压缩", nil
+		return false, "当前对话较短，无需压缩", nil
 	}
 
 	split := len(hist) - compactKeep
@@ -143,7 +171,7 @@ func (e *Engine) Compact(ctx context.Context) (string, error) {
 		split--
 	}
 	if split <= 0 {
-		return "当前对话较短，无需压缩", nil
+		return false, "当前对话较短，无需压缩", nil
 	}
 
 	old := hist[:split]
@@ -189,19 +217,19 @@ func (e *Engine) Compact(ctx context.Context) (string, error) {
 		// 插话取消压缩：静默返回，由外层 loop 走 loopEndSteered 续跑新一轮，
 		// 不能发“上下文压缩失败”这种误导性提示。
 		if ctx.Err() != nil && e.isSteerStop() {
-			return "", err
+			return false, "", err
 		}
 		// 摘要失败绝不能拿浅规则摘要替换完整历史：网络抖一下就会把
 		// 工具参数、路径、命令细节永久丢掉。保留原文，用户/下一轮可以重试。
 		e.emit(Event{Kind: "notice", Text: "上下文压缩失败，已保留完整历史：" + err.Error()})
-		return "", fmt.Errorf("摘要模型失败，已保留完整历史：%w", err)
+		return false, "", fmt.Errorf("摘要模型失败，已保留完整历史：%w", err)
 	}
 	if sum == "" {
 		if ctx.Err() != nil && e.isSteerStop() {
-			return "", fmt.Errorf("摘要模型返回空内容，已保留完整历史")
+			return false, "", fmt.Errorf("摘要模型返回空内容，已保留完整历史")
 		}
 		e.emit(Event{Kind: "notice", Text: "上下文压缩返回空摘要，已保留完整历史。"})
-		return "", fmt.Errorf("摘要模型返回空内容，已保留完整历史")
+		return false, "", fmt.Errorf("摘要模型返回空内容，已保留完整历史")
 	}
 	// 按字符截断，不能按字节：中文一个字符占 3 字节，按字节切会把最后一个字劈成乱码。
 	// 先给确定性事实留出空间，避免模型摘要过长把文件路径/待办挤掉。
@@ -228,11 +256,20 @@ func (e *Engine) Compact(ctx context.Context) (string, error) {
 	kept = append(kept, hist[split:]...)
 
 	e.mu.Lock()
+	if e.resetGen != gen {
+		// 摘要期间发生了 Reset/LoadHistory：放弃写回，避免旧会话历史覆盖新会话。
+		e.mu.Unlock()
+		return false, "会话已切换，已放弃过期压缩结果", nil
+	}
+	if len(e.Messages) > origLen {
+		// 保留压缩期间追加的尾部消息。
+		kept = append(kept, e.Messages[origLen:]...)
+	}
 	e.Messages = kept
 	e.mu.Unlock()
 	e.turnState.incCompact()
 
-	return fmt.Sprintf("已压缩 %d 条早期对话（约 %d tokens → 剩余 %d 条）", len(old), estimateMessagesTokens(old), len(kept)), nil
+	return true, fmt.Sprintf("已压缩 %d 条早期对话（约 %d tokens → 剩余 %d 条）", len(old), estimateMessagesTokens(old), len(kept)), nil
 }
 
 // compactTranscriptChars 是送给摘要模型的转录字符上限。

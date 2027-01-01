@@ -41,11 +41,11 @@ func BuildUserMessage(text string, images []string) (llm.Message, error) {
 		}
 		m.Parts = append(m.Parts, llm.ImagePart(dataURL))
 	}
-	if len(m.Parts) == 0 {
-		if len(errs) > 0 {
-			return m, fmt.Errorf("图片未能附加：%s", strings.Join(errs, "；"))
+	if len(errs) > 0 {
+		if len(m.Parts) > 0 {
+			return m, fmt.Errorf("部分图片未能附加：%s", strings.Join(errs, "；"))
 		}
-		return m, nil
+		return m, fmt.Errorf("图片未能附加：%s", strings.Join(errs, "；"))
 	}
 	return m, nil
 }

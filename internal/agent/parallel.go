@@ -378,10 +378,24 @@ func (e *Engine) SpawnBatch(tasks []tools.BatchTask) (string, error) {
 		wg.Add(1)
 		i, t := i, t // 每次迭代独立：外层闭包按引用捕获，必须局部化
 		core.SafeGo("agent/parallel.go:269", func() {
-			sem <- struct{}{}
+			defer wg.Done()
+			pctx := e.parentCtx()
+			if pctx.Err() != nil {
+				runs[i] = &isolatedRun{Desc: t.Desc, Err: pctx.Err()}
+				return
+			}
+			select {
+			case sem <- struct{}{}:
+			case <-pctx.Done():
+				runs[i] = &isolatedRun{Desc: t.Desc, Err: pctx.Err()}
+				return
+			}
 			defer func() { <-sem }()
+			if pctx.Err() != nil {
+				runs[i] = &isolatedRun{Desc: t.Desc, Err: pctx.Err()}
+				return
+			}
 			func(i int, t tools.BatchTask) {
-				defer wg.Done()
 				r := &isolatedRun{Desc: t.Desc}
 				dir := filepath.Join(root, fmt.Sprintf("w%d", i))
 				if err := copyTree(base, dir); err != nil {
@@ -396,6 +410,8 @@ func (e *Engine) SpawnBatch(tasks []tools.BatchTask) (string, error) {
 				sub := New(e.Client.WithModel(subModel), subModel, dir)
 				sub.Temp = e.Temp
 				sub.MaxTok = e.MaxTok
+				sub.PriceIn = e.PriceIn
+				sub.PriceOut = e.PriceOut
 				sub.UserInstructions = e.UserInstructions
 				sub.userGate = e.userGate
 				sub.Confirm = e.Confirm
@@ -403,9 +419,13 @@ func (e *Engine) SpawnBatch(tasks []tools.BatchTask) (string, error) {
 				sub.PlanMode = e.PlanMode
 				sub.SystemExtra = subResultFormat
 				sub.depth = e.depth + 1
-				// 与 spawnSubWithDef 对齐：并行写子代理同等遵守权限策略——
-				// 此前从不设 Policy，deny/ask 规则与路径判定全部失效。
+				// 与 spawnSubWithDef 对齐：并行写子代理同等遵守权限策略、沙箱与窗口配置。
 				sub.Policy = e.Policy.Clone()
+				sub.SandboxMode = e.SandboxMode
+				sub.ContextWindow = e.ContextWindow
+				sub.SubAgentTimeoutSec = e.SubAgentTimeoutSec
+				sub.FastModel = e.FastModel
+				sub.RouterOn = e.RouterOn
 				sub.ToolProfile = e.ToolProfile
 				sub.maxRound = DefaultSubRounds()
 				var content strings.Builder
@@ -426,7 +446,7 @@ func (e *Engine) SpawnBatch(tasks []tools.BatchTask) (string, error) {
 				sub.Messages = append(sub.Messages, llm.Message{Role: "user", Content: t.Prompt})
 				sub.mu.Unlock()
 
-				ctx, cancel := context.WithTimeout(e.parentCtx(), e.subTimeout())
+				ctx, cancel := context.WithTimeout(pctx, e.subTimeout())
 				defer cancel()
 				sub.loop(ctx)
 				r.Text = content.String()

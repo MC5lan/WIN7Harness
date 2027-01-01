@@ -3,6 +3,7 @@ package agent
 import (
 	"os"
 	"path/filepath"
+	"sort"
 
 	"win7harness/internal/core"
 )
@@ -35,7 +36,8 @@ func MergeFixture(root string, runs []MergeFixtureRun) (MergeReport, error) {
 		for rel := range r.Changed {
 			paths = append(paths, rel)
 		}
-		for _, rel := range sortedStrings(paths) {
+		sort.Strings(paths)
+		for _, rel := range paths {
 			p := filepath.Join(dir, rel)
 			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 				return MergeReport{}, err
@@ -49,14 +51,4 @@ func MergeFixture(root string, runs []MergeFixtureRun) (MergeReport, error) {
 		built = append(built, run)
 	}
 	return MergeWrites(root, built), nil
-}
-
-func sortedStrings(in []string) []string {
-	out := append([]string(nil), in...)
-	for i := 1; i < len(out); i++ {
-		for j := i; j > 0 && out[j] < out[j-1]; j-- {
-			out[j], out[j-1] = out[j-1], out[j]
-		}
-	}
-	return out
 }

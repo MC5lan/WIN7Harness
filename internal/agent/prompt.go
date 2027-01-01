@@ -108,16 +108,20 @@ func buildPromptPlan(workDir string, opt PromptOptions) PromptPlan {
 		}
 		truncated := false
 		r := []rune(text)
-		if maxRunes > 0 && len(r) > maxRunes {
-			text = string(r[:maxRunes]) + "\n…（本段过长已截断）"
+		runeCount := len(r)
+		if maxRunes > 0 && runeCount > maxRunes {
+			const suffix = "\n…（本段过长已截断）"
+			text = string(r[:maxRunes]) + suffix
+			r = r[:maxRunes]
+			runeCount = maxRunes + len([]rune(suffix))
 			truncated = true
 		}
 		preview := text
-		if pr := []rune(preview); len(pr) > 120 {
-			preview = string(pr[:120]) + "…"
+		if len(r) > 120 {
+			preview = string(r[:120]) + "…"
 		}
 		plan.Sections = append(plan.Sections, PromptSection{
-			ID: id, Title: title, Bytes: len([]rune(text)), Tokens: estimateTokens(text),
+			ID: id, Title: title, Bytes: runeCount, Tokens: estimateTokens(text),
 			Trust: trust, Stable: stable, Truncated: truncated, Preview: preview,
 			body: text,
 		})

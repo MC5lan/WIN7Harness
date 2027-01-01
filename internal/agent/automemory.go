@@ -60,6 +60,7 @@ func (e *Engine) scheduleAutoMemory() {
 	if !e.autoMemoryEnabled() {
 		return
 	}
+	workDir := e.WorkDir
 	e.mu.Lock()
 	msgs := append([]llm.Message(nil), e.Messages...)
 	e.mu.Unlock()
@@ -81,7 +82,7 @@ func (e *Engine) scheduleAutoMemory() {
 		if !current || !e.autoMemoryEnabled() {
 			return
 		}
-		e.runAutoMemoryExtract(transcript)
+		e.runAutoMemoryExtractFor(transcript, workDir, gen, true)
 	})
 	e.autoMemoryMu.Unlock()
 }
@@ -222,7 +223,14 @@ func parseAutoMemoryCandidates(raw string) []core.MemoryCandidate {
 
 // runAutoMemoryExtract 调用模型提取候选记忆并应用去重/合并。可在测试里直接调用。
 func (e *Engine) runAutoMemoryExtract(transcript string) {
-	if e == nil || strings.TrimSpace(transcript) == "" {
+	if e == nil {
+		return
+	}
+	e.runAutoMemoryExtractFor(transcript, e.WorkDir, 0, false)
+}
+
+func (e *Engine) runAutoMemoryExtractFor(transcript, workDir string, gen uint64, checkGen bool) {
+	if e == nil || strings.TrimSpace(transcript) == "" || strings.TrimSpace(workDir) == "" {
 		return
 	}
 	if !atomic.CompareAndSwapInt32(&e.autoMemoryBusy, 0, 1) {
@@ -230,11 +238,24 @@ func (e *Engine) runAutoMemoryExtract(transcript string) {
 	}
 	defer atomic.StoreInt32(&e.autoMemoryBusy, 0)
 
+	isCurrent := func() bool {
+		if !checkGen {
+			return true
+		}
+		e.autoMemoryMu.Lock()
+		ok := e.autoMemoryGen == gen
+		e.autoMemoryMu.Unlock()
+		return ok
+	}
+	if !isCurrent() {
+		return
+	}
+
 	client, usedModel := e.ClientFor(JobCompact)
 	if client == nil {
 		return
 	}
-	existing, _ := core.LoadMemories(core.MemoryScopeAll, e.WorkDir)
+	existing, _ := core.LoadMemories(core.MemoryScopeAll, workDir)
 	msgs := buildAutoMemoryMessages(transcript, existing)
 	ctx, cancel := context.WithTimeout(context.Background(), autoMemoryExtractTimeout)
 	defer cancel()
@@ -242,6 +263,10 @@ func (e *Engine) runAutoMemoryExtract(transcript string) {
 	usage, err := client.Chat(ctx, msgs, nil, 0.1, autoMemoryResponseMaxTokens, llm.Handlers{
 		OnContent: func(s string) { out.WriteString(s) },
 	})
+	if !isCurrent() {
+		// 后台提取期间已发生 Reset 或开启新轮：放弃写回和记账，避免跨会话串扰。
+		return
+	}
 	if usage.TotalTokens > 0 {
 		e.addUsageFor(usedModel, usage)
 	}
@@ -253,7 +278,7 @@ func (e *Engine) runAutoMemoryExtract(transcript string) {
 	if len(cands) == 0 {
 		return
 	}
-	added, updated, skipped := core.ApplyMemoryCandidates(e.WorkDir, cands)
+	added, updated, skipped := core.ApplyMemoryCandidates(workDir, cands)
 	core.Logf("agent: 自动记忆提取完成 model=%s added=%d updated=%d skipped=%d tokens=%d/%d",
 		usedModel, added, updated, skipped, usage.PromptTokens, usage.CompletionTokens)
 }

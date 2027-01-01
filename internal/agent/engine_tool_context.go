@@ -1,7 +1,10 @@
 package agent
 
 import (
+	"strings"
+
 	"win7harness/internal/core"
+	"win7harness/internal/policy"
 	"win7harness/internal/tools"
 )
 
@@ -12,8 +15,32 @@ func (e *Engine) authorizeToolCall(name string, args map[string]interface{}) (pr
 	if e.Policy == nil {
 		return false, ""
 	}
-	dec := e.Policy.Decide(name, permTarget(name, args, e.WorkDir),
-		tools.NeedsApproval(name, args), permRisk(name, args), e.WorkDir)
+	needsApproval := tools.NeedsApproval(name, args)
+	risk := permRisk(name, args)
+
+	var dec policy.PermDecision
+	if name == "apply_patch" {
+		// 补丁可能同时修改多个文件：逐一校验每个归一化路径，避免第 2+ 个文件绕过 deny/ask 或目录白名单。
+		paths := patchPaths(args)
+		if len(paths) == 0 {
+			dec = e.Policy.Decide(name, "", needsApproval, risk, e.WorkDir)
+		} else {
+			dec = policy.PermDecision{Kind: "allow"}
+			for _, p := range paths {
+				target := core.ResolvePath(e.WorkDir, p)
+				d := e.Policy.Decide(name, target, needsApproval, risk, e.WorkDir)
+				if d.Kind == "deny" {
+					dec = d
+					break
+				}
+				if d.Kind == "ask" && dec.Kind != "ask" {
+					dec = d
+				}
+			}
+		}
+	} else {
+		dec = e.Policy.Decide(name, permTarget(name, args, e.WorkDir), needsApproval, risk, e.WorkDir)
+	}
 	switch dec.Kind {
 	case "allow":
 		// 策略已批准，工具内部（如 run_command 风险分级）不再二次确认。
@@ -54,13 +81,16 @@ func (e *Engine) toolContext(preApproved bool) *tools.Context {
 				if e.Confirm == nil {
 					return nil
 				}
-				body := core.UnifiedDiff("", "", path, 3)
+				var body strings.Builder
+				body.WriteString(core.UnifiedDiff("", "", path, 3))
 				for _, h := range hunks {
 					for _, l := range h.Lines {
-						body += string(l.Prefix) + l.Text + "\n"
+						body.WriteByte(l.Prefix)
+						body.WriteString(l.Text)
+						body.WriteByte('\n')
 					}
 				}
-				if e.confirmGate(title, body) {
+				if e.confirmGate(title, body.String()) {
 					all := make([]int, len(hunks))
 					for i := range all {
 						all[i] = i

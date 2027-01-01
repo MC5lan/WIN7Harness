@@ -56,6 +56,8 @@ type sessionState struct {
 	inToolPhase bool
 	// userStopped 记录最近一轮是否由用户主动停止结束；在下一次 Send/Retry 时清零。
 	userStopped bool
+	// resetGen 在 Reset/LoadHistory 时递增，防止耗时后台操作（如 Compact）把旧会话写回新会话。
+	resetGen uint64
 }
 
 func (s *sessionState) reset() {
@@ -70,6 +72,7 @@ func (s *sessionState) reset() {
 	s.pendingSoftSteer = nil
 	s.inToolPhase = false
 	s.userStopped = false
+	s.resetGen++
 	// turnSeq 故意不归零：避免同一引擎实例里 turn_id 复用，导致旧页面的迟到帧误匹配。
 	s.mu.Unlock()
 }

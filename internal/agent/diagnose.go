@@ -168,7 +168,11 @@ func (f *failureTracker) check(key string) (string, bool) {
 
 // note 记录一次失败，返回是否需要追加强提示。
 func (f *failureTracker) note(toolName, key, errText string) (hint string, stop bool) {
-	d := Diagnose(toolName, errText)
+	return f.noteDiag(key, Diagnose(toolName, errText))
+}
+
+// noteDiag 使用已算好的诊断结果记录失败，避免调用方重复扫描规则表。
+func (f *failureTracker) noteDiag(key string, d Diagnosis) (hint string, stop bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if d.Kind == "unknown" {

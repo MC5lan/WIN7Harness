@@ -17,7 +17,8 @@ func parseArgs(raw string) (map[string]interface{}, error) {
 	s = strings.TrimSpace(s)
 
 	var m map[string]interface{}
-	if err := json.Unmarshal([]byte(s), &m); err == nil {
+	origErr := json.Unmarshal([]byte(s), &m)
+	if origErr == nil {
 		return m, nil
 	}
 	// 截断或多包裹的 JSON：往往只差一个括号或后面多了句解释。
@@ -43,16 +44,7 @@ func parseArgs(raw string) (map[string]interface{}, error) {
 	if !strings.HasPrefix(s, "{") {
 		return map[string]interface{}{"command": s}, nil
 	}
-	return nil, jsonErr(s)
-}
-
-func jsonErr(s string) error {
-	var m map[string]interface{}
-	err := json.Unmarshal([]byte(s), &m)
-	if err != nil {
-		return err
-	}
-	return nil
+	return nil, origErr
 }
 
 // relaxJSON 修复常见模型输出瑕疵：尾逗号、单引号、未转义换行。

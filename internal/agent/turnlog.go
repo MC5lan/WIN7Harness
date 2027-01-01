@@ -104,6 +104,10 @@ func (l *TurnLog) appendEvent(ev TurnEvent) error {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.appendEventLocked(ev)
+}
+
+func (l *TurnLog) appendEventLocked(ev TurnEvent) error {
 	l.seq++
 	ev.Seq = l.seq
 	ev.At = time.Now()
@@ -136,12 +140,12 @@ func (l *TurnLog) Start(user llm.Message) error {
 	if l == nil || l.Path == "" {
 		return nil
 	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if err := os.MkdirAll(filepath.Dir(l.Path), 0o755); err != nil {
 		return err
 	}
-	l.mu.Lock()
 	l.seq = 0
-	l.mu.Unlock()
 	// 新的一轮必须从干净文件开始；否则上一轮中断的旧事件会混进来。
 	f, err := os.OpenFile(l.Path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 	if err != nil {
@@ -151,7 +155,7 @@ func (l *TurnLog) Start(user llm.Message) error {
 		return err
 	}
 	m := journalMessage(user)
-	return l.appendEvent(TurnEvent{Kind: turnEventStart, Message: &m})
+	return l.appendEventLocked(TurnEvent{Kind: turnEventStart, Message: &m})
 }
 
 // Assistant 记录 assistant 消息（含 tool_calls）。
