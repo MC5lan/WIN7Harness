@@ -79,6 +79,7 @@ type routeRegistry struct {
 	authSet      bool
 	authUser     string
 	authPass     string
+	authOrigin   string
 	authAttempts map[string]int
 }
 
@@ -399,10 +400,15 @@ func (c *Context) SetHTTPAuth(ctx context.Context, cred core.AuthCredential) err
 	if strings.TrimSpace(cred.Username) == "" {
 		return core.NewAuthFailed("set_http_auth", "用户名不能为空", nil)
 	}
+	normalizedOrigin, err := core.NormalizePermissionOrigin(cred.Origin)
+	if err != nil {
+		return core.NewAuthFailed("set_http_auth", "origin 无效: "+err.Error(), nil)
+	}
 	c.routes.mu.Lock()
 	c.routes.authSet = true
 	c.routes.authUser = cred.Username
 	c.routes.authPass = cred.Password
+	c.routes.authOrigin = normalizedOrigin
 	c.routes.authAttempts = map[string]int{}
 	c.startRouteConsumerLocked()
 	c.routes.mu.Unlock()
@@ -436,6 +442,7 @@ func (c *Context) ClearHTTPAuth(ctx context.Context) error {
 	c.routes.authSet = false
 	c.routes.authUser = ""
 	c.routes.authPass = ""
+	c.routes.authOrigin = ""
 	c.routes.authAttempts = nil
 	routesLeft := len(c.routes.entries) > 0
 	c.routes.mu.Unlock()
@@ -727,8 +734,9 @@ func (c *Context) routeAuthContinue(ev routePausedEvent, response, user, pass st
 	}
 }
 
-// routeHandleAuth 处理认证挑战：已绑定凭据且同一 realm 未达上限时 ProvideCredentials，
-// 否则（未绑定 / 超限）以 Default 空应答放行 401，避免死循环。
+// routeHandleAuth 处理认证挑战：仅在挑战 origin 合法、命中显式绑定 origin（若有）
+// 且通过引擎 URL 白名单、同时同一 realm 未达上限时 ProvideCredentials；
+// 否则以 Default 空应答放行 401，避免跨源凭据泄漏与死循环。
 func (c *Context) routeHandleAuth(ev routePausedEvent) {
 	if ev.conn == nil || ev.id == "" {
 		return
@@ -736,9 +744,37 @@ func (c *Context) routeHandleAuth(ev routePausedEvent) {
 	key := strings.ToLower(ev.authOrigin) + "\x00" + strings.ToLower(ev.authScheme) + "\x00" + ev.authRealm
 	c.routes.mu.Lock()
 	enabled := c.routes.authSet
-	user, pass := c.routes.authUser, c.routes.authPass
+	user, pass, boundOrigin := c.routes.authUser, c.routes.authPass, c.routes.authOrigin
+	c.routes.mu.Unlock()
+	if !enabled {
+		logf("browser.audit auth op=continue_with_auth result=default reason=no_credentials realm=%s", redact.Text(ev.authRealm))
+		c.routeAuthContinue(ev, "Default", "", "")
+		return
+	}
+	challengeOrigin, err := core.NormalizeOrigin(ev.authOrigin)
+	if err != nil {
+		logf("browser.audit auth op=continue_with_auth result=default reason=invalid_origin realm=%s origin=%s",
+			redact.Text(ev.authRealm), redact.Text(ev.authOrigin))
+		c.routeAuthContinue(ev, "Default", "", "")
+		return
+	}
+	if boundOrigin != "" && !strings.EqualFold(challengeOrigin, boundOrigin) {
+		logf("browser.audit auth op=continue_with_auth result=default reason=origin_mismatch realm=%s origin=%s",
+			redact.Text(ev.authRealm), redact.Text(challengeOrigin))
+		c.routeAuthContinue(ev, "Default", "", "")
+		return
+	}
+	if c.engine != nil {
+		if err := c.engine.checkURL(challengeOrigin); err != nil {
+			logf("browser.audit auth op=continue_with_auth result=default reason=origin_not_allowed realm=%s origin=%s",
+				redact.Text(ev.authRealm), redact.Text(challengeOrigin))
+			c.routeAuthContinue(ev, "Default", "", "")
+			return
+		}
+	}
+	c.routes.mu.Lock()
 	provide, overLimit := false, false
-	if enabled {
+	if c.routes.authSet && c.routes.authUser == user && c.routes.authPass == pass && c.routes.authOrigin == boundOrigin {
 		if c.routes.authAttempts == nil {
 			c.routes.authAttempts = map[string]int{}
 		}
@@ -945,14 +981,37 @@ func (c *Context) routeFulfill(ev routePausedEvent, opt *core.FulfillOptions, st
 }
 
 // routeContinueRewrite 改写请求后放行；缺省字段不传（表示不改）。
+// 改写后的 URL 必须为 http/https 且通过引擎 URL 白名单，Document 请求原地址也须通过 guard 校验。
 func (c *Context) routeContinueRewrite(ev routePausedEvent, r *core.RewriteOptions) {
 	if r == nil {
-		c.routePass(ev)
+		c.routeGuardDispatch(ev)
 		return
 	}
 	params := map[string]interface{}{"requestId": ev.id}
 	if r.URL != "" {
-		params["url"] = resolveRewriteURL(ev.url, r.URL)
+		rewritten := resolveRewriteURL(ev.url, r.URL)
+		u, err := url.Parse(strings.TrimSpace(rewritten))
+		scheme := ""
+		if u != nil {
+			scheme = strings.ToLower(strings.TrimSpace(u.Scheme))
+		}
+		if err != nil || (scheme != "http" && scheme != "https") || strings.TrimSpace(u.Hostname()) == "" {
+			logf("browser.audit route op=continue_rewrite result=blocked reason=invalid_scheme url=%s", redact.URL(rewritten))
+			c.routeBlock(ev)
+			return
+		}
+		if c.engine != nil {
+			if err := c.engine.checkURL(rewritten); err != nil {
+				logf("browser.audit route op=continue_rewrite result=blocked reason=url_not_allowed url=%s", redact.URL(rewritten))
+				c.routeBlock(ev)
+				return
+			}
+		}
+		params["url"] = rewritten
+	} else if strings.EqualFold(ev.resType, "Document") && !c.routeGuardVerdict(ev) {
+		logf("browser.audit route op=continue_rewrite result=blocked reason=guard_denied url=%s", redact.URL(ev.url))
+		c.routeBlock(ev)
+		return
 	}
 	if r.Method != "" {
 		params["method"] = r.Method

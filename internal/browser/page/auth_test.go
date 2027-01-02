@@ -292,3 +292,140 @@ func TestAuthClearKeepsRouteRules(t *testing.T) {
 		t.Fatalf("ClearRoutes 后认证应答异常：%q/%q", resp, user)
 	}
 }
+
+type policyRouteTransport struct {
+	routeTransport
+	check func(string) error
+}
+
+func (p *policyRouteTransport) CheckURL(raw string) error {
+	if p.check != nil {
+		return p.check(raw)
+	}
+	return nil
+}
+
+func TestAuthOriginBindingAndAllowlistGuard(t *testing.T) {
+	logs := captureLogs(t)
+	rt := &policyRouteTransport{
+		routeTransport: routeTransport{ctxTransport: *newCtxTransport()},
+		check: func(raw string) error {
+			if strings.Contains(raw, "corp.local") {
+				return nil
+			}
+			return core.NewNavigation("check_url", raw, nil)
+		},
+	}
+	eng := newCtxEngine(core.EngineOptions{}, rt,
+		core.CapabilitiesM2|core.CapabilitiesM3|core.CapabilitiesM4)
+	t.Cleanup(func() { _ = eng.Close(context.Background()) })
+	ctx := context.Background()
+	c0, err := eng.NewContext(ctx, core.ContextOptions{})
+	if err != nil {
+		t.Fatalf("NewContext: %v", err)
+	}
+	c := c0.(*Context)
+	_, conn := routeNewPage(t, c, &rt.routeTransport)
+
+	// 1. 非法 Origin 在 SetHTTPAuth 阶段即拒绝。
+	if err := c.SetHTTPAuth(ctx, core.AuthCredential{Username: "u", Password: "p", Origin: "file:///C:/Windows"}); !core.IsCode(err, core.CodeAuthFailed) {
+		t.Fatalf("非法 origin 应返回 auth_failed，实际 %v", err)
+	}
+
+	// 2. 未显式绑定 Origin 时，仍受引擎白名单限制：白名单外 origin 拒绝发送凭据。
+	if err := c.SetHTTPAuth(ctx, core.AuthCredential{Username: "u", Password: "top-secret-password"}); err != nil {
+		t.Fatalf("SetHTTPAuth: %v", err)
+	}
+	routeEmitAuthRequired(conn, "ext1", "https://evil.example", "basic", "realm-ext")
+	call := routeWaitCall(t, conn, "Fetch.continueWithAuth", "ext1")
+	if resp, user, pass := routeAuthResponse(t, call); resp != "Default" || user != "" || pass != "" {
+		t.Fatalf("白名单外 origin 不应获得凭据：resp=%q user=%q pass=%q", resp, user, pass)
+	}
+	if !logsContain(logs, "origin_not_allowed") {
+		t.Fatalf("缺少 origin_not_allowed 审计日志：%v", *logs)
+	}
+
+	// 3. 显式绑定 Origin 时，仅向匹配 origin 提供凭据；同白名单内其他子域也被拒绝。
+	if err := c.SetHTTPAuth(ctx, core.AuthCredential{Username: "u", Password: "top-secret-password", Origin: "https://oa.corp.local"}); err != nil {
+		t.Fatalf("SetHTTPAuth with origin: %v", err)
+	}
+	routeEmitAuthRequired(conn, "other1", "https://other.corp.local", "basic", "realm-other")
+	call = routeWaitCall(t, conn, "Fetch.continueWithAuth", "other1")
+	if resp, user, pass := routeAuthResponse(t, call); resp != "Default" || user != "" || pass != "" {
+		t.Fatalf("未命中绑定 origin 不应获得凭据：resp=%q user=%q pass=%q", resp, user, pass)
+	}
+	if !logsContain(logs, "origin_mismatch") {
+		t.Fatalf("缺少 origin_mismatch 审计日志：%v", *logs)
+	}
+
+	routeEmitAuthRequired(conn, "ok1", "https://oa.corp.local", "basic", "realm-oa")
+	call = routeWaitCall(t, conn, "Fetch.continueWithAuth", "ok1")
+	if resp, user, _ := routeAuthResponse(t, call); resp != "ProvideCredentials" || user != "u" {
+		t.Fatalf("匹配绑定 origin 应提供凭据：resp=%q user=%q", resp, user)
+	}
+}
+
+func TestRouteRewriteEnforcesSchemeAndAllowlist(t *testing.T) {
+	rt := &policyRouteTransport{
+		routeTransport: routeTransport{ctxTransport: *newCtxTransport()},
+		check: func(raw string) error {
+			if strings.Contains(raw, "corp.local") {
+				return nil
+			}
+			return core.NewNavigation("check_url", raw, nil)
+		},
+	}
+	eng := newCtxEngine(core.EngineOptions{}, rt,
+		core.CapabilitiesM2|core.CapabilitiesM3|core.CapabilitiesM4)
+	t.Cleanup(func() { _ = eng.Close(context.Background()) })
+	ctx := context.Background()
+	c0, err := eng.NewContext(ctx, core.ContextOptions{})
+	if err != nil {
+		t.Fatalf("NewContext: %v", err)
+	}
+	c := c0.(*Context)
+	_, conn := routeNewPage(t, c, &rt.routeTransport)
+
+	// 1. 改写到白名单外 URL -> BlockedByClient。
+	if err := c.AddRoute(ctx, core.RouteRule{
+		Pattern: "**/to-evil",
+		Action:  core.RouteActionContinue,
+		Rewrite: &core.RewriteOptions{URL: "https://evil.example/steal"},
+	}); err != nil {
+		t.Fatalf("AddRoute evil: %v", err)
+	}
+	// 2. 改写到 file:// 协议 -> BlockedByClient。
+	if err := c.AddRoute(ctx, core.RouteRule{
+		Pattern: "**/to-file",
+		Action:  core.RouteActionContinue,
+		Rewrite: &core.RewriteOptions{URL: "file:///C:/Windows/win.ini"},
+	}); err != nil {
+		t.Fatalf("AddRoute file: %v", err)
+	}
+	// 3. 改写到白名单内 URL -> 正常 continueRequest。
+	if err := c.AddRoute(ctx, core.RouteRule{
+		Pattern: "**/to-ok",
+		Action:  core.RouteActionContinue,
+		Rewrite: &core.RewriteOptions{URL: "https://api.corp.local/v2"},
+	}); err != nil {
+		t.Fatalf("AddRoute ok: %v", err)
+	}
+
+	routeEmitPaused(conn, "rw-evil", "https://oa.corp.local/to-evil", "GET", "XHR")
+	call := routeWaitCall(t, conn, "Fetch.failRequest", "rw-evil")
+	if call.Params["errorReason"] != "BlockedByClient" {
+		t.Fatalf("白名单外改写应 BlockedByClient：%+v", call.Params)
+	}
+
+	routeEmitPaused(conn, "rw-file", "https://oa.corp.local/to-file", "GET", "Document")
+	call = routeWaitCall(t, conn, "Fetch.failRequest", "rw-file")
+	if call.Params["errorReason"] != "BlockedByClient" {
+		t.Fatalf("file:// 改写应 BlockedByClient：%+v", call.Params)
+	}
+
+	routeEmitPaused(conn, "rw-ok", "https://oa.corp.local/to-ok", "GET", "XHR")
+	call = routeWaitCall(t, conn, "Fetch.continueRequest", "rw-ok")
+	if call.Params["url"] != "https://api.corp.local/v2" {
+		t.Fatalf("白名单内改写应放行并带新 URL：%+v", call.Params)
+	}
+}
