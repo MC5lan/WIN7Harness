@@ -143,6 +143,9 @@ const AuthMaxAttempts = 3
 type AuthCredential struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
+	// Origin 可选绑定凭据允许自动应答的来源（scheme://host[:port]）；
+	// 为空时仍受浏览器 URL 白名单限制，不会向白名单外来源发送凭据。
+	Origin string `json:"origin,omitempty"`
 }
 
 // Authenticator 是 M4 HTTP Auth 自动应答的可选 Context 扩展接口（SPEC-053）。

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"path"
 	"strings"
 	"time"
 )
@@ -191,11 +192,19 @@ func (o ScreencastExportOptions) Normalize() (ScreencastExportOptions, error) {
 	if strings.ContainsRune(o.WebMPath, 0) {
 		return ScreencastExportOptions{}, errors.New("Screencast WebM 路径包含非法空字符")
 	}
-	if strings.ContainsRune(o.FFmpegPath, 0) {
-		return ScreencastExportOptions{}, errors.New("FFmpegPath 包含非法空字符")
+	for i := 0; i < len(o.FFmpegPath); i++ {
+		if o.FFmpegPath[i] < 0x20 {
+			return ScreencastExportOptions{}, errors.New("FFmpegPath 包含非法控制字符")
+		}
 	}
-	if strings.TrimSpace(o.WebMPath) != "" && strings.TrimSpace(o.FFmpegPath) == "" {
+	o.FFmpegPath = strings.TrimSpace(o.FFmpegPath)
+	if strings.TrimSpace(o.WebMPath) != "" && o.FFmpegPath == "" {
 		return ScreencastExportOptions{}, errors.New("编码 WebM 需要显式提供 FFmpegPath（不内置 ffmpeg）")
+	}
+	if o.FFmpegPath != "" {
+		if err := validateFFmpegPath(o.FFmpegPath); err != nil {
+			return ScreencastExportOptions{}, err
+		}
 	}
 	if o.FPS < 0 || o.FPS > MaxScreencastFPS {
 		return ScreencastExportOptions{}, fmt.Errorf("Screencast FPS 必须在 0..%d 之间", MaxScreencastFPS)
@@ -210,6 +219,24 @@ func (o ScreencastExportOptions) Normalize() (ScreencastExportOptions, error) {
 func (o ScreencastExportOptions) Validate() error {
 	_, err := o.Normalize()
 	return err
+}
+
+// validateFFmpegPath 校验外部 ffmpeg 路径：禁止 UNC/设备路径与控制字符，
+// 且可执行文件名必须为 ffmpeg 或 ffmpeg.exe，避免任意可执行文件被调起。
+func validateFFmpegPath(raw string) error {
+	for i := 0; i < len(raw); i++ {
+		if raw[i] < 0x20 {
+			return errors.New("FFmpegPath 包含非法控制字符")
+		}
+	}
+	if strings.HasPrefix(raw, `\\`) || strings.HasPrefix(raw, `//`) || strings.HasPrefix(raw, `\??\`) {
+		return errors.New("FFmpegPath 不允许使用 UNC 或设备路径")
+	}
+	base := path.Base(strings.ReplaceAll(raw, `\`, `/`))
+	if !strings.EqualFold(base, "ffmpeg") && !strings.EqualFold(base, "ffmpeg.exe") {
+		return fmt.Errorf("FFmpegPath 必须指向 ffmpeg 或 ffmpeg.exe，已拒绝 %q", base)
+	}
+	return nil
 }
 
 // ScreencastWebMResult 是可选 WebM 编码产物记录。

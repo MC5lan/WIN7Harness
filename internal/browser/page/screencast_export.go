@@ -287,6 +287,43 @@ func (p *Page) ExportScreencast(ctx context.Context, opt core.ScreencastExportOp
 	if len(idx.Frames) == 0 {
 		return core.ScreencastResult{}, core.NewVideoFailed("screencast", "未捕获到任何帧，无法导出", nil)
 	}
+	// 在生成产物或启动外部 ffmpeg 进程之前，先完成只读与本地路径白名单预检及防覆盖检查，
+	// 避免越界/只读/目标已存在时仍触发外部编码器执行。
+	preStart := time.Now()
+	canonicalZip, err := p.localPathDecision(core.LocalFileVideo, core.LocalFileWrite, norm.Path)
+	if err != nil {
+		if p.engine != nil {
+			targetID, pageID, resolvedFrame := p.auditTarget(norm.FrameID)
+			p.engine.auditLocalFile(core.LocalFileVideo, preStart, core.AuditResultDenied, err, targetID, pageID, resolvedFrame)
+		}
+		return core.ScreencastResult{}, err
+	}
+	if _, statErr := os.Lstat(canonicalZip); statErr == nil {
+		perr := core.NewPathNotAllowed(string(core.LocalFileVideo), "目标文件已存在，拒绝覆盖")
+		if p.engine != nil {
+			targetID, pageID, resolvedFrame := p.auditTarget(norm.FrameID)
+			p.engine.auditLocalFile(core.LocalFileVideo, preStart, core.AuditResultDenied, perr, targetID, pageID, resolvedFrame)
+		}
+		return core.ScreencastResult{}, perr
+	}
+	if strings.TrimSpace(norm.WebMPath) != "" {
+		canonicalWebM, werr := p.localPathDecision(core.LocalFileVideo, core.LocalFileWrite, norm.WebMPath)
+		if werr != nil {
+			if p.engine != nil {
+				targetID, pageID, resolvedFrame := p.auditTarget(norm.FrameID)
+				p.engine.auditLocalFile(core.LocalFileVideo, preStart, core.AuditResultDenied, werr, targetID, pageID, resolvedFrame)
+			}
+			return core.ScreencastResult{}, werr
+		}
+		if _, statErr := os.Lstat(canonicalWebM); statErr == nil {
+			perr := core.NewPathNotAllowed(string(core.LocalFileVideo), "目标文件已存在，拒绝覆盖")
+			if p.engine != nil {
+				targetID, pageID, resolvedFrame := p.auditTarget(norm.FrameID)
+				p.engine.auditLocalFile(core.LocalFileVideo, preStart, core.AuditResultDenied, perr, targetID, pageID, resolvedFrame)
+			}
+			return core.ScreencastResult{}, perr
+		}
+	}
 	zipBytes, err := buildScreencastZipBytes(idx, data)
 	if err != nil {
 		return core.ScreencastResult{}, err

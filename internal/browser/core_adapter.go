@@ -386,13 +386,10 @@ func (t *managerTransport) CloseTarget(ctx context.Context, id string) error {
 }
 
 // CheckURL 实现 page.URLPolicy：导航与重定向统一走白名单。
+// 仅放行空串与 about:blank；file:/data:/其他 about: 均交由 CheckURL 拒绝。
 func (t *managerTransport) CheckURL(rawURL string) error {
 	raw := strings.TrimSpace(rawURL)
-	if raw == "" || raw == "about:blank" {
-		return nil
-	}
-	low := strings.ToLower(raw)
-	if strings.HasPrefix(low, "data:") || strings.HasPrefix(low, "file:") || strings.HasPrefix(low, "about:") {
+	if raw == "" || strings.EqualFold(raw, "about:blank") {
 		return nil
 	}
 	t.mgr.mu.Lock()

@@ -694,7 +694,13 @@ func runBrowserTrace(ctx *Context, args map[string]interface{}) (Result, error) 
 	var bcfg core.BrowserConfig
 	var err error
 	if writeAction {
-		bcfg, err = m7RequireWriteMode(ctx, "Trace/录屏/视觉动作："+act)
+		desc := "Trace/录屏/视觉动作：" + act
+		if act == "video_export" {
+			if ff := strings.TrimSpace(Get(args, "ffmpeg_path")); ff != "" {
+				desc += "（外部 ffmpeg：" + ff + "）"
+			}
+		}
+		bcfg, err = m7RequireWriteMode(ctx, desc)
 		if err != nil {
 			return Result{}, err
 		}
