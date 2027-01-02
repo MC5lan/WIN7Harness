@@ -396,3 +396,28 @@ func minIntTest(a, b int) int {
 	}
 	return b
 }
+
+func TestManagerTransportCheckURLRejectsFileAndData(t *testing.T) {
+	tr := &managerTransport{
+		mgr: &Manager{
+			cfg: core.BrowserConfig{AllowedHosts: []string{"127.0.0.1", "*.corp.local"}},
+		},
+	}
+	for _, okURL := range []string{"", "about:blank", "ABOUT:BLANK", "http://127.0.0.1:8080/a", "https://oa.corp.local/app"} {
+		if err := tr.CheckURL(okURL); err != nil {
+			t.Fatalf("期望允许 %q，实际拒绝：%v", okURL, err)
+		}
+	}
+	for _, badURL := range []string{
+		"file:///C:/Windows/win.ini",
+		"file://attacker/share/secret.txt",
+		"data:text/html,<script>alert(1)</script>",
+		"about:settings",
+		"javascript:alert(1)",
+		"https://evil.example/phish",
+	} {
+		if err := tr.CheckURL(badURL); err == nil {
+			t.Fatalf("期望拒绝 %q，但被放行", badURL)
+		}
+	}
+}

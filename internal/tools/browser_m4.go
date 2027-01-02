@@ -69,7 +69,7 @@ func init() {
     "upload_bps":{"type":"number","description":"throttle 自定义上行吞吐（字节/秒）"},
     "bypass":{"type":"boolean","description":"sw_bypass 是否绕过 Service Worker，默认 true"},
     "scope_url":{"type":"string","description":"sw_unregister 的 scope URL（可传 origin，默认补 /）"},
-    "origin":{"type":"string","description":"sw_unregister 的 origin（scope_url 的别名）"}
+    "origin":{"type":"string","description":"sw_unregister 的 origin（scope_url 的别名），或 auth 绑定允许自动提交凭据的来源（如 https://oa.corp.local）"}
   },
   "required":["action"]
 }`,
@@ -483,7 +483,11 @@ func runBrowserNetwork(ctx *Context, args map[string]interface{}) (Result, error
 		if user == "" {
 			return Result{}, fmt.Errorf("auth 需要 username/password（仅内存使用），或传 clear=true 注销凭据")
 		}
-		cred := pwcore.AuthCredential{Username: user, Password: Get(args, "password")}
+		cred := pwcore.AuthCredential{
+			Username: user,
+			Password: Get(args, "password"),
+			Origin:   strings.TrimSpace(Get(args, "origin")),
+		}
 		if err := mgr.M4SetHTTPAuth(baseContext(ctx), bcfg, cred); err != nil {
 			return Result{}, err
 		}

@@ -447,6 +447,62 @@ func TestScreencastWebMAndReadOnly(t *testing.T) {
 	}
 }
 
+func TestScreencastWebMPrecheckBlocksFFmpegExecution(t *testing.T) {
+	ctx := context.Background()
+	root := normalizeExistingPathTree(t.TempDir())
+	outsideRoot := normalizeExistingPathTree(t.TempDir())
+	p, conn := m6NewM5Page(t, root, core.EngineOptions{})
+	if err := p.StartScreencast(ctx, core.ScreencastOptions{}); err != nil {
+		t.Fatalf("StartScreencast: %v", err)
+	}
+	frame1 := m6TestPNG(t, 4, 4, color.NRGBA{R: 1, G: 2, B: 3, A: 255})
+	m6EmitM5(t, conn, "Page.screencastFrame", m6ScreencastFramePayload(81, frame1, 0))
+	m6WaitUntil(t, 3*time.Second, func() bool { return len(conn.callsBy("Page.screencastFrameAck")) >= 1 }, "ack")
+	if _, err := p.StopScreencast(ctx); err != nil {
+		t.Fatalf("StopScreencast: %v", err)
+	}
+
+	oldRun := screencastRunFFmpeg
+	t.Cleanup(func() { screencastRunFFmpeg = oldRun })
+	called := 0
+	screencastRunFFmpeg = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		called++
+		return nil, nil
+	}
+
+	// 1. WebM 路径越界：必须在执行 ffmpeg 之前拒绝。
+	if _, err := p.ExportScreencast(ctx, core.ScreencastExportOptions{
+		Path:       filepath.Join(root, "ok1.zip"),
+		WebMPath:   filepath.Join(outsideRoot, "escape.webm"),
+		FFmpegPath: "ffmpeg",
+	}); !core.IsCode(err, core.CodePathNotAllowed) {
+		t.Fatalf("越界 WebM 应 path_not_allowed：%v", err)
+	}
+	// 2. Zip 路径越界：必须在执行 ffmpeg 之前拒绝。
+	if _, err := p.ExportScreencast(ctx, core.ScreencastExportOptions{
+		Path:       filepath.Join(outsideRoot, "escape.zip"),
+		WebMPath:   filepath.Join(root, "ok2.webm"),
+		FFmpegPath: "ffmpeg",
+	}); !core.IsCode(err, core.CodePathNotAllowed) {
+		t.Fatalf("越界 Zip 应 path_not_allowed：%v", err)
+	}
+	// 3. 目标 WebM 已存在：必须在执行 ffmpeg 之前拒绝。
+	existing := filepath.Join(root, "already.webm")
+	if err := os.WriteFile(existing, []byte("KEEP"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.ExportScreencast(ctx, core.ScreencastExportOptions{
+		Path:       filepath.Join(root, "ok3.zip"),
+		WebMPath:   existing,
+		FFmpegPath: "ffmpeg",
+	}); !core.IsCode(err, core.CodePathNotAllowed) {
+		t.Fatalf("已有 WebM 应 path_not_allowed：%v", err)
+	}
+	if called != 0 {
+		t.Fatalf("预检拒绝时绝不应启动外部 ffmpeg，实际调用 %d 次", called)
+	}
+}
+
 func containsString(list []string, want string) bool {
 	for _, s := range list {
 		if s == want {

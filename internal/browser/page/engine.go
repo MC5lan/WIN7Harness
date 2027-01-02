@@ -1063,6 +1063,7 @@ func (c *Context) shutdown(ctx context.Context, reason string, dispose bool) err
 	c.routes.authSet = false
 	c.routes.authUser = ""
 	c.routes.authPass = ""
+	c.routes.authOrigin = ""
 	c.routes.authAttempts = nil
 	c.routes.mu.Unlock()
 
